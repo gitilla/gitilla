@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutGraph } from './graph.ts';
+import { graphEdgePath, layoutGraph, readGraphVisibility } from './graph.ts';
 
 const node = (id, ...parents) => ({ id, parents });
 
@@ -54,4 +54,40 @@ test('2000 independent tips keep edge storage proportional to parent count', () 
   const graph = layoutGraph(nodes);
   assert.equal(graph.lanes, 2000);
   assert.equal(graph.rows.reduce((count, row) => count + row.parents.length, 0), 2000);
+});
+
+test('a branch keeps its lane and color until its actual common ancestor', () => {
+  const nodes = [node('main', 'common'), node('email', 'email-old'), node('email-old', 'common'), node('unrelated'), node('common')];
+  const graph = layoutGraph(nodes);
+  const edge = graph.rows[2].parents[0];
+  assert.equal(edge.via, graph.rows[2].lane);
+  assert.equal(edge.color, graph.rows[2].color);
+  assert.equal(edge.lane, graph.rows[4].lane);
+  assert.notEqual(edge.via, edge.lane);
+  assert.notEqual(graph.rows[3].lane, edge.via, 'pending branch corridor cannot be reused before the common ancestor');
+  assert.equal(graph.rows[4].incoming, true);
+});
+
+test('off-page common ancestors keep separate branch continuations until loaded', () => {
+  const nodes = [node('main', 'common'), node('email', 'common')];
+  const partial = layoutGraph(nodes), complete = layoutGraph([...nodes, node('common')]);
+  assert.notEqual(partial.rows[0].parents[0].via, partial.rows[1].parents[0].via);
+  assert.equal(partial.rows[1].parents[0].lane, partial.rows[1].parents[0].via);
+  assert.equal(complete.rows[1].parents[0].lane, complete.rows[2].lane);
+  assert.equal(complete.rows[1].parents[0].via, partial.rows[1].parents[0].via);
+});
+
+test('SVG joins bend at the parent and terminate at its actual node coordinates', () => {
+  assert.equal(graphEdgePath({ x: 52, y: 51 }, 52, { x: 24, y: 153 }, 17), 'M 52 51 V 136 C 52 144.5, 24 144.5, 24 153');
+  assert.equal(graphEdgePath({ x: 24, y: 17 }, 52, { x: 52, y: 51 }, 17), 'M 24 17 C 24 25.5, 52 25.5, 52 34 V 51');
+  assert.equal(graphEdgePath({ x: 24, y: 17 }, 24, { x: 24, y: 153 }, 17), 'M 24 17 V 153');
+});
+
+
+test('graph visibility defaults safely and restores saved independent choices', () => {
+  for (const raw of [null, '', '{broken', 'null', '42', '"false"']) assert.deepEqual(readGraphVisibility(raw), { tags: true, stashes: true });
+  assert.deepEqual(readGraphVisibility('{"tags":false,"stashes":true}'), { tags: false, stashes: true });
+  assert.deepEqual(readGraphVisibility('{"tags":true,"stashes":false}'), { tags: true, stashes: false });
+  assert.deepEqual(readGraphVisibility('{"tags":false,"stashes":false}'), { tags: false, stashes: false });
+  assert.deepEqual(readGraphVisibility('{"tags":"false"}'), { tags: true, stashes: true });
 });

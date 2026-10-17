@@ -52,7 +52,47 @@ fn output(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     Ok(result.stdout)
 }
 
+#[cfg(test)]
 pub fn read_history(path: &Path, limit: usize) -> Result<History, String> {
+    read_visible_history(path, limit, true, false)
+}
+
+fn parse_commits(raw: &[u8]) -> Result<Vec<(Commit, i64)>, String> {
+    let mut fields: Vec<_> = raw.split(|byte| *byte == 0).collect();
+    if fields.last() == Some(&&b""[..]) {
+        fields.pop();
+    }
+    if fields.len() % 6 != 0 {
+        return Err("Risposta Git log non valida.".into());
+    }
+    fields
+        .chunks_exact(6)
+        .map(|chunk| {
+            let string = |index| String::from_utf8_lossy(chunk[index]).into_owned();
+            Ok((
+                Commit {
+                    id: string(0),
+                    parents: string(1).split_whitespace().map(str::to_owned).collect(),
+                    subject: string(2),
+                    author: string(3),
+                    timestamp: string(4)
+                        .parse()
+                        .map_err(|_| "Data del commit Git non valida.")?,
+                },
+                string(5)
+                    .parse()
+                    .map_err(|_| "Data del commit Git non valida.")?,
+            ))
+        })
+        .collect()
+}
+
+pub fn read_visible_history(
+    path: &Path,
+    limit: usize,
+    show_tags: bool,
+    show_stashes: bool,
+) -> Result<History, String> {
     let repository = inspect_repository(path)?;
     let path = Path::new(&repository.path);
     let limit = limit.clamp(1, 2000);
@@ -118,48 +158,75 @@ pub fn read_history(path: &Path, limit: usize) -> Result<History, String> {
             current: true,
         });
     }
+    let stashes = if show_stashes {
+        crate::stash::read_stashes(path)?
+    } else {
+        Vec::new()
+    };
+    refs.extend(stashes.iter().map(|stash| GitRef {
+        name: stash.selector.clone(),
+        kind: "stash".into(),
+        target: stash.id.clone(),
+        current: false,
+    }));
     let mut commits = Vec::new();
-    if repository.head.is_some() || !refs.is_empty() {
+    if repository.head.is_some() || refs.iter().any(|r| r.kind != "tag" || show_tags) {
         let count = (limit + 1).to_string();
         let mut args = vec![
             "log",
             "--branches",
             "--remotes",
-            "--tags",
-            "--topo-order",
+            "--date-order",
             "-z",
             "--no-show-signature",
-            "--format=%H%x00%P%x00%s%x00%an%x00%at",
+            "--format=%H%x00%P%x00%s%x00%an%x00%at%x00%ct",
             "-n",
             &count,
         ];
+        if show_tags {
+            args.push("--tags");
+        }
+        // Walk stash bases normally, but never walk their index/untracked parents.
+        let bases: Vec<_> = stashes
+            .iter()
+            .map(|stash| format!("{}^1", stash.id))
+            .collect();
+        args.extend(bases.iter().map(String::as_str));
         if repository.head.is_some() {
             args.push("HEAD");
         }
         args.push("--");
-        let raw = output(path, &args)?;
-        let mut fields: Vec<_> = raw.split(|byte| *byte == 0).collect();
-        if fields.last() == Some(&&b""[..]) {
-            fields.pop();
-        }
-        if fields.len() % 5 != 0 {
-            return Err("Risposta Git log non valida.".into());
-        }
-        for chunk in fields.chunks_exact(5) {
-            let string = |index| String::from_utf8_lossy(chunk[index]).into_owned();
-            commits.push(Commit {
-                id: string(0),
-                parents: string(1).split_whitespace().map(str::to_owned).collect(),
-                subject: string(2),
-                author: string(3),
-                timestamp: string(4)
-                    .parse()
-                    .map_err(|_| "Data del commit Git non valida.")?,
-            });
+        commits = parse_commits(&output(path, &args)?)?;
+        if !stashes.is_empty() {
+            let mut args = vec![
+                "log",
+                "--no-walk",
+                "--date-order",
+                "-z",
+                "--no-show-signature",
+                "--format=%H%x00%P%x00%s%x00%an%x00%at%x00%ct",
+            ];
+            args.extend(stashes.iter().map(|stash| stash.id.as_str()));
+            args.push("--");
+            let snapshots = parse_commits(&output(path, &args)?)?;
+            for (mut snapshot, date) in snapshots {
+                snapshot.parents.truncate(1);
+                if commits.iter().any(|(commit, _)| commit.id == snapshot.id) {
+                    continue;
+                }
+                let index = commits
+                    .iter()
+                    .position(|(commit, commit_date)| {
+                        *commit_date < date || snapshot.parents.contains(&commit.id)
+                    })
+                    .unwrap_or(commits.len());
+                commits.insert(index, (snapshot, date));
+            }
         }
     }
     let has_more = commits.len() > limit;
     commits.truncate(limit);
+    let commits = commits.into_iter().map(|(commit, _)| commit).collect();
     let wip = if repository.bare {
         None
     } else {
@@ -237,6 +304,195 @@ mod tests {
     impl Drop for Fixture {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn toggles_tag_only_history_but_keeps_tag_refs_and_branch_ancestry() {
+        let repo = Fixture::new();
+        repo.init();
+        let base = repo.commit("base");
+        repo.run(&["checkout", "-b", "temporary"]);
+        let tagged = repo.commit("tag-only");
+        repo.run(&["tag", "-a", "release", "-m", "release"]);
+        repo.run(&["checkout", "main"]);
+        repo.run(&["branch", "-D", "temporary"]);
+        let visible = read_visible_history(&repo.0, 20, true, false).unwrap();
+        assert!(visible.commits.iter().any(|commit| commit.id == tagged));
+        let hidden = read_visible_history(&repo.0, 20, false, false).unwrap();
+        assert_eq!(hidden.commits.len(), 1);
+        assert_eq!(hidden.commits[0].id, base);
+        assert!(
+            hidden
+                .refs
+                .iter()
+                .any(|reference| reference.kind == "tag" && reference.target == tagged)
+        );
+        repo.run(&["update-ref", "refs/remotes/origin/release", &tagged]);
+        assert!(
+            read_visible_history(&repo.0, 20, false, false)
+                .unwrap()
+                .commits
+                .iter()
+                .any(|commit| commit.id == tagged)
+        );
+    }
+
+    #[test]
+    fn includes_every_stash_snapshot_without_internal_parents_and_paginates_visible_nodes() {
+        let repo = Fixture::new();
+        repo.init();
+        fs::write(repo.0.join("tracked"), "base").unwrap();
+        let base = repo.commit("base");
+        let mut ids = Vec::new();
+        let mut internal = Vec::new();
+        for message in ["older stash", "newer stash"] {
+            fs::write(repo.0.join("tracked"), message).unwrap();
+            repo.run(&["add", "tracked"]);
+            fs::write(repo.0.join("untracked"), message).unwrap();
+            repo.run(&["stash", "push", "-u", "-m", message]);
+            ids.push(repo.run(&["rev-parse", "refs/stash"]));
+            internal.push(repo.run(&["rev-parse", "refs/stash^2"]));
+            internal.push(repo.run(&["rev-parse", "refs/stash^3"]));
+        }
+        repo.run(&["checkout", "-b", "feature"]);
+        let feature = repo.commit("feature");
+        repo.run(&["checkout", "main"]);
+        let main = repo.commit("main");
+        repo.run(&["merge", "--no-ff", "feature", "-m", "merge"]);
+        let merge = repo.run(&["rev-parse", "HEAD"]);
+        let before = fs::read(repo.0.join(".git/index")).unwrap();
+        let history = read_visible_history(&repo.0, 20, true, true).unwrap();
+        assert_eq!(history.commits.len(), 6);
+        assert!(!history.has_more);
+        assert_eq!(
+            history
+                .refs
+                .iter()
+                .filter(|reference| reference.kind == "stash")
+                .count(),
+            2
+        );
+        for id in &ids {
+            let position = history
+                .commits
+                .iter()
+                .position(|commit| &commit.id == id)
+                .unwrap();
+            assert_eq!(history.commits[position].parents, [base.clone()]);
+            assert!(
+                position
+                    < history
+                        .commits
+                        .iter()
+                        .position(|commit| commit.id == base)
+                        .unwrap()
+            );
+        }
+        assert!(
+            !history
+                .commits
+                .iter()
+                .any(|commit| internal.contains(&commit.id))
+        );
+        assert_eq!(
+            history
+                .commits
+                .iter()
+                .find(|commit| commit.id == merge)
+                .unwrap()
+                .parents,
+            [main, feature]
+        );
+        let limited = read_visible_history(&repo.0, 5, true, true).unwrap();
+        assert_eq!(limited.commits.len(), 5);
+        assert!(limited.has_more);
+        assert_eq!(
+            limited
+                .commits
+                .iter()
+                .map(|commit| &commit.id)
+                .collect::<Vec<_>>(),
+            history.commits[..5]
+                .iter()
+                .map(|commit| &commit.id)
+                .collect::<Vec<_>>()
+        );
+        let hidden = read_visible_history(&repo.0, 20, true, false).unwrap();
+        assert_eq!(hidden.commits.len(), 4);
+        assert!(!hidden.commits.iter().any(|commit| ids.contains(&commit.id)));
+        assert_eq!(before, fs::read(repo.0.join(".git/index")).unwrap());
+        assert_eq!(repo.run(&["rev-parse", "HEAD"]), merge);
+        assert_eq!(crate::stash::read_stashes(&repo.0).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn stash_base_history_survives_deleted_branch_and_hidden_tags() {
+        let repo = Fixture::new();
+        repo.init();
+        repo.commit("main");
+        repo.run(&["checkout", "-b", "temporary"]);
+        let base = repo.commit("stash base");
+        fs::write(repo.0.join("new"), "stashed").unwrap();
+        repo.run(&["stash", "push", "-u", "-m", "orphan base"]);
+        let snapshot = repo.run(&["rev-parse", "refs/stash"]);
+        repo.run(&["checkout", "main"]);
+        repo.run(&["branch", "-D", "temporary"]);
+        let history = read_visible_history(&repo.0, 20, false, true).unwrap();
+        assert_eq!(history.commits.len(), 3);
+        assert!(
+            history
+                .commits
+                .iter()
+                .any(|commit| commit.id == snapshot && commit.parents == [base.clone()])
+        );
+        assert!(history.commits.iter().any(|commit| commit.id == base));
+    }
+
+    #[test]
+    fn interleaves_branches_by_commit_date_without_putting_parents_before_children() {
+        let fixture = Fixture::new();
+        fixture.init();
+        let commit = |subject: &str, date: &str| {
+            let result = crate::repository::git_command(&fixture.0)
+                .args(["commit", "--allow-empty", "-m", subject])
+                .env("GIT_AUTHOR_DATE", date)
+                .env("GIT_COMMITTER_DATE", date)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        commit("base", "2026-10-10T12:00:00+00:00");
+        fixture.run(&["checkout", "-b", "feature"]);
+        commit("feature-old", "2026-10-11T12:00:00+00:00");
+        commit("feature-new", "2026-10-13T12:00:00+00:00");
+        fixture.run(&["checkout", "main"]);
+        commit("main-old", "2026-10-12T12:00:00+00:00");
+        commit("main-new", "2026-10-14T12:00:00+00:00");
+        let history = read_history(&fixture.0, 200).unwrap();
+        assert_eq!(
+            history
+                .commits
+                .iter()
+                .map(|c| c.subject.as_str())
+                .collect::<Vec<_>>(),
+            ["main-new", "feature-new", "main-old", "feature-old", "base"]
+        );
+        for (index, commit) in history.commits.iter().enumerate() {
+            for parent in &commit.parents {
+                assert!(
+                    history
+                        .commits
+                        .iter()
+                        .position(|c| &c.id == parent)
+                        .unwrap()
+                        > index
+                );
+            }
         }
     }
 

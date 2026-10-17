@@ -1,25 +1,40 @@
 import { useI18n } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import HistoryGraph, { type History } from "./HistoryGraph";
 import WorktreePanel from "./WorktreePanel";
 import DiffPanel from "./DiffPanel";
+import ResizeHandle from "./ResizeHandle";
+import { readGraphVisibility } from "./graph";
 import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
-import { Icon, WipButton } from "./WorkspaceControls";
+import { GraphVisibilityButton, Icon, WipButton } from "./WorkspaceControls";
 import KeyboardHelp from "./KeyboardHelp";
 import PushButton from "./PushButton";
 import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
+import useStashes from "./StashControls";
 import "./RepositoryWorkspace.css";
 
 export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen }: { repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
   const { t } = useI18n();
+  const [visibility, setVisibility] = useState(() => {
+    try { return readGraphVisibility(localStorage.getItem(`gitilla.graphVisibility:${repositoryPath}`)); }
+    catch { return readGraphVisibility(null); }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(`gitilla.graphVisibility:${repositoryPath}`, JSON.stringify(visibility)); }
+    catch { /* Visibility controls also work without storage. */ }
+  }, [repositoryPath, visibility]);
+  const [diffMaximized, setDiffMaximized] = useState(false);
+  const [historySize, setHistorySize] = useState(52);
+  const [repositorySize, setRepositorySize] = useState(18);
+  const [detailsSize, setDetailsSize] = useState(28);
   const [selection, setSelection] = useState<FileSelection | null>(null);
   const [selectedCommit, setSelectedCommit] = useState<string | null>(null);
   const [commitFile, setCommitFile] = useState<string | null>(null);
   const diffSelection: FileSelection | null = selectedCommit ? (commitFile ? { group: "staged", path: commitFile } : null) : selection;
-  const closeDiff = () => { if (selectedCommit) setCommitFile(null); else setSelection(null); };
-  const showWorktree = () => { setSelectedCommit(null); setCommitFile(null); setSelection(null); };
+  const closeDiff = () => { setDiffMaximized(false); if (selectedCommit) setCommitFile(null); else setSelection(null); };
+  const showWorktree = () => { setDiffMaximized(false); setSelectedCommit(null); setCommitFile(null); setSelection(null); };
   const [mode, setMode] = useState<"inline" | "split">("split");
   const [history, setHistory] = useState<History | null>(null);
   const [changes, setChanges] = useState<WorktreeChanges | null>(null);
@@ -28,8 +43,14 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   const [pullSetupOpen, setPullSetupOpen] = useState(false);
   const operation = useRef(false);
   const [mutating, setMutating] = useState(false);
+  const stash = useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), operation, busy: mutating, onBusyChange: setMutating, onRefresh, onWorktree: showWorktree });
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? t("Detached HEAD") : initialBranch ?? t("No branch"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
+  useEffect(() => {
+    if (selectedCommit && history && !history.commits.some((commit) => commit.id === selectedCommit)) {
+      setSelectedCommit(null); setCommitFile(null);
+    }
+  }, [history, selectedCommit]);
   const workspace = useRef<HTMLDivElement>(null);
   const focusGraph = () => { closeDiff(); requestAnimationFrame(() => (workspace.current?.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? workspace.current?.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
   useEffect(() => {
@@ -37,7 +58,12 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       const root = workspace.current;
       if (!root?.offsetParent || event.defaultPrevented || ignoresShortcuts(event.target)) return;
       const key = event.key.toLowerCase();
-      const focusGraph = () => { if (selectedCommit) setCommitFile(null); else setSelection(null); requestAnimationFrame(() => (root.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? root.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
+      const focusGraph = () => { setDiffMaximized(false); if (selectedCommit) setCommitFile(null); else setSelection(null); requestAnimationFrame(() => (root.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? root.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
+      if (key === "escape" && diffMaximized) {
+        event.preventDefault(); setDiffMaximized(false);
+        requestAnimationFrame(() => root.querySelector<HTMLButtonElement>(".diff-maximize")?.focus());
+        return;
+      }
       const files = () => Array.from(root.querySelectorAll<HTMLButtonElement>(".changed-file")).filter((row) => row.offsetParent !== null);
       const openFile = (row: HTMLButtonElement | undefined) => {
         if (!row) return;
@@ -76,7 +102,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [selection, selectedCommit, commitFile]);
+  }, [selection, selectedCommit, commitFile, diffMaximized]);
   return <div className="workspace-root" ref={workspace}>
     <div className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : pullSetupOpen ? " pull-configuring" : ""}`} aria-label={t("Azioni repository")}>
       <button className="repository-switch" disabled={mutating} onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
@@ -85,10 +111,10 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       <div className="git-actions">
         <WipButton label="Fetch" icon="refresh-cw" /><PullButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setMutating} onRefresh={onRefresh} onConflicts={showWorktree} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setMutating} />
         <span className="toolbar-separator" />
-        <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label={t("Open terminal")} icon="terminal" /><details className="repo-metadata"><summary aria-label={t("Informazioni sul repository")} title={t("Informazioni sul repository")}><Icon name="ellipsis" /></summary><div><strong>{bare ? t("Repository bare") : t("Directory di lavoro")}</strong><p>{repositoryPath}</p><p>{t("Directory Git:")}{" "}<code>{gitDir}</code></p></div></details>
+        <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" />{stash.toolbar}<WipButton label={t("Open terminal")} icon="terminal" /><details className="repo-metadata"><summary aria-label={t("Informazioni sul repository")} title={t("Informazioni sul repository")}><Icon name="ellipsis" /></summary><div><strong>{bare ? t("Repository bare") : t("Directory di lavoro")}</strong><p>{repositoryPath}</p><p>{t("Directory Git:")}{" "}<code>{gitDir}</code></p></div></details>
       </div>
     </div>
-    <div className={`repository-content ${sidebarOpen ? "sidebar-open" : ""}`}>
+    <div className={`repository-content ${sidebarOpen ? "sidebar-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
       <nav className="navigation-rail" aria-label={t("Navigazione principale")}>
         <button className="icon-button rail-active" onClick={focusGraph} title={t("Commit graph")} aria-label={t("Commit graph")}><Icon name="git-fork" size={20} /></button>
         <button className="icon-button sidebar-toggle" onClick={() => setSidebarOpen((value) => !value)} title={t("Repository sidebar")} aria-label={t("Repository sidebar")} aria-expanded={sidebarOpen}><Icon name="folders" size={20} /></button>
@@ -106,19 +132,23 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
             {!history && <p className="sidebar-empty">{t("Lettura riferimenti…")}</p>}
             {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? t("Nessun branch locale") : t("Nessun riferimento remoto")}</p>}
           </details>)}
-          <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("STASHES")}</div><WipButton label={t("Stashes")} icon="archive" className="sidebar-row" />
+          {stash.sidebar}
           <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("WORKTREES")}</div><WipButton label="Worktrees" icon="layers" className="sidebar-row" />
-          <details className="reference-section" open><summary><Icon name="chevron-down" size={12} />{t("TAGS")}</summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="sidebar-row tag-row" key={reference.name} title={reference.target}><Icon name="tag" /><span>{reference.name}</span></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">{t("Nessun tag")}</p>}</details>
+          <details className={`reference-section${visibility.tags ? "" : " graph-refs-hidden"}`} open><summary><Icon name="chevron-down" size={12} />{t("TAGS")}<GraphVisibilityButton visible={visibility.tags} label={visibility.tags ? t("Nascondi tutti i tag") : t("Mostra tutti i tag")} onToggle={() => setVisibility((value) => ({ ...value, tags: !value.tags }))} /></summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="sidebar-row tag-row" key={reference.name} title={reference.target}><Icon name="tag" /><span>{reference.name}</span></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">{t("Nessun tag")}</p>}</details>
         </div>
         <div className="provider-status"><WipButton label={t("Connect GitHub")} icon="github" /></div>
       </aside>
-      <div className="workspace-center">
-        <div className="workspace-history"><HistoryGraph repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} selected={selectedCommit} onSelect={(id) => { setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
-        <DiffPanel key={`${selectedCommit ?? "worktree"}:${diffSelection ? `${diffSelection.group}:${diffSelection.path}` : "empty"}`} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} />
+      <ResizeHandle className="repository-resizer" label={t("Larghezza pannello repository")} orientation="vertical" value={repositorySize} min={12} max={30} onChange={setRepositorySize} />
+      <div className={`workspace-center${diffMaximized ? " diff-maximized" : ""}`} style={{ gridTemplateRows: diffMaximized ? "minmax(0, 1fr)" : `minmax(0, ${historySize}fr) 6px minmax(0, ${100 - historySize}fr)` }}>
+        <div className="workspace-history" hidden={diffMaximized}><HistoryGraph visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} selected={selectedCommit} onSelect={(id) => { setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
+        <ResizeHandle label={t("Altezza grafo e diff")} orientation="horizontal" value={historySize} min={20} max={80} onChange={setHistorySize} hidden={diffMaximized} />
+        <DiffPanel maximized={diffMaximized} onToggleMaximize={() => setDiffMaximized((value) => !value)} key={`${selectedCommit ?? "worktree"}:${diffSelection ? `${diffSelection.group}:${diffSelection.path}` : "empty"}`} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} />
       </div>
-      <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setMutating} /></div>
+      <ResizeHandle label={t("Larghezza pannello dettagli")} orientation="vertical" value={detailsSize} min={20} max={45} onChange={setDetailsSize} reverse />
+      <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel onStash={stash.create} repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setMutating} /></div>
       {selectedCommit && <CommitDetailsPanel key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} />}
     </div>
+    {stash.dialogs}
     <footer className="workspace-status"><span className="status-branch"><Icon name="git-branch" size={12} />{branch}</span><span title={repositoryPath} className="status-path">{repositoryPath}</span><span className="status-spacer" /><Icon name="folder-git-2" size={12} /><span>{t("Local repository")}</span></footer>
   </div>;
 }

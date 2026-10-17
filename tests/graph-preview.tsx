@@ -24,6 +24,8 @@ function initialChanges(path?: string | null): WorktreeChanges {
     conflicts: path === "/fixture/conflicts" ? [file("src/conflitto.txt", "conflicted", "U", "U")] : [],
   };
 }
+const stashSnapshots = new Map<string, { id: string; message: string; changes: WorktreeChanges }[]>();
+let nextStash = 9000;
 const stageSnapshots = new Map<string, WorktreeChanges>();
 const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? initialChanges(path);
 const savedCommits = new Map<string, Commit[]>();
@@ -33,7 +35,38 @@ const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  const values = args as { path?: string | null; limit?: number; showTags?: boolean; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage" | "apply" | "pop" | "drop"; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  if (command === "repository_stashes") {
+    return (stashSnapshots.get(values.path ?? "") ?? []).map((entry, index) => ({ id: entry.id, message: entry.message, selector: `stash@{${index}}` }));
+  }
+  if (command === "repository_stash_create") {
+    const path = values.path ?? "", current = structuredClone(changesFor(path));
+    if (current.bare || current.conflicts.length) throw "Impossibile creare lo stash.";
+    const paths = values.paths ?? [...current.staged, ...current.unstaged].map(entry => entry.path);
+    const saved = { bare: false, conflicts: [], staged: current.staged.filter(entry => paths.includes(entry.path)), unstaged: current.unstaged.filter(entry => paths.includes(entry.path)) };
+    stashSnapshots.set(path, [{ id: sha(nextStash++), message: values.message || 'WIP on main', changes: saved }, ...(stashSnapshots.get(path) ?? [])]);
+    current.staged = current.staged.filter(entry => !paths.includes(entry.path));
+    current.unstaged = current.unstaged.filter(entry => !paths.includes(entry.path));
+    stageSnapshots.set(path, current);
+    return null;
+  }
+  if (command === "repository_stash_action") {
+    const path = values.path ?? "", entries = stashSnapshots.get(path) ?? [], entry = entries.find(stash => stash.id === values.id);
+    if (!entry) throw "Stash non più disponibile.";
+    if (values.action !== "drop") {
+      const current = structuredClone(changesFor(path));
+      if (path === '/fixture/stash-conflicts') {
+        current.conflicts = [file('src/conflitto.txt', 'conflicted', 'U', 'U')];
+        stageSnapshots.set(path, current); return { conflicts: true };
+      }
+      const restored = [...new Map([...entry.changes.staged, ...entry.changes.unstaged].map(entry => [entry.path, entry])).values()];
+      if (restored.some(entry => [...current.staged, ...current.unstaged].some(file => file.path === entry.path))) throw "Le modifiche locali impediscono l’applicazione dello stash.";
+      current.unstaged.push(...restored.map(entry => ({ ...entry, indexStatus: ' ', worktreeStatus: 'M' })));
+      stageSnapshots.set(path, current);
+    }
+    if (values.action === "pop" || values.action === "drop") stashSnapshots.set(path, entries.filter(stash => stash.id !== entry.id));
+    return { conflicts: false };
+  }
   if (command === "repository_pull_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
     if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";
@@ -151,7 +184,9 @@ mockIPC(async (command, args) => {
     const saved = savedCommits.get(values.path ?? "") ?? [];
     const empty = values.path === "/fixture/empty" && !saved.length;
     const head = saved[0]?.id ?? sha(4);
-    const historyCommits = [...saved, ...(values.path === "/fixture/empty" ? [] : commits)];
+    const stashEntries = values.showStashes === false ? [] : stashSnapshots.get(values.path ?? "") ?? [];
+    const stashCommits: Commit[] = stashEntries.map((entry, index) => ({ id: entry.id, parents: [head], subject: entry.message, author: "Giulia Rossi", timestamp: 1780000100 + stashEntries.length - index }));
+    const historyCommits = [...stashCommits, ...saved, ...(values.path === "/fixture/empty" ? [] : commits)];
     const changes = changesFor(values.path);
     const limit = values.limit ?? 200;
     const result: History = {
@@ -162,6 +197,7 @@ mockIPC(async (command, args) => {
         { name: "origin/main", kind: "remote", target: sha(4), current: false },
         { name: "v1.0", kind: "tag", target: sha(1), current: false },
         { name: "HEAD", kind: "head", target: head, current: true },
+        ...stashEntries.map((entry, index) => ({ name: `stash@{${index}}`, kind: "stash", target: entry.id, current: false })),
       ],
       wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, parent: empty ? null : head },
     };

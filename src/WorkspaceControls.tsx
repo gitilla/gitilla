@@ -20,3 +20,9 @@ export function WipButton({ label, icon, className = "" }: { label: string; icon
     {position && createPortal(<span className="wip-tooltip" id={tooltip} role="tooltip" style={position}>{t("WIP")}</span>, document.body)}
   </span>;
 }
+
+export function GraphVisibilityButton({ visible, label, onToggle }: { visible: boolean; label: string; onToggle: () => void }) {
+  return <button type="button" className="graph-visibility-toggle" aria-label={label} title={label} aria-pressed={visible} onClick={(event) => {
+    event.preventDefault(); event.stopPropagation(); onToggle();
+  }}><Icon name={visible ? "eye" : "eye-off"} size={14} /></button>;
+}

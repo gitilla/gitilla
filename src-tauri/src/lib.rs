@@ -6,10 +6,44 @@ mod pull;
 mod push;
 mod repository;
 mod staging;
+mod stash;
 mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_stashes(path: String) -> Result<Vec<stash::Stash>, String> {
+    tauri::async_runtime::spawn_blocking(move || stash::read_stashes(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| format!("Impossibile leggere gli stash: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_stash_create(
+    path: String,
+    message: String,
+    paths: Option<Vec<String>>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        stash::create_stash(std::path::Path::new(&path), &message, paths)
+    })
+    .await
+    .map_err(|e| format!("Impossibile creare lo stash: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_stash_action(
+    path: String,
+    id: String,
+    action: String,
+) -> Result<stash::StashResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        stash::stash_action(std::path::Path::new(&path), &id, &action)
+    })
+    .await
+    .map_err(|e| format!("Impossibile completare l’operazione stash: {e}"))?
+}
 
 #[tauri::command]
 async fn repository_commit_details(
@@ -163,9 +197,16 @@ async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, S
 async fn repository_history(
     path: String,
     limit: Option<usize>,
+    show_tags: Option<bool>,
+    show_stashes: Option<bool>,
 ) -> Result<history::History, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        history::read_history(std::path::Path::new(&path), limit.unwrap_or(200))
+        history::read_visible_history(
+            std::path::Path::new(&path),
+            limit.unwrap_or(200),
+            show_tags.unwrap_or(true),
+            show_stashes.unwrap_or(true),
+        )
     })
     .await
     .map_err(|error| format!("Impossibile caricare la cronologia: {error}"))?
@@ -223,7 +264,10 @@ pub fn run() {
             repository_configure_pull_upstream,
             repository_pull,
             repository_push_info,
-            repository_push
+            repository_push,
+            repository_stashes,
+            repository_stash_create,
+            repository_stash_action
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

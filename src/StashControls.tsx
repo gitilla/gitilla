@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "./i18n";
+import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
+import { nextItemIndex } from "./keyboard";
+import type { WorktreeChanges } from "./worktree";
+import "./StashControls.css";
+
+export type Stash = { id: string; selector: string; message: string };
+type Action = "apply" | "pop" | "drop";
+type Prompt = { kind: "create"; paths: string[] | null } | { kind: "drop"; stash: Stash };
+
+export function StashList({ stashes, busy, loading, error, onAction, onRefresh, showStashes = true, onToggleStashes }: {
+  showStashes?: boolean; onToggleStashes?: () => void;
+  stashes: Stash[]; busy: boolean; loading: boolean; error: string;
+  onAction: (stash: Stash, action: Action) => void; onRefresh: () => void;
+}) {
+  const { t, message } = useI18n();
+  return <details className={`reference-section stash-section${showStashes ? "" : " graph-refs-hidden"}`} open onKeyDown={(event) => {
+    const entry = event.target instanceof Element ? event.target.closest<HTMLDetailsElement>(".stash-entry") : null;
+    if (!entry || !["Escape", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === "Escape") { entry.open = false; entry.querySelector<HTMLElement>("summary")?.focus(); return; }
+    entry.open = true;
+    const buttons = Array.from(entry.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+    const index = buttons.findIndex((button) => button === document.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : nextItemIndex(index, buttons.length, event.key === "ArrowUp");
+    buttons[next]?.focus();
+  }}>
+    <summary><Icon name="chevron-down" size={12} />{t("STASHES")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("Nascondi tutti gli stash") : t("Mostra tutti gli stash")} onToggle={onToggleStashes} />}</summary>
+    {loading && <p className="sidebar-empty" role="status">{t("Caricamento stash…")}</p>}
+    {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("Riprova")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("Nessuno stash")}</p>}
+    {stashes.map((stash) => <details className="stash-entry" key={stash.id} onContextMenu={(event) => {
+      event.preventDefault(); event.currentTarget.open = true;
+      const entry = event.currentTarget;
+      requestAnimationFrame(() => entry.querySelector<HTMLButtonElement>("button")?.focus());
+    }}>
+      <summary title={`${stash.selector} · ${stash.message}`}><Icon name="archive" size={14} /><span>{stash.message}</span><Icon name="chevron-down" size={12} /></summary>
+      <div className="stash-entry-actions" role="group" aria-label={t("Azioni stash {name}", { name: stash.message })}>
+        <small>{stash.selector} · {stash.id.slice(0, 7)}</small>
+        <button disabled={busy || loading} onClick={() => onAction(stash, "apply")} title={t("Applica le modifiche e conserva lo stash")}><Icon name="archive-restore" size={14} />{t("Apply Stash")}</button>
+        <button disabled={busy || loading} onClick={() => onAction(stash, "pop")} title={t("Applica e rimuovi lo stash solo se riesce")}><Icon name="archive-restore" size={14} />{t("Pop Stash")}</button>
+        <button className="stash-delete" disabled={busy || loading} onClick={() => onAction(stash, "drop")}><Icon name="x" size={14} />{t("Delete Stash")}</button>
+      </div>
+    </details>)}
+  </details>;
+}
+
+export default function useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes, onToggleStashes, operation, busy, onBusyChange, onRefresh, onWorktree }: {
+  showStashes: boolean; onToggleStashes: () => void;
+  repositoryPath: string; refreshRevision: number; changes: WorktreeChanges | null; bare: boolean;
+  operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void; onWorktree: () => void;
+}) {
+  const { t, message } = useI18n();
+  const [stashes, setStashes] = useState<Stash[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [summary, setSummary] = useState("");
+  const [pending, setPending] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const unavailable = busy || pending || loading;
+  const canCreate = !unavailable && !bare && !!changes && !changes.conflicts.length && !!(changes.staged.length + changes.unstaged.length);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setLoadError("");
+    invoke<Stash[]>("repository_stashes", { path: repositoryPath })
+      .then((result) => { if (active) setStashes(result); })
+      .catch((cause) => { if (active) setLoadError(String(cause)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [repositoryPath, refreshRevision]);
+  useEffect(() => {
+    if (prompt) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [prompt]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  function close() {
+    setPrompt(null); setError("");
+    requestAnimationFrame(() => { if (returnFocus.current?.isConnected) returnFocus.current.focus(); });
+  }
+  function open(next: Prompt) {
+    if (operation.current) return;
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSummary(""); setError(""); setNotice(""); setPrompt(next);
+  }
+  function create(paths: string[] | null) {
+    if (canCreate) open({ kind: "create", paths });
+  }
+  async function run(action: "create" | Action, stash?: Stash) {
+    if (operation.current) return;
+    operation.current = true; onBusyChange(true); setPending(true); setError(""); setNotice("");
+    try {
+      if (action === "create") {
+        if (prompt?.kind !== "create") return;
+        await invoke("repository_stash_create", { path: repositoryPath, message: summary.trim(), paths: prompt.paths });
+        setNotice(t("Stash creato."));
+      } else {
+        const result = await invoke<{ conflicts: boolean }>("repository_stash_action", { path: repositoryPath, id: stash!.id, action });
+        setNotice(result.conflicts ? t("Conflitti da risolvere: lo stash è stato conservato.") : action === "drop" ? t("Stash eliminato.") : action === "pop" ? t("Stash applicato e rimosso.") : t("Stash applicato e conservato."));
+      }
+      close();
+    } catch (cause) { setError(String(cause)); }
+    finally {
+      operation.current = false; onBusyChange(false); setPending(false);
+      if (action !== "drop") onWorktree();
+      onRefresh();
+    }
+  }
+  function act(stash: Stash, action: Action) {
+    if (unavailable || operation.current) return;
+    if (action === "drop") open({ kind: "drop", stash });
+    else void run(action, stash);
+  }
+  return {
+    create,
+    toolbar: <div className="stash-toolbar">
+      <button className="stash-trigger" disabled={!canCreate} onClick={() => create(null)} title={t("Salva tutte le modifiche in uno stash")}><Icon name="archive" /><span className="control-label">Stash</span></button>
+      <button className="stash-trigger" disabled={unavailable || bare || !stashes.length || !!loadError} onClick={() => act(stashes[0], "pop")} title={t("Applica e rimuovi lo stash più recente")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
+    </div>,
+    sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
+    dialogs: <>
+      {(notice || (error && !prompt)) && <div className={`stash-feedback${error ? " stash-failure" : ""}`} role={error ? "alert" : "status"}><span>{error ? message(error) : notice}</span><button className="icon-button" aria-label={t("Chiudi notifica stash")} onClick={() => { setError(""); setNotice(""); }}><Icon name="x" size={14} /></button></div>}
+      <dialog ref={dialog} className="stash-dialog" aria-labelledby="stash-dialog-title" onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
+        {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void run(prompt.kind === "create" ? "create" : "drop", prompt.kind === "drop" ? prompt.stash : undefined); }}>
+          <header><h2 id="stash-dialog-title"><Icon name="archive" />{prompt.kind === "create" ? t("Crea stash") : t("Elimina stash")}</h2><button type="button" className="icon-button" aria-label={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
+          {prompt.kind === "create" ? <>
+            <p>{prompt.paths ? t("Salva le modifiche dei {count} file selezionati e rimuovile dalla directory di lavoro.", { count: prompt.paths.length }) : t("Salva tutte le modifiche, inclusi i file non tracciati, e pulisci la directory di lavoro.")}</p>
+            {prompt.paths && <ul className="stash-paths">{prompt.paths.map((path) => <li key={path}>{path}</li>)}</ul>}
+            <label htmlFor="stash-message">{t("Messaggio stash (facoltativo)")}</label><input autoFocus id="stash-message" value={summary} disabled={pending} onChange={(event) => setSummary(event.target.value)} placeholder={t("WIP sul branch corrente")} />
+          </> : <><p>{t("Eliminare questo stash? Le modifiche salvate non saranno più disponibili nell’elenco.")}</p><blockquote>{prompt.stash.message}<small>{prompt.stash.selector} · {prompt.stash.id.slice(0, 7)}</small></blockquote></>}
+          {error && <div className="stash-dialog-error" role="alert">{message(error)}</div>}
+          <footer><button type="button" disabled={pending} onClick={close}>{t("Annulla")}</button><button className={prompt.kind === "drop" ? "stash-danger" : "primary"} disabled={pending} type="submit">{pending ? t("Operazione in corso…") : prompt.kind === "drop" ? t("Delete Stash") : t("Crea stash")}</button></footer>
+        </form>}
+      </dialog>
+    </>,
+  };
+}

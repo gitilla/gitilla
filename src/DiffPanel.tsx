@@ -18,8 +18,8 @@ function CodeCell({ line, side, syntax }: { line: DiffLine | null; side: "old" |
   return <><td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td><td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
 }
 
-export default function DiffPanel({ repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose }: {
-  repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: "inline" | "split"; onModeChange: (mode: "inline" | "split") => void; onClose: () => void;
+export default function DiffPanel({ repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize }: {
+  repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: "inline" | "split"; onModeChange: (mode: "inline" | "split") => void; onClose: () => void; maximized: boolean; onToggleMaximize: () => void;
 }) {
   const { t, message } = useI18n();
   const [diff, setDiff] = useState<FileDiff | null>(null);
@@ -42,7 +42,7 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
   const removals = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "removed").length, 0);
   const blocked = busy || !!error || !!diff?.binary || !!diff?.truncated;
   return <section className="diff-panel" aria-labelledby="diff-title" aria-busy={busy}>
-    <div className="diff-toolbar"><span className="diff-active-tab">Diff</span><WipButton label={t("File history")} /><WipButton label={t("Blame")} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div><WipButton label={t("Maximize diff")} icon="maximize-2" className="icon-only" /></div>
+    <div className="diff-toolbar"><span className="diff-active-tab">Diff</span><WipButton label={t("File history")} /><WipButton label={t("Blame")} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div><button className="diff-maximize icon-button" aria-label={maximized ? t("Restore diff") : t("Maximize diff")} title={maximized ? t("Restore diff") : t("Maximize diff")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button></div>
     <header className="diff-header"><Icon name="file" size={14} /><h2 id="diff-title" title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span><span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
     {diff?.originalPath && <div className="diff-notice">{t("Rinominato:")}{" "}<code>{diff.originalPath}</code> → <code>{diff.path}</code></div>}
     {diff?.conflict && <div className="diff-notice conflict-notice">{t("Conflitto non risolto: confronto tra la nostra versione e la directory di lavoro, inclusi gli eventuali marcatori di conflitto.")}</div>}

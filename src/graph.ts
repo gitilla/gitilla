@@ -1,5 +1,5 @@
 export type GraphNode = { id: string; parents: string[] };
-export type GraphRow = { lane: number; color: number; incoming: boolean; parents: { lane: number; color: number }[] };
+export type GraphRow = { lane: number; color: number; incoming: boolean; parents: { lane: number; via: number; color: number }[] };
 
 // Le corsie restano ferme tra righe: una convergenza libera la corsia senza spostare le altre.
 export function layoutGraph(nodes: GraphNode[]): { rows: GraphRow[]; lanes: number } {
@@ -20,9 +20,12 @@ export function layoutGraph(nodes: GraphNode[]): { rows: GraphRow[]; lanes: numb
     if (lane < 0) lane = allocate(node.id, nextColor++);
     const color = active[lane]!.color;
     const parents: GraphRow["parents"] = [];
-    active[lane] = null;
+    // Incoming branch lanes join at this commit, never at an earlier child row.
+    for (let index = 0; index < active.length; index++) {
+      if (active[index]?.id === node.id) active[index] = null;
+    }
     node.parents.forEach((id, index) => {
-      let parentLane = active.findIndex((item) => item?.id === id);
+      let parentLane = index === 0 ? -1 : active.findIndex((item) => item?.id === id);
       if (parentLane < 0) {
         const parentColor = index === 0 ? color : nextColor++;
         if (index === 0) {
@@ -32,11 +35,31 @@ export function layoutGraph(nodes: GraphNode[]): { rows: GraphRow[]; lanes: numb
           parentLane = allocate(id, parentColor);
         }
       }
-      parents.push({ lane: parentLane, color: active[parentLane]!.color });
+      parents.push({ lane: parentLane, via: parentLane, color: active[parentLane]!.color });
     });
     lanes = Math.max(lanes, lane + 1, active.length);
     rows.push({ lane, color, incoming, parents });
     while (active.length && active[active.length - 1] === null) active.pop();
   }
+  const positions = new Map(nodes.map((node, index) => [node.id, index]));
+  rows.forEach((row, index) => row.parents.forEach((parent, parentIndex) => {
+    const target = positions.get(nodes[index].parents[parentIndex]);
+    if (target !== undefined) parent.lane = rows[target].lane;
+  }));
   return { rows, lanes };
+}
+
+export function graphEdgePath(start: { x: number; y: number }, viaX: number, end: { x: number; y: number }, bend: number): string {
+  let path = `M ${start.x} ${start.y}`;
+  if (start.x !== viaX) path += ` C ${start.x} ${start.y + bend / 2}, ${viaX} ${start.y + bend / 2}, ${viaX} ${start.y + bend}`;
+  if (viaX !== end.x) return `${path} V ${end.y - bend} C ${viaX} ${end.y - bend / 2}, ${end.x} ${end.y - bend / 2}, ${end.x} ${end.y}`;
+  return `${path} V ${end.y}`;
+}
+
+export type GraphVisibility = { tags: boolean; stashes: boolean };
+export function readGraphVisibility(raw: string | null): GraphVisibility {
+  try {
+    const saved = JSON.parse(raw ?? "null");
+    return { tags: saved?.tags !== false, stashes: saved?.stashes !== false };
+  } catch { return { tags: true, stashes: true }; }
 }

@@ -1,7 +1,9 @@
 import { useI18n } from "./i18n";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { graphColumns, columnWidth, readGraphColumns, type GraphColumnId } from "./graphColumns";
 import { invoke } from "@tauri-apps/api/core";
-import { layoutGraph } from "./graph";
+import { graphEdgePath, layoutGraph, type GraphVisibility } from "./graph";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import "./HistoryGraph.css";
 import { Icon, WipButton } from "./WorkspaceControls";
@@ -18,15 +20,36 @@ const x = (lane: number) => 24 + lane * 28;
 
 function RefBadge({ reference }: { reference: GitRef }) {
   const { t } = useI18n();
-  const label = reference.kind === "tag" ? "Tag" : reference.kind === "remote" ? t("Remoto") : reference.kind === "head" ? "HEAD" : "Branch";
+  const label = reference.kind === "tag" ? "Tag" : reference.kind === "stash" ? "Stash" : reference.kind === "remote" ? t("Remoto") : reference.kind === "head" ? "HEAD" : "Branch";
   return <span className={`ref-badge ref-${reference.kind} ${reference.current ? "ref-current" : ""}`} title={`${label}: ${reference.name}${reference.current ? t(" · corrente") : ""}`}>
-    <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "remote" ? "cloud" : "git-branch"} size={11} />
+    <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "stash" ? "archive" : reference.kind === "remote" ? "cloud" : "git-branch"} size={11} />
     <span className="sr-only">{label}: </span>{reference.name}
   </span>;
 }
 
-export function CommitGraph({ history, selected, onSelect, onWorktree }: { history: History; selected: string | null; onSelect: (id: string) => void; onWorktree?: () => void }) {
+export function CommitGraph({ history, selected, onSelect, onWorktree, showTags = true, showStashes = true, repositoryPath = "" }: { repositoryPath?: string; showTags?: boolean; showStashes?: boolean; history: History; selected: string | null; onSelect: (id: string) => void; onWorktree?: () => void }) {
   const { t, locale } = useI18n();
+  const [columns, setColumns] = useState(() => {
+    try { return readGraphColumns(localStorage.getItem(`gitilla.graphColumns:${repositoryPath}`)); }
+    catch { return readGraphColumns(null); }
+  });
+  const [columnMenu, setColumnMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLTableSectionElement>(null);
+  const resize = useRef<{ id: GraphColumnId; x: number; width: number } | null>(null);
+  const closeColumnMenu = () => { setColumnMenu(null); headerRef.current?.querySelector<HTMLElement>("th")?.focus(); };
+  useEffect(() => {
+    try { localStorage.setItem(`gitilla.graphColumns:${repositoryPath}`, JSON.stringify(columns)); }
+    catch { /* Column controls also work without storage. */ }
+  }, [columns, repositoryPath]);
+  useEffect(() => {
+    if (!columnMenu) return;
+    menuRef.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus();
+    const close = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setColumnMenu(null); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [columnMenu]);
+  const visible = graphColumns.filter((column) => columns[column.id].visible);
   const dateFormat = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
   const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
   const wip = history.wip;
@@ -39,11 +62,13 @@ export function CommitGraph({ history, selected, onSelect, onWorktree }: { histo
   const refsByTarget = new Map<string, GitRef[]>();
   const currentBranchTarget = history.refs.find((reference) => reference.kind === "local" && reference.current)?.target;
   for (const reference of history.refs) {
+    if ((reference.kind === "tag" && !showTags) || (reference.kind === "stash" && !showStashes)) continue;
     if (reference.kind === "head" && reference.target === currentBranchTarget) continue;
     const refs = refsByTarget.get(reference.target) ?? [];
     refs.push(reference);
     refsByTarget.set(reference.target, refs);
   }
+  const stashIds = new Set(history.refs.filter((reference) => reference.kind === "stash").map((reference) => reference.target));
   const graphWidth = Math.max(100, x(layout.lanes - 1) + 20);
   const positions = new Map(nodes.map((node, index) => [node.id, index]));
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={nodes.length * rowHeight}>
@@ -55,18 +80,26 @@ export function CommitGraph({ history, selected, onSelect, onWorktree }: { histo
       const startY = index * rowHeight + rowHeight / 2;
       const endRow = positions.get(node.parents[parentIndex]);
       const endY = endRow === undefined ? nodes.length * rowHeight : endRow * rowHeight + rowHeight / 2;
-      const bendY = startY + rowHeight / 4;
-      const path = startX === endX ? `M ${startX} ${startY} V ${endY}` : `M ${startX} ${startY} C ${startX} ${bendY}, ${endX} ${bendY}, ${endX} ${startY + rowHeight / 2} V ${endY}`;
-      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={colors[parent.color % colors.length]} strokeWidth="2" fill="none" strokeDasharray={node.id === "work-in-progress" ? "4 4" : undefined} />;
+      const path = graphEdgePath({ x: startX, y: startY }, x(parent.via), { x: endX, y: endY }, rowHeight / 2);
+      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={colors[parent.color % colors.length]} strokeWidth="2" fill="none" strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
     }))}
     {nodes.map((node, index) => {
       const row = layout.rows[index];
       const isWip = node.id === "work-in-progress";
+      if (stashIds.has(node.id)) return <g key={node.id} className="graph-stash-node" transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer" }} onClick={() => onSelect(node.id)}>
+        <title>Stash</title>
+        <rect x="-11" y="-11" width="22" height="22" rx="1" fill="var(--bg)" stroke={colors[row.color % colors.length]} strokeWidth="2" strokeDasharray="1 3" strokeLinecap="round" />
+        <path d="M-7 0l3-4h8l3 4v5H-7Zm0 0h4l1 2h4l1-2h4" fill="none" stroke={colors[row.color % colors.length]} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+      </g>;
       return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "#10131b" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={() => isWip ? onWorktree?.() : onSelect(node.id)} />;
     })}
   </svg>;
 
   return <>
+    {columnMenu && createPortal(<div ref={menuRef} className="graph-column-menu" role="dialog" aria-label={t("Colonne del grafo")} style={{ left: columnMenu.x, top: columnMenu.y }} onKeyDown={(event) => {
+      event.stopPropagation();
+      if (event.key === "Escape") { event.preventDefault(); closeColumnMenu(); }
+    }}><strong>{t("Colonne del grafo")}</strong>{graphColumns.map((column) => <label key={column.id}><input type="checkbox" checked={columns[column.id].visible} disabled={column.id === "commit"} onChange={(event) => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], visible: event.target.checked } }))} />{t(column.label)}</label>)}<button onClick={() => setColumns(readGraphColumns(null))}>{t("Ripristina colonne")}</button><button onClick={closeColumnMenu}>{t("Chiudi")}</button></div>, document.body)}
     {nodes.length ? <div className="graph-scroll" role="region" aria-label={t("Grafo della cronologia")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey || !history.commits.length) return;
       const key = event.key.toLowerCase();
@@ -81,9 +114,37 @@ export function CommitGraph({ history, selected, onSelect, onWorktree }: { histo
       const button = event.currentTarget.querySelectorAll<HTMLButtonElement>(".commit-select:not(.wip-select)")[next];
       button?.focus({ preventScroll: true }); button?.scrollIntoView({ block: "nearest" });
     }}>
-      <table className="commit-table">
+      <table className="commit-table" style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
+        <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
         <caption className="sr-only">{t("Commit in ordine topologico, con branch, tag e collegamenti ai genitori.")}</caption>
-        <thead><tr><th scope="col" className="graph-column" style={{ width: graphWidth + 16 }}>{t("Graph")}</th><th scope="col">Commit</th><th scope="col" className="commit-author-column">{t("Author")}</th><th scope="col" className="commit-sha-column">SHA</th><th scope="col" className="commit-date-column">{t("When")}</th></tr></thead>
+        <thead ref={headerRef} onContextMenu={(event) => {
+          event.preventDefault(); setColumnMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 330)) });
+        }}><tr>{visible.map((column) => <th key={column.id} scope="col" data-column={column.id} tabIndex={0} onKeyDown={(event) => {
+          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+            event.preventDefault(); event.stopPropagation(); const bounds = event.currentTarget.getBoundingClientRect();
+            setColumnMenu({ x: Math.max(8, Math.min(bounds.left, window.innerWidth - 240)), y: Math.max(8, Math.min(bounds.bottom, window.innerHeight - 330)) });
+          }
+        }}>{t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("Ridimensiona colonna {name}", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault(); event.stopPropagation();
+          const widths = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th")).map((cell) => [cell.dataset.column as GraphColumnId, cell.getBoundingClientRect().width] as const);
+          setColumns((current) => {
+            const next = { ...current };
+            for (const [id, width] of widths) next[id] = { ...next[id], width: columnWidth(id, width) };
+            return next;
+          });
+          resize.current = { id: column.id, x: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width };
+          event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.focus();
+        }} onPointerMove={(event) => {
+          const drag = resize.current; if (!drag) return;
+          const width = columnWidth(drag.id, drag.width + event.clientX - drag.x);
+          setColumns((current) => ({ ...current, [drag.id]: { ...current[drag.id], width } }));
+        }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onLostPointerCapture={() => { resize.current = null; }} onKeyDown={(event) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault(); event.stopPropagation();
+          const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, columns[column.id].width + (event.key === "ArrowLeft" ? -10 : 10));
+          setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width } }));
+        }} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.width } }))} /></th>)}</tr></thead>
         <tbody>{nodes.map((node, index) => {
           const isWip = node.id === "work-in-progress";
           const commit = isWip ? null : history.commits[index - (dirty ? 1 : 0)];
@@ -92,11 +153,11 @@ export function CommitGraph({ history, selected, onSelect, onWorktree }: { histo
               if (isWip) onWorktree?.(); else onSelect(node.id);
             }
           }}>
-            {index === 0 && <td className="graph-cell" rowSpan={nodes.length}>{graphSvg}</td>}
+            {columns.graph.visible && index === 0 && <td className="graph-cell" rowSpan={nodes.length}>{graphSvg}</td>}
             <td>{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={selected === null}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={() => onSelect(node.id)} aria-pressed={selected === node.id} title={commit!.subject}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} />)}<span className="commit-message">{commit!.subject || t("(senza messaggio)")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>
-            <td className="commit-author-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>
-            <td className="commit-sha-column"><code className="commit-sha" title={commit?.id}>{commit?.id.slice(0, 7) ?? "—"}</code></td>
-            <td className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? dateFormat.format(new Date(commit.timestamp * 1000)) : t("now")}</div></td>
+            {columns.author.visible && <td className="commit-author-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>}
+            {columns.sha.visible && <td className="commit-sha-column"><code className="commit-sha" title={commit?.id}>{commit?.id.slice(0, 7) ?? "—"}</code></td>}
+            {columns.date.visible && <td className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? dateFormat.format(new Date(commit.timestamp * 1000)) : t("now")}</div></td>}
           </tr>;
         })}</tbody>
       </table>
@@ -104,7 +165,25 @@ export function CommitGraph({ history, selected, onSelect, onWorktree }: { histo
   </>;
 }
 
-export default function HistoryGraph({ repositoryPath, refreshRevision, onRefresh, onHistory, selected, onSelect, onWorktree }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; selected: string | null; onSelect: (id: string) => void; onWorktree: () => void }) {
+export function GraphOptions({ visibility, onChange }: { visibility: GraphVisibility; onChange: (value: GraphVisibility) => void }) {
+  const { t } = useI18n();
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: PointerEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  return <details ref={menu} className="graph-options" onKeyDown={(event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") { event.preventDefault(); menu.current!.open = false; menu.current?.querySelector<HTMLElement>("summary")?.focus(); }
+  }}><summary aria-label={t("History options")} title={t("History options")}><Icon name="ellipsis" /></summary><fieldset aria-label={t("Visibilità nel grafo")}>
+    <legend>{t("Visibilità nel grafo")}</legend>
+    <label><input type="checkbox" checked={visibility.tags} onChange={(event) => onChange({ ...visibility, tags: event.target.checked })} />{t("Mostra tutti i tag")}</label>
+    <label><input type="checkbox" checked={visibility.stashes} onChange={(event) => onChange({ ...visibility, stashes: event.target.checked })} />{t("Mostra tutti gli stash")}</label>
+  </fieldset></details>;
+}
+
+export default function HistoryGraph({ repositoryPath, refreshRevision, onRefresh, onHistory, selected, onSelect, onWorktree, visibility, onVisibilityChange }: { visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; selected: string | null; onSelect: (id: string) => void; onWorktree: () => void }) {
   const { t, message } = useI18n();
   const [snapshot, setSnapshot] = useState<{ path: string; history: History } | null>(null);
   const [limit, setLimit] = useState(200);
@@ -117,7 +196,7 @@ export default function HistoryGraph({ repositoryPath, refreshRevision, onRefres
     const id = ++request.current;
     setBusy(true);
     setError("");
-    invoke<History>("repository_history", { path: repositoryPath, limit })
+    invoke<History>("repository_history", { path: repositoryPath, limit, showTags: visibility.tags, showStashes: visibility.stashes })
       .then((result) => {
         if (id === request.current) {
           setSnapshot({ path: repositoryPath, history: result });
@@ -127,13 +206,13 @@ export default function HistoryGraph({ repositoryPath, refreshRevision, onRefres
       .catch((cause) => { if (id === request.current) setError(String(cause)); })
       .finally(() => { if (id === request.current) setBusy(false); });
     return () => { ++request.current; };
-  }, [repositoryPath, limit, refreshRevision, onHistory]);
+  }, [repositoryPath, limit, refreshRevision, onHistory, visibility.tags, visibility.stashes]);
 
   return <section className="history-panel" aria-labelledby="history-title" aria-busy={busy}>
-    <div className="history-toolbar"><h2 id="history-title">{t("Commit graph")}</h2><span className="all-branches-badge">{t("All branches")}</span><div className="toolbar-spacer" /><WipButton label={t("Filter commits")} icon="list-filter" className="filter-commits" /><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("Aggiorna cronologia")} title={t("Aggiorna cronologia")}><Icon name="refresh-cw" /></button><WipButton label={t("History options")} icon="ellipsis" className="icon-only" /></div>
+    <div className="history-toolbar"><h2 id="history-title">{t("Commit graph")}</h2><span className="all-branches-badge">{t("All branches")}</span><div className="toolbar-spacer" /><WipButton label={t("Filter commits")} icon="list-filter" className="filter-commits" /><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("Aggiorna cronologia")} title={t("Aggiorna cronologia")}><Icon name="refresh-cw" /></button><GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>
     {error && <div className="error" role="alert"><strong>{history ? t("Cronologia non aggiornata") : t("Impossibile caricare la cronologia")}</strong><p>{message(error)}</p></div>}
-    {history ? <CommitGraph history={history} selected={selected} onSelect={onSelect} onWorktree={onWorktree} /> : <p className="history-empty" role="status">{busy ? t("Lettura dei commit e dei riferimenti…") : t("Riprova con Aggiorna.")}</p>}
-    {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("commits ·")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("local branches")}</span><span>{t("Topological order")}</span></div>}
+    {history ? <CommitGraph key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} history={history} selected={selected} onSelect={onSelect} onWorktree={onWorktree} /> : <p className="history-empty" role="status">{busy ? t("Lettura dei commit e dei riferimenti…") : t("Riprova con Aggiorna.")}</p>}
+    {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("commits ·")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("local branches")}</span><span>{t("Date order · children first")}</span></div>}
     {history?.hasMore && <div className="graph-pagination"><span>{t("La cronologia continua oltre i commit caricati.")}</span>{limit < 2000 ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 200, 2000))}>{t("Carica altri commit")}</button> : <span>{t("Mostrati i primi 2000 commit.")}</span>}</div>}
   </section>;
 }
