@@ -432,19 +432,57 @@ test('merged workspace retains active amend and branch creation with stash and t
 });
 
 test('cherry-pick preview lists the exact commit order and target branch', async () => {
-  const { CherryPickDialog, CherryPickProgress } = await server.ssrLoadModule('/src/CherryPickControls.tsx');
-  const request = { commits: [{ id: 'a'.repeat(40), subject: 'First selected' }, { id: 'b'.repeat(40), subject: 'Second selected' }], branch: 'feature/target', head: 'c'.repeat(40) };
-  const html = renderToStaticMarkup(createElement(CherryPickDialog, { request, busy: false, error: '', onClose() {}, onSubmit() {} }));
+  const { CommitOperationDialog, CommitOperationProgress } = await server.ssrLoadModule('/src/CommitOperationControls.tsx');
+  const request = { kind: 'cherry-pick', commits: [{ id: 'a'.repeat(40), subject: 'First selected' }, { id: 'b'.repeat(40), subject: 'Second selected' }], branch: 'feature/target', head: 'c'.repeat(40) };
+  const html = renderToStaticMarkup(createElement(CommitOperationDialog, { request, busy: false, error: '', onClose() {}, onSubmit() {} }));
   assert.match(html, /Cherry-pick su feature\/target/);
   assert.ok(html.indexOf('First selected') < html.indexOf('Second selected'));
   assert.match(html, /aaaaaaa/);
   assert.match(html, /bbbbbbb/);
   assert.match(html, /class="primary">Cherry-pick/);
-  const progress = renderToStaticMarkup(createElement(CherryPickProgress, { state: { active: true, conflicts: 1, detail: '' }, busy: false, onAction() {}, onWorktree() {} }));
+  const progress = renderToStaticMarkup(createElement(CommitOperationProgress, { state: { active: true, conflicts: 1, detail: '' }, busy: false, onAction() {}, onWorktree() {} }));
   assert.match(progress, /disabled="">Continua/);
   assert.match(progress, /Salta commit/);
   assert.match(progress, /Annulla cherry-pick/);
   assert.match(progress, /risolvili nell’app/);
+});
+
+test('revert preview identifies the commit and requires explicit mainline choice for merges', async () => {
+  const { CommitOperationDialog, CommitOperationProgress } = await server.ssrLoadModule('/src/CommitOperationControls.tsx');
+  const { I18nProvider, localizeMessage } = await server.ssrLoadModule('/src/i18n.tsx');
+  const request = { kind: 'revert', commits: [{ id: 'a'.repeat(40), parents: ['b'.repeat(40)], subject: 'Undo <script> è' }], branch: 'feature/target', head: 'c'.repeat(40) };
+  const props = { request, busy: false, error: '', onClose() {}, onSubmit() {} };
+  const render = (props, language = 'it') => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CommitOperationDialog, props)));
+  const html = render(props);
+  assert.match(html, /Revert su feature\/target/);
+  assert.match(html, /Undo &lt;script&gt; è/);
+  assert.match(html, /cronologia esistente resta invariata/);
+  assert.match(html, /class="primary">Revert commit/);
+  assert.doesNotMatch(html, /<select/);
+  const merge = render({ ...props, request: { ...request, commits: [{ ...request.commits[0], parents: ['b'.repeat(40), 'c'.repeat(40)] }] } });
+  assert.match(merge, /<select required=""/);
+  assert.match(merge, /value="" selected="">Scegli un genitore/);
+  assert.match(merge, /Genitore 1 · bbbbbbb/);
+  assert.match(merge, /Genitore 2 · ccccccc/);
+  assert.match(merge, /class="primary" disabled="">Revert commit/);
+  assert.match(render(props, 'en'), /A new commit will undo/);
+  const progress = renderToStaticMarkup(createElement(CommitOperationProgress, { state: { kind: 'revert', active: true, conflicts: 1, detail: '' }, busy: false, onAction() {}, onWorktree() {} }));
+  assert.match(progress, /aria-label="Revert in corso"/);
+  assert.match(progress, /disabled="">Continua/);
+  assert.match(progress, /Salta commit/);
+  assert.match(progress, /Annulla revert/);
+  assert.doesNotMatch(progress, /Annulla cherry-pick/);
+  assert.equal(localizeMessage('en', 'Il branch o HEAD è cambiato. Riapri Revert e riprova.'), 'The branch or HEAD changed. Reopen Revert and try again.');
+  assert.equal(localizeMessage('en', 'Revert non completato: fatal: hook è'), 'Revert did not complete: fatal: hook è');
+});
+
+test('revert alone exposes commit menus without adding them to WIP or stashes', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const id = 'a'.repeat(40), stash = 'b'.repeat(40);
+  const history = { commits: [{ id, parents: [], subject: 'Commit', author: 'Test', timestamp: 1780000000 }, { id: stash, parents: [id], subject: 'Stash', author: 'Test', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onRevert() {} }));
+  assert.equal((html.match(/aria-haspopup="menu"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /wip-select[^>]*aria-haspopup/);
 });
 
 test('conflict resolver exposes current and incoming line choices and a whole-file entry point', async () => {
