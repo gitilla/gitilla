@@ -17,7 +17,7 @@
 .pull-default-dot { display: inline-block; flex-shrink: 0; width: 13px; height: 13px; padding: 3px; border: 1px solid currentColor; border-radius: 50%; }
 .pull-default-dot.checked::after { content: ''; display: block; width: 100%; height: 100%; background: currentColor; border-radius: 50%; }
 .pull-menu p { margin: 8px 10px 5px; color: var(--muted); font-size: 10px; line-height: 1.5; }
-.pull-feedback { position: fixed; z-index: 45; top: 125px; right: 24px; display: flex; align-items: flex-start; gap: 10px; max-width: min(520px, calc(100vw - 48px)); padding: 12px; border: 1px solid #35665b; border-radius: 6px; background: var(--selected); color: var(--text); font-size: 12px; overflow-wrap: anywhere; box-shadow: 0 4px 16px #0005; }
+.pull-feedback { position: fixed; z-index: 45; top: 125px; right: 24px; display: flex; align-items: flex-start; gap: 10px; max-width: min(520px, calc(100vw - 48px)); padding: 12px; border: 1px solid var(--accent-border); border-radius: 6px; background: var(--selected); color: var(--text); font-size: 12px; overflow-wrap: anywhere; box-shadow: 0 4px 16px #0005; }
 .pull-feedback p { max-height: 220px; overflow: auto; margin: 6px 0 0; white-space: pre-wrap; }
 .pull-feedback > .icon-button { flex-shrink: 0; }
 .pull-failure { border-color: var(--red); background: var(--raised); }

@@ -13,7 +13,7 @@ export type GitRef = { name: string; kind: string; target: string; current: bool
 export type WorkInProgress = { staged: number; unstaged: number; untracked: number; conflicts: number; parent: string | null };
 export type History = { commits: Commit[]; refs: GitRef[]; wip: WorkInProgress | null; hasMore: boolean };
 
-const colors = ["#56d8ba", "#b09aff", "#74adff", "#f3c178", "#ff8797", "#7ed4ed", "#b7dc87"];
+const colors = ["var(--accent)", "var(--purple)", "var(--blue)", "var(--yellow)", "var(--red)", "var(--cyan)", "var(--green)"];
 const rowHeight = 34;
 const x = (lane: number) => 24 + lane * 28;
 
@@ -72,8 +72,8 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, showTags 
   const graphWidth = Math.max(100, x(layout.lanes - 1) + 20);
   const positions = new Map(nodes.map((node, index) => [node.id, index]));
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={nodes.length * rowHeight}>
-    {selected && positions.has(selected) && <rect x="0" y={positions.get(selected)! * rowHeight} width={graphWidth} height={rowHeight} fill="#203d3c" />}
-    {dirty && <rect x="0" y="0" width={graphWidth} height={rowHeight} fill="#1c3434" />}
+    {selected && positions.has(selected) && <rect x="0" y={positions.get(selected)! * rowHeight} width={graphWidth} height={rowHeight} fill="var(--selected)" />}
+    {dirty && <rect x="0" y="0" width={graphWidth} height={rowHeight} fill="var(--selected)" />}
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
       const startX = x(layout.rows[index].lane);
       const endX = x(parent.lane);
@@ -91,7 +91,7 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, showTags 
         <rect x="-11" y="-11" width="22" height="22" rx="1" fill="var(--bg)" stroke={colors[row.color % colors.length]} strokeWidth="2" strokeDasharray="1 3" strokeLinecap="round" />
         <path d="M-7 0l3-4h8l3 4v5H-7Zm0 0h4l1 2h4l1-2h4" fill="none" stroke={colors[row.color % colors.length]} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
       </g>;
-      return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "#10131b" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={() => isWip ? onWorktree?.() : onSelect(node.id)} />;
+      return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "var(--bg)" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={() => isWip ? onWorktree?.() : onSelect(node.id)} />;
     })}
   </svg>;
 

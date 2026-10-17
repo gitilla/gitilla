@@ -15,7 +15,7 @@
 .navigation-rail .icon-button, .navigation-rail .wip-control button { width: 100%; height: 100%; justify-content: center; padding: 0; background: transparent; border: 0; }
 .navigation-rail .rail-active { color: var(--accent); background: var(--selected); }
 .navigation-rail .keyboard-help-trigger { padding: 0; width: 30px; height: 30px; color: var(--muted); border: 0; border-radius: 50%; background: transparent; }
-.navigation-rail .account-control { width: 30px; height: 30px; background: #343d56; border-radius: 50%; }
+.navigation-rail .account-control { width: 30px; height: 30px; background: var(--border); border-radius: 50%; }
 .repository-sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); padding: 16px 12px; }
 .sidebar-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 12px 14px; color: var(--muted); font-size: 11px; letter-spacing: .5px; }

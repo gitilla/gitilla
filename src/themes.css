@@ -1,0 +1,20 @@
+:root {
+  --green: #83c898; --yellow: #f3c178; --orange: #f5b780; --cyan: #7ed4ed; --on-accent: #10131b;
+  --chrome: color-mix(in srgb, var(--bg) 70%, var(--panel));
+  --selected: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  --hover: color-mix(in srgb, var(--text) 9%, var(--raised));
+  --accent-hover: color-mix(in srgb, var(--accent) 85%, var(--text));
+  --accent-border: color-mix(in srgb, var(--accent) 40%, var(--border));
+  --red-bg: color-mix(in srgb, var(--red) 13%, var(--bg));
+  --red-border: color-mix(in srgb, var(--red) 45%, var(--border));
+  --green-bg: color-mix(in srgb, var(--green) 13%, var(--bg));
+  --yellow-bg: color-mix(in srgb, var(--yellow) 13%, var(--bg));
+  --purple-bg: color-mix(in srgb, var(--purple) 13%, var(--bg));
+  --purple-border: color-mix(in srgb, var(--purple) 40%, var(--border));
+  --blue-bg: color-mix(in srgb, var(--blue) 13%, var(--bg));
+  --danger: color-mix(in srgb, var(--red) 65%, #820020);
+}
+.primary, .create-commit { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.primary:hover:enabled, .create-commit:hover:enabled { background: var(--accent-hover); }
+input, textarea, select { color: var(--text); background-color: var(--bg); border-color: var(--border); }
+.stash-danger { color: #fff; }

@@ -7,7 +7,7 @@
 .graph-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .graph-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .commit-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 12px; text-align: left; }
-.commit-table thead { position: sticky; top: 0; z-index: 1; background: #141923; }
+.commit-table thead { position: sticky; top: 0; z-index: 1; background: var(--chrome); }
 .commit-table th { height: 30px; padding: 0 6px; color: var(--muted); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; white-space: nowrap; }
 .commit-table .graph-column { width: 116px; padding-left: 16px; }
 .commit-table .commit-author-column { width: 100px; }
@@ -17,11 +17,11 @@
 .commit-table .graph-cell { padding: 0 0 0 16px; vertical-align: top; }
 .graph-cell svg { display: block; }
 .commit-table .selected-commit td:not(.graph-cell) { background: var(--selected); }
-.commit-table .wip-row td:not(.graph-cell) { background: #1c3434; }
-.ref-badge { display: inline-flex; flex: 0 1 auto; max-width: 160px; gap: 4px; align-items: center; padding: 3px 7px; border-radius: 4px; background: #302843; color: var(--purple); font-size: 11px; line-height: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-table .wip-row td:not(.graph-cell) { background: var(--selected); }
+.ref-badge { display: inline-flex; flex: 0 1 auto; max-width: 160px; gap: 4px; align-items: center; padding: 3px 7px; border-radius: 4px; background: var(--purple-bg); color: var(--purple); font-size: 11px; line-height: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-badge .icon { flex-shrink: 0; }
-.ref-tag { color: #f7d6a5; background: #483a29; }
-.ref-remote { color: var(--blue); background: #23334e; }
+.ref-tag { color: var(--yellow); background: var(--yellow-bg); }
+.ref-remote { color: var(--blue); background: var(--blue-bg); }
 .ref-head, .ref-current { color: var(--accent); background: var(--selected); }
 .commit-subject { display: flex; align-items: center; gap: 8px; height: 34px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .commit-select { width: 100%; text-align: left; font-weight: 400; padding: 0; border: none; border-radius: 0; background: transparent; color: var(--text); font-size: 12px; }
@@ -29,7 +29,7 @@
 .commit-select:focus-visible { outline-offset: -2px; }
 .commit-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .merge-label { margin-left: auto; font-size: 9px; color: var(--muted); }
-.wip-badge { font-size: 11px; border-radius: 4px; padding: 3px 7px; color: var(--accent); background: #254c44; }
+.wip-badge { font-size: 11px; border-radius: 4px; padding: 3px 7px; color: var(--accent); background: var(--selected); }
 .commit-author { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 11px; }
 .commit-date { white-space: nowrap; color: var(--muted); font-size: 10px; }
 .commit-sha { color: var(--muted); font-size: 11px; }
@@ -56,7 +56,7 @@
 .graph-options legend { padding: 0 5px; color: var(--muted); font-size: 11px; background: var(--raised); }
 .graph-options label { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; font-size: 12px; }
 .graph-options input { width: 14px; height: 14px; padding: 0; margin: 0; accent-color: var(--accent); }
-.ref-stash { border-color: #b09aff66; color: var(--purple); background: #b09aff18; }
+.ref-stash { border-color: var(--purple-border); color: var(--purple); background: var(--purple-bg); }
 .workspace-history:has(.graph-options[open]) { position: relative; z-index: 3; overflow: visible; }
 .history-panel:has(.graph-options[open]) { overflow: visible; }
 

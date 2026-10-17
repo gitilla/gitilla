@@ -440,5 +440,11 @@
   "Visibilità nel grafo": "Visibilità nel grafo",
   "Colonne del grafo": "Colonne del grafo",
   "Ripristina colonne": "Ripristina colonne",
-  "Ridimensiona colonna {name}": "Ridimensiona colonna {name}"
+  "Ridimensiona colonna {name}": "Ridimensiona colonna {name}",
+  "Tema dell’app": "Tema dell’app",
+  "Il tema si applica subito e viene ricordato su questo dispositivo.": "Il tema si applica subito e viene ricordato su questo dispositivo.",
+  "Chiaro": "Chiaro",
+  "Scuro": "Scuro",
+  "Chiudi impostazioni": "Chiudi impostazioni",
+  "Altezza riquadro commit e stash": "Altezza riquadro commit e stash"
 }

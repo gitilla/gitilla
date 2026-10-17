@@ -15,7 +15,7 @@ import CommitDetailsPanel from "./CommitDetailsPanel";
 import useStashes from "./StashControls";
 import "./RepositoryWorkspace.css";
 
-export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen }: { repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
+export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings }: { onSettings?: () => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
   const { t } = useI18n();
   const [visibility, setVisibility] = useState(() => {
     try { return readGraphVisibility(localStorage.getItem(`gitilla.graphVisibility:${repositoryPath}`)); }
@@ -119,7 +119,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
         <button className="icon-button rail-active" onClick={focusGraph} title={t("Commit graph")} aria-label={t("Commit graph")}><Icon name="git-fork" size={20} /></button>
         <button className="icon-button sidebar-toggle" onClick={() => setSidebarOpen((value) => !value)} title={t("Repository sidebar")} aria-label={t("Repository sidebar")} aria-expanded={sidebarOpen}><Icon name="folders" size={20} /></button>
         <WipButton label={t("Pull requests")} icon="git-pull-request" className="icon-only" /><WipButton label={t("Workflows")} icon="workflow" className="icon-only" />
-        <div className="rail-spacer" /><KeyboardHelp /><WipButton label={t("Settings")} icon="settings-2" className="icon-only" /><WipButton label={t("Account")} icon="user-round" className="icon-only account-control" />
+        <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={onSettings} aria-label={t("Settings")} title={t("Settings")}><Icon name="settings-2" /></button><WipButton label={t("Account")} icon="user-round" className="icon-only account-control" />
       </nav>
       <aside className="repository-sidebar" aria-label={t("Riferimenti repository")}>
         <div className="sidebar-scroll">

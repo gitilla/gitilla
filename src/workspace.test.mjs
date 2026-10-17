@@ -276,3 +276,68 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
     else delete globalThis.localStorage;
   }
 });
+
+test('theme choices expose seven palettes and apply all colors including light mode', async () => {
+  const { themes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
+  const { ThemeChoices } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  assert.equal(themes.length, 7);
+  assert.equal(new Set(themes.map(theme => theme.id)).size, 7);
+  for (const value of [null, '', 'missing', '__proto__']) assert.equal(resolveTheme(value), 'gitilla');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map(), root = { dataset: {}, style: { setProperty(key, value) { values.set(key, value); } } };
+  try {
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { return 'nord'; } } });
+    assert.equal(savedTheme(), 'nord');
+    for (const theme of themes) {
+      applyTheme(theme.id);
+      assert.equal(root.dataset.theme, theme.id);
+      assert.equal(root.style.colorScheme, theme.mode);
+      for (const key of ['bg', 'panel', 'raised', 'border', 'text', 'muted', 'accent', 'purple', 'blue', 'red', 'green', 'yellow', 'cyan', 'orange']) {
+        assert.match(theme[key], /^#[a-f0-9]{6}$/i);
+        assert.equal(values.get(`--${key}`), theme[key]);
+      }
+      assert.equal(values.get('--on-accent'), theme.mode === 'light' ? '#ffffff' : theme.bg);
+      const html = renderToStaticMarkup(createElement(ThemeChoices, { selected: theme.id, onChange() {} }));
+      assert.equal((html.match(/type="radio"/g) ?? []).length, 7);
+      assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+      assert(html.includes(theme.name));
+      assert.match(html, /name="app-theme"/);
+    }
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { throw new Error('blocked'); } } });
+    assert.equal(savedTheme(), 'gitilla');
+  } finally {
+    for (const [key, value] of [['document', descriptor], ['localStorage', storage]]) {
+      if (value) Object.defineProperty(globalThis, key, value); else delete globalThis[key];
+    }
+  }
+});
+
+test('theme text and primary actions keep readable contrast in every palette', async () => {
+  const { themes } = await server.ssrLoadModule('/src/themes.ts');
+  const luminance = hex => {
+    const channels = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  };
+  const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+  for (const theme of themes) {
+    for (const background of [theme.bg, theme.panel]) {
+      assert(contrast(theme.text, background) >= 4.5, `${theme.id}: text contrast`);
+      assert(contrast(theme.muted, background) >= 4.5, `${theme.id}: secondary text contrast`);
+    }
+    assert(contrast(theme.mode === 'light' ? '#ffffff' : theme.bg, theme.accent) >= 4.5, `${theme.id}: primary action contrast`);
+  }
+});
+
+test('commit composer has a keyboard accessible resize handle without remounting the form', async () => {
+  const { default: WorktreePanel } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
+  const html = renderToStaticMarkup(createElement(WorktreePanel, {
+    repositoryPath: '/example', refreshRevision: 0, onRefresh() {}, selection: null, setSelection() {}, branch: 'feat/example', onChanges() {},
+    operation: { current: false }, externalBusy: false, onBusyChange() {}, onStash() {},
+  }));
+  assert.match(html, /--composer-size:42%/);
+  assert.match(html, /class="workspace-resizer commit-composer-resizer" role="separator" aria-label="Altezza riquadro commit e stash" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="70" aria-valuenow="42" aria-valuetext="42%" tabindex="0"/);
+  assert.equal((html.match(/class="commit-form"/g) ?? []).length, 1);
+  assert.match(html, /Commit su feat\/example/);
+});

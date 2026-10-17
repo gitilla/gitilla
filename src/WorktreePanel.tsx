@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { buildFileTree, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import CommitForm from "./CommitForm";
+import ResizeHandle from "./ResizeHandle";
 import { Icon } from "./WorkspaceControls";
 import useFileMotion from "./useFileMotion";
 import "./WorktreePanel.css";
@@ -89,6 +90,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
+  const [composerSize, setComposerSize] = useState(42);
   const [split, setSplit] = useState(50);
   const resizing = useRef<{ y: number; first: number; total: number } | null>(null);
   const resizeTo = (value: number) => setSplit(Math.max(20, Math.min(80, value)));
@@ -175,7 +177,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
 
-  return <aside ref={panel} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("Modifiche locali")} aria-busy={busy || mutating || committing || externalBusy} onContextMenu={(event) => {
+  return <aside ref={panel} style={{ "--composer-size": `${composerSize}%` } as CSSProperties} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("Modifiche locali")} aria-busy={busy || mutating || committing || externalBusy} onContextMenu={(event) => {
     const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
     if (!row || row.dataset.fileGroup === "conflicts" || busy || externalBusy || conflict) return;
     event.preventDefault();
@@ -244,6 +246,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       </div>
     </> : <p className="files-empty files-message">{busy ? t("Caricamento elenco file…") : t("Premi aggiorna per riprovare.")}</p>}
     {!changes?.bare && <div className="staging-hint">{t("Select files ·")}{" "}<kbd>S</kbd> stage · <kbd>U</kbd> unstage</div>}
+    {!changes?.bare && <ResizeHandle className="commit-composer-resizer" label={t("Altezza riquadro commit e stash")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
     {!changes?.bare && <CommitForm branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
     <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? t("Stato non aggiornato") : !changes ? t("Verifica repository…") : changes.bare ? t("Bare repository") : conflict ? t("{count} conflitti da risolvere", { count: changes.conflicts.length }) : t("No merge conflicts")}</span></div>
   </aside>;

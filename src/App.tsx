@@ -2,6 +2,9 @@ import { LanguageSelector, useI18n } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
+import "./themes.css";
+import ThemeSettings from "./ThemeSettings";
+import { applyTheme, savedTheme } from "./themes";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import { Icon, WipButton } from "./WorkspaceControls";
 
@@ -16,6 +19,12 @@ type Repository = {
 
 function App() {
   const { t, message, language } = useI18n();
+  const [theme, setTheme] = useState(savedTheme);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    applyTheme(theme);
+    try { localStorage.setItem("gitilla.theme", theme); } catch { /* Theme selection works without storage. */ }
+  }, [theme]);
   const [repository, setRepository] = useState<Repository | null>(null);
   const [showOpen, setShowOpen] = useState(true);
   const [openRevision, setOpenRevision] = useState(0);
@@ -64,12 +73,14 @@ function App() {
 
   return (
     <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
+      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} />
       <header className="app-header">
         <Icon name="git-fork" /><strong>Gitilla</strong>
         {repository && <div className="repository-tab"><Icon name="folder-git-2" /><span title={repository.path}>{repository.name}</span><WipButton label={t("Close repository tab")} icon="x" className="icon-only" /></div>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         <div className="header-spacer" />
         <LanguageSelector />
+        <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => setSettingsOpen(true)}><Icon name="settings-2" /></button>
         <WipButton label={t("Search anything")} icon="search" className="global-search" /><kbd>⌘ K</kbd>
         <WipButton label={t("Notifications")} icon="bell" className="icon-only" />
       </header>
@@ -97,7 +108,7 @@ function App() {
         </section>}
         {repository ? (
           <div className="repository-workspace" hidden={showOpen}>
-            <RepositoryWorkspace key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} repositoryName={repository.name} initialBranch={repository.branch} gitDir={repository.gitDir} bare={repository.bare} refreshRevision={refreshRevision} onRefresh={refreshRepository} onOpen={() => setShowOpen(true)} />
+            <RepositoryWorkspace onSettings={() => setSettingsOpen(true)} key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} repositoryName={repository.name} initialBranch={repository.branch} gitDir={repository.gitDir} bare={repository.bare} refreshRevision={refreshRevision} onRefresh={refreshRepository} onOpen={() => setShowOpen(true)} />
           </div>
         ) : (
           <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>

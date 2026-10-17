@@ -5,7 +5,7 @@
 .return-worktree { display: flex; flex-shrink: 0; align-items: center; gap: 7px; margin: 10px 12px 0; padding: 7px 10px; background: transparent; color: var(--muted); font-size: 11px; text-align: left; }
 .commit-metadata { flex-shrink: 1; min-height: 0; max-height: 56%; overflow: auto; overscroll-behavior: contain; padding: 16px; overflow-wrap: anywhere; }
 .commit-identity { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-.commit-avatar { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; background: #343d56; color: var(--purple); border-radius: 50%; font-size: 11px; }
+.commit-avatar { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; background: var(--border); color: var(--purple); border-radius: 50%; font-size: 11px; }
 .commit-identity > div { min-width: 0; }
 .commit-identity span:not(.commit-avatar), .commit-identity time { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
 .commit-metadata h3 { margin: 18px 0 8px; font-size: 14px; line-height: 1.5; }
