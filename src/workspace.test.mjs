@@ -30,5 +30,15 @@ test('workspace keeps history and an empty diff visible before selecting a file'
   assert.match(html, /Commit to main/);
   assert.match(html, /class="push-trigger" aria-label="Push"/);
   assert.doesNotMatch(html, /title="WIP" aria-label="Push"/);
-  assert.match(html, /aria-labelledby="push-title"/);
+  assert.match(html, /aria-label="Destinazione push"/);
+  assert.doesNotMatch(html, /push-dialog/);
+});
+
+test('direct push requires a configured destination on the selected remote', async () => {
+  const { configuredDestination } = await server.ssrLoadModule('/src/PushButton.tsx');
+  const info = { branch: 'main', remotes: ['origin', 'backup'], defaultRemote: 'origin', upstreamRemote: 'origin', upstreamBranch: 'release' };
+  assert.deepEqual(configuredDestination(info), { remote: 'origin', branch: 'release' });
+  for (const changes of [{ upstreamRemote: null }, { upstreamBranch: null }, { defaultRemote: 'backup' }, { remotes: [] }]) {
+    assert.equal(configuredDestination({ ...info, ...changes }), null);
+  }
 });

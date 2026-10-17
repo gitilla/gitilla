@@ -28,18 +28,21 @@ const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? i
 const savedCommits = new Map<string, Commit[]>();
 
 const changesCalls = new Map<string, number>();
+const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
   const values = args as { path?: string | null; limit?: number; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
   if (command === "repository_push_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del push: HEAD è separato.";
     if (values.path === "/fixture/empty") throw "Crea almeno un commit prima del push.";
-    return { branch: "main", remotes: values.path === "/fixture/push-no-remote" ? [] : ["origin", "backup"], defaultRemote: values.path === "/fixture/push-no-remote" ? null : "origin", upstreamRemote: "origin", upstreamBranch: "main" };
+    const upstream = pushUpstreams.get(values.path ?? "") ?? (values.path === "/fixture/push-no-upstream" ? null : { remote: "origin", branch: "main" });
+    return { branch: "main", remotes: values.path === "/fixture/push-no-remote" ? [] : ["origin", "backup"], defaultRemote: values.path === "/fixture/push-no-remote" ? null : upstream?.remote ?? "origin", upstreamRemote: upstream?.remote ?? null, upstreamBranch: upstream?.branch ?? null };
   }
   if (command === "repository_push") {
     await new Promise((resolve) => setTimeout(resolve, 500));
     if (values.path === "/fixture/push-failure") throw "Push non riuscito verso origin.\nIl branch remoto contiene commit da integrare (non-fast-forward).";
     if (values.branch !== "main" || !["origin", "backup"].includes(values.remote ?? "") || !values.targetBranch) throw "Destinazione push non valida.";
+    if (values.setUpstream) pushUpstreams.set(values.path ?? "", { remote: values.remote!, branch: values.targetBranch });
     return null;
   }
   if (command === "repository_commit") {
@@ -120,4 +123,4 @@ mockIPC(async (command, args) => {
   throw new Error(`Comando inatteso nella fixture: ${command}`);
 });
 
-createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /fixture/push-failure, /fixture/push-no-remote, /fixture/push-detached, /invalid, /cancel.</div><App /></>);
+createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /fixture/push-failure, /fixture/push-no-remote, /fixture/push-no-upstream, /fixture/push-detached, /invalid, /cancel.</div><App /></>);

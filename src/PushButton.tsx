@@ -5,9 +5,15 @@ import "./PushButton.css";
 
 type PushInfo = { branch: string; remotes: string[]; defaultRemote: string | null; upstreamRemote: string | null; upstreamBranch: string | null };
 const targetFor = (info: PushInfo, remote: string) => info.upstreamRemote === remote ? info.upstreamBranch ?? info.branch : info.branch;
+export function configuredDestination(info: PushInfo) {
+  return info.defaultRemote && info.defaultRemote === info.upstreamRemote && info.upstreamBranch && info.remotes.includes(info.defaultRemote)
+    ? { remote: info.defaultRemote, branch: info.upstreamBranch } : null;
+}
 
-export default function PushButton({ repositoryPath, onRefresh }: { repositoryPath: string; onRefresh: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export default function PushButton({ repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const remoteSelect = useRef<HTMLSelectElement>(null);
+  const setup = useRef<HTMLFormElement>(null);
   const request = useRef(0);
   const operation = useRef(false);
   const [info, setInfo] = useState<PushInfo | null>(null);
@@ -18,57 +24,90 @@ export default function PushButton({ repositoryPath, onRefresh }: { repositoryPa
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const destination = info && configuredDestination(info);
 
+  useEffect(() => {
+    if (operation.current) return;
+    let active = true;
+    setLoading(true);
+    invoke<PushInfo>("repository_push_info", { path: repositoryPath })
+      .then((result) => { if (active && !operation.current) setInfo(result); })
+      .catch(() => { if (active && !operation.current) setInfo(null); })
+      .finally(() => { if (active && !operation.current) setLoading(false); });
+    return () => { active = false; };
+  }, [repositoryPath, refreshRevision]);
+  useEffect(() => () => { ++request.current; }, []);
   useEffect(() => {
     if (!message) return;
     const timeout = window.setTimeout(() => setMessage(""), 6000);
     return () => window.clearTimeout(timeout);
   }, [message]);
-  useEffect(() => () => { ++request.current; }, []);
+  useEffect(() => { if (setupOpen) (remoteSelect.current ?? setup.current)?.focus(); }, [setupOpen]);
 
-  async function openPush() {
-    if (dialog.current?.open || operation.current) return;
+  function closeSetup() {
+    onSetupChange(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
+
+  async function send(source: PushInfo, selectedRemote: string, target: string, upstream: boolean) {
+    setPending(true); setError(""); setMessage("");
+    try {
+      await invoke<void>("repository_push", { path: repositoryPath, branch: source.branch, remote: selectedRemote, targetBranch: target, setUpstream: upstream });
+      setMessage(`Push completato: ${source.branch} → ${selectedRemote}/${target}`);
+      closeSetup();
+    } catch (cause) { setError(String(cause)); }
+    finally { setPending(false); onRefresh(); }
+  }
+
+  async function start(chooseDestination: boolean) {
+    if (operation.current) return;
+    operation.current = true;
     const id = ++request.current;
-    setInfo(null); setError(""); setMessage(""); setLoading(true);
-    dialog.current?.showModal();
+    setError(""); setMessage(""); setLoading(true);
     try {
       const result = await invoke<PushInfo>("repository_push_info", { path: repositoryPath });
       if (id !== request.current) return;
-      const selected = result.defaultRemote ?? "";
-      setInfo(result); setRemote(selected); setTargetBranch(targetFor(result, selected));
-      setSetUpstream(!result.upstreamRemote);
+      setInfo(result);
+      const current = configuredDestination(result);
+      // Se il branch o la destinazione sono cambiati, rendili visibili prima dell'invio.
+      if (!chooseDestination && current && info?.branch === result.branch && destination?.remote === current.remote && destination.branch === current.branch) {
+        await send(result, current.remote, current.branch, false);
+      } else {
+        const selected = result.defaultRemote ?? "";
+        setRemote(selected); setTargetBranch(targetFor(result, selected)); setSetUpstream(!result.upstreamRemote);
+        onSetupChange(true);
+      }
     } catch (cause) { if (id === request.current) setError(String(cause)); }
-    finally { if (id === request.current) setLoading(false); }
+    finally { operation.current = false; if (id === request.current) setLoading(false); }
   }
 
   return <div className="push-control">
-    <button type="button" className="push-trigger" aria-label="Push" title="Invia i commit del branch corrente" disabled={loading || pending} onClick={() => void openPush()}><Icon name="arrow-up-from-line" /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
+    {!setupOpen && <>
+      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? `Push verso ${destination.remote}/${destination.branch}` : "Scegli la destinazione del push"} disabled={loading || pending} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
+      <button type="button" className="icon-button push-options" aria-label="Destinazione push" title="Scegli remote e branch" disabled={loading || pending} aria-expanded={setupOpen} aria-controls="push-setup" onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
+    </>}
+    {pending && <span className="sr-only" role="status">Push in corso…</span>}
     {message && <div className="push-feedback" role="status"><Icon name="circle-check" /><span>{message}</span><button className="icon-button" aria-label="Chiudi notifica push" onClick={() => setMessage("")}><Icon name="x" size={14} /></button></div>}
-    <dialog ref={dialog} className="push-dialog" aria-labelledby="push-title" aria-busy={loading || pending} onCancel={(event) => { if (operation.current) event.preventDefault(); }} onClose={() => { ++request.current; setLoading(false); }}>
-      <header><h2 id="push-title"><Icon name="arrow-up-from-line" />Push</h2><button type="button" className="icon-button" aria-label="Chiudi push" disabled={pending} onClick={() => dialog.current?.close()}><Icon name="x" /></button></header>
-      {loading && <p role="status">Lettura del branch e dei remote…</p>}
-      {error && <div className="error" role="alert"><strong>Push non completato</strong><p>{error}</p></div>}
-      {info && <form onSubmit={async (event) => {
-        event.preventDefault();
-        if (!remote || !targetBranch.trim() || loading || operation.current) return;
-        operation.current = true; setPending(true); setError("");
-        try {
-          await invoke<void>("repository_push", { path: repositoryPath, branch: info.branch, remote, targetBranch: targetBranch.trim(), setUpstream });
-          setMessage(`Push completato: ${info.branch} → ${remote}/${targetBranch.trim()}`);
-          dialog.current?.close();
-        } catch (cause) { setError(String(cause)); }
-        finally { operation.current = false; setPending(false); onRefresh(); }
-      }}>
-        <p className="push-source">Branch locale <code>{info.branch}</code></p>
-        {!info.remotes.length && <p className="push-empty">Nessun remote configurato. Aggiungi prima una destinazione remota al repository.</p>}
-        <fieldset disabled={pending || !info.remotes.length}>
-          <label htmlFor="push-remote">Remote<select id="push-remote" autoFocus value={remote} onChange={(event) => { setRemote(event.target.value); setTargetBranch(targetFor(info, event.target.value)); }}>{info.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-          <label htmlFor="push-branch">Branch di destinazione<input id="push-branch" value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} /></label>
-          <label className="push-upstream"><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />Imposta come upstream di questo branch</label>
-          {pending && <p className="push-progress" role="status">Invio dei commit a {remote}…</p>}
-        </fieldset>
-        <footer><button type="button" disabled={pending} onClick={() => dialog.current?.close()}>Annulla</button><button className="primary" type="submit" disabled={pending || loading || !remote || !targetBranch.trim()}>{pending ? "Push in corso…" : "Invia commit"}</button></footer>
-      </form>}
-    </dialog>
+    {error && <div className="push-feedback push-failure" role="alert"><div><strong>Push non completato</strong><p>{error}</p></div><button className="icon-button" aria-label="Chiudi errore push" onClick={() => setError("")}><Icon name="x" size={14} /></button></div>}
+    {setupOpen && info && <form ref={setup} id="push-setup" className="push-setup" aria-label="Destinazione push" aria-busy={pending} tabIndex={-1} onKeyDown={(event) => {
+      event.stopPropagation();
+      if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); }
+    }} onSubmit={async (event) => {
+      event.preventDefault();
+      if (!remote || !targetBranch.trim() || loading || operation.current) return;
+      operation.current = true;
+      try { await send(info, remote, targetBranch.trim(), setUpstream); }
+      finally { operation.current = false; }
+    }}>
+      <span className="push-question">Dove vuoi inviare <code>{info.branch}</code>?</span>
+      {!info.remotes.length ? <span className="push-empty">Nessun remote configurato. Aggiungi prima una destinazione al repository.</span> : <fieldset disabled={pending}>
+        <select ref={remoteSelect} id="push-remote" aria-label="Remote" value={remote} onChange={(event) => { setRemote(event.target.value); setTargetBranch(targetFor(info, event.target.value)); }}>{info.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select>
+        <span aria-hidden="true">/</span>
+        <input id="push-branch" aria-label="Branch di destinazione" value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} />
+        <label className="push-upstream" title="Usa questa destinazione per i prossimi push"><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />Imposta upstream</label>
+      </fieldset>}
+      <button className="primary" type="submit" disabled={pending || loading || !remote || !targetBranch.trim()}>{pending ? "Push in corso…" : "Invia commit"}</button>
+      <button type="button" disabled={pending} onClick={closeSetup}>Annulla</button>
+    </form>}
   </div>;
 }

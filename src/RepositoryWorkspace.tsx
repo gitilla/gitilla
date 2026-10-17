@@ -15,6 +15,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   const [history, setHistory] = useState<History | null>(null);
   const [changes, setChanges] = useState<WorktreeChanges | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pushSetupOpen, setPushSetupOpen] = useState(false);
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? "Detached HEAD" : initialBranch ?? "No branch");
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   const workspace = useRef<HTMLDivElement>(null);
@@ -65,12 +66,12 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
     return () => window.removeEventListener("keydown", keys);
   }, [selection]);
   return <div className="workspace-root" ref={workspace}>
-    <div className="git-actions-toolbar" aria-label="Azioni repository">
+    <div className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : ""}`} aria-label="Azioni repository">
       <button className="repository-switch" onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
       <WipButton label={`/ ${branch}`} icon="chevron-down" className="branch-switch" />
       <div className="toolbar-spacer" />
       <div className="git-actions">
-        <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Pull" icon="arrow-down-to-line" /><PushButton repositoryPath={repositoryPath} onRefresh={onRefresh} />
+        <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Pull" icon="arrow-down-to-line" /><PushButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} />
         <span className="toolbar-separator" />
         <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label="Open terminal" icon="terminal" /><details className="repo-metadata"><summary aria-label="Informazioni sul repository" title="Informazioni sul repository"><Icon name="ellipsis" /></summary><div><strong>{bare ? "Repository bare" : "Directory di lavoro"}</strong><p>{repositoryPath}</p><p>Directory Git: <code>{gitDir}</code></p></div></details>
       </div>
