@@ -522,5 +522,7 @@
   "File non accessibile: {error}": "File non accessibile: {error}",
   "Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.": "Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.",
   "Nascondi pannello repository": "Nascondi pannello repository",
-  "Mostra pannello repository": "Mostra pannello repository"
+  "Mostra pannello repository": "Mostra pannello repository",
+  "Create branch here": "Crea branch qui",
+  "Impossibile aprire il menu commit": "Impossibile aprire il menu commit"
 }

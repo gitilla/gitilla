@@ -21,7 +21,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   const [kind, ...parts] = source.split(":");
   const reference = parts.join(":");
   const labels = { create: "Crea branch", checkout: "Checkout", rename: "Rinomina branch" };
-  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); return () => { element.close(); previous?.focus(); }; }, []);
+  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLInputElement>("input")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby="branch-title" onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <form aria-busy={busy} onSubmit={async (event) => {
       event.preventDefault(); if (operation.current || busy) return;

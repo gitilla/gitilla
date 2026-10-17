@@ -140,6 +140,24 @@ mod tests {
     use crate::test_support::Fixture;
 
     #[test]
+    fn creates_branch_at_clicked_historical_commit_instead_of_current_head() {
+        let f = Fixture::new("branch-here");
+        f.write("file", "historical");
+        let historical = f.commit("historical");
+        f.write("file", "current");
+        let current = f.commit("current");
+        let created =
+            update_branch(&f.0, "create", "commit", &historical, "from-historical").unwrap();
+        assert_eq!(created.head.as_deref(), Some(historical.as_str()));
+        assert_eq!(created.branch.as_deref(), Some("from-historical"));
+        assert_eq!(f.run(&["rev-parse", "main"]), current);
+        assert_eq!(
+            std::fs::read_to_string(f.0.join("file")).unwrap(),
+            "historical"
+        );
+    }
+
+    #[test]
     fn create_rename_checkout_tags_commits_and_remote_tracking() {
         let f = Fixture::new("branches");
         let head = f.commit("first");

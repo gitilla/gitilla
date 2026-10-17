@@ -9,6 +9,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 after(() => server.close());
 
+test('commit graph exposes branch menus on commits, leaving working directory and stashes separate', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Historical commit', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Saved stash', author: 'Test', timestamp: 1780000001 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: 'b'.repeat(40), current: false }], wip: { parent: 'a'.repeat(40), staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onCreateBranch() {} }));
+  assert.match(html, /class="commit-subject commit-select"[^>]*aria-haspopup="menu"/);
+  assert.doesNotMatch(html, /class="commit-subject commit-select wip-select"[^>]*aria-haspopup/);
+  assert.equal((html.match(/aria-haspopup="menu"/g) ?? []).length, 1);
+});
+
 test('clone destination name handles HTTPS, SSH, local paths and suffixes', async () => {
   const { cloneName } = await server.ssrLoadModule('/src/CloneForm.tsx');
   for (const url of ['https://example.test/team/project.git', 'git@example.test:team/project.git', 'ssh://git@example.test/team/project.git', '/tmp/project.git/', 'https://example.test/project.git?token=opaque']) {

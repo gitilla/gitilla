@@ -522,5 +522,7 @@
   "File non accessibile: {error}": "File is inaccessible: {error}",
   "Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.": "This hunk contains the entire new file: discarding it will delete the file. Staged changes will be kept.",
   "Nascondi pannello repository": "Hide repository panel",
-  "Mostra pannello repository": "Show repository panel"
+  "Mostra pannello repository": "Show repository panel",
+  "Create branch here": "Create branch here",
+  "Impossibile aprire il menu commit": "Could not open commit menu"
 }
