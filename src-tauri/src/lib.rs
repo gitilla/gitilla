@@ -1,0 +1,100 @@
+mod diff;
+mod history;
+mod repository;
+mod staging;
+mod worktree;
+
+use repository::{Repository, inspect_repository};
+use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_stage(
+    path: String,
+    paths: Option<Vec<String>>,
+    action: String,
+) -> Result<worktree::WorktreeChanges, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        staging::update_stage(std::path::Path::new(&path), paths, &action)
+    })
+    .await
+    .map_err(|error| format!("Impossibile aggiornare lo stage: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_diff(
+    path: String,
+    file_path: String,
+    group: String,
+) -> Result<diff::FileDiff, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        diff::read_diff(std::path::Path::new(&path), &file_path, &group)
+    })
+    .await
+    .map_err(|error| format!("Impossibile caricare il diff: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worktree::read_worktree_changes(std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|error| format!("Impossibile caricare le modifiche: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_history(
+    path: String,
+    limit: Option<usize>,
+) -> Result<history::History, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        history::read_history(std::path::Path::new(&path), limit.unwrap_or(200))
+    })
+    .await
+    .map_err(|error| format!("Impossibile caricare la cronologia: {error}"))?
+}
+
+#[tauri::command]
+async fn open_repository(
+    app: tauri::AppHandle,
+    path: Option<String>,
+    default_path: Option<String>,
+) -> Result<Option<Repository>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = match path {
+            Some(path) => std::path::PathBuf::from(path),
+            None => {
+                let mut dialog = app
+                    .dialog()
+                    .file()
+                    .set_title("Seleziona un repository da aprire");
+                if let Some(default_path) = default_path {
+                    dialog = dialog.set_directory(default_path);
+                }
+                let Some(selected) = dialog.blocking_pick_folder() else {
+                    return Ok(None);
+                };
+                selected.into_path().map_err(|error| error.to_string())?
+            }
+        };
+        inspect_repository(&path).map(Some)
+    })
+    .await
+    .map_err(|error| format!("Impossibile completare l’apertura: {error}"))?
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            open_repository,
+            repository_history,
+            repository_changes,
+            repository_diff,
+            repository_stage
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

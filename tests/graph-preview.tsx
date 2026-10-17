@@ -1,0 +1,95 @@
+// Fixture solo per il dev server: l'entrypoint di produzione non importa questo file.
+import { createRoot } from "react-dom/client";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import App from "../src/App";
+import type { Commit, History } from "../src/HistoryGraph";
+import type { ChangedFile, WorktreeChanges } from "../src/worktree";
+
+const sha = (value: number) => value.toString(16).padStart(8, "0").repeat(5);
+const commit = (value: number, parents: number[], subject: string): Commit => ({
+  id: sha(value), parents: parents.map(sha), subject, author: value % 2 ? "Giulia Rossi" : "Marco Bianchi", timestamp: 1780000000 - value * 3600,
+});
+const commits = [commit(4, [3, 2], "Unisci feature/login in main"), commit(3, [1], "Correggi validazione del form"), commit(2, [1], "Aggiungi accesso utente"), commit(1, [1000], "Imposta struttura del progetto")];
+for (let index = 1000; index < 1205; index++) commits.push(commit(index, index === 1204 ? [] : [index + 1], `Commit precedente ${index - 999}`));
+
+const file = (path: string, status: string, indexStatus = " ", worktreeStatus = " ", originalPath: string | null = null): ChangedFile => ({ path, status, indexStatus, worktreeStatus, originalPath });
+function initialChanges(path?: string | null): WorktreeChanges {
+  if (path === "/fixture/bare") return { bare: true, staged: [], unstaged: [], conflicts: [] };
+  if (path === "/fixture/clean" || path === "/fixture/empty") return { bare: false, staged: [], unstaged: [], conflicts: [] };
+  return {
+    bare: false,
+    staged: [file("nuovo nome.txt", "renamed", "R", " ", "vecchio nome.txt"), file("src/App.tsx", "modified", "M", "M"), file("src/nuovo.ts", "added", "A")],
+    unstaged: [file("docs/guida è nuova.txt", "untracked", "?", "?"), file("README.md", "modified", " ", "M"), file("src/App.tsx", "modified", "M", "M"), ...(path === "/fixture/many-files" ? Array.from({ length: 200 }, (_, index) => file(`large/extra-${index}.txt`, "untracked", "?", "?")) : []), ...(path === "/fixture/diff-cases" ? [file("immagine.png", "untracked"), file("grande.txt", "untracked"), file("errore.txt", "modified"), file("vuoto.txt", "untracked")] : [])],
+    conflicts: path === "/fixture/conflicts" ? [file("src/conflitto.txt", "conflicted", "U", "U")] : [],
+  };
+}
+const stageSnapshots = new Map<string, WorktreeChanges>();
+const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? initialChanges(path);
+
+const changesCalls = new Map<string, number>();
+Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
+mockIPC(async (command, args) => {
+  const values = args as { path?: string | null; limit?: number; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage" };
+  if (command === "repository_stage") {
+    if (values.path === "/fixture/stage-failure") throw "Indice Git occupato. Attendi la fine delle altre operazioni Git e riprova.";
+    const result = structuredClone(changesFor(values.path));
+    const source = values.action === "stage" ? "unstaged" : "staged";
+    const destination = source === "staged" ? "unstaged" : "staged";
+    const selected = values.paths ?? result[source].map((entry) => entry.path);
+    const moved = result[source].filter((entry) => selected.includes(entry.path));
+    result[source] = result[source].filter((entry) => !selected.includes(entry.path));
+    for (const entry of moved) {
+      const previous = result[destination].find((candidate) => candidate.path === entry.path);
+      result[destination] = result[destination].filter((candidate) => candidate.path !== entry.path);
+      const status = source === "unstaged" ? entry.status === "untracked" ? "added" : previous?.status ?? entry.status : entry.status === "added" ? "untracked" : "modified";
+      result[destination].push({ ...entry, status, indexStatus: source === "unstaged" ? "M" : " ", worktreeStatus: source === "unstaged" ? " " : "M" });
+    }
+    stageSnapshots.set(values.path ?? "", result);
+    return result;
+  }
+  if (command === "repository_diff") {
+    const entry = changesFor(values.path)[values.group ?? "unstaged"].find((file) => file.path === values.filePath);
+    if (!entry || values.filePath === "errore.txt") throw "Il file non è più accessibile. Aggiorna le modifiche.";
+    const binary = entry.path === "immagine.png", truncated = entry.path === "grande.txt";
+    const before = values.group === "staged" ? "base" : "versione in stage";
+    let patch = `diff --git a/${entry.path} b/${entry.path}\n--- a/${entry.path}\n+++ b/${entry.path}\n@@ -1,3 +1,4 @@\n # Gitilla\n-${before}\n+${values.group === "staged" ? "versione in stage" : "modifica locale"}\n+Una nuova riga con Unicode: è ✓\n fine\n`;
+    if (entry.status === "untracked") patch = "@@ -0,0 +1,2 @@\n+Nuovo documento\n+Senza newline finale\n\\ No newline at end of file\n";
+    if (entry.status === "renamed" || entry.path === "vuoto.txt" || binary || truncated) patch = "";
+    if (values.group === "conflicts") patch = "@@ -1 +1,5 @@\n+<<<<<<< HEAD\n nostra versione\n+=======\n+altra versione\n+>>>>>>> feature\n";
+    if (entry.path === "src/App.tsx") patch = `@@ -1,6 +1,7 @@\n import { useState } from "react";\n /* Componente principale:\n    il commento continua sulla riga successiva. */\n export function App() {\n-  const titolo = "Gitilla";\n+  const titolo = "Gitilla — diff a colori";\n+  const pronto = true;\n   return <h1>{titolo}</h1>;\n@@ -20,250 +21,250 @@\n${Array.from({length:250},(_,i)=>` ${i === 42 ? '<script>alert("literal text")</script>' : `const riga${i} = "test dello scroll interno";`}`).join("\n")}\n`;
+    return { path: entry.path, originalPath: entry.originalPath, status: entry.status, group: values.group, conflict: values.group === "conflicts", binary, truncated, patch, message: null };
+  }
+  if (command === "open_repository") {
+    if (values.path === "/cancel") return null;
+    if (values.path === "/invalid") throw "Il percorso selezionato non è un repository Git.";
+    const path = values.path ?? "/fixture/merge";
+    return { name: path.split("/").pop(), path, gitDir: `${path}/.git`, branch: "main", head: sha(4), bare: path === "/fixture/bare" };
+  }
+  if (command === "repository_changes") {
+    const calls = changesCalls.get(values.path ?? "") ?? 0;
+    changesCalls.set(values.path ?? "", calls + 1);
+    if (values.path === "/fixture/failure" || (values.path === "/fixture/refresh-failure" && calls > 0)) throw "Directory di lavoro non più accessibile.";
+    return changesFor(values.path);
+  }
+  if (command === "repository_history") {
+    if (values.path === "/fixture/failure") throw "Repository non più accessibile.";
+    const empty = values.path === "/fixture/empty";
+    const changes = changesFor(values.path);
+    const limit = values.limit ?? 200;
+    const result: History = {
+      commits: empty ? [] : commits.slice(0, limit), hasMore: !empty && commits.length > limit,
+      refs: empty ? [] : [
+        { name: "main", kind: "local", target: sha(4), current: true },
+        { name: "feature/login", kind: "local", target: sha(2), current: false },
+        { name: "origin/main", kind: "remote", target: sha(4), current: false },
+        { name: "v1.0", kind: "tag", target: sha(1), current: false },
+        { name: "HEAD", kind: "head", target: sha(4), current: true },
+      ],
+      wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, parent: empty ? null : sha(4) },
+    };
+    return result;
+  }
+  throw new Error(`Comando inatteso nella fixture: ${command}`);
+});
+
+createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /invalid, /cancel.</div><App /></>);

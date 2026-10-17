@@ -1,0 +1,391 @@
+use crate::{repository::inspect_repository, worktree::read_worktree_changes};
+use serde::Serialize;
+use std::{
+    io::Read,
+    path::{Component, Path},
+    process::{Command, Stdio},
+};
+
+const MAX_PATCH_BYTES: usize = 1024 * 1024;
+const MAX_PATCH_LINES: usize = 10_000;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    path: String,
+    original_path: Option<String>,
+    status: String,
+    group: String,
+    binary: bool,
+    truncated: bool,
+    conflict: bool,
+    patch: String,
+    message: Option<String>,
+}
+
+// Stop Git at the response limit rather than buffering an arbitrarily large patch.
+fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(path)
+        .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_LITERAL_PATHSPECS", "1")
+        .env("LC_ALL", "C")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_EXTERNAL_DIFF",
+        "GIT_DIFF_OPTS",
+    ] {
+        command.env_remove(key);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Impossibile eseguire Git: {error}"))?;
+    let mut bytes = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .ok_or("Output Git non disponibile.")?
+        .take((MAX_PATCH_BYTES + 1) as u64)
+        .read_to_end(&mut bytes);
+    let truncated = bytes.len() > MAX_PATCH_BYTES;
+    if truncated || read.is_err() {
+        let _ = child.kill();
+    }
+    let status = child
+        .wait()
+        .map_err(|error| format!("Impossibile attendere Git: {error}"))?;
+    read.map_err(|error| format!("Impossibile leggere il diff: {error}"))?;
+    // --no-index returns 1 when it finds differences.
+    if !truncated && !matches!(status.code(), Some(0 | 1)) {
+        return Err("Impossibile leggere il diff. Aggiorna l’elenco dei file e riprova.".into());
+    }
+    if truncated {
+        bytes.clear();
+    }
+    Ok((bytes, truncated))
+}
+
+pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, String> {
+    if file_path.is_empty()
+        || Path::new(file_path)
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err("Percorso del file non valido.".into());
+    }
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let changes = read_worktree_changes(root)?;
+    let files = match group {
+        "staged" => changes.staged,
+        "unstaged" => changes.unstaged,
+        "conflicts" => changes.conflicts,
+        _ => return Err("Gruppo di modifiche non valido.".into()),
+    };
+    let file = files
+        .into_iter()
+        .find(|file| file.path == file_path)
+        .ok_or("Il file non è più presente in questo gruppo. Aggiorna le modifiche.")?;
+    let mut result = FileDiff {
+        path: file.path.clone(),
+        original_path: file.original_path.clone(),
+        status: file.status.clone(),
+        group: group.into(),
+        binary: false,
+        truncated: false,
+        conflict: group == "conflicts",
+        patch: String::new(),
+        message: None,
+    };
+    let mut args = vec![
+        "-c",
+        "diff.suppressBlankEmpty=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-relative",
+        "--unified=3",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--submodule=short",
+        "--ignore-submodules=none",
+    ];
+    let absolute;
+    let old_blob;
+    let new_blob;
+    if file.status == "untracked" {
+        // Git compares a symlink itself; it does not follow the link to its target.
+        let metadata = std::fs::symlink_metadata(root.join(file_path))
+            .map_err(|error| format!("File non più accessibile: {error}"))?;
+        if !metadata.is_file() && !metadata.file_type().is_symlink() {
+            result.message = Some("Anteprima non disponibile per questo tipo di file.".into());
+            return Ok(result);
+        }
+        absolute = root.join(file_path);
+        let absolute = absolute
+            .to_str()
+            .ok_or("Percorso non codificato in UTF-8.")?;
+        args.extend(["--no-index", "--", "/dev/null", absolute]);
+    } else if group == "staged"
+        && matches!(file.status.as_str(), "renamed" | "copied")
+        && file.original_path.is_some()
+    {
+        // Compare precisely this pair; including both pathspecs could select another change.
+        old_blob = format!("HEAD:{}", file.original_path.as_deref().unwrap());
+        new_blob = format!(":0:{file_path}");
+        args.extend([&old_blob, &new_blob, "--"]);
+    } else {
+        if group == "staged" {
+            args.push("--cached");
+        }
+        if group == "conflicts" {
+            args.push("--ours");
+        }
+        args.extend(["--find-renames", "--", file_path]);
+    }
+    let (bytes, truncated) = bounded_diff(root, &args)?;
+    result.truncated =
+        truncated || bytes.iter().filter(|byte| **byte == b'\n').count() > MAX_PATCH_LINES;
+    if result.truncated {
+        result.message = Some(
+            if truncated {
+                "Diff superiore a 1 MiB: anteprima non disponibile."
+            } else {
+                "Diff superiore a 10.000 righe: anteprima non disponibile."
+            }
+            .into(),
+        );
+        return Ok(result);
+    }
+    result.patch = String::from_utf8_lossy(&bytes).into_owned();
+    result.binary = result
+        .patch
+        .lines()
+        .any(|line| line.starts_with("Binary files ") || line == "GIT binary patch");
+    if result.binary {
+        result.message = Some("File binario: anteprima testuale non disponibile.".into());
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::repository::git;
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "gitilla-diff-{}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&root).unwrap();
+            let fixture = Self(root);
+            fixture.run(&["init", "--initial-branch=main"]);
+            fixture.run(&["config", "user.name", "Gitilla Test"]);
+            fixture.run(&["config", "user.email", "test@example.invalid"]);
+            fixture.run(&["config", "commit.gpgsign", "false"]);
+            fixture.run(&["config", "core.hooksPath", "/dev/null"]);
+            fixture
+        }
+        fn run(&self, args: &[&str]) {
+            let output = git(&self.0, args).unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        fn write(&self, file: &str, text: &str) {
+            fs::write(self.0.join(file), text).unwrap();
+        }
+        fn commit(&self) {
+            self.run(&["add", "--all"]);
+            self.run(&["commit", "-m", "fixture"]);
+        }
+        fn diff(&self, file: &str, group: &str) -> FileDiff {
+            read_diff(&self.0, file, group).unwrap()
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn staged_unstaged_unborn_renamed_deleted_and_literal_paths() {
+        let f = Fixture::new();
+        f.write("dual", "base\n");
+        f.run(&["add", "dual"]);
+        assert!(f.diff("dual", "staged").patch.contains("+base"));
+        f.write("old è\nname", "keep\n");
+        f.write("deleted", "remove\n");
+        f.commit();
+        f.write("dual", "staged\n");
+        f.run(&["add", "dual"]);
+        f.write("dual", "working\n");
+        f.run(&["mv", "old è\nname", "new è\nname"]);
+        fs::remove_file(f.0.join("deleted")).unwrap();
+        f.write(":(glob)*", "literal\n");
+        let index = fs::read(f.0.join(".git/index")).unwrap();
+        let staged = f.diff("dual", "staged").patch;
+        assert!(
+            staged.contains("-base") && staged.contains("+staged") && !staged.contains("working")
+        );
+        let unstaged = f.diff("dual", "unstaged").patch;
+        assert!(unstaged.contains("-staged") && unstaged.contains("+working"));
+        let renamed = f.diff("new è\nname", "staged");
+        assert!(renamed.patch.is_empty());
+        assert_eq!(renamed.original_path.as_deref(), Some("old è\nname"));
+        assert!(f.diff("deleted", "unstaged").patch.contains("-remove"));
+        assert!(f.diff(":(glob)*", "unstaged").patch.contains("+literal"));
+        assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
+        for path in ["../dual", "/etc/passwd", "absent"] {
+            assert!(read_diff(&f.0, path, "unstaged").is_err());
+        }
+        assert!(read_diff(&f.0, "dual", "wrong").is_err());
+    }
+
+    #[test]
+    fn modified_rename_and_recreated_source_only_compare_the_selected_file() {
+        let f = Fixture::new();
+        let base = "original content\n".repeat(20);
+        f.write("old", &base);
+        f.commit();
+        f.run(&["mv", "old", "0:renamed"]);
+        f.write("0:renamed", &format!("{base}renamed change\n"));
+        f.run(&["add", "--", "0:renamed"]);
+        let renamed = f.diff("0:renamed", "staged");
+        assert_eq!(renamed.status, "renamed");
+        assert_eq!(renamed.original_path.as_deref(), Some("old"));
+        assert!(renamed.patch.contains("+renamed change"));
+        assert!(!renamed.patch.contains("-original content"));
+        f.write("old", "separate recreated source\n");
+        f.run(&["add", "old"]);
+        let index = fs::read(f.0.join(".git/index")).unwrap();
+        let selected = f.diff("0:renamed", "staged");
+        // Git now classifies the destination as added, since the source exists in the index.
+        assert_eq!(selected.status, "added");
+        assert!(selected.patch.contains("+renamed change"));
+        assert!(!selected.patch.contains("separate recreated source"));
+        assert!(
+            f.diff("old", "staged")
+                .patch
+                .contains("+separate recreated source")
+        );
+        assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
+    }
+
+    #[test]
+    fn binary_empty_no_newline_and_bounded_output() {
+        let f = Fixture::new();
+        fs::write(f.0.join("binary"), b"a\0b").unwrap();
+        assert!(f.diff("binary", "unstaged").binary);
+        f.write("empty", "");
+        let empty = f.diff("empty", "unstaged");
+        assert!(!empty.binary && !empty.truncated);
+        f.write("no-newline", "last line");
+        assert!(
+            f.diff("no-newline", "unstaged")
+                .patch
+                .contains("\\ No newline at end of file")
+        );
+        f.write("large", &"line\n".repeat(MAX_PATCH_BYTES));
+        let large = f.diff("large", "unstaged");
+        assert!(large.truncated && large.patch.is_empty() && large.message.is_some());
+        f.write("many-lines", &"x\n".repeat(MAX_PATCH_LINES + 1));
+        let lines = f.diff("many-lines", "unstaged");
+        assert!(lines.truncated && lines.patch.is_empty());
+        assert!(lines.message.unwrap().contains("10.000 righe"));
+    }
+
+    #[test]
+    fn blank_context_is_preserved_and_external_diff_is_not_executed() {
+        let f = Fixture::new();
+        f.write("blank", "first\n\nlast\n");
+        f.commit();
+        f.write("blank", "changed\n\nlast\n");
+        f.run(&["config", "diff.suppressBlankEmpty", "true"]);
+        f.run(&[
+            "config",
+            "diff.external",
+            "/nonexistent/gitilla-external-diff",
+        ]);
+        f.write(
+            ".gitattributes",
+            "blank diff=custom\nuntracked diff=custom\n",
+        );
+        f.run(&[
+            "config",
+            "diff.custom.command",
+            "/nonexistent/gitilla-diff-driver",
+        ]);
+        f.run(&[
+            "config",
+            "diff.custom.textconv",
+            "/nonexistent/gitilla-textconv",
+        ]);
+        let patch = f.diff("blank", "unstaged").patch;
+        assert!(patch.contains("\n \n") && patch.contains("+changed"));
+        f.write("untracked", "new\n");
+        assert!(f.diff("untracked", "unstaged").patch.contains("+new"));
+    }
+
+    #[test]
+    fn conflicted_file_compares_ours_without_writing_or_resolving() {
+        let f = Fixture::new();
+        f.write("conflict", "base\n");
+        f.commit();
+        f.run(&["checkout", "-b", "feature"]);
+        f.write("conflict", "feature\n");
+        f.commit();
+        f.run(&["checkout", "main"]);
+        f.write("conflict", "main\n");
+        f.commit();
+        assert!(!git(&f.0, &["merge", "feature"]).unwrap().status.success());
+        let index = fs::read(f.0.join(".git/index")).unwrap();
+        let working = fs::read(f.0.join("conflict")).unwrap();
+        let diff = f.diff("conflict", "conflicts");
+        assert!(
+            diff.conflict
+                && diff.patch.contains("+<<<<<<< HEAD")
+                && diff.patch.contains("+>>>>>>> feature")
+        );
+        assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
+        assert_eq!(working, fs::read(f.0.join("conflict")).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn untracked_symlink_displays_link_without_following_target() {
+        let f = Fixture::new();
+        std::os::unix::fs::symlink("/etc/passwd", f.0.join("link")).unwrap();
+        let diff = f.diff("link", "unstaged");
+        assert!(diff.patch.contains("+/etc/passwd"));
+        assert!(!diff.patch.contains("root:"));
+    }
+}

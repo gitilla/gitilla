@@ -1,0 +1,73 @@
+.changes-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid #434651; background: #272b34; color: #d1d3d9; }
+.changes-heading { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; min-height: 43px; padding: 7px 12px; background: #344e7b; border-bottom: 1px solid #46628d; }
+.changes-heading h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 500; }
+.has-conflicts .changes-heading { background: #30313a; border-color: #6d5a3d; }
+.refresh-files { border: 0; background: transparent; padding: 2px 5px; font-size: 20px; line-height: 24px; color: #c0c6d3; }
+.changes-summary { flex-shrink: 0; padding: 12px; font-size: 12px; color: #b1b6c2; }
+.file-list-toolbar { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; gap: 8px; padding: 0 12px 12px; }
+.sort-files { border: 0; background: transparent; padding: 5px 2px; font-size: 11px; color: #c1c6d1; }
+.file-view-toggle { display: flex; border: 1px solid #545966; }
+.file-view-toggle button { border-radius: 0; border: 0; padding: 5px 8px; font-size: 11px; font-weight: 500; background: transparent; color: #c1c6d1; }
+.file-view-toggle button + button { border-left: 1px solid #545966; }
+.file-view-toggle button[aria-pressed="true"] { background: #35466b; color: #e1e7f7; box-shadow: inset 0 0 0 1px #5474b3; }
+.file-groups { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.file-group { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0 10px; }
+.file-group.group-collapsed { flex: 0 0 auto; }
+.file-group-heading { flex-shrink: 0; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 32px; border: 0; border-bottom: 1px solid #3e424d; border-radius: 0; padding: 5px 0; background: transparent; color: #c8cbd3; font-size: 12px; font-weight: 500; text-align: left; }
+.file-group-heading:hover:enabled { background: #2e333d; }
+.file-group-header { display: flex; align-items: center; gap: 6px; flex-shrink: 0; border-bottom: 1px solid #3e424d; }
+.file-group-header .file-group-heading { min-width: 0; flex: 1; border-bottom: 0; }
+.group-stage-action { padding: 3px 5px; border-radius: 2px; background: transparent; font-size: 10px; font-weight: 500; white-space: nowrap; }
+.stage-action { border-color: #65916d; color: #b0d7b5; }.unstage-action { border-color: #a3666d; color: #e5b6bc; }
+.stage-action:hover:enabled { background: #304c39; }.unstage-action:hover:enabled { background: #513137; }
+.file-row { display: flex; align-items: stretch; min-width: 0; }
+.file-row .changed-file { flex: 1; min-width: 0; }
+.file-stage-action { flex: 0 0 28px; padding: 0; border-radius: 2px; margin: 3px 0; background: transparent; font-size: 18px; line-height: 20px; opacity: 0; }
+.file-row:hover .file-stage-action, .file-row:focus-within .file-stage-action, .row-selected .file-stage-action { opacity: 1; }
+.stage-notice { flex-shrink: 0; padding: 4px 12px 8px; color: #b3cdb9; font-size: 11px; }
+.disclosure { color: #929baa; font-size: 13px; }
+.file-count { color: #a9b0bd; }
+.file-group-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.file-group-content[hidden] { display: none; }
+.changed-files, .file-folder ul { list-style: none; padding: 4px 0; margin: 0; }
+.changed-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 6px; border: 0; border-radius: 0; background: transparent; text-align: left; color: #d2d4db; font-size: 12px; font-weight: 400; }
+.changed-file:hover:enabled { background: #343b49; }
+.changed-file.file-selected { background: #344b72; color: #f0f3fa; }
+.file-status { flex: 0 0 16px; color: #e7ab58; }
+.status-added, .status-untracked { color: #79c879; }
+.status-deleted { color: #ed8a89; }
+.status-renamed, .status-copied { color: #6594ef; }
+.status-conflicted { color: #e9b252; }
+.file-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.file-directory { color: #939aa7; }
+.rename-indicator { margin-left: auto; color: #8eabdf; }
+.file-folder summary { display: list-item; min-height: 25px; padding: 4px 2px; color: #b6becd; font-size: 12px; cursor: pointer; }
+.file-folder ul { padding-left: 15px; }
+.file-folder details:not([open]) > ul { display: none; }
+.files-empty { padding: 8px 6px; margin: 0; font-size: 12px; color: #939daa; line-height: 1.6; }
+.files-message { padding: 12px; }
+.clean-worktree { display: flex; align-items: center; gap: 7px; padding: 4px 12px 12px; margin: 0; color: #a8cbbd; font-size: 12px; }
+.selected-file-info { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; max-height: 24%; overflow: auto; overscroll-behavior: contain; padding: 10px 12px; border-top: 1px solid #454b59; background: #222731; font-size: 11px; }
+.selected-file-info code { white-space: pre-wrap; overflow-wrap: anywhere; color: #b7c9e4; }
+.selected-file-info strong { font-weight: 500; color: #cbd2de; }
+.changes-panel > .changes-error { flex-shrink: 0; min-height: 0; max-height: 30%; overflow: auto; overscroll-behavior: contain; margin: 0 10px 10px; padding: 10px; font-size: 11px; }
+.repository-content { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 390px); border: 1px solid #414651; overflow: hidden; }
+.repository-content .history-panel { border: 0; border-radius: 0; background: #202228; }
+.workspace-history { display: flex; min-width: 0; min-height: 0; }
+.workspace-history[hidden] { display: none; }
+.repository-content .history-toolbar { padding: 10px 12px 8px; }
+.repository-content .history-toolbar h2 { font-size: 14px; margin: 0; font-weight: 500; }
+.repository-content .history-toolbar .eyebrow { display: none; }
+.repository-content .history-toolbar button { padding: 5px 9px; font-size: 11px; }
+.repository-content .graph-legend { padding: 0 12px 9px; gap: 5px 12px; font-size: 10px; }
+.repository-content .legend-help { display: none; }
+.repository-content .graph-scroll { border-top-color: #3c424e; }
+.repository-content .commit-table thead { background: #272b34; }
+.repository-content .commit-metadata-column { display: none; }
+.repository-content .graph-pagination { padding: 8px 12px; font-size: 11px; }
+.repository-content .graph-pagination button { font-size: 11px; padding: 6px 9px; }
+.has-repository .repo-header h1 { font-size: 18px; margin: 4px 0; letter-spacing: -.4px; }
+.has-repository .repo-header .repo-path { font-size: 10px; }
+.has-repository .repository-heading { font-size: 10px; }
+.app-header { background: #282c35; }
+@media (max-width: 700px) { .repository-content { grid-template-columns: minmax(0, 1fr) minmax(230px, 44vw); } .file-view-toggle button { padding: 5px; font-size: 10px; } }

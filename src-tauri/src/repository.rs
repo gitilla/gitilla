@@ -1,0 +1,245 @@
+use serde::Serialize;
+use std::path::Path;
+use std::process::{Command, Output};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Repository {
+    name: String,
+    pub(crate) path: String,
+    git_dir: String,
+    pub(crate) branch: Option<String>,
+    pub(crate) head: Option<String>,
+    pub(crate) bare: bool,
+}
+
+pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(path)
+        .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    // Il repository selezionato prevale sulle variabili Git del processo padre.
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+    ] {
+        command.env_remove(key);
+    }
+    command.output().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "Git non è disponibile. Installa Git e riavvia Gitilla.".into()
+        } else {
+            format!("Impossibile eseguire Git: {error}")
+        }
+    })
+}
+
+fn required_git(path: &Path, args: &[&str]) -> Result<String, String> {
+    let output = git(path, args)?;
+    if !output.status.success() {
+        return Err(format!(
+            "Impossibile aprire il repository in {}. Verifica che sia un repository Git accessibile.\n{}",
+            path.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    String::from_utf8(output.stdout)
+        .map(|value| value.trim_end_matches(['\r', '\n']).to_owned())
+        .map_err(|_| "Il percorso o i riferimenti Git non sono codificati in UTF-8.".into())
+}
+
+pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
+    if path.as_os_str().is_empty() {
+        return Err("Inserisci il percorso di un repository locale.".into());
+    }
+    let path = path.canonicalize().map_err(|error| {
+        format!(
+            "Percorso non valido o non accessibile: {}. {error}",
+            path.display()
+        )
+    })?;
+    if !path.is_dir() {
+        return Err("Seleziona una cartella, non un file.".into());
+    }
+    let git_dir = required_git(&path, &["rev-parse", "--absolute-git-dir"])?;
+    let bare = required_git(&path, &["rev-parse", "--is-bare-repository"])? == "true";
+    let root = if bare {
+        git_dir.clone()
+    } else {
+        required_git(&path, &["rev-parse", "--show-toplevel"])?
+    };
+    let branch_output = git(&path, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let branch = match branch_output.status.code() {
+        Some(0) => Some(
+            String::from_utf8_lossy(&branch_output.stdout)
+                .trim()
+                .to_owned(),
+        ),
+        Some(1) => None,
+        _ => {
+            return Err(format!(
+                "Impossibile leggere il branch: {}",
+                String::from_utf8_lossy(&branch_output.stderr)
+            ));
+        }
+    };
+    let head_output = git(
+        &path,
+        &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+    )?;
+    let head = if head_output.status.success() {
+        Some(
+            String::from_utf8_lossy(&head_output.stdout)
+                .trim()
+                .to_owned(),
+        )
+    } else if branch.is_some() && head_output.status.code() == Some(1) {
+        None
+    } else {
+        return Err("Impossibile leggere HEAD: repository danneggiato o non accessibile.".into());
+    };
+    Ok(Repository {
+        name: Path::new(&root)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        path: root,
+        git_dir,
+        branch,
+        head,
+        bare,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "gitilla-repository-test-{}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path.canonicalize().unwrap())
+        }
+
+        fn run(&self, args: &[&str]) -> String {
+            required_git(&self.0, args).unwrap()
+        }
+
+        fn init(&self) {
+            self.run(&["init", "--initial-branch=main"]);
+        }
+
+        fn commit(&self) {
+            self.run(&[
+                "-c",
+                "user.name=Gitilla Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "Initial commit",
+            ]);
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_paths_and_non_repositories() {
+        let fixture = Fixture::new();
+        assert!(inspect_repository(Path::new("")).is_err());
+        assert!(inspect_repository(&fixture.0.join("missing")).is_err());
+        assert!(inspect_repository(&fixture.0).is_err());
+        fs::write(fixture.0.join("file"), "test").unwrap();
+        assert!(
+            inspect_repository(&fixture.0.join("file"))
+                .unwrap_err()
+                .contains("non un file")
+        );
+    }
+
+    #[test]
+    fn opens_unborn_and_committed_repository_without_changing_files() {
+        let fixture = Fixture::new();
+        fixture.init();
+        let empty = inspect_repository(&fixture.0).unwrap();
+        assert_eq!(empty.branch.as_deref(), Some("main"));
+        assert!(empty.head.is_none());
+        fixture.commit();
+        fs::create_dir(fixture.0.join("cartella con spazi è")).unwrap();
+        fs::write(fixture.0.join("untracked.txt"), "keep me").unwrap();
+        let before = fixture.run(&["status", "--porcelain"]);
+        let repo = inspect_repository(&fixture.0.join("cartella con spazi è")).unwrap();
+        assert_eq!(repo.path, fixture.0.to_str().unwrap());
+        assert_eq!(repo.head.unwrap(), fixture.run(&["rev-parse", "HEAD"]));
+        assert!(!repo.bare);
+        assert_eq!(fixture.run(&["status", "--porcelain"]), before);
+        assert_eq!(
+            fs::read_to_string(fixture.0.join("untracked.txt")).unwrap(),
+            "keep me"
+        );
+    }
+
+    #[test]
+    fn opens_detached_head_and_linked_worktree() {
+        let fixture = Fixture::new();
+        fixture.init();
+        fixture.commit();
+        fixture.run(&["checkout", "--detach"]);
+        let detached = inspect_repository(&fixture.0).unwrap();
+        assert!(detached.branch.is_none());
+        assert!(detached.head.is_some());
+        fixture.run(&["worktree", "add", "-b", "feature", "linked worktree"]);
+        let worktree = fixture.0.join("linked worktree");
+        assert!(worktree.join(".git").is_file());
+        let repo = inspect_repository(&worktree).unwrap();
+        assert_eq!(repo.branch.as_deref(), Some("feature"));
+        assert_eq!(repo.path, worktree.to_str().unwrap());
+        assert_ne!(repo.git_dir, fixture.0.join(".git").to_str().unwrap());
+    }
+
+    #[test]
+    fn opens_bare_repository() {
+        let fixture = Fixture::new();
+        fixture.run(&["init", "--bare", "--initial-branch=main"]);
+        let repo = inspect_repository(&fixture.0).unwrap();
+        assert!(repo.bare);
+        assert_eq!(repo.path, fixture.0.to_str().unwrap());
+        assert!(repo.head.is_none());
+    }
+}

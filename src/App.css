@@ -1,0 +1,51 @@
+:root { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #e9edf3; background: #15191f; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+html { overflow: hidden; overscroll-behavior: none; }
+body { margin: 0; min-width: 320px; overflow: hidden; overscroll-behavior: none; }
+#root { display: flex; flex-direction: column; min-height: 0; }
+.app-shell { height: 100dvh; min-height: 0; min-width: 0; display: grid; grid-template-rows: 68px minmax(0, 1fr); overflow: hidden; }
+#root > .app-shell { flex: 1; height: auto; }
+button, input { font: inherit; }
+button { cursor: pointer; border: 1px solid #424c58; border-radius: 7px; background: #303943; color: #edf1f5; padding: 11px 20px; font-weight: 600; }
+button:hover:enabled { background: #3a4653; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid #69d9bd; outline-offset: 3px; }
+.app-header { display: flex; align-items: center; gap: 11px; height: 68px; padding: 0 30px; border-bottom: 1px solid #2c333e; }
+.brand-mark { color: #69d9bd; font-size: 32px; }
+.app-header strong { font-size: 22px; letter-spacing: -.8px; }
+.header-label { margin-left: auto; color: #9ea9b8; font-size: 13px; }
+main { width: 100%; min-height: 0; max-width: 900px; margin: 0 auto; padding: 48px 28px 24px; overflow: auto; overscroll-behavior: contain; }
+.open-panel { padding: 30px; border: 1px solid #343d49; border-radius: 12px; background: #1e242d; }
+.eyebrow { color: #69d9bd; font-size: 11px; font-weight: 700; letter-spacing: 1.7px; }
+h1 { font-size: clamp(24px, 4vw, 31px); letter-spacing: -1px; margin: 13px 0 10px; }
+.intro { color: #a9b4c3; line-height: 1.6; margin: 0 0 25px; }
+.primary { color: #10251e; background: #69d9bd; border-color: #69d9bd; }
+.primary:hover:enabled { background: #8ae5cf; }
+.browse { display: flex; align-items: center; gap: 10px; }
+.browse span { font-size: 22px; line-height: 18px; }
+.separator { display: flex; align-items: center; gap: 15px; color: #8e9baa; font-size: 12px; margin: 28px 0 22px; }
+.separator::before, .separator::after { content: ""; height: 1px; background: #343d49; flex: 1; }
+label { display: block; font-size: 13px; margin-bottom: 9px; }
+.path-row { display: flex; gap: 10px; }
+input { min-width: 0; flex: 1; border: 1px solid #424c58; border-radius: 7px; background: #151a21; color: #edf1f5; padding: 12px; font-family: ui-monospace, monospace; font-size: 13px; }
+input::placeholder { color: #758294; }
+.hint { color: #9aa7b8; font-size: 12px; margin: 10px 0 0; }
+.notice, .error { padding: 15px; border-radius: 7px; margin-top: 20px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.notice { background: #2b303a; color: #d5deec; }
+.error { border: 1px solid #854e58; background: #3c252e; color: #ffc1c6; }
+.error p { margin: 5px 0 0; white-space: pre-wrap; }
+.empty-state { text-align: center; max-width: 430px; margin: 38px auto; color: #9aa7b8; }
+.empty-state > span { color: #586779; font-size: 35px; }
+.empty-state h2 { font-size: 15px; color: #bdc6d2; font-weight: 500; }
+.empty-state p { font-size: 13px; line-height: 1.7; }
+.repository-heading { display: flex; align-items: center; gap: 8px; color: #69d9bd; font-size: 12px; }
+.success-dot { width: 7px; height: 7px; border-radius: 50%; background: #69d9bd; }
+h2 { margin: 15px 0 8px; font-size: 22px; }
+.repo-path { overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.7; }
+p.repo-path { color: #9aa7b8; }
+dl { margin-bottom: 0; }
+dl > div { display: grid; grid-template-columns: 115px minmax(0, 1fr); gap: 15px; padding: 13px 0; border-top: 1px solid #343d49; font-size: 13px; }
+dt { color: #9aa7b8; }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { main { padding: 24px 15px; } .open-panel { padding: 22px 18px; } .app-header { padding: 0 20px; } .header-label { font-size: 11px; } dl > div { grid-template-columns: 85px minmax(0, 1fr); } }

@@ -1,0 +1,9 @@
+.keyboard-help-trigger { padding: 2px 8px; font-size: 21px; border: 0; background: transparent; color: #aeb9ca; }
+.keyboard-help { max-width: 660px; width: calc(100vw - 40px); max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid #505969; background: #272b34; color: #d5dae3; border-radius: 5px; font-size: 12px; }
+.keyboard-help::backdrop { background: #0c1019b8; }
+.keyboard-help header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.keyboard-help h2 { margin: 0; font-size: 17px; font-weight: 500; }.keyboard-help form button { border: 0; background: transparent; padding: 0 5px; font-size: 24px; }
+.keyboard-help p { color: #aeb9ca; line-height: 1.6; }
+.keyboard-help dl > div { grid-template-columns: minmax(170px, .9fr) minmax(0, 1fr); gap: 15px; padding: 9px 0; font-size: 12px; }
+.keyboard-help dt { color: #bad3f1; }.keyboard-help dd { color: #ccd1db; }
+@media (max-width: 520px) { .keyboard-help dl > div { grid-template-columns: 1fr; gap: 5px; } }

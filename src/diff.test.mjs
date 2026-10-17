@@ -1,0 +1,37 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parsePatch, splitRows } from './diff.ts';
+
+test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
+  const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
+  const hunks = parsePatch(patch);
+  assert.equal(hunks.length, 2);
+  assert.deepEqual(hunks[0].lines.map(({kind, text, oldLine, newLine}) => [kind, text, oldLine, newLine]), [
+    ['context','keep',2,2], ['removed','-old',3,null], ['added','+new',null,3], ['added','è nuovo',null,4], ['note','\\ No newline at end of file',null,null],
+  ]);
+  assert.equal(hunks[1].lines[1].newLine, 11);
+});
+
+test('split aligns replacement blocks and pads asymmetric insertions/deletions', () => {
+  const [hunk] = parsePatch('@@ -1,4 +1,4 @@\n same\n-old1\n-old2\n+new1\n tail\n+extra\n');
+  const rows = splitRows(hunk.lines);
+  assert.deepEqual(rows.map(row=>[row.left?.text ?? null,row.right?.text ?? null]), [['same','same'],['old1','new1'],['old2',null],['tail','tail'],[null,'extra']]);
+});
+
+test('zero ranges, empty diffs and metadata do not invent source lines', () => {
+  assert.deepEqual(parsePatch('diff --git a/x b/y\nsimilarity index 100%\nrename from x\nrename to y\n'), []);
+  const [added] = parsePatch('@@ -0,0 +1 @@\n+new\n');
+  assert.equal(added.lines[0].oldLine, null);
+  assert.equal(added.lines[0].newLine, 1);
+  const [removed] = parsePatch('@@ -1 +0,0 @@\n-old\n');
+  assert.equal(splitRows(removed.lines)[0].right, null);
+});
+
+test('no-newline markers stay with the corresponding side without mutating parsed lines', () => {
+  const [hunk] = parsePatch('@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n');
+  const rows = splitRows(hunk.lines);
+  assert.equal(rows[0].left.noNewline, true);
+  assert.equal(rows[0].right.noNewline, true);
+  assert.equal(rows[0].left.text, 'old');
+  assert.equal(hunk.lines[0].text, 'old');
+});
