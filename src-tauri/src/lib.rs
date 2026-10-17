@@ -1,12 +1,41 @@
 mod commit;
 mod diff;
 mod history;
+mod push;
 mod repository;
 mod staging;
 mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || push::read_push_info(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| format!("Impossibile preparare il push: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_push(
+    path: String,
+    branch: String,
+    remote: String,
+    target_branch: String,
+    set_upstream: bool,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        push::push_branch(
+            std::path::Path::new(&path),
+            &branch,
+            &remote,
+            &target_branch,
+            set_upstream,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile completare il push: {error}"))?
+}
 
 #[tauri::command]
 async fn repository_commit(
@@ -108,7 +137,9 @@ pub fn run() {
             repository_changes,
             repository_diff,
             repository_stage,
-            repository_commit
+            repository_commit,
+            repository_push_info,
+            repository_push
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -6,6 +6,7 @@ import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { Icon, WipButton } from "./WorkspaceControls";
 import KeyboardHelp from "./KeyboardHelp";
+import PushButton from "./PushButton";
 import "./RepositoryWorkspace.css";
 
 export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen }: { repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
@@ -69,7 +70,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       <WipButton label={`/ ${branch}`} icon="chevron-down" className="branch-switch" />
       <div className="toolbar-spacer" />
       <div className="git-actions">
-        <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Pull" icon="arrow-down-to-line" /><WipButton label="Push" icon="arrow-up-from-line" />
+        <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Pull" icon="arrow-down-to-line" /><PushButton repositoryPath={repositoryPath} onRefresh={onRefresh} />
         <span className="toolbar-separator" />
         <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label="Open terminal" icon="terminal" /><details className="repo-metadata"><summary aria-label="Informazioni sul repository" title="Informazioni sul repository"><Icon name="ellipsis" /></summary><div><strong>{bare ? "Repository bare" : "Directory di lavoro"}</strong><p>{repositoryPath}</p><p>Directory Git: <code>{gitDir}</code></p></div></details>
       </div>

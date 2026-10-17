@@ -13,13 +13,9 @@ pub struct Repository {
     pub(crate) bare: bool,
 }
 
-pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
+pub(crate) fn git_command(path: &Path) -> Command {
     let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(path)
-        .args(args)
-        .env("GIT_OPTIONAL_LOCKS", "0");
+    command.arg("-C").arg(path).env("GIT_OPTIONAL_LOCKS", "0");
     // Il repository selezionato prevale sulle variabili Git del processo padre.
     for key in [
         "GIT_DIR",
@@ -32,7 +28,11 @@ pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
     ] {
         command.env_remove(key);
     }
-    command.output().map_err(|error| {
+    command
+}
+
+pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
+    git_command(path).args(args).output().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             "Git non è disponibile. Installa Git e riavvia Gitilla.".into()
         } else {

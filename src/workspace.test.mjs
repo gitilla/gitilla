@@ -28,4 +28,7 @@ test('workspace keeps history and an empty diff visible before selecting a file'
   assert.match(html, /class="diff-panel"/);
   assert.match(html, /Seleziona un file/);
   assert.match(html, /Commit to main/);
+  assert.match(html, /class="push-trigger" aria-label="Push"/);
+  assert.doesNotMatch(html, /title="WIP" aria-label="Push"/);
+  assert.match(html, /aria-labelledby="push-title"/);
 });

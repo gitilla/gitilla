@@ -1,0 +1,389 @@
+use crate::repository::{git, git_command, inspect_repository};
+use serde::Serialize;
+use std::{path::Path, process::Stdio};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushInfo {
+    pub branch: String,
+    pub remotes: Vec<String>,
+    pub default_remote: Option<String>,
+    pub upstream_remote: Option<String>,
+    pub upstream_branch: Option<String>,
+}
+
+fn read(path: &Path, args: &[&str]) -> Result<String, String> {
+    let output = git(path, args)?;
+    if !output.status.success() {
+        return Err(format!(
+            "Impossibile preparare il push: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    String::from_utf8(output.stdout)
+        .map(|value| value.trim_end_matches(['\r', '\n']).to_owned())
+        .map_err(|_| "Configurazione Git non codificata in UTF-8.".into())
+}
+
+fn config(path: &Path, key: &str) -> Result<Option<String>, String> {
+    let output = git(path, &["config", "--get", key])?;
+    match output.status.code() {
+        Some(0) => String::from_utf8(output.stdout)
+            .map(|value| Some(value.trim_end_matches(['\r', '\n']).to_owned()))
+            .map_err(|_| "Configurazione Git non codificata in UTF-8.".into()),
+        Some(1) => Ok(None),
+        _ => Err("Impossibile leggere la configurazione Git per il push.".into()),
+    }
+}
+
+pub fn read_push_info(path: &Path) -> Result<PushInfo, String> {
+    let repository = inspect_repository(path)?;
+    let branch = repository
+        .branch
+        .ok_or("Seleziona un branch locale prima del push: HEAD è separato.")?;
+    if repository.head.is_none() {
+        return Err("Crea almeno un commit prima del push.".into());
+    }
+    let root = Path::new(&repository.path);
+    let remotes: Vec<String> = read(root, &["remote"])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let upstream_remote = config(root, &format!("branch.{branch}.remote"))?;
+    let upstream_branch = config(root, &format!("branch.{branch}.merge"))?
+        .and_then(|value| value.strip_prefix("refs/heads/").map(str::to_owned));
+    let default_remote = [
+        config(root, &format!("branch.{branch}.pushRemote"))?,
+        config(root, "remote.pushDefault")?,
+        upstream_remote.clone(),
+        Some("origin".into()),
+        remotes.first().cloned(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|name| remotes.contains(name));
+    Ok(PushInfo {
+        branch,
+        remotes,
+        default_remote,
+        upstream_remote,
+        upstream_branch,
+    })
+}
+
+pub fn push_branch(
+    path: &Path,
+    branch: &str,
+    remote: &str,
+    target_branch: &str,
+    set_upstream: bool,
+) -> Result<(), String> {
+    let repository = inspect_repository(path)?;
+    if repository.branch.as_deref() != Some(branch) {
+        return Err(
+            "Il branch corrente è cambiato o HEAD è separato. Riapri Push e riprova.".into(),
+        );
+    }
+    if repository.head.is_none() {
+        return Err("Crea almeno un commit prima del push.".into());
+    }
+    let root = Path::new(&repository.path);
+    if !read(root, &["remote"])?.lines().any(|name| name == remote) {
+        return Err("Scegli un remote configurato nel repository.".into());
+    }
+    let destination = format!("refs/heads/{target_branch}");
+    if !git(root, &["check-ref-format", &destination])?
+        .status
+        .success()
+    {
+        return Err("Il nome del branch di destinazione non è valido.".into());
+    }
+    let urls = read(root, &["remote", "get-url", "--push", "--all", remote])?;
+    let mut command = git_command(root);
+    // Un push dalla UI riguarda un solo branch anche con configurazioni mirror o push personalizzate.
+    command.args([
+        "-c",
+        &format!("remote.{remote}.mirror=false"),
+        "push",
+        "--porcelain",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+    ]);
+    if set_upstream {
+        command.arg("--set-upstream");
+    }
+    command
+        .args(["--", remote, &format!("refs/heads/{branch}:{destination}")])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("SSH_ASKPASS_REQUIRE", "never")
+        .stdin(Stdio::null());
+    if std::env::var_os("GIT_SSH_COMMAND").is_none()
+        && std::env::var_os("GIT_SSH").is_none()
+        && config(root, "core.sshCommand")?.is_none()
+    {
+        command.env(
+            "GIT_SSH_COMMAND",
+            "ssh -o BatchMode=yes -o ConnectTimeout=30",
+        );
+    }
+    let output = command
+        .output()
+        .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
+    if !output.status.success() {
+        let mut details = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stderr).trim(),
+            String::from_utf8_lossy(&output.stdout).trim()
+        );
+        for url in urls.lines() {
+            details = details.replace(url, remote);
+        }
+        return Err(format!(
+            "Push non riuscito verso {remote}.\n{}",
+            details.trim()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "gitilla-push-{}-{}-{} è",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&path).unwrap();
+            let fixture = Self(path.canonicalize().unwrap());
+            fs::create_dir(fixture.work()).unwrap();
+            fixture.run(&["init", "--initial-branch=main"]);
+            for (key, value) in [
+                ("user.name", "Gitilla Test"),
+                ("user.email", "test@example.invalid"),
+                ("commit.gpgsign", "false"),
+                ("tag.gpgsign", "false"),
+                ("push.gpgSign", "false"),
+            ] {
+                fixture.run(&["config", key, value]);
+            }
+            fixture.run(&[
+                "config",
+                "core.hooksPath",
+                fixture.work().join(".git/hooks").to_str().unwrap(),
+            ]);
+            fixture.commit("Initial");
+            fixture
+        }
+        fn work(&self) -> PathBuf {
+            self.0.join("working repo")
+        }
+        fn at(&self, path: &Path, args: &[&str]) -> String {
+            let output = git(path, args).unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        }
+        fn run(&self, args: &[&str]) -> String {
+            self.at(&self.work(), args)
+        }
+        fn commit(&self, subject: &str) -> String {
+            self.run(&["commit", "--allow-empty", "-m", subject]);
+            self.run(&["rev-parse", "HEAD"])
+        }
+        fn remote(&self, name: &str) -> PathBuf {
+            let path = self.0.join(format!("{name} remote.git"));
+            fs::create_dir(&path).unwrap();
+            self.at(&path, &["init", "--bare", "--initial-branch=main"]);
+            self.run(&["remote", "add", name, path.to_str().unwrap()]);
+            path
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn reads_remotes_without_refs_and_respects_push_remote_precedence() {
+        let f = Fixture::new();
+        assert!(read_push_info(&f.work()).unwrap().remotes.is_empty());
+        f.remote("origin");
+        f.remote("backup");
+        assert_eq!(
+            read_push_info(&f.work()).unwrap().default_remote.as_deref(),
+            Some("origin")
+        );
+        f.run(&["config", "branch.main.remote", "origin"]);
+        f.run(&["config", "branch.main.merge", "refs/heads/release"]);
+        f.run(&["config", "remote.pushDefault", "backup"]);
+        let info = read_push_info(&f.work()).unwrap();
+        assert_eq!(info.default_remote.as_deref(), Some("backup"));
+        assert_eq!(info.upstream_branch.as_deref(), Some("release"));
+        f.run(&["config", "branch.main.pushRemote", "origin"]);
+        assert_eq!(
+            read_push_info(&f.work()).unwrap().default_remote.as_deref(),
+            Some("origin")
+        );
+    }
+
+    #[test]
+    fn publishes_only_selected_branch_sets_upstream_and_preserves_local_changes() {
+        let f = Fixture::new();
+        let origin = f.remote("origin");
+        let backup = f.remote("backup");
+        let head = f.run(&["rev-parse", "HEAD"]);
+        f.run(&["branch", "other"]);
+        f.run(&["tag", "-a", "not-to-push", "-m", "Keep local"]);
+        f.run(&["config", "remote.origin.mirror", "true"]);
+        f.run(&["config", "remote.origin.push", "+refs/heads/*:refs/heads/*"]);
+        f.run(&["config", "push.followTags", "true"]);
+        fs::write(f.work().join("file.txt"), "staged").unwrap();
+        f.run(&["add", "file.txt"]);
+        fs::write(f.work().join("file.txt"), "unstaged").unwrap();
+        fs::write(f.work().join("untracked.txt"), "keep").unwrap();
+        let index = fs::read(f.work().join(".git/index")).unwrap();
+        let before = f.run(&["status", "--porcelain"]);
+        push_branch(&f.work(), "main", "origin", "pubblicato/è", true).unwrap();
+        assert_eq!(
+            f.at(&origin, &["rev-parse", "refs/heads/pubblicato/è"]),
+            head
+        );
+        assert_eq!(
+            f.at(&origin, &["for-each-ref", "--format=%(refname)"]),
+            "refs/heads/pubblicato/è"
+        );
+        assert!(
+            f.at(&backup, &["for-each-ref", "--format=%(refname)"])
+                .is_empty()
+        );
+        assert_eq!(f.run(&["config", "branch.main.remote"]), "origin");
+        assert_eq!(
+            f.run(&["config", "branch.main.merge"]),
+            "refs/heads/pubblicato/è"
+        );
+        assert_eq!(f.run(&["status", "--porcelain"]), before);
+        assert_eq!(fs::read(f.work().join(".git/index")).unwrap(), index);
+        assert_eq!(
+            fs::read_to_string(f.work().join("file.txt")).unwrap(),
+            "unstaged"
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        // Repeating an up-to-date push is successful and does not alter tracking when unchecked.
+        push_branch(&f.work(), "main", "origin", "pubblicato/è", false).unwrap();
+        push_branch(&f.work(), "main", "backup", "main", false).unwrap();
+        assert_eq!(f.run(&["config", "branch.main.remote"]), "origin");
+    }
+
+    #[test]
+    fn rejects_invalid_targets_unknown_remotes_branch_changes_detached_and_unborn_heads() {
+        let f = Fixture::new();
+        let remote = f.remote("origin");
+        for target in ["", "main:refs/heads/other", "bad name", "../main"] {
+            assert!(push_branch(&f.work(), "main", "origin", target, false).is_err());
+        }
+        assert!(push_branch(&f.work(), "main", "--all", "main", false).is_err());
+        f.run(&["checkout", "-b", "other"]);
+        assert!(
+            push_branch(&f.work(), "main", "origin", "main", false)
+                .unwrap_err()
+                .contains("cambiato")
+        );
+        f.run(&["checkout", "--detach"]);
+        assert!(read_push_info(&f.work()).unwrap_err().contains("separato"));
+        assert!(push_branch(&f.work(), "other", "origin", "main", false).is_err());
+        f.run(&["checkout", "--orphan", "unborn"]);
+        assert!(read_push_info(&f.work()).unwrap_err().contains("commit"));
+        assert!(push_branch(&f.work(), "unborn", "origin", "main", false).is_err());
+        assert!(
+            f.at(&remote, &["for-each-ref", "--format=%(refname)"])
+                .is_empty()
+        );
+        assert!(read_push_info(&f.0.join("missing")).is_err());
+    }
+
+    #[test]
+    fn rejects_non_fast_forward_without_overwriting_remote_history() {
+        let f = Fixture::new();
+        let remote = f.remote("origin");
+        push_branch(&f.work(), "main", "origin", "main", true).unwrap();
+        let base = f.run(&["rev-parse", "HEAD"]);
+        let other = f.commit("Remote history");
+        push_branch(&f.work(), "main", "origin", "main", false).unwrap();
+        f.run(&["reset", "--hard", &base]);
+        let local = f.commit("Local history");
+        f.run(&[
+            "config",
+            "remote.origin.push",
+            "+refs/heads/main:refs/heads/main",
+        ]);
+        let error = push_branch(&f.work(), "main", "origin", "main", false).unwrap_err();
+        assert!(
+            error.contains("rejected") || error.contains("respinto"),
+            "{error}"
+        );
+        assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), other);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), local);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runs_pre_push_hook_and_preserves_remote_on_rejection() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let remote = f.remote("origin");
+        let hook = f.work().join(".git/hooks/pre-push");
+        fs::write(
+            &hook,
+            "#!/bin/sh\necho 'Hook refuses this push' >&2\nexit 1\n",
+        )
+        .unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = push_branch(&f.work(), "main", "origin", "main", true).unwrap_err();
+        assert!(error.contains("Hook refuses this push"), "{error}");
+        assert!(
+            f.at(&remote, &["for-each-ref", "--format=%(refname)"])
+                .is_empty()
+        );
+        assert!(config(&f.work(), "branch.main.remote").unwrap().is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn respects_custom_ssh_command_and_redacts_remote_urls_in_errors() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let url = "ssh://test:fake-secret@example.invalid/repository";
+        f.run(&["remote", "add", "origin", url]);
+        let ssh = f.0.join("fake-ssh");
+        fs::write(
+            &ssh,
+            format!("#!/bin/sh\necho 'Permission denied (publickey) at {url}' >&2\nexit 1\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+        f.run(&["config", "core.sshCommand", &format!("'{}'", ssh.display())]);
+        let error = push_branch(&f.work(), "main", "origin", "main", false).unwrap_err();
+        assert!(error.contains("Permission denied"), "{error}");
+        assert!(!error.contains("fake-secret"), "{error}");
+    }
+}
