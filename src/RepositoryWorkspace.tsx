@@ -10,6 +10,7 @@ import KeyboardHelp from "./KeyboardHelp";
 import PushButton from "./PushButton";
 import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
+import BranchDialog, { type BranchRequest } from "./BranchDialog";
 import "./RepositoryWorkspace.css";
 
 export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen }: { repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
@@ -28,6 +29,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   const [pullSetupOpen, setPullSetupOpen] = useState(false);
   const operation = useRef(false);
   const [mutating, setMutating] = useState(false);
+  const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? t("Detached HEAD") : initialBranch ?? t("No branch"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   const workspace = useRef<HTMLDivElement>(null);
@@ -80,12 +82,12 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   return <div className="workspace-root" ref={workspace}>
     <div className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : pullSetupOpen ? " pull-configuring" : ""}`} aria-label={t("Azioni repository")}>
       <button className="repository-switch" disabled={mutating} onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
-      <WipButton label={`/ ${branch}`} icon="chevron-down" className="branch-switch" />
+      <button className="branch-switch" disabled={mutating || bare || !history?.refs.length} onClick={() => { const ref = history?.refs.find((r) => r.kind === "local" && r.current) ?? history?.refs.find((r) => ["local", "tag", "remote"].includes(r.kind)); if (ref) setBranchRequest({ action: "checkout", kind: ref.kind, name: ref.name }); }}><span>/ {branch}</span><Icon name="chevron-down" size={12} /></button>
       <div className="toolbar-spacer" />
       <div className="git-actions">
         <WipButton label="Fetch" icon="refresh-cw" /><PullButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setMutating} onRefresh={onRefresh} onConflicts={showWorktree} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setMutating} />
         <span className="toolbar-separator" />
-        <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label={t("Open terminal")} icon="terminal" /><details className="repo-metadata"><summary aria-label={t("Informazioni sul repository")} title={t("Informazioni sul repository")}><Icon name="ellipsis" /></summary><div><strong>{bare ? t("Repository bare") : t("Directory di lavoro")}</strong><p>{repositoryPath}</p><p>{t("Directory Git:")}{" "}<code>{gitDir}</code></p></div></details>
+        <button className="action-trigger" disabled={mutating || bare} onClick={() => setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" })}><Icon name="git-branch" /><span className="control-label">Branch</span></button><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label={t("Open terminal")} icon="terminal" /><details className="repo-metadata"><summary aria-label={t("Informazioni sul repository")} title={t("Informazioni sul repository")}><Icon name="ellipsis" /></summary><div><strong>{bare ? t("Repository bare") : t("Directory di lavoro")}</strong><p>{repositoryPath}</p><p>{t("Directory Git:")}{" "}<code>{gitDir}</code></p></div></details>
       </div>
     </div>
     <div className={`repository-content ${sidebarOpen ? "sidebar-open" : ""}`}>
@@ -102,13 +104,13 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
           <button className="sidebar-row sidebar-selected" onClick={focusGraph}><Icon name="git-fork" /><span>{t("Commit graph")}</span></button>
           <WipButton label={t("Pull requests")} icon="git-pull-request" className="sidebar-row" />
           {([['local', t("LOCAL BRANCHES"), 'git-branch'], ['remote', t("REMOTES"), 'cloud']] as const).map(([kind, title, icon]) => <details className="reference-section" key={kind} open><summary><Icon name="chevron-down" size={12} />{title}</summary>
-            {history?.refs.filter((reference) => reference.kind === kind).map((reference) => <div className={`reference-row ${reference.current ? "sidebar-selected" : ""}`} key={reference.name}><WipButton label={reference.name} icon={icon} className="sidebar-row" />{reference.current && <Icon name="check" size={12} />}</div>)}
+            {history?.refs.filter((reference) => reference.kind === kind).map((reference) => <div className={`reference-row ${reference.current ? "sidebar-selected" : ""}`} key={reference.name}><button className="sidebar-row" disabled={mutating || bare || (kind === "remote" && reference.name.endsWith("/HEAD"))} onClick={() => setBranchRequest({ action: "checkout", kind, name: reference.name })}><Icon name={icon} /><span>{reference.name}</span>{reference.current && <Icon name="check" size={12} />}</button>{kind === "local" && <button className="icon-button" disabled={mutating || bare} aria-label={t("Rinomina branch") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>)}
             {!history && <p className="sidebar-empty">{t("Lettura riferimenti…")}</p>}
             {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? t("Nessun branch locale") : t("Nessun riferimento remoto")}</p>}
           </details>)}
           <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("STASHES")}</div><WipButton label={t("Stashes")} icon="archive" className="sidebar-row" />
           <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("WORKTREES")}</div><WipButton label="Worktrees" icon="layers" className="sidebar-row" />
-          <details className="reference-section" open><summary><Icon name="chevron-down" size={12} />{t("TAGS")}</summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="sidebar-row tag-row" key={reference.name} title={reference.target}><Icon name="tag" /><span>{reference.name}</span></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">{t("Nessun tag")}</p>}</details>
+          <details className="reference-section" open><summary><Icon name="chevron-down" size={12} />{t("TAGS")}</summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="reference-row tag-row" key={reference.name}><button className="sidebar-row" disabled={mutating || bare} onClick={() => setBranchRequest({ action: "checkout", kind: "tag", name: reference.name })}><Icon name="tag" /><span>{reference.name}</span></button></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">{t("Nessun tag")}</p>}</details>
         </div>
         <div className="provider-status"><WipButton label={t("Connect GitHub")} icon="github" /></div>
       </aside>
@@ -117,8 +119,9 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
         <DiffPanel key={`${selectedCommit ?? "worktree"}:${diffSelection ? `${diffSelection.group}:${diffSelection.path}` : "empty"}`} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} />
       </div>
       <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setMutating} /></div>
-      {selectedCommit && <CommitDetailsPanel key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} />}
+      {selectedCommit && <CommitDetailsPanel key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} onCheckout={() => setBranchRequest({ action: "checkout", kind: "commit", name: selectedCommit })} />}
     </div>
+    {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setMutating} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} />}
     <footer className="workspace-status"><span className="status-branch"><Icon name="git-branch" size={12} />{branch}</span><span title={repositoryPath} className="status-path">{repositoryPath}</span><span className="status-spacer" /><Icon name="folder-git-2" size={12} /><span>{t("Local repository")}</span></footer>
   </div>;
 }

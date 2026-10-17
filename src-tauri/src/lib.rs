@@ -1,3 +1,4 @@
+mod branches;
 mod commit;
 mod commit_details;
 mod diff;
@@ -6,10 +7,33 @@ mod pull;
 mod push;
 mod repository;
 mod staging;
+#[cfg(test)]
+mod test_support;
 mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_branch(
+    path: String,
+    action: String,
+    kind: String,
+    name: String,
+    new_name: String,
+) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        branches::update_branch(
+            std::path::Path::new(&path),
+            &action,
+            &kind,
+            &name,
+            &new_name,
+        )
+    })
+    .await
+    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+}
 
 #[tauri::command]
 async fn repository_commit_details(
@@ -212,6 +236,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_repository,
+            repository_branch,
             repository_history,
             repository_commit_details,
             repository_commit_diff,

@@ -29,11 +29,24 @@ const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? i
 const savedCommits = new Map<string, Commit[]>();
 const pullUpstreams = new Map<string, { remote: string; branch: string }>();
 
+const branchNames = new Map<string, string>();
+const fixtureBranches = new Map<string, string[]>();
 const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
+  const key = values.path ?? "";
+  if (command === "repository_branch") {
+    const names = fixtureBranches.get(key) ?? ["main", "feature/login"];
+    if (values.action === "create" || values.action === "rename") {
+      if (!values.newName || values.newName.includes("..") || names.includes(values.newName)) throw "Nome branch non valido.";
+      if (values.action === "rename") { names.splice(names.indexOf(values.name!), 1); if (branchNames.get(key) === values.name || values.name === "main") branchNames.set(key, values.newName); }
+      else branchNames.set(key, values.newName);
+      names.push(values.newName); fixtureBranches.set(key, names);
+    } else if (values.action === "checkout") branchNames.set(key, values.kind === "local" ? values.name! : "Detached HEAD");
+    return { branch: branchNames.get(key), head: sha(4) };
+  }
   if (command === "repository_pull_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
     if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";
@@ -157,8 +170,7 @@ mockIPC(async (command, args) => {
     const result: History = {
       commits: historyCommits.slice(0, limit), hasMore: historyCommits.length > limit,
       refs: empty ? [] : [
-        { name: "main", kind: "local", target: head, current: true },
-        { name: "feature/login", kind: "local", target: sha(2), current: false },
+        ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main") })),
         { name: "origin/main", kind: "remote", target: sha(4), current: false },
         { name: "v1.0", kind: "tag", target: sha(1), current: false },
         { name: "HEAD", kind: "head", target: head, current: true },

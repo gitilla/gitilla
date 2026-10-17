@@ -41,6 +41,32 @@ pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
     })
 }
 
+pub(crate) fn ensure_idle(path: &Path) -> Result<(), String> {
+    for state in [
+        "MERGE_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "sequencer",
+        "BISECT_LOG",
+    ] {
+        let output = git(
+            path,
+            &["rev-parse", "--path-format=absolute", "--git-path", state],
+        )?;
+        if !output.status.success() {
+            return Err("Impossibile verificare le operazioni Git in corso.".into());
+        }
+        let state_path =
+            String::from_utf8(output.stdout).map_err(|_| "Percorso dello stato Git non UTF-8.")?;
+        if Path::new(state_path.trim_end_matches('\n')).exists() {
+            return Err("Completa o annulla l’operazione Git in corso prima di continuare.".into());
+        }
+    }
+    Ok(())
+}
+
 fn required_git(path: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(path, args)?;
     if !output.status.success() {

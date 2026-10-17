@@ -44,7 +44,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile }: { detail
   </>;
 }
 
-export default function CommitDetailsPanel({ repositoryPath, commitId, selectedPath, onFile, onWorktree }: { repositoryPath: string; commitId: string; selectedPath: string | null; onFile: (path: string) => void; onWorktree: () => void }) {
+export default function CommitDetailsPanel({ repositoryPath, commitId, selectedPath, onFile, onWorktree, onCheckout }: { repositoryPath: string; commitId: string; selectedPath: string | null; onFile: (path: string) => void; onWorktree: () => void; onCheckout?: () => void }) {
   const { t, message } = useI18n();
   const [details, setDetails] = useState<CommitDetails | null>(null);
   const [error, setError] = useState("");
@@ -59,6 +59,7 @@ export default function CommitDetailsPanel({ repositoryPath, commitId, selectedP
   }, [repositoryPath, commitId, retry]);
   return <aside className="commit-details-panel changes-panel" aria-label={t("Dettagli commit selezionato")} aria-busy={!details && !error}>
     <header className="commit-details-heading"><Icon name="git-commit-horizontal" /><h2>{t("Commit details")}</h2><button className="icon-button" onClick={onWorktree} title={t("Torna alle modifiche locali")} aria-label={t("Torna alle modifiche locali")}><Icon name="x" /></button></header>
+    {onCheckout && <button className="return-worktree" onClick={onCheckout}>{t("Checkout commit")}</button>}
     <button className="return-worktree" onClick={onWorktree}><Icon name="square-pen" size={14} />{t("Working directory")}</button>
     {error ? <div className="error changes-error" role="alert"><strong>{t("Impossibile leggere il commit")}</strong><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("Riprova")}</button></div> : details ? <CommitDetailsContent details={details} selectedPath={selectedPath} onFile={onFile} /> : <p className="files-empty" role="status">{t("Lettura dettagli e file del commit…")}</p>}
   </aside>;
