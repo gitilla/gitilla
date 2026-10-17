@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
@@ -11,6 +12,7 @@ export function configuredDestination(info: PushInfo) {
 }
 
 export default function PushButton({ repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange, operation, busy, onBusyChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
+  const { t, message: localizeMessage } = useI18n();
   const trigger = useRef<HTMLButtonElement>(null);
   const remoteSelect = useRef<HTMLSelectElement>(null);
   const setup = useRef<HTMLFormElement>(null);
@@ -83,13 +85,13 @@ export default function PushButton({ repositoryPath, refreshRevision, onRefresh,
 
   return <div className="push-control">
     {!setupOpen && <>
-      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? `Push verso ${destination.remote}/${destination.branch}` : "Scegli la destinazione del push"} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
-      <button type="button" className="icon-button push-options" aria-label="Destinazione push" title="Scegli remote e branch" disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls="push-setup" onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
+      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? t("Push verso {remote}/{branch}", { remote: destination.remote, branch: destination.branch }) : t("Scegli la destinazione del push")} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
+      <button type="button" className="icon-button push-options" aria-label={t("Destinazione push")} title={t("Scegli remote e branch")} disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls="push-setup" onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     </>}
-    {pending && <span className="sr-only" role="status">Push in corso…</span>}
-    {message && <div className="push-feedback" role="status"><Icon name="circle-check" /><span>{message}</span><button className="icon-button" aria-label="Chiudi notifica push" onClick={() => setMessage("")}><Icon name="x" size={14} /></button></div>}
-    {error && <div className="push-feedback push-failure" role="alert"><div><strong>Push non completato</strong><p>{error}</p></div><button className="icon-button" aria-label="Chiudi errore push" onClick={() => setError("")}><Icon name="x" size={14} /></button></div>}
-    {setupOpen && info && <form ref={setup} id="push-setup" className="push-setup" aria-label="Destinazione push" aria-busy={pending} tabIndex={-1} onKeyDown={(event) => {
+    {pending && <span className="sr-only" role="status">{t("Push in corso…")}</span>}
+    {message && <div className="push-feedback" role="status"><Icon name="circle-check" /><span>{localizeMessage(message)}</span><button className="icon-button" aria-label={t("Chiudi notifica push")} onClick={() => setMessage("")}><Icon name="x" size={14} /></button></div>}
+    {error && <div className="push-feedback push-failure" role="alert"><div><strong>{t("Push non completato")}</strong><p>{localizeMessage(error)}</p></div><button className="icon-button" aria-label={t("Chiudi errore push")} onClick={() => setError("")}><Icon name="x" size={14} /></button></div>}
+    {setupOpen && info && <form ref={setup} id="push-setup" className="push-setup" aria-label={t("Destinazione push")} aria-busy={pending} tabIndex={-1} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); }
     }} onSubmit={async (event) => {
@@ -100,15 +102,15 @@ export default function PushButton({ repositoryPath, refreshRevision, onRefresh,
       try { await send(info, remote, targetBranch.trim(), setUpstream); }
       finally { operation.current = false; onBusyChange(false); onRefresh(); }
     }}>
-      <span className="push-question">Dove vuoi inviare <code>{info.branch}</code>?</span>
-      {!info.remotes.length ? <span className="push-empty">Nessun remote configurato. Aggiungi prima una destinazione al repository.</span> : <fieldset disabled={pending || busy}>
+      <span className="push-question">{t("Dove vuoi inviare")}{" "}<code>{info.branch}</code>?</span>
+      {!info.remotes.length ? <span className="push-empty">{t("Nessun remote configurato. Aggiungi prima una destinazione al repository.")}</span> : <fieldset disabled={pending || busy}>
         <select ref={remoteSelect} id="push-remote" aria-label="Remote" value={remote} onChange={(event) => { setRemote(event.target.value); setTargetBranch(targetFor(info, event.target.value)); }}>{info.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select>
         <span aria-hidden="true">/</span>
-        <input id="push-branch" aria-label="Branch di destinazione" value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} />
-        <label className="push-upstream" title="Usa questa destinazione per i prossimi push"><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />Imposta upstream</label>
+        <input id="push-branch" aria-label={t("Branch di destinazione")} value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} />
+        <label className="push-upstream" title={t("Usa questa destinazione per i prossimi push")}><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />{t("Imposta upstream")}</label>
       </fieldset>}
-      <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? "Push in corso…" : "Invia commit"}</button>
-      <button type="button" disabled={pending} onClick={closeSetup}>Annulla</button>
+      <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? t("Push in corso…") : t("Invia commit")}</button>
+      <button type="button" disabled={pending} onClick={closeSetup}>{t("Annulla")}</button>
     </form>}
   </div>;
 }

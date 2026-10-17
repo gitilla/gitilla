@@ -1,8 +1,10 @@
+import { useI18n } from "./i18n";
 import { useEffect, useRef } from "react";
 import { ignoresShortcuts } from "./keyboard";
 import "./KeyboardHelp.css";
 
 export default function KeyboardHelp() {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -12,20 +14,20 @@ export default function KeyboardHelp() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, []);
-  return <><button className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label="Scorciatoie da tastiera" title="Scorciatoie da tastiera (?)">⌨</button><dialog className="keyboard-help" ref={dialog} aria-labelledby="keyboard-title"><header><h2 id="keyboard-title">Scorciatoie da tastiera</h2><form method="dialog"><button aria-label="Chiudi scorciatoie">×</button></form></header><p>I comandi si applicano al pannello attivo. Nei campi di testo puoi scrivere normalmente.</p><dl>
-    <div><dt>↑ / ↓ oppure K / J</dt><dd>File o commit precedente / successivo</dd></div>
-    <div><dt>Home / End · ⌘+↑ / ↓</dt><dd>Primo / ultimo elemento caricato</dd></div>
-    <div><dt>→ / L</dt><dd>Apri il primo file del commit selezionato o delle modifiche locali</dd></div>
-    <div><dt>← / H · Esc</dt><dd>Chiudi il diff e torna al grafo</dd></div>
-    <div><dt>⌘ / Ctrl + 1 / 2</dt><dd>Passa al grafo / ai file</dd></div>
-    <div><dt>Alt + ↑ / ↓</dt><dd>Blocco diff precedente / successivo</dd></div>
-    <div><dt>⌘ / Ctrl + click</dt><dd>Aggiungi o rimuovi un file dalla selezione</dd></div>
-    <div><dt>Shift + click / ↑ / ↓</dt><dd>Seleziona un intervallo di file visibili</dd></div>
-    <div><dt>S / U</dt><dd>Stage / unstage dei file selezionati</dd></div>
-    <div><dt>⌘ / Ctrl + Shift + S / U</dt><dd>Stage / unstage di tutti i file idonei</dd></div>
-    <div><dt>⌘ / Ctrl + Invio</dt><dd>Crea un commit con i file in stage</dd></div>
-    <div><dt>⌘ / Ctrl + Shift + M</dt><dd>Vai al riepilogo del commit</dd></div>
-    <div><dt>Tab / Shift + Tab · Invio / Spazio</dt><dd>Sposta il focus · attiva il controllo</dd></div>
-    <div><dt>?</dt><dd>Mostra questa guida</dd></div>
-  </dl><p>Stage e unstage modificano l’indice Git. I conflitti richiedono una risoluzione esplicita e vengono esclusi.</p></dialog></>;
+  return <><button className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("Scorciatoie da tastiera")} title={t("Scorciatoie da tastiera (?)")}>⌨</button><dialog className="keyboard-help" ref={dialog} aria-labelledby="keyboard-title"><header><h2 id="keyboard-title">{t("Scorciatoie da tastiera")}</h2><form method="dialog"><button aria-label={t("Chiudi scorciatoie")}>×</button></form></header><p>{t("I comandi si applicano al pannello attivo. Nei campi di testo puoi scrivere normalmente.")}</p><dl>
+    <div><dt>{t("↑ / ↓ oppure K / J")}</dt><dd>{t("File o commit precedente / successivo")}</dd></div>
+    <div><dt>Home / End · ⌘+↑ / ↓</dt><dd>{t("Primo / ultimo elemento caricato")}</dd></div>
+    <div><dt>→ / L</dt><dd>{t("Apri il primo file del commit selezionato o delle modifiche locali")}</dd></div>
+    <div><dt>← / H · Esc</dt><dd>{t("Chiudi il diff e torna al grafo")}</dd></div>
+    <div><dt>⌘ / Ctrl + 1 / 2</dt><dd>{t("Passa al grafo / ai file")}</dd></div>
+    <div><dt>Alt + ↑ / ↓</dt><dd>{t("Blocco diff precedente / successivo")}</dd></div>
+    <div><dt>⌘ / Ctrl + click</dt><dd>{t("Aggiungi o rimuovi un file dalla selezione")}</dd></div>
+    <div><dt>Shift + click / ↑ / ↓</dt><dd>{t("Seleziona un intervallo di file visibili")}</dd></div>
+    <div><dt>S / U</dt><dd>{t("Stage / unstage dei file selezionati")}</dd></div>
+    <div><dt>⌘ / Ctrl + Shift + S / U</dt><dd>{t("Stage / unstage di tutti i file idonei")}</dd></div>
+    <div><dt>{t("⌘ / Ctrl + Invio")}</dt><dd>{t("Crea un commit con i file in stage")}</dd></div>
+    <div><dt>⌘ / Ctrl + Shift + M</dt><dd>{t("Vai al riepilogo del commit")}</dd></div>
+    <div><dt>{t("Tab / Shift + Tab · Invio / Spazio")}</dt><dd>{t("Sposta il focus · attiva il controllo")}</dd></div>
+    <div><dt>?</dt><dd>{t("Mostra questa guida")}</dd></div>
+  </dl><p>{t("Stage e unstage modificano l’indice Git. I conflitti richiedono una risoluzione esplicita e vengono esclusi.")}</p></dialog></>;
 }

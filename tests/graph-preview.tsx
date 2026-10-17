@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import App from "../src/App";
+import { I18nProvider } from "../src/i18n";
 import type { Commit, History } from "../src/HistoryGraph";
 import type { ChangedFile, WorktreeChanges } from "../src/worktree";
 
@@ -169,4 +170,4 @@ mockIPC(async (command, args) => {
   throw new Error(`Comando inatteso nella fixture: ${command}`);
 });
 
-createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /fixture/push-failure, /fixture/push-no-remote, /fixture/push-no-upstream, /fixture/push-detached, /invalid, /cancel.</div><App /></>);
+createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /fixture/push-failure, /fixture/push-no-remote, /fixture/push-no-upstream, /fixture/push-detached, /invalid, /cancel.</div><I18nProvider><App /></I18nProvider></>);

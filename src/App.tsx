@@ -1,3 +1,4 @@
+import { LanguageSelector, useI18n } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
@@ -14,6 +15,7 @@ type Repository = {
 };
 
 function App() {
+  const { t, message, language } = useI18n();
   const [repository, setRepository] = useState<Repository | null>(null);
   const [showOpen, setShowOpen] = useState(true);
   const [openRevision, setOpenRevision] = useState(0);
@@ -42,6 +44,7 @@ function App() {
       const result = await invoke<Repository | null>("open_repository", {
         path: browse ? null : path,
         defaultPath: repository?.path ?? (path || null),
+        language,
       });
       if (result) {
         setRepository(result);
@@ -63,40 +66,41 @@ function App() {
     <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
       <header className="app-header">
         <Icon name="git-fork" /><strong>Gitilla</strong>
-        {repository && <div className="repository-tab"><Icon name="folder-git-2" /><span title={repository.path}>{repository.name}</span><WipButton label="Close repository tab" icon="x" className="icon-only" /></div>}
-        <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? "Torna al repository" : "Apri repository"} title={showOpen && repository ? "Torna al repository" : "Apri repository"}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
+        {repository && <div className="repository-tab"><Icon name="folder-git-2" /><span title={repository.path}>{repository.name}</span><WipButton label={t("Close repository tab")} icon="x" className="icon-only" /></div>}
+        <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         <div className="header-spacer" />
-        <WipButton label="Search anything" icon="search" className="global-search" /><kbd>⌘ K</kbd>
-        <WipButton label="Notifications" icon="bell" className="icon-only" />
+        <LanguageSelector />
+        <WipButton label={t("Search anything")} icon="search" className="global-search" /><kbd>⌘ K</kbd>
+        <WipButton label={t("Notifications")} icon="bell" className="icon-only" />
       </header>
       <main className={repository ? "has-repository" : undefined}>
         {showOpen && <section className="open-panel" aria-labelledby="open-title" aria-busy={busy}>
-          <div className="eyebrow">IL TUO CODICE, DA QUI</div>
-          <h1 id="open-title">Apri un repository locale</h1>
-          <p className="intro">Scegli una cartella Git già presente sul tuo computer per iniziare.</p>
+          <div className="eyebrow">{t("IL TUO CODICE, DA QUI")}</div>
+          <h1 id="open-title">{t("Apri un repository locale")}</h1>
+          <p className="intro">{t("Scegli una cartella Git già presente sul tuo computer per iniziare.")}</p>
           <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>
-            <span aria-hidden="true">▱</span> {busy ? "Apertura in corso…" : "Sfoglia cartelle…"}
+            <span aria-hidden="true">▱</span> {busy ? t("Apertura in corso…") : t("Sfoglia cartelle…")}
           </button>
-          <div className="separator"><span>oppure inserisci il percorso</span></div>
+          <div className="separator"><span>{t("oppure inserisci il percorso")}</span></div>
           <form onSubmit={(event) => { event.preventDefault(); void openRepository(false); }}>
-            <label htmlFor="repository-path">Percorso del repository</label>
+            <label htmlFor="repository-path">{t("Percorso del repository")}</label>
             <div className="path-row">
               <input id="repository-path" value={path} onChange={(event) => setPath(event.target.value)}
                 placeholder="/percorso/al/repository" autoComplete="off" spellCheck={false}
                 disabled={busy || !desktop} aria-describedby={error ? "open-error" : "path-hint"} />
-              <button type="submit" disabled={busy || !desktop || !path.trim()}>Apri</button>
+              <button type="submit" disabled={busy || !desktop || !path.trim()}>{t("Apri")}</button>
             </div>
-            <p className="hint" id="path-hint">La cartella verrà verificata prima dell’apertura.</p>
+            <p className="hint" id="path-hint">{t("La cartella verrà verificata prima dell’apertura.")}</p>
           </form>
-          {!desktop && <p className="notice">Apri Gitilla come applicazione desktop per accedere ai repository locali.</p>}
-          {error && <div className="error" id="open-error" role="alert"><strong>Apertura non riuscita</strong><p>{error}</p></div>}
+          {!desktop && <p className="notice">{t("Apri Gitilla come applicazione desktop per accedere ai repository locali.")}</p>}
+          {error && <div className="error" id="open-error" role="alert"><strong>{t("Apertura non riuscita")}</strong><p>{message(error)}</p></div>}
         </section>}
         {repository ? (
           <div className="repository-workspace" hidden={showOpen}>
             <RepositoryWorkspace key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} repositoryName={repository.name} initialBranch={repository.branch} gitDir={repository.gitDir} bare={repository.bare} refreshRevision={refreshRevision} onRefresh={refreshRepository} onOpen={() => setShowOpen(true)} />
           </div>
         ) : (
-          <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>Un punto di partenza per il tuo progetto</h2><p>Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.</p></aside>
+          <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>
         )}
       </main>
     </div>

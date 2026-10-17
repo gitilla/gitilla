@@ -176,15 +176,20 @@ async fn open_repository(
     app: tauri::AppHandle,
     path: Option<String>,
     default_path: Option<String>,
+    language: Option<String>,
 ) -> Result<Option<Repository>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = match path {
             Some(path) => std::path::PathBuf::from(path),
             None => {
-                let mut dialog = app
-                    .dialog()
-                    .file()
-                    .set_title("Seleziona un repository da aprire");
+                let mut dialog =
+                    app.dialog()
+                        .file()
+                        .set_title(if language.as_deref() == Some("en") {
+                            "Select a repository to open"
+                        } else {
+                            "Seleziona un repository da aprire"
+                        });
                 if let Some(default_path) = default_path {
                     dialog = dialog.set_directory(default_path);
                 }
