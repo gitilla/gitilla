@@ -43,7 +43,7 @@ Il pannello a destra del grafo mostra **File non in stage** e **File in stage**,
 
 In presenza di conflitti compaiono **File in conflitto** e **File risolti · in stage**. Le altre modifiche unstaged restano accessibili in un gruppo inizialmente compresso. Grafo e liste si aggiornano insieme con **Aggiorna** o quando la finestra torna attiva. Le liste hanno scorrimento interno e non spostano la pagina.
 
-La lettura dello stato non modifica file o indice; le operazioni Stage/Unstage sono descritte sotto. Commit e risoluzione dei conflitti non sono inclusi. La [ricostruzione GK-016](docs/GK-016.md) documenta il confronto con reference, le scelte implementative e le verifiche.
+La lettura dello stato non modifica file o indice; le operazioni Stage/Unstage e Commit sono descritte sotto. La risoluzione dei conflitti non è inclusa. La [ricostruzione GK-016](docs/GK-016.md) documenta il confronto con reference, le scelte implementative e le verifiche.
 
 ## Stage, unstage e tastiera (GK-017 / GK-018)
 
@@ -61,6 +61,16 @@ Premi **?** oppure il pulsante **⌨** per la guida delle scorciatoie:
 - **Shift+↑/↓** estende la selezione dei file; **Tab**, **Shift+Tab**, **Invio** e **Spazio** azionano i normali controlli. Nell’albero, **←/→** comprimono/espandono le cartelle quando il focus è sul loro nome.
 
 Le scorciatoie non intercettano la scrittura nei campi di testo o nella finestra della guida. La [ricostruzione GK-017/018](docs/GK-017-018.md) riporta le evidenze e i test. Il footer è stato rimosso per dedicare più spazio ai pannelli.
+
+## Creare commit (GK-019)
+
+Il compositore sotto le liste offre **Riepilogo del commit** e **Descrizione** facoltativa. Scrivi il riepilogo e premi **Crea commit (N)** oppure **⌘/Ctrl+Invio**: vengono salvati soltanto i contenuti già in stage. Le modifiche non in stage e i file non tracciati restano nella directory di lavoro. Invio nel riepilogo porta alla descrizione; **⌘/Ctrl+Shift+M** mette a fuoco il riepilogo. Il contatore consiglia 72 caratteri senza imporre un limite.
+
+Il pulsante richiede riepilogo non vuoto, stage non vuoto e assenza di conflitti. Hook e firma Git seguono la configurazione del repository; un errore conserva il testo e mostra la causa. Un commit riuscito svuota il messaggio e aggiorna grafo, WIP e liste. Sono supportati anche il primo commit e un merge già risolto; rebase/cherry-pick/revert in corso richiedono il rispettivo flusso. Non vengono eseguiti stage automatico, amend o push.
+
+La fascia inferiore con informazioni sul repository e dettagli del file è stata rimossa: le informazioni si aprono da **ⓘ** in alto e i percorsi restano visibili nel diff e nei tooltip. I pannelli arrivano al bordo inferiore della finestra. Stage/unstage usa transizioni brevi delle righe e notifiche sovrapposte, evitando spostamenti delle intestazioni; viene rispettata la preferenza di movimento ridotto del sistema.
+
+La [ricostruzione GK-019](docs/GK-019.md) documenta comportamento, differenze e verifiche.
 
 ## Diff affiancato e inline (GK-047)
 

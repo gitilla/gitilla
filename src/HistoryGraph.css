@@ -49,13 +49,16 @@
 .repo-header h1 { margin: 7px 0; }
 .repo-header .repo-path { margin: 0; color: #aab7c7; }
 .repo-header button { flex-shrink: 0; font-size: 12px; }
-.repo-metadata { color: #aab7c7; margin-top: 18px; padding: 0 3px; font-size: 12px; }
+.repo-header-actions { display: flex; align-items: center; gap: 12px; }
+.repo-metadata { position: relative; color: #aab7c7; font-size: 12px; }
+.repo-metadata summary { list-style: none; cursor: pointer; padding: 8px; font-size: 19px; }
+.repo-metadata summary::-webkit-details-marker { display: none; }
+.repo-metadata > div { position: absolute; right: 0; top: 100%; z-index: 20; width: min(400px, 80vw); padding: 15px; border: 1px solid #4a5361; background: #272d37; box-shadow: 0 8px 20px #0006; }
 .repo-metadata p { overflow-wrap: anywhere; }
-main.has-repository { max-width: 1600px; padding-top: 12px; padding-bottom: 12px; display: flex; flex-direction: column; overflow: hidden; }
-.has-repository > .repo-header { flex-shrink: 0; }
+main.has-repository { max-width: none; padding: 10px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+.has-repository > .repo-header { flex-shrink: 0; padding: 0 14px; }
 .has-repository > .open-panel { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .repository-workspace:not([hidden]) { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.repo-metadata { flex-shrink: 0; max-height: 20%; overflow: auto; overscroll-behavior: contain; }
 .repo-metadata:not([open]) > :not(summary) { display: none; }
-@media (max-height: 650px) { .repo-header h1 { font-size: 23px; } .history-toolbar h2 { font-size: 18px; } .legend-help { display: none; } .repo-metadata { margin-top: 10px; } }
+@media (max-height: 650px) { .repo-header h1 { font-size: 23px; } .history-toolbar h2 { font-size: 18px; } .legend-help { display: none; } }
 @media (max-width: 620px) { .history-toolbar { padding: 18px; } .graph-legend, .worktree-summary { padding-left: 18px; padding-right: 18px; } .legend-help { margin-left: 0; } .repo-header { align-items: flex-start; } .repo-header h1 { font-size: 22px; } .repo-header .repo-path { font-size: 10px; } }

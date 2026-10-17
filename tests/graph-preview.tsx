@@ -25,11 +25,25 @@ function initialChanges(path?: string | null): WorktreeChanges {
 }
 const stageSnapshots = new Map<string, WorktreeChanges>();
 const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? initialChanges(path);
+const savedCommits = new Map<string, Commit[]>();
 
 const changesCalls = new Map<string, number>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage" };
+  const values = args as { path?: string | null; limit?: number; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string };
+  if (command === "repository_commit") {
+    if (values.path === "/fixture/commit-failure") throw "Commit non creato: pre-commit hook: riepilogo rifiutato.";
+    const changes = structuredClone(changesFor(values.path));
+    if (!values.summary?.trim() || !changes.staged.length || changes.conflicts.length) throw "Messaggio, stage o conflitti non validi.";
+    const saved = savedCommits.get(values.path ?? "") ?? [];
+    const created = commit(5000 + saved.length, [], values.summary.trim());
+    created.parents = saved[0] ? [saved[0].id] : values.path === "/fixture/empty" ? [] : [sha(4)];
+    created.timestamp = Math.floor(Date.now() / 1000);
+    savedCommits.set(values.path ?? "", [created, ...saved]);
+    changes.staged = [];
+    stageSnapshots.set(values.path ?? "", changes);
+    return { id: created.id, summary: created.subject };
+  }
   if (command === "repository_stage") {
     if (values.path === "/fixture/stage-failure") throw "Indice Git occupato. Attendi la fine delle altre operazioni Git e riprova.";
     const result = structuredClone(changesFor(values.path));
@@ -73,23 +87,26 @@ mockIPC(async (command, args) => {
   }
   if (command === "repository_history") {
     if (values.path === "/fixture/failure") throw "Repository non più accessibile.";
-    const empty = values.path === "/fixture/empty";
+    const saved = savedCommits.get(values.path ?? "") ?? [];
+    const empty = values.path === "/fixture/empty" && !saved.length;
+    const head = saved[0]?.id ?? sha(4);
+    const historyCommits = [...saved, ...(values.path === "/fixture/empty" ? [] : commits)];
     const changes = changesFor(values.path);
     const limit = values.limit ?? 200;
     const result: History = {
-      commits: empty ? [] : commits.slice(0, limit), hasMore: !empty && commits.length > limit,
+      commits: historyCommits.slice(0, limit), hasMore: historyCommits.length > limit,
       refs: empty ? [] : [
-        { name: "main", kind: "local", target: sha(4), current: true },
+        { name: "main", kind: "local", target: head, current: true },
         { name: "feature/login", kind: "local", target: sha(2), current: false },
         { name: "origin/main", kind: "remote", target: sha(4), current: false },
         { name: "v1.0", kind: "tag", target: sha(1), current: false },
-        { name: "HEAD", kind: "head", target: sha(4), current: true },
+        { name: "HEAD", kind: "head", target: head, current: true },
       ],
-      wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, parent: empty ? null : sha(4) },
+      wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, parent: empty ? null : head },
     };
     return result;
   }
   throw new Error(`Comando inatteso nella fixture: ${command}`);
 });
 
-createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /invalid, /cancel.</div><App /></>);
+createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /invalid, /cancel.</div><App /></>);

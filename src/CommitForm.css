@@ -1,0 +1,17 @@
+.commit-form { flex: 0 1 auto; min-height: 0; max-height: 46%; overflow: auto; overscroll-behavior: contain; padding: 8px 10px 10px; border-top: 1px solid #454a55; background: #272b34; }
+.commit-form header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
+.commit-form h2 { margin: 0; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.commit-file-count { color: #939dab; font-size: 10px; }
+.commit-form fieldset { padding: 0; margin: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.commit-summary-field { position: relative; display: flex; align-items: center; }
+.commit-summary-field input { flex: 1; width: 100%; padding: 8px 36px 8px 9px; border: 1px solid #414651; border-radius: 3px; font-family: inherit; font-size: 12px; background: #22252d; }
+.commit-summary-field > span { position: absolute; right: 9px; pointer-events: none; color: #85909e; font-size: 11px; }
+.commit-summary-field > span.commit-length-warning { color: #e9b75d; }
+.commit-form textarea { width: 100%; min-height: 50px; resize: none; padding: 8px 9px; border: 1px solid #414651; border-radius: 3px; background: #22252d; color: #d7dce5; font-size: 12px; line-height: 1.5; font-family: inherit; }
+.commit-form textarea::placeholder { color: #758294; }
+.commit-form textarea:focus-visible { outline: 2px solid #69d9bd; outline-offset: 1px; }
+.create-commit { width: 100%; border: 1px solid #63936c; border-radius: 3px; background: #35563e; padding: 7px 9px; font-size: 12px; font-weight: 500; color: #d6ead9; }
+.create-commit:hover:enabled { background: #41694b; }.create-commit:disabled { background: #2f3832; border-color: #47544a; color: #a3b4a7; opacity: .8; }
+.commit-error { border: 1px solid #854e58; background: #3c252e; padding: 8px; color: #ffc1c6; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.commit-error p { margin: 3px 0 0; white-space: pre-wrap; }
+@media (max-height: 650px) { .commit-form { padding-top: 6px; }.commit-form textarea { min-height: 40px; height: 44px; }.commit-form header { margin-bottom: 4px; } }

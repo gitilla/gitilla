@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction, type M
 import { invoke } from "@tauri-apps/api/core";
 import { buildFileTree, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
+import CommitForm from "./CommitForm";
+import useFileMotion from "./useFileMotion";
 import "./WorktreePanel.css";
 
 type Group = "staged" | "unstaged" | "conflicts";
@@ -68,12 +70,19 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [tree, setTree] = useState(false);
   const [descending, setDescending] = useState(false);
   const [mutating, setMutating] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const operation = useRef(false);
   const request = useRef(0);
   const panel = useRef<HTMLElement>(null);
   const changes = snapshot?.path === repositoryPath ? snapshot.changes : null;
+  const prepareMotion = useFileMotion(panel, changes);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     if (operation.current) return;
@@ -99,11 +108,24 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     setMutating(true); setActionError(""); setNotice("");
     try {
       const result = await invoke<WorktreeChanges>("repository_stage", { path: repositoryPath, paths, action: group === "staged" ? "unstage" : "stage" });
+      prepareMotion(paths ?? changes[group].map((file) => file.path), group);
       setSnapshot({ path: repositoryPath, changes: result });
       setSelection((current) => reconcileSelection(current, result, true));
       setNotice(group === "staged" ? "Unstage completato." : "Stage completato.");
     } catch (cause) { setActionError(String(cause)); }
     finally { operation.current = false; setMutating(false); onRefresh(); }
+  }
+
+  async function createCommit(summary: string, description: string) {
+    if (operation.current || busy || error || !changes) throw new Error("Attendi l’aggiornamento del repository e riprova.");
+    operation.current = true;
+    ++request.current;
+    setCommitting(true); setActionError(""); setNotice("");
+    try {
+      const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description });
+      setSelection(null);
+      setNotice(`Commit creato · ${result.id.slice(0, 8)}`);
+    } finally { operation.current = false; setCommitting(false); onRefresh(); }
   }
 
   useEffect(() => {
@@ -131,9 +153,8 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
 
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
-  const selectedFile = selection && changes?.[selection.group].find((file) => file.path === selection.path);
 
-  return <aside ref={panel} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-labelledby="changes-title" aria-busy={busy || mutating} onKeyDown={(event) => {
+  return <aside ref={panel} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-labelledby="changes-title" aria-busy={busy || mutating || committing} onKeyDown={(event) => {
     if (ignoresShortcuts(event.target) || event.altKey) return;
     const key = event.key.toLowerCase();
     const summary = event.target instanceof Element ? event.target.closest("summary") : null;
@@ -161,21 +182,21 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     setSelection(selectFiles(selection, { group, path: row.dataset.filePath! }, rows.filter((item) => item.dataset.fileGroup === group).map((item) => item.dataset.filePath!), false, event.shiftKey));
     row.focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" });
   }}>
-    <header className="changes-heading"><h2 id="changes-title">{conflict ? <><StatusIcon status="conflicted" /> Conflitti rilevati</> : "Modifiche locali"}</h2><button className="refresh-files" onClick={onRefresh} disabled={busy || mutating} aria-label="Aggiorna modifiche locali" title="Aggiorna modifiche locali">↻</button></header>
-    <div className="changes-summary" role="status">{busy ? "Lettura modifiche…" : changes?.bare ? "Repository bare" : `${total} ${total === 1 ? "file modificato" : "file modificati"} nella directory di lavoro`}</div>
+    <header className="changes-heading"><h2 id="changes-title">{conflict ? <><StatusIcon status="conflicted" /> Conflitti rilevati</> : "Modifiche locali"}</h2><button className="refresh-files" onClick={onRefresh} disabled={busy || mutating || committing} aria-label="Aggiorna modifiche locali" title="Aggiorna modifiche locali">↻</button></header>
+    <div className="changes-summary" role="status">{changes?.bare ? "Repository bare" : changes ? `${total} ${total === 1 ? "file modificato" : "file modificati"} nella directory di lavoro` : "Lettura modifiche…"}</div>
     {!changes?.bare && <div className="file-list-toolbar"><button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={`Ordina percorsi ${descending ? "in ordine crescente" : "in ordine decrescente"}`} title={descending ? "Ordine decrescente" : "Ordine crescente"}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label="Vista file"><button aria-pressed={!tree} onClick={() => setTree(false)}>☰ Percorso</button><button aria-pressed={tree} onClick={() => setTree(true)}>▱ Albero</button></div></div>}
     {error && <div className="error changes-error" role="alert"><strong>{changes ? "Elenco non aggiornato" : "Impossibile leggere le modifiche"}</strong><p>{error}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>Operazione non riuscita</strong><p>{actionError}</p></div>}
-    {(mutating || notice) && <div className="stage-notice" role="status">{mutating ? "Aggiornamento dello stage…" : notice}</div>}
+    {notice && <div className="operation-toast" role="status">{notice}</div>}
     {changes?.bare ? <p className="files-empty files-message">Un repository bare non ha una directory di lavoro.</p> : changes ? <>
       {total === 0 && <p className="clean-worktree"><span className="success-dot" /> Directory di lavoro pulita</p>}
       <div className="file-groups">
         {conflict && <FileGroup key="conflicts" group="conflicts" title="File in conflitto" files={changes.conflicts} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled onAction={act} />}
-        {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title="File non in stage" files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || !!error} onAction={act} />}
-        <FileGroup key={`staged-${conflict}`} group="staged" title={conflict ? "File risolti · in stage" : "File in stage"} files={changes.staged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || !!error} onAction={act} />
-        {conflict && changes.unstaged.length > 0 && <FileGroup key="unstaged-other" group="unstaged" title="Altre modifiche non in stage" files={changes.unstaged} tree={tree} descending={descending} defaultOpen={false} selection={selection} onSelect={setSelection} disabled={busy || mutating || !!error} onAction={act} />}
+        {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title="File non in stage" files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || !!error} onAction={act} />}
+        <FileGroup key={`staged-${conflict}`} group="staged" title={conflict ? "File risolti · in stage" : "File in stage"} files={changes.staged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || !!error} onAction={act} />
+        {conflict && changes.unstaged.length > 0 && <FileGroup key="unstaged-other" group="unstaged" title="Altre modifiche non in stage" files={changes.unstaged} tree={tree} descending={descending} defaultOpen={false} selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || !!error} onAction={act} />}
       </div>
     </> : <p className="files-empty files-message">{busy ? "Caricamento elenco file…" : "Premi aggiorna per riprovare."}</p>}
-    {selectedFile && <div className="selected-file-info" role="status"><strong>{statusLabels[selectedFile.status] ?? selectedFile.status}</strong><code>{selectedFile.path}</code>{selectedFile.originalPath && <span>Da: <code>{selectedFile.originalPath}</code></span>}</div>}
+    {!changes?.bare && <CommitForm staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || !!error || !changes} onCommit={createCommit} />}
   </aside>;
 }

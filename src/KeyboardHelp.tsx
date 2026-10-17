@@ -23,6 +23,8 @@ export default function KeyboardHelp() {
     <div><dt>Shift + click / ↑ / ↓</dt><dd>Seleziona un intervallo di file visibili</dd></div>
     <div><dt>S / U</dt><dd>Stage / unstage dei file selezionati</dd></div>
     <div><dt>⌘ / Ctrl + Shift + S / U</dt><dd>Stage / unstage di tutti i file idonei</dd></div>
+    <div><dt>⌘ / Ctrl + Invio</dt><dd>Crea un commit con i file in stage</dd></div>
+    <div><dt>⌘ / Ctrl + Shift + M</dt><dd>Vai al riepilogo del commit</dd></div>
     <div><dt>Tab / Shift + Tab · Invio / Spazio</dt><dd>Sposta il focus · attiva il controllo</dd></div>
     <div><dt>?</dt><dd>Mostra questa guida</dd></div>
   </dl><p>Stage e unstage modificano l’indice Git. I conflitti richiedono una risoluzione esplicita e vengono esclusi.</p></dialog></>;

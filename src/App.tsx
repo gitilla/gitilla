@@ -68,7 +68,7 @@ function App() {
         <KeyboardHelp />
       </header>
       <main className={repository ? "has-repository" : undefined}>
-        {repository && <div className="repo-header"><div><div className="repository-heading"><span className="success-dot" /> Repository aperto</div><h1>{repository.name}</h1><p className="repo-path">{repository.path}</p></div><button disabled={busy} onClick={() => setShowOpen((value) => !value)}>{showOpen ? "Chiudi apertura" : "Cambia repository"}</button></div>}
+        {repository && <div className="repo-header"><div><div className="repository-heading"><span className="success-dot" /> Repository aperto</div><h1>{repository.name}</h1><p className="repo-path">{repository.path}</p></div><div className="repo-header-actions"><details className="repo-metadata"><summary aria-label="Informazioni sul repository" title="Informazioni sul repository">ⓘ</summary><div><strong>{repository.bare ? "Repository bare" : "Directory di lavoro"}</strong><p>{repository.path}</p><p>Directory Git: <code>{repository.gitDir}</code></p></div></details><button disabled={busy} onClick={() => setShowOpen((value) => !value)}>{showOpen ? "Chiudi apertura" : "Cambia repository"}</button></div></div>}
         {showOpen && <section className="open-panel" aria-labelledby="open-title" aria-busy={busy}>
           <div className="eyebrow">IL TUO CODICE, DA QUI</div>
           <h1 id="open-title">Apri un repository locale</h1>
@@ -93,7 +93,6 @@ function App() {
         {repository ? (
           <div className="repository-workspace" hidden={showOpen}>
             <RepositoryWorkspace key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} refreshRevision={refreshRevision} onRefresh={refreshRepository} />
-            <details className="repo-metadata"><summary>Informazioni sul repository</summary><p>{repository.bare ? "Repository bare" : "Directory di lavoro"}</p><p>Directory Git: <code>{repository.gitDir}</code></p></details>
           </div>
         ) : (
           <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>Un punto di partenza per il tuo progetto</h2><p>Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.</p></aside>

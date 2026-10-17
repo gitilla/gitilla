@@ -1,3 +1,4 @@
+mod commit;
 mod diff;
 mod history;
 mod repository;
@@ -6,6 +7,19 @@ mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_commit(
+    path: String,
+    summary: String,
+    description: String,
+) -> Result<commit::CommitResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        commit::create_commit(std::path::Path::new(&path), &summary, &description)
+    })
+    .await
+    .map_err(|error| format!("Impossibile creare il commit: {error}"))?
+}
 
 #[tauri::command]
 async fn repository_stage(
@@ -93,7 +107,8 @@ pub fn run() {
             repository_history,
             repository_changes,
             repository_diff,
-            repository_stage
+            repository_stage,
+            repository_commit
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
