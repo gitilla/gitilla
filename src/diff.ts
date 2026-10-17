@@ -45,3 +45,14 @@ export function splitRows(lines: DiffLine[]): SplitRow[] {
   flush();
   return rows;
 }
+
+export type DiffMode = "hunk" | "inline" | "split";
+export function nextHunkIndex(current: number, count: number, direction: -1 | 1): number {
+  return count ? Math.max(0, Math.min(count - 1, current + direction)) : 0;
+}
+export function hunkAtScroll(positions: number[], scrollTop: number, atBottom: boolean): number {
+  if (!positions.length) return 0;
+  if (atBottom && scrollTop > 0) return positions.length - 1;
+  const next = positions.findIndex((top) => top > scrollTop + 2);
+  return next < 0 ? positions.length - 1 : Math.max(0, next - 1);
+}

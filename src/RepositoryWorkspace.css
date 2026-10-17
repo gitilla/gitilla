@@ -13,7 +13,6 @@
 .navigation-rail { display: flex; flex-direction: column; align-items: center; gap: 18px; min-height: 0; padding: 16px 8px; background: var(--chrome); }
 .navigation-rail > .icon-button, .navigation-rail > .wip-control { width: 38px; height: 38px; flex-shrink: 0; }
 .navigation-rail .icon-button, .navigation-rail .wip-control button { width: 100%; height: 100%; justify-content: center; padding: 0; background: transparent; border: 0; }
-.navigation-rail .rail-active { color: var(--accent); background: var(--selected); }
 .navigation-rail .keyboard-help-trigger { padding: 0; width: 30px; height: 30px; color: var(--muted); border: 0; border-radius: 50%; background: transparent; }
 .navigation-rail .account-control { width: 30px; height: 30px; background: var(--border); border-radius: 50%; }
 .repository-sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); padding: 16px 12px; }
@@ -71,3 +70,9 @@
 .graph-visibility-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; padding: 4px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); }
 .graph-visibility-toggle:hover, .graph-visibility-toggle[aria-pressed="false"] { color: var(--accent); }
 .graph-refs-hidden .tag-row, .graph-refs-hidden .stash-entry > summary { opacity: .55; }
+.repository-content.sidebar-collapsed { grid-template-columns: var(--rail-width, 56px) minmax(0, 1fr) 6px clamp(var(--details-min-width, 180px), var(--details-size), 45%); }
+.sidebar-collapsed > .repository-sidebar, .sidebar-collapsed > .repository-resizer { display: none; }
+.sidebar-heading-actions { display: flex; align-items: center; gap: 8px; }
+.collapse-sidebar .icon { transform: rotate(90deg); }
+.sidebar-toggle[aria-expanded="true"] { color: var(--accent); }
+@media (max-width: 760px) { .repository-content { --rail-width: 44px; --details-min-width: 160px; } }

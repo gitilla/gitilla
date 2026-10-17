@@ -341,3 +341,49 @@ test('commit composer has a keyboard accessible resize handle without remounting
   assert.equal((html.match(/class="commit-form"/g) ?? []).length, 1);
   assert.match(html, /Commit su feat\/example/);
 });
+
+test('diff navigation exposes hunk count, boundary controls and the Hunk view', async () => {
+  const { DiffNavigation, default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  for (const [current, count, disabled] of [[0, 0, 2], [0, 3, 1], [1, 3, 0], [2, 3, 1]]) {
+    const html = renderToStaticMarkup(createElement(DiffNavigation, { current, count, onNavigate() {} }));
+    assert.equal((html.match(/disabled=""/g) ?? []).length, disabled);
+    assert.match(html, /aria-label="Differenza precedente"/);
+    assert.match(html, /aria-label="Differenza successiva"/);
+    assert.match(html, new RegExp(`aria-label="Blocco ${count ? current + 1 : 0} di ${count}"`));
+  }
+  const html = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
+  assert.match(html, /aria-pressed="true" title="Vista per hunk">Hunk/);
+  assert.match(html, /aria-label="Diff per hunk"/);
+});
+
+test('hunk actions offer Stage and Discard for unstaged changes and Unstage for staged changes', async () => {
+  const { HunkActions } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const unstaged = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: false, onAction() {} }));
+  assert.match(unstaged, /Discard Hunk/);
+  assert.match(unstaged, /Stage Hunk/);
+  assert.doesNotMatch(unstaged, /Unstage Hunk|disabled|wip-control/);
+  const staged = renderToStaticMarkup(createElement(HunkActions, { staged: true, disabled: false, onAction() {} }));
+  assert.match(staged, /Unstage Hunk/);
+  assert.doesNotMatch(staged, /Discard Hunk/);
+  const blocked = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, onAction() {} }));
+  assert.equal((blocked.match(/disabled=""/g) ?? []).length, 2);
+});
+
+test('repository sidebar restores visibility and keeps a labelled reopen control', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const props = { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} };
+  try {
+    for (const [saved, open] of [['hidden', false], ['visible', true], [null, true]]) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.repositorySidebar' ? saved : null; } } });
+      const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
+      assert.match(html, new RegExp(`class="repository-content ${open ? 'sidebar-open' : 'sidebar-collapsed'}"`));
+      assert.match(html, new RegExp(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="repository-sidebar"`));
+      assert.match(html, /id="repository-sidebar"/);
+      assert.match(html, /class="diff-panel"/);
+      assert.match(html, /class="workspace-history"/);
+    }
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage;
+  }
+});

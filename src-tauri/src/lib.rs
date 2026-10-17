@@ -2,6 +2,7 @@ mod commit;
 mod commit_details;
 mod diff;
 mod history;
+mod hunks;
 mod pull;
 mod push;
 mod repository;
@@ -172,6 +173,29 @@ async fn repository_stage(
 }
 
 #[tauri::command]
+async fn repository_hunk(
+    path: String,
+    file_path: String,
+    group: String,
+    index: usize,
+    expected_patch: String,
+    action: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        hunks::update_hunk(
+            std::path::Path::new(&path),
+            &file_path,
+            &group,
+            index,
+            &expected_patch,
+            &action,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile aggiornare il blocco: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_diff(
     path: String,
     file_path: String,
@@ -259,6 +283,7 @@ pub fn run() {
             repository_changes,
             repository_diff,
             repository_stage,
+            repository_hunk,
             repository_commit,
             repository_pull_info,
             repository_configure_pull_upstream,

@@ -4,6 +4,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import App from "../src/App";
 import { I18nProvider } from "../src/i18n";
 import type { Commit, History } from "../src/HistoryGraph";
+import { parsePatch } from "../src/diff";
 import type { ChangedFile, WorktreeChanges } from "../src/worktree";
 
 const sha = (value: number) => value.toString(16).padStart(8, "0").repeat(5);
@@ -24,6 +25,7 @@ function initialChanges(path?: string | null): WorktreeChanges {
     conflicts: path === "/fixture/conflicts" ? [file("src/conflitto.txt", "conflicted", "U", "U")] : [],
   };
 }
+const hunkPatches = new Map<string, string>();
 const stashSnapshots = new Map<string, { id: string; message: string; changes: WorktreeChanges }[]>();
 let nextStash = 9000;
 const stageSnapshots = new Map<string, WorktreeChanges>();
@@ -35,7 +37,31 @@ const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; showTags?: boolean; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage" | "apply" | "pop" | "drop"; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  const values = args as { path?: string | null; limit?: number; showTags?: boolean; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage" | "apply" | "pop" | "drop" | "discard"; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  if (command === "repository_hunk") {
+    const { group = "unstaged", filePath = "", index = -1, expectedPatch = "", action } = values;
+    const path = values.path ?? "";
+    const key = JSON.stringify([path, group, filePath]);
+    if ((hunkPatches.has(key) && hunkPatches.get(key) !== expectedPatch) || !["stage", "unstage", "discard"].includes(action ?? "")) throw "Il diff è cambiato. Aggiorna le modifiche e riprova.";
+    const hunks = parsePatch(expectedPatch);
+    if (!hunks[index] || group === "conflicts") throw "Blocco non disponibile.";
+    const chunks = expectedPatch.split(/(?=^@@ )/m);
+    const prefix = chunks[0].startsWith('@@ ') ? '' : chunks.shift()!;
+    const remaining = chunks.filter((_, current) => current !== index);
+    hunkPatches.set(key, prefix + remaining.join(''));
+    const changes = structuredClone(changesFor(path));
+    const file = changes[group].find(file => file.path === filePath);
+    if (!file) throw "File non disponibile.";
+    if (!remaining.length) changes[group] = changes[group].filter(file => file.path !== filePath);
+    if (action !== "discard") {
+      const destination = action === "stage" ? "staged" : "unstaged";
+      if (!changes[destination].some(file => file.path === filePath)) changes[destination].push({ ...file, status: 'modified' });
+      const target = JSON.stringify([path, destination, filePath]);
+      hunkPatches.set(target, (hunkPatches.get(target) ?? prefix) + chunks[index]);
+    }
+    stageSnapshots.set(path, changes);
+    return null;
+  }
   if (command === "repository_stashes") {
     return (stashSnapshots.get(values.path ?? "") ?? []).map((entry, index) => ({ id: entry.id, message: entry.message, selector: `stash@{${index}}` }));
   }
@@ -165,6 +191,7 @@ mockIPC(async (command, args) => {
     if (entry.status === "renamed" || entry.path === "vuoto.txt" || binary || truncated) patch = "";
     if (values.group === "conflicts") patch = "@@ -1 +1,5 @@\n+<<<<<<< HEAD\n nostra versione\n+=======\n+altra versione\n+>>>>>>> feature\n";
     if (entry.path === "src/App.tsx") patch = `@@ -1,6 +1,7 @@\n import { useState } from "react";\n /* Componente principale:\n    il commento continua sulla riga successiva. */\n export function App() {\n-  const titolo = "Gitilla";\n+  const titolo = "Gitilla — diff a colori";\n+  const pronto = true;\n   return <h1>{titolo}</h1>;\n@@ -20,250 +21,250 @@\n${Array.from({length:250},(_,i)=>` ${i === 42 ? '<script>alert("literal text")</script>' : `const riga${i} = "test dello scroll interno";`}`).join("\n")}\n`;
+    patch = hunkPatches.get(JSON.stringify([values.path ?? "", values.group ?? "unstaged", entry.path])) ?? patch;
     return { path: entry.path, originalPath: entry.originalPath, status: entry.status, group: values.group, conflict: values.group === "conflicts", binary, truncated, patch, message: null };
   }
   if (command === "open_repository") {

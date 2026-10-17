@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch, splitRows } from './diff.ts';
+import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll } from './diff.ts';
 
 test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
@@ -34,4 +34,18 @@ test('no-newline markers stay with the corresponding side without mutating parse
   assert.equal(rows[0].right.noNewline, true);
   assert.equal(rows[0].left.text, 'old');
   assert.equal(hunk.lines[0].text, 'old');
+});
+
+
+test('hunk navigation clamps at boundaries and follows manual scrolling', () => {
+  assert.equal(nextHunkIndex(0, 3, -1), 0);
+  assert.equal(nextHunkIndex(0, 3, 1), 1);
+  assert.equal(nextHunkIndex(2, 3, 1), 2);
+  assert.equal(nextHunkIndex(2, 3, -1), 1);
+  assert.equal(nextHunkIndex(0, 0, 1), 0);
+  assert.equal(hunkAtScroll([], 0, true), 0);
+  assert.equal(hunkAtScroll([0, 100, 200], 0, false), 0);
+  assert.equal(hunkAtScroll([0, 100, 200], 105, false), 1);
+  assert.equal(hunkAtScroll([0, 100, 200], 175, true), 2);
+  assert.equal(hunkAtScroll([0, 100, 200], 0, true), 0);
 });
