@@ -31,7 +31,21 @@ const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  if (command === "repository_commit_details") {
+    if (values.path === "/fixture/commit-details-failure") throw "Oggetto commit non più disponibile.";
+    const selected = [...(savedCommits.get(values.path ?? "") ?? []), ...commits].find((entry) => entry.id === values.commitId);
+    if (!selected) throw "Commit non disponibile.";
+    // Make an earlier selection deliberately slower to exercise stale-response protection.
+    await new Promise((resolve) => setTimeout(resolve, selected.id === sha(4) ? 350 : 30));
+    const files = selected.id === sha(1000) ? [] : [file("src/App.tsx", "modified"), file("docs/guida è nuova.txt", "added"), file("nuovo nome.txt", "renamed", " ", " ", "vecchio nome.txt"), file("rimosso.txt", "deleted"), file("immagine.png", "added")];
+    return { ...selected, authorEmail: "autore@example.test", message: `${selected.subject}\n\nDescrizione completa del commit storico.\nContenuto <script>letterale</script> e Unicode: è ✓`, committer: selected.author, committerEmail: "autore@example.test", committerTimestamp: selected.timestamp, files };
+  }
+  if (command === "repository_commit_diff") {
+    if (!values.commitId || !values.filePath) throw "Commit o file non valido.";
+    const renamed = values.filePath === "nuovo nome.txt", binary = values.filePath === "immagine.png";
+    return { path: values.filePath, originalPath: renamed ? "vecchio nome.txt" : null, status: renamed ? "renamed" : "modified", group: "commit", conflict: false, binary, truncated: false, message: null, patch: renamed || binary ? "" : `@@ -1,2 +1,3 @@\n-versione del genitore\n+versione nel commit ${values.commitId.slice(-7)}\n+const storico = true;\n fine\n` };
+  }
   if (command === "repository_push_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del push: HEAD è separato.";
     if (values.path === "/fixture/empty") throw "Crea almeno un commit prima del push.";

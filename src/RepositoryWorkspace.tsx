@@ -7,10 +7,16 @@ import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { Icon, WipButton } from "./WorkspaceControls";
 import KeyboardHelp from "./KeyboardHelp";
 import PushButton from "./PushButton";
+import CommitDetailsPanel from "./CommitDetailsPanel";
 import "./RepositoryWorkspace.css";
 
 export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen }: { repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
   const [selection, setSelection] = useState<FileSelection | null>(null);
+  const [selectedCommit, setSelectedCommit] = useState<string | null>(null);
+  const [commitFile, setCommitFile] = useState<string | null>(null);
+  const diffSelection: FileSelection | null = selectedCommit ? (commitFile ? { group: "staged", path: commitFile } : null) : selection;
+  const closeDiff = () => { if (selectedCommit) setCommitFile(null); else setSelection(null); };
+  const showWorktree = () => { setSelectedCommit(null); setCommitFile(null); setSelection(null); };
   const [mode, setMode] = useState<"inline" | "split">("split");
   const [history, setHistory] = useState<History | null>(null);
   const [changes, setChanges] = useState<WorktreeChanges | null>(null);
@@ -19,14 +25,14 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? "Detached HEAD" : initialBranch ?? "No branch");
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   const workspace = useRef<HTMLDivElement>(null);
-  const focusGraph = () => (workspace.current?.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? workspace.current?.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true });
+  const focusGraph = () => { closeDiff(); requestAnimationFrame(() => (workspace.current?.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? workspace.current?.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       const root = workspace.current;
       if (!root?.offsetParent || event.defaultPrevented || ignoresShortcuts(event.target)) return;
       const key = event.key.toLowerCase();
-      const focusGraph = () => { setSelection(null); requestAnimationFrame(() => (root.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? root.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
-      const files = () => Array.from(root.querySelectorAll<HTMLButtonElement>(".changed-file"));
+      const focusGraph = () => { if (selectedCommit) setCommitFile(null); else setSelection(null); requestAnimationFrame(() => (root.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? root.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
+      const files = () => Array.from(root.querySelectorAll<HTMLButtonElement>(".changed-file")).filter((row) => row.offsetParent !== null);
       const openFile = (row: HTMLButtonElement | undefined) => {
         if (!row) return;
         row.click();
@@ -35,11 +41,11 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && (key === "1" || key === "2")) {
         event.preventDefault();
         if (key === "1") focusGraph();
-        else openFile(files().find((row) => row.dataset.filePath === selection?.path && row.dataset.fileGroup === selection?.group) ?? files()[0]);
+        else openFile(files().find((row) => row.dataset.filePath === diffSelection?.path && row.dataset.fileGroup === (selectedCommit ? "commit" : diffSelection?.group)) ?? files()[0]);
         return;
       }
       if (event.metaKey || event.ctrlKey) return;
-      if (event.altKey && ["arrowup", "arrowdown"].includes(key) && selection) {
+      if (event.altKey && ["arrowup", "arrowdown"].includes(key) && diffSelection) {
         event.preventDefault();
         const scroll = root.querySelector<HTMLElement>(".diff-scroll");
         if (scroll) {
@@ -52,19 +58,19 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       if (event.altKey || event.shiftKey) return;
       const inFiles = event.target instanceof Element && !!event.target.closest(".changes-panel");
       const inFolder = event.target instanceof Element && !!event.target.closest("summary");
-      if ((key === "escape" || key === "arrowleft" || key === "h") && selection && !inFolder) { event.preventDefault(); focusGraph(); }
-      else if ((key === "arrowright" || key === "l") && !inFolder && !selection) { event.preventDefault(); openFile(files()[0]); }
-      else if (selection && !inFiles && ["arrowup", "arrowdown", "j", "k"].includes(key)) {
-        if ((selection.paths?.length ?? 1) > 1) return;
+      if ((key === "escape" || key === "arrowleft" || key === "h") && diffSelection && !inFolder) { event.preventDefault(); focusGraph(); }
+      else if ((key === "arrowright" || key === "l") && !inFolder && !diffSelection) { event.preventDefault(); openFile(files()[0]); }
+      else if (diffSelection && !inFiles && ["arrowup", "arrowdown", "j", "k"].includes(key)) {
+        if ((diffSelection.paths?.length ?? 1) > 1) return;
         event.preventDefault();
         const rows = files();
-        const index = rows.findIndex((row) => row.dataset.filePath === selection.path && row.dataset.fileGroup === selection.group);
+        const index = rows.findIndex((row) => row.dataset.filePath === diffSelection.path && row.dataset.fileGroup === (selectedCommit ? "commit" : diffSelection.group));
         openFile(rows[nextItemIndex(index, rows.length, key === "arrowup" || key === "k")]);
       }
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [selection]);
+  }, [selection, selectedCommit, commitFile]);
   return <div className="workspace-root" ref={workspace}>
     <div className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : ""}`} aria-label="Azioni repository">
       <button className="repository-switch" onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
@@ -86,7 +92,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       <aside className="repository-sidebar" aria-label="Riferimenti repository">
         <div className="sidebar-scroll">
           <div className="sidebar-heading">REPOSITORY<WipButton label="Repository options" icon="ellipsis" className="icon-only" /></div>
-          <button className="sidebar-row" onClick={() => workspace.current?.querySelector<HTMLElement>(".changes-panel")?.focus()}><Icon name="square-pen" /><span>Working directory</span><span className="sidebar-count">{total ?? "…"}</span></button>
+          <button className="sidebar-row" onClick={showWorktree}><Icon name="square-pen" /><span>Working directory</span><span className="sidebar-count">{total ?? "…"}</span></button>
           <button className="sidebar-row sidebar-selected" onClick={focusGraph}><Icon name="git-fork" /><span>Commit graph</span></button>
           <WipButton label="Pull requests" icon="git-pull-request" className="sidebar-row" />
           {([['local', 'LOCAL BRANCHES', 'git-branch'], ['remote', 'REMOTES', 'cloud']] as const).map(([kind, title, icon]) => <details className="reference-section" key={kind} open><summary><Icon name="chevron-down" size={12} />{title}</summary>
@@ -101,10 +107,11 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
         <div className="provider-status"><WipButton label="Connect GitHub" icon="github" /></div>
       </aside>
       <div className="workspace-center">
-        <div className="workspace-history"><HistoryGraph repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} /></div>
-        <DiffPanel key={selection ? `${selection.group}:${selection.path}` : "empty"} repositoryPath={repositoryPath} selection={selection} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={() => setSelection(null)} />
+        <div className="workspace-history"><HistoryGraph repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} selected={selectedCommit} onSelect={(id) => { setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
+        <DiffPanel key={`${selectedCommit ?? "worktree"}:${diffSelection ? `${diffSelection.group}:${diffSelection.path}` : "empty"}`} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} />
       </div>
-      <WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} />
+      <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} /></div>
+      {selectedCommit && <CommitDetailsPanel key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} />}
     </div>
     <footer className="workspace-status"><span className="status-branch"><Icon name="git-branch" size={12} />{branch}</span><span title={repositoryPath} className="status-path">{repositoryPath}</span><span className="status-spacer" /><Icon name="folder-git-2" size={12} /><span>Local repository</span></footer>
   </div>;

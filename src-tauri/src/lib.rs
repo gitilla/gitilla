@@ -1,4 +1,5 @@
 mod commit;
+mod commit_details;
 mod diff;
 mod history;
 mod push;
@@ -8,6 +9,31 @@ mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_commit_details(
+    path: String,
+    commit_id: String,
+) -> Result<commit_details::CommitDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        commit_details::read_commit_details(std::path::Path::new(&path), &commit_id)
+    })
+    .await
+    .map_err(|error| format!("Impossibile leggere il commit: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_commit_diff(
+    path: String,
+    commit_id: String,
+    file_path: String,
+) -> Result<diff::FileDiff, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        commit_details::read_commit_diff(std::path::Path::new(&path), &commit_id, &file_path)
+    })
+    .await
+    .map_err(|error| format!("Impossibile leggere il diff del commit: {error}"))?
+}
 
 #[tauri::command]
 async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
@@ -134,6 +160,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_history,
+            repository_commit_details,
+            repository_commit_diff,
             repository_changes,
             repository_diff,
             repository_stage,

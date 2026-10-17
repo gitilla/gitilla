@@ -42,3 +42,24 @@ test('direct push requires a configured destination on the selected remote', asy
     assert.equal(configuredDestination({ ...info, ...changes }), null);
   }
 });
+
+test('commit details show historical metadata, escaped message and read-only file actions', async () => {
+  const { CommitDetailsContent } = await server.ssrLoadModule('/src/CommitDetailsPanel.tsx');
+  const sha = 'a'.repeat(40), parent = 'b'.repeat(40);
+  const details = { id: sha, parents: [parent, 'c'.repeat(40)], subject: 'Titolo storico', message: 'Titolo storico\n\nDescrizione <script>alert(1)</script>', author: 'Autore storico', authorEmail: 'autore@example.test', timestamp: 1780000000, committer: 'Autore storico', committerEmail: 'autore@example.test', committerTimestamp: 1780000000, files: [{ path: 'nuovo è.ts', originalPath: 'vecchio.ts', status: 'renamed', indexStatus: ' ', worktreeStatus: ' ' }] };
+  const html = renderToStaticMarkup(createElement(CommitDetailsContent, { details, selectedPath: 'nuovo è.ts', onFile() {} }));
+  assert.match(html, /Autore storico/);
+  assert.match(html, /autore@example.test/);
+  assert.match(html, new RegExp(sha));
+  assert.match(html, new RegExp(parent));
+  assert.match(html, /primo genitore/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.equal((html.match(/Titolo storico/g) ?? []).length, 1);
+  assert.match(html, /da vecchio.ts/);
+  assert.match(html, /data-file-group="commit" aria-pressed="true"/);
+  assert.doesNotMatch(html, /file-stage-action|Stage all|Commit to/);
+  const empty = renderToStaticMarkup(createElement(CommitDetailsContent, { details: { ...details, parents: [], files: [] }, selectedPath: null, onFile() {} }));
+  assert.match(empty, /Commit iniziale/);
+  assert.match(empty, /non modifica file/);
+});

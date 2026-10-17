@@ -12,7 +12,7 @@ type Selection = FileSelection;
 const collator = new Intl.Collator("it", { sensitivity: "base", numeric: true });
 const statusLabels: Record<string, string> = { added: "Aggiunto", modified: "Modificato", deleted: "Eliminato", renamed: "Rinominato", copied: "Copiato", untracked: "Non tracciato", typechanged: "Tipo modificato", conflicted: "In conflitto" };
 
-function StatusIcon({ status }: { status: string }) {
+export function StatusIcon({ status }: { status: string }) {
   const paths: Record<string, string> = {
     added: "M8 3v10M3 8h10", untracked: "M8 3v10M3 8h10",
     modified: "M3 10l7-7 3 3-7 7-4 1 1-4zM8 5l3 3",

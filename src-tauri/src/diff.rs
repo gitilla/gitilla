@@ -12,19 +12,19 @@ const MAX_PATCH_LINES: usize = 10_000;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileDiff {
-    path: String,
-    original_path: Option<String>,
-    status: String,
-    group: String,
-    binary: bool,
-    truncated: bool,
-    conflict: bool,
-    patch: String,
-    message: Option<String>,
+    pub(crate) path: String,
+    pub(crate) original_path: Option<String>,
+    pub(crate) status: String,
+    pub(crate) group: String,
+    pub(crate) binary: bool,
+    pub(crate) truncated: bool,
+    pub(crate) conflict: bool,
+    pub(crate) patch: String,
+    pub(crate) message: Option<String>,
 }
 
 // Stop Git at the response limit rather than buffering an arbitrarily large patch.
-fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
+pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
     let mut command = Command::new("git");
     command
         .arg("-C")
@@ -156,6 +156,10 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
         args.extend(["--find-renames", "--", file_path]);
     }
     let (bytes, truncated) = bounded_diff(root, &args)?;
+    Ok(finish_diff(result, bytes, truncated))
+}
+
+pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool) -> FileDiff {
     result.truncated =
         truncated || bytes.iter().filter(|byte| **byte == b'\n').count() > MAX_PATCH_LINES;
     if result.truncated {
@@ -167,7 +171,7 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
             }
             .into(),
         );
-        return Ok(result);
+        return result;
     }
     result.patch = String::from_utf8_lossy(&bytes).into_owned();
     result.binary = result
@@ -177,7 +181,7 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
     if result.binary {
         result.message = Some("File binario: anteprima testuale non disponibile.".into());
     }
-    Ok(result)
+    result
 }
 
 #[cfg(test)]
