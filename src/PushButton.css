@@ -18,9 +18,9 @@
 .push-upstream input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 .push-setup > button { padding: 8px 12px; font-size: 12px; }
 .push-empty { color: var(--muted); line-height: 1.6; }
-.push-feedback { position: fixed; top: 125px; right: 24px; z-index: 30; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 48px)); padding: 12px; border: 1px solid var(--accent-border); border-radius: 6px; background: var(--selected); color: var(--text); font-size: 12px; overflow-wrap: anywhere; box-shadow: 0 4px 16px #0005; }
+.push-feedback { position: fixed; top: auto; bottom: 16px; left: 16px; right: auto; z-index: 30; display: flex; align-items: center; gap: 10px; max-width: min(520px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--accent-border); border-radius: 6px; background: var(--selected); color: var(--text); font-size: 12px; overflow-wrap: anywhere; box-shadow: 0 4px 16px #0005; }
 .push-feedback > .icon { color: var(--accent); }
-.push-configuring .push-feedback { top: auto; bottom: 40px; }
+.push-configuring .push-feedback { top: auto; bottom: 16px; }
 .push-failure { align-items: flex-start; border-color: var(--red); background: var(--raised); }
 .push-failure p { max-height: 220px; overflow: auto; margin: 6px 0 0; white-space: pre-wrap; }
 @media (max-width: 1350px) { .push-trigger { padding: 8px; } }

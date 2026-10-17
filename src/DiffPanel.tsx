@@ -1,5 +1,6 @@
 import { useI18n } from "./i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll, diffScrollPosition, type DiffMode, type FileDiff, type DiffLine } from "./diff";
 import { ignoresShortcuts } from "./keyboard";
@@ -129,7 +130,7 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
     <header className="diff-header"><Icon name="file" size={14} /><h2 id="diff-title" title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span><span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
     {busy && selection && <div className="diff-loading" role="status">{t("Lettura differenze…")}</div>}
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
-    {notice && <div className="diff-notice" role="status">{notice}</div>}
+    {notice && createPortal(<div className="operation-toast" role="status">{notice}</div>, document.body)}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby="discard-hunk-title" onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
       <h2 id="discard-hunk-title">{t("Scartare questo blocco?")}</h2><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
       {actionError && <p role="alert">{message(actionError)}</p>}
