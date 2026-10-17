@@ -1,0 +1,109 @@
+# Gitilla
+
+Applicazione desktop con Tauri 2, React, TypeScript e Vite. Il backend è scritto in Rust.
+
+## Avvio
+
+```sh
+npm install
+npm run tauri dev
+```
+
+Il comando avvia Vite e apre la finestra desktop. Il primo avvio può richiedere alcuni minuti per compilare le dipendenze Rust.
+
+Per visualizzare soltanto il frontend nel browser: `npm run dev`. L’apertura dei repository richiede la finestra Tauri; nel browser i controlli sono disabilitati.
+
+## Aprire un repository locale (GK-001)
+
+Premi **Sfoglia cartelle…** per usare il selettore nativo, oppure inserisci il percorso e premi **Apri**. Gitilla verifica il repository tramite Git e mostra directory di lavoro, directory Git, branch e HEAD. L’ultimo percorso aperto viene ricordato localmente, senza riaprire automaticamente il repository all’avvio.
+
+Sono gestiti repository senza commit, HEAD separato, worktree e repository bare. Puoi selezionare anche una sottocartella della directory di lavoro: Gitilla risale alla radice. Annullare il selettore o tentare un percorso non valido mantiene il repository già aperto. L’apertura esegue solo interrogazioni Git, senza checkout, fetch o modifiche ai file. È necessario avere `git` nel PATH dell’applicazione.
+
+La ricostruzione del comportamento reference e i relativi limiti sono descritti in [docs/GK-001.md](docs/GK-001.md).
+
+## Grafo e cronologia (GK-033)
+
+Dopo l’apertura del repository, Gitilla mostra il grafo dei commit con collegamenti ai genitori, merge, branch locali/remoti, tag e HEAD. La riga **WIP** rappresenta le modifiche locali ed è collegata al commit corrente. I contatori distinguono file in stage, non in stage, non tracciati e conflitti; un file può avere contemporaneamente modifiche in stage e non in stage.
+
+Premi un messaggio per vedere SHA completo e genitori del commit. **Aggiorna** rilegge Git; la vista si aggiorna anche quando la finestra torna attiva. Vengono caricati inizialmente 200 commit, estendibili con **Carica altri commit** fino a 2000. I riferimenti oltre la finestra caricata compaiono quando viene caricato il relativo commit. Le interrogazioni non eseguono fetch, checkout o modifiche all’index.
+
+La [ricostruzione GK-033](docs/GK-033.md) distingue il comportamento osservato in reference dalle scelte implementative di Gitilla. La fixture `/tests/graph-preview.html`, disponibile solo tramite il dev server, permette di verificare il frontend con IPC simulato e scenari dichiarati; non è importata dall’entrypoint di produzione.
+
+Per ottenere un eseguibile autonomo di sviluppo senza generare bundle:
+
+```sh
+npm run tauri build -- --debug --no-bundle
+```
+
+Su macOS l’eseguibile viene scritto in `src-tauri/target/debug/gitilla`, con il frontend incluso. Per sviluppare con aggiornamenti automatici usa `npm run tauri dev`.
+
+## File staged, unstaged e conflitti (GK-016)
+
+Il pannello a destra del grafo mostra **File non in stage** e **File in stage**, con conteggi, icone di stato, percorsi e rinomine. Lo stesso file può apparire in entrambe le liste se contiene modifiche parzialmente in stage. Puoi comprimere i gruppi, cambiare tra **Percorso** e **Albero**, invertire l’ordinamento e selezionare una riga per vedere il percorso completo.
+
+In presenza di conflitti compaiono **File in conflitto** e **File risolti · in stage**. Le altre modifiche unstaged restano accessibili in un gruppo inizialmente compresso. Grafo e liste si aggiornano insieme con **Aggiorna** o quando la finestra torna attiva. Le liste hanno scorrimento interno e non spostano la pagina.
+
+La lettura dello stato non modifica file o indice; le operazioni Stage/Unstage sono descritte sotto. Commit e risoluzione dei conflitti non sono inclusi. La [ricostruzione GK-016](docs/GK-016.md) documenta il confronto con reference, le scelte implementative e le verifiche.
+
+## Stage, unstage e tastiera (GK-017 / GK-018)
+
+Usa **+** sulla riga per mettere un file in stage e **−** per toglierlo. Le intestazioni offrono **Stage tutti** e **Unstage tutti**. Con ⌘/Ctrl-click selezioni più file dello stesso gruppo; con Shift-click selezioni un intervallo. Con almeno due file selezionati il pulsante dell’intestazione diventa **Stage (N)** o **Unstage (N)** e agisce soltanto sulla selezione.
+
+Stage e unstage aggiornano l’indice Git e preservano i file nella directory di lavoro. Dopo l’operazione si aggiornano liste, diff e WIP. I conflitti non vengono risolti automaticamente: Stage tutti include solo le modifiche non in conflitto. Unstage funziona anche prima del primo commit. Le conversioni file/cartella che richiedono più percorsi devono essere selezionate insieme; una selezione parziale impossibile viene rifiutata senza modificare l’indice.
+
+Premi **?** oppure il pulsante **⌨** per la guida delle scorciatoie:
+
+- **S / U**: stage / unstage dei file selezionati.
+- **⌘/Ctrl+Shift+S / U**: stage / unstage di tutti i file idonei, anche con una selezione parziale.
+- **↑/↓ o K/J**: naviga file o commit nel pannello attivo; **Home/End** raggiungono gli estremi caricati.
+- **→/L** apre il primo file dal grafo; **←/H o Esc** torna al grafo.
+- **⌘/Ctrl+1 / 2** passa al grafo / ai file; **Alt+↑/↓** passa fra blocchi del diff.
+- **Shift+↑/↓** estende la selezione dei file; **Tab**, **Shift+Tab**, **Invio** e **Spazio** azionano i normali controlli. Nell’albero, **←/→** comprimono/espandono le cartelle quando il focus è sul loro nome.
+
+Le scorciatoie non intercettano la scrittura nei campi di testo o nella finestra della guida. La [ricostruzione GK-017/018](docs/GK-017-018.md) riporta le evidenze e i test. Il footer è stato rimosso per dedicare più spazio ai pannelli.
+
+## Diff affiancato e inline (GK-047)
+
+Seleziona un file nelle liste locali per aprirne le differenze nell’area centrale. **Affiancato** mostra la versione precedente a sinistra e quella modificata a destra; **Inline** riunisce rimozioni e aggiunte in una lista con entrambe le numerazioni. I colori rosso e verde distinguono le modifiche, con tre righe di contesto per blocco. La vista mantiene lo scorrimento all’interno del pannello e il pulsante **×** torna al grafo conservandone i commit caricati e la selezione.
+
+Per i file in stage il confronto è **HEAD → indice**; per quelli non in stage è **indice → directory di lavoro**. I file non tracciati partono da una base vuota. I conflitti mostrano un confronto in sola lettura fra la nostra versione e la directory di lavoro, con un avviso esplicito. Binari, tipi non supportati e diff oltre 1 MiB o 10.000 righe hanno un messaggio dedicato. Il cambio Inline/Affiancato viene mantenuto fra i file dello stesso repository aperto.
+
+Il diff evidenzia automaticamente la sintassi in base all’estensione, in entrambe le viste: JavaScript/TypeScript e JSX/TSX, HTML/XML/SVG, CSS, JSON, Rust, Python, shell, Java, C/C++, Go, YAML, Markdown e SQL. I colori del codice rimangono distinti dagli sfondi di aggiunte/rimozioni. File sconosciuti e blocchi molto grandi restano in testo semplice.
+
+La [ricostruzione GK-047](docs/GK-047.md) distingue le evidenze reference dalle scelte di Gitilla. Non sono inclusi editor, staging di hunk o risoluzione dei conflitti.
+
+## Build e verifiche
+
+```sh
+npm run build
+npm test
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+npm run tauri build
+```
+
+La build desktop viene generata in `src-tauri/target/release/bundle/`. Firma e notarizzazione per distribuire l'app richiedono una configurazione Apple dedicata.
+
+## Struttura
+
+- `src/`: interfaccia React e stili.
+- `src-tauri/src/lib.rs`: comandi Rust esposti all'interfaccia tramite `invoke`.
+- `src-tauri/tauri.conf.json`: nome, identificativo, finestra e configurazione della build.
+- `src-tauri/capabilities/`: permessi Tauri.
+
+La CLI Tauri è una dipendenza locale del progetto: si usa tramite `npm run tauri`, senza installazione globale.
+
+## Prerequisiti per un nuovo Mac
+
+- Node.js compatibile con Vite 8 (22.12+ oppure 20.19+).
+- Xcode Command Line Tools: `xcode-select --install`.
+- Rust stable con Cargo, installato tramite [rustup](https://rustup.rs/).
+
+Dopo aver installato Rust, riaprire il terminale oppure eseguire `source "$HOME/.cargo/env"`.
+
+### SDK sul Mac configurato
+
+Su questo Mac l'SDK predefinito macOS 27 non è compatibile con il linker installato (`unknown architecture arm64e.x1-macos`). Il file locale `.cargo/config.toml`, escluso da Git, imposta `SDKROOT` su `/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`, già presente. Vale anche per `npm run tauri dev` e `npm run tauri build`. Dopo un aggiornamento coerente degli strumenti Apple si può rimuovere questa impostazione. Su altri Mac normalmente non serve.
+
+Riferimenti: [prerequisiti Tauri](https://v2.tauri.app/start/prerequisites/), [comandi Rust](https://v2.tauri.app/develop/calling-rust/).
