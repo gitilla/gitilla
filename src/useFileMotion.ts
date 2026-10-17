@@ -15,23 +15,36 @@ export default function useFileMotion(panel: RefObject<HTMLElement | null>, chan
   const previous = useRef<Map<string, Position> | null>(null);
   const moving = useRef<{ paths: Set<string>; group: string } | null>(null);
   const running = useRef<Animation[]>([]);
+  const restoreFocus = useRef(false);
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = null;
     const movement = moving.current;
     moving.current = null;
-    if (!before || !panel.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!before || !panel.current) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (restoreFocus.current && (document.activeElement === document.body || panel.current.contains(document.activeElement))) {
+      const selected = panel.current.querySelector<HTMLButtonElement>('.changed-file[aria-pressed="true"]');
+      selected?.focus({ preventScroll: true });
+      selected?.scrollIntoView({ block: "nearest" });
+    }
+    restoreFocus.current = false;
+    if (reduced) return;
     const rows = visibleRows(panel.current);
     const destinations = new Map<string, DOMRect>();
     for (const row of rows) {
       const button = row.querySelector<HTMLElement>(".changed-file")!;
       const group = button.dataset.fileGroup!, path = button.dataset.filePath!;
       const rect = row.getBoundingClientRect();
-      if (movement?.paths.has(path) && group !== movement.group) destinations.set(path, rect);
+      if (movement?.paths.has(path) && group !== movement.group) {
+        destinations.set(path, rect);
+        const color = getComputedStyle(row).getPropertyValue("--accent-border");
+        running.current.push(row.animate([{ boxShadow: `inset 3px 0 ${color}`, backgroundColor: "var(--selected)" }, { boxShadow: "inset 0 0 transparent", backgroundColor: "transparent" }], { duration: 420, easing: "ease-out" }));
+      }
       const old = before.get(key(group, path));
       const y = old ? old.rect.top - rect.top : 6;
       if (y || !old) {
-        const animation = row.animate([{ transform: `translateY(${y}px)`, opacity: old ? 1 : .25 }, { transform: "translateY(0)", opacity: 1 }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+        const animation = row.animate([{ transform: `translateY(${y}px)`, opacity: old ? 1 : .25 }, { transform: "translateY(0)", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
         running.current.push(animation);
       }
     }
@@ -45,7 +58,7 @@ export default function useFileMotion(panel: RefObject<HTMLElement | null>, chan
       ghost.inert = true;
       Object.assign(ghost.style, { position: "fixed", top: `${old.rect.top}px`, left: `${old.rect.left}px`, width: `${old.rect.width}px`, height: `${old.rect.height}px`, pointerEvents: "none", zIndex: "1000", margin: "0" });
       document.body.appendChild(ghost);
-      const animation = ghost.animate([{ transform: "translate(0,0)", opacity: .85 }, { transform: `translate(${destination ? destination.left - old.rect.left : 0}px,${destination ? destination.top - old.rect.top : -8}px)`, opacity: 0 }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+      const animation = ghost.animate([{ transform: "translate(0,0)", opacity: .85 }, { offset: .7, opacity: .65 }, { transform: `translate(${destination ? destination.left - old.rect.left : 0}px,${destination ? destination.top - old.rect.top : -8}px)`, opacity: 0 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
       animation.onfinish = () => ghost.remove();
       animation.oncancel = () => ghost.remove();
       running.current.push(animation);
@@ -57,7 +70,8 @@ export default function useFileMotion(panel: RefObject<HTMLElement | null>, chan
   return (paths: string[], group: string) => {
     for (const animation of running.current) animation.cancel();
     running.current = [];
-    if (!panel.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!panel.current) return;
+    restoreFocus.current = !!document.activeElement?.closest(".file-row, .group-stage-action");
     moving.current = { paths: new Set(paths), group };
     previous.current = new Map(visibleRows(panel.current).map((row) => {
       const button = row.querySelector<HTMLElement>(".changed-file")!;

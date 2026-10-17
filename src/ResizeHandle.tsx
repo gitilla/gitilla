@@ -17,6 +17,7 @@ export default function ResizeHandle({ label, orientation, value, min, max, onCh
       const total = horizontal ? bounds.height : bounds.width;
       if (!total) return;
       event.preventDefault();
+      event.currentTarget.parentElement!.dataset.resizing = "true";
       drag.current = { position: horizontal ? event.clientY : event.clientX, value, total };
       event.currentTarget.setPointerCapture(event.pointerId);
       event.currentTarget.focus();
@@ -27,7 +28,7 @@ export default function ResizeHandle({ label, orientation, value, min, max, onCh
       onChange(resizedValue(drag.current.value, delta, min, max));
     }}
     onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
-    onLostPointerCapture={() => { drag.current = null; }}
+    onLostPointerCapture={(event) => { drag.current = null; delete event.currentTarget.parentElement!.dataset.resizing; }}
     onKeyDown={(event) => {
       const backward = horizontal ? "ArrowUp" : "ArrowLeft";
       const forward = horizontal ? "ArrowDown" : "ArrowRight";

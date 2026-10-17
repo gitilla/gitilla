@@ -58,13 +58,14 @@ export default function CommitForm({ staged, conflicts, pending, loading, onComm
   }}>
     <header><h2 id="commit-form-title"><Icon name="git-commit-horizontal" />{t("Commit to")}{" "}{branch}</h2><WipButton label={t("Generate commit message")} icon="sparkles" className="icon-only generate-message" /></header>
     <fieldset disabled={pending || loadingMessage}>
-      <div className="commit-summary-field"><label className="sr-only" htmlFor="commit-summary">{t("Riepilogo del commit")}</label><input ref={title} id="commit-summary" value={summary} placeholder={t("Commit summary")} autoComplete="off" spellCheck={false} aria-describedby="commit-summary-count" onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
+      <div className="commit-summary-field"><label className="sr-only" htmlFor="commit-summary">{t("Riepilogo del commit")}</label><input ref={title} id="commit-summary" value={summary} placeholder={t("Commit summary")} autoComplete="off" spellCheck={false} aria-describedby="commit-summary-count commit-ready-hint" onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); body.current?.focus(); }
       }} /><span id="commit-summary-count" className={remaining < 0 ? "commit-length-warning" : ""} title={t("72 caratteri consigliati; puoi superarli")}>{remaining}</span></div>
       <label className="sr-only" htmlFor="commit-description">{t("Descrizione del commit")}</label><textarea ref={body} id="commit-description" value={description} placeholder={t("Add an optional description…")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
       <div className="commit-options"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("Amend last commit")}</label><kbd>⌘ ↵</kbd></div>
       {amendHead && <p className="amend-warning">{t("Riscrive l’ultimo commit e include lo stage. Se è già pubblicato, coordina la modifica con chi collabora.")}</p>}
       {error && <div className="commit-error" role="alert"><strong>{t("Commit non creato")}</strong><p>{message(error)}</p></div>}
+      <p id="commit-ready-hint" className="commit-ready-hint">{reason || t("Pronto per il commit")}</p>
       <button className="create-commit" type="submit" disabled={!!reason} title={reason || t("Crea commit (⌘/Ctrl+Invio)")}><Icon name="check" />{pending ? t("Creazione commit…") : amendHead ? t("Amend ultimo commit") : t(staged === 1 ? "Commit {count} staged file" : "Commit {count} staged files", { count: staged })}</button>
     </fieldset>
     <div className="commit-author-settings"><WipButton label={t("Commit author")} icon="user-round" /><WipButton label={t("Signed commit")} icon="shield-check" /></div>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll } from './diff.ts';
+import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll, diffScrollPosition } from './diff.ts';
 
 test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
@@ -48,4 +48,15 @@ test('hunk navigation clamps at boundaries and follows manual scrolling', () => 
   assert.equal(hunkAtScroll([0, 100, 200], 105, false), 1);
   assert.equal(hunkAtScroll([0, 100, 200], 175, true), 2);
   assert.equal(hunkAtScroll([0, 100, 200], 0, true), 0);
+});
+
+test('diff refresh retains both scroll axes, view changes follow the hunk and different files reset', () => {
+  const previous = { identity: 'repo:worktree:unstaged:a', mode: 'inline', top: 820, left: 140 };
+  assert.deepEqual(diffScrollPosition(previous, previous.identity, 'inline', 24), { top: 820, left: 140 });
+  assert.deepEqual(diffScrollPosition(previous, previous.identity, 'split', 480), { top: 480, left: 0 });
+  assert.deepEqual(diffScrollPosition(previous, previous.identity, 'hunk', -20), { top: 0, left: 0 });
+  for (const identity of ['repo:worktree:unstaged:b', 'repo:worktree:staged:a', 'repo:commit:staged:a', 'other:worktree:unstaged:a']) {
+    assert.deepEqual(diffScrollPosition(previous, identity, 'inline', 480), { top: 0, left: 0 });
+  }
+  assert.deepEqual(previous, { identity: 'repo:worktree:unstaged:a', mode: 'inline', top: 820, left: 140 });
 });

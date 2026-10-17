@@ -80,3 +80,14 @@ main.has-repository { display: flex; flex-direction: column; max-width: none; pa
 .clone-form fieldset { display: flex; flex-direction: column; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .clone-form input { min-width: 0; width: 100%; }
 .clone-form > .error { white-space: pre-wrap; }
+
+:root { --motion-fast: 140ms; --motion-panel: 200ms; --motion-ease: cubic-bezier(.2,.8,.2,1); --divider: color-mix(in srgb, var(--border) 60%, transparent); }
+button, input, textarea, select, summary { transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease; }
+button:active:enabled:not(.commit-select):not(.changed-file) { filter: brightness(.94); }
+.icon-button { min-width: 28px; min-height: 28px; border-radius: 5px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes surface-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+[role="menu"], .graph-options[open] > fieldset, .repo-metadata[open] > div, dialog[open] { animation: surface-enter var(--motion-fast) var(--motion-ease); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

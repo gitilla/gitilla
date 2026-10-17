@@ -554,5 +554,9 @@
   "Operazione cherry-pick non valida.": "Invalid cherry-pick operation.",
   "Cherry-pick non completato: {error}": "Cherry-pick not completed: {error}",
   "Impossibile verificare i file ignorati locali.": "Unable to check local ignored files.",
-  "Il cherry-pick toccherebbe file ignorati locali: {path}. Spostali prima di continuare.": "Cherry-pick would touch local ignored files: {path}. Move them before continuing."
+  "Il cherry-pick toccherebbe file ignorati locali: {path}. Spostali prima di continuare.": "Cherry-pick would touch local ignored files: {path}. Move them before continuing.",
+  "Pronto per il commit": "Ready to commit",
+  "Elimina le modifiche di questo blocco dalla directory di lavoro": "Delete this block’s changes from the working directory",
+  "Rimuovi questo blocco dallo stage, mantenendo le modifiche nel file": "Unstage this block, keeping the changes in the file",
+  "Aggiungi solo questo blocco al prossimo commit": "Include only this block in the next commit"
 }

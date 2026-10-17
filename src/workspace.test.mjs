@@ -396,7 +396,7 @@ test('repository sidebar restores visibility and keeps a labelled reopen control
       const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
       assert.match(html, new RegExp(`class="repository-content ${open ? 'sidebar-open' : 'sidebar-collapsed'}"`));
       assert.match(html, new RegExp(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="repository-sidebar"`));
-      assert.match(html, /id="repository-sidebar"/);
+      assert.match(html, new RegExp(`id="repository-sidebar" class="repository-sidebar"${open ? "" : ' inert=""'}`));
       assert.match(html, /class="diff-panel"/);
       assert.match(html, /class="workspace-history"/);
     }
@@ -445,4 +445,27 @@ test('cherry-pick preview lists the exact commit order and target branch', async
   assert.match(progress, /Salta commit/);
   assert.match(progress, /Annulla cherry-pick/);
   assert.match(progress, /git add/);
+});
+
+test('commit guidance explains the next step in both languages without relying on hover', async () => {
+  const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const [language, cases] of [
+    ['it', [[{ staged: 0 }, 'Aggiungi file allo stage'], [{ staged: 1 }, 'Scrivi un riepilogo'], [{ conflicts: 1 }, 'Risolvi i conflitti prima del commit'], [{ loading: true }, 'Attendi l’aggiornamento'], [{ pending: true }, 'Creazione commit…']]],
+    ['en', [[{ staged: 0 }, 'Stage files first'], [{ staged: 1 }, 'Enter a summary']]],
+  ]) {
+    for (const [overrides, expected] of cases) {
+      const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CommitForm, { branch: 'main', staged: 0, conflicts: 0, pending: false, loading: false, onCommit: async () => {}, ...overrides })));
+      assert(html.includes(`id="commit-ready-hint" class="commit-ready-hint">${expected}</p>`));
+      assert.match(html, /aria-describedby="commit-summary-count commit-ready-hint"/);
+    }
+  }
+});
+
+test('hunk tooltips distinguish staging from deletion and explain that unstage keeps file changes', async () => {
+  const { HunkActions } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const render = staged => renderToStaticMarkup(createElement(HunkActions, { staged, disabled: false, onAction() {} }));
+  assert.match(render(false), /title="Aggiungi solo questo blocco al prossimo commit"/);
+  assert.match(render(false), /title="Elimina le modifiche di questo blocco dalla directory di lavoro"/);
+  assert.match(render(true), /title="Rimuovi questo blocco dallo stage, mantenendo le modifiche nel file"/);
 });

@@ -56,3 +56,9 @@ export function hunkAtScroll(positions: number[], scrollTop: number, atBottom: b
   const next = positions.findIndex((top) => top > scrollTop + 2);
   return next < 0 ? positions.length - 1 : Math.max(0, next - 1);
 }
+
+export function diffScrollPosition(previous: { identity: string; mode: DiffMode; top: number; left: number }, identity: string, mode: DiffMode, hunkTop: number) {
+  if (previous.identity !== identity) return { top: 0, left: 0 };
+  if (previous.mode !== mode) return { top: Math.max(0, hunkTop), left: 0 };
+  return { top: previous.top, left: previous.left };
+}
