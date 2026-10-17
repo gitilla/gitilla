@@ -69,7 +69,7 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   </section>;
 }
 
-export default function WorktreePanel({ repositoryPath, refreshRevision, onRefresh, selection, setSelection, branch, onChanges, operation, externalBusy, onBusyChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; selection: Selection | null; setSelection: Dispatch<SetStateAction<Selection | null>>; branch: string; onChanges: (changes: WorktreeChanges) => void; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void }) {
+export default function WorktreePanel({ repositoryPath, refreshRevision, onRefresh, selection, setSelection, branch, onChanges, operation, externalBusy, onBusyChange, head }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; selection: Selection | null; setSelection: Dispatch<SetStateAction<Selection | null>>; branch: string; onChanges: (changes: WorktreeChanges) => void; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; head: string | null }) {
   const { t, message } = useI18n();
   const [snapshot, setSnapshot] = useState<{ path: string; changes: WorktreeChanges } | null>(null);
   const [busy, setBusy] = useState(true);
@@ -127,14 +127,14 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     finally { operation.current = false; onBusyChange(false); setMutating(false); onRefresh(); }
   }
 
-  async function createCommit(summary: string, description: string) {
+  async function createCommit(summary: string, description: string, amendHead: string | null) {
     if (operation.current || busy || error || !changes) throw new Error("Attendi l’aggiornamento del repository e riprova.");
     operation.current = true;
     onBusyChange(true);
     ++request.current;
     setCommitting(true); setActionError(""); setNotice("");
     try {
-      const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description });
+      const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description, amendHead });
       setSelection(null);
       setNotice(t("Commit creato · {id}", { id: result.id.slice(0, 8) }));
     } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }
@@ -222,7 +222,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       </div>
     </> : <p className="files-empty files-message">{busy ? t("Caricamento elenco file…") : t("Premi aggiorna per riprovare.")}</p>}
     {!changes?.bare && <div className="staging-hint">{t("Select files ·")}{" "}<kbd>S</kbd> stage · <kbd>U</kbd> unstage</div>}
-    {!changes?.bare && <CommitForm branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
+    {!changes?.bare && <CommitForm repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
     <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? t("Stato non aggiornato") : !changes ? t("Verifica repository…") : changes.bare ? t("Bare repository") : conflict ? t("{count} conflitti da risolvere", { count: changes.conflicts.length }) : t("No merge conflicts")}</span></div>
   </aside>;
 }

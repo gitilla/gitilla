@@ -13,8 +13,6 @@
 .commit-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .commit-options { display: flex; align-items: center; justify-content: space-between; }
 .commit-options kbd { border: 0; background: transparent; padding: 0; }
-.amend-option button { padding: 0; color: var(--muted); background: transparent; font-weight: 400; font-size: 11px; }
-.amend-option button::before { content: ''; width: 13px; height: 13px; border: 1px solid var(--border); border-radius: 2px; }
 .create-commit { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 40px; border: 0; border-radius: 6px; background: var(--accent); padding: 10px; font-size: 12px; font-weight: 600; color: var(--bg); }
 .create-commit:hover:enabled { background: #79e3cb; }
 .create-commit:disabled { opacity: .45; }
@@ -25,3 +23,5 @@
 .commit-author-settings .icon { width: 13px; height: 13px; }
 @media (max-height: 760px) { .commit-form { padding: 14px 20px; } .commit-form textarea { height: 64px; } .commit-form fieldset { gap: 8px; } .commit-author-settings { margin-top: 8px; } }
 @media (max-width: 760px) { .commit-form { padding: 12px; } .commit-author-settings { flex-wrap: wrap; } }
+.amend-checkbox { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.amend-warning { margin: 0; color: #f5c35a; font-size: 11px; line-height: 1.5; }

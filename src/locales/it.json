@@ -375,6 +375,7 @@
   "Diff superiore a 1 MiB: anteprima non disponibile.": "Diff superiore a 1 MiB: anteprima non disponibile.",
   "Diff superiore a 10.000 righe: anteprima non disponibile.": "Diff superiore a 10.000 righe: anteprima non disponibile.",
   "Repository": "Repository",
+  "Amend ultimo commit": "Amend ultimo commit",
   "Attendi…": "Attendi…",
   "Cartella di destinazione": "Cartella di destinazione",
   "Cerca commit": "Cerca commit",
@@ -387,6 +388,7 @@
   "Copia nome riferimento": "Copia nome riferimento",
   "Copia non riuscita": "Copia non riuscita",
   "Il checkout di un commit o tag separa HEAD. Crea un branch per salvare nuovi commit.": "Il checkout di un commit o tag separa HEAD. Crea un branch per salvare nuovi commit.",
+  "Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.": "Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.",
   "Il repository clonato verrà aperto automaticamente.": "Il repository clonato verrà aperto automaticamente.",
   "Nome branch": "Nome branch",
   "Nome della cartella clonata": "Nome della cartella clonata",
@@ -397,6 +399,7 @@
   "Checkout": "Checkout",
   "Crea da": "Crea da",
   "Riferimento": "Riferimento",
+  "Riscrive l’ultimo commit e include lo stage. Se è già pubblicato, coordina la modifica con chi collabora.": "Riscrive l’ultimo commit e include lo stage. Se è già pubblicato, coordina la modifica con chi collabora.",
   "URL del repository": "URL del repository",
   "Verrà creato un branch locale che segue il branch remoto.": "Verrà creato un branch locale che segue il branch remoto.",
   "{count} risultati · massimo 100": "{count} risultati · massimo 100",
@@ -414,5 +417,6 @@
   "Seleziona una cartella di destinazione.": "Seleziona una cartella di destinazione.",
   "La destinazione deve essere una nuova cartella: {error}": "La destinazione deve essere una nuova cartella: {error}",
   "Impossibile clonare il repository: {error}": "Impossibile clonare il repository: {error}",
+  "Clonazione non riuscita. Verifica URL e credenziali. La cartella di destinazione può contenere dati parziali.\n{detail}": "Clonazione non riuscita. Verifica URL e credenziali. La cartella di destinazione può contenere dati parziali.\n{detail}",
   "Testo di ricerca non valido.": "Testo di ricerca non valido."
 }

@@ -119,12 +119,12 @@ mockIPC(async (command, args) => {
   if (command === "repository_commit") {
     if (values.path === "/fixture/commit-failure") throw "Commit non creato: pre-commit hook: riepilogo rifiutato.";
     const changes = structuredClone(changesFor(values.path));
-    if (!values.summary?.trim() || !changes.staged.length || changes.conflicts.length) throw "Messaggio, stage o conflitti non validi.";
+    if (!values.summary?.trim() || (!changes.staged.length && !values.amendHead) || changes.conflicts.length) throw "Messaggio, stage o conflitti non validi.";
     const saved = savedCommits.get(values.path ?? "") ?? [];
     const created = commit(5000 + saved.length, [], values.summary.trim());
-    created.parents = saved[0] ? [saved[0].id] : values.path === "/fixture/empty" ? [] : [sha(4)];
+    created.parents = values.amendHead ? (saved[0]?.parents ?? commits[0].parents) : saved[0] ? [saved[0].id] : values.path === "/fixture/empty" ? [] : [sha(4)];
     created.timestamp = Math.floor(Date.now() / 1000);
-    savedCommits.set(values.path ?? "", [created, ...saved]);
+    savedCommits.set(values.path ?? "", [created, ...(values.amendHead ? saved.slice(1) : saved)]);
     changes.staged = [];
     stageSnapshots.set(values.path ?? "", changes);
     return { id: created.id, summary: created.subject };

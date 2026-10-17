@@ -22,6 +22,25 @@ pub fn create_commit(
     summary: &str,
     description: &str,
 ) -> Result<CommitResult, String> {
+    commit(path, summary, description, None)
+}
+
+pub fn amend_commit(
+    path: &Path,
+    summary: &str,
+    description: &str,
+    expected_head: &str,
+) -> Result<CommitResult, String> {
+    crate::repository::ensure_idle(path)?;
+    commit(path, summary, description, Some(expected_head))
+}
+
+fn commit(
+    path: &Path,
+    summary: &str,
+    description: &str,
+    amend_head: Option<&str>,
+) -> Result<CommitResult, String> {
     let summary = summary.trim();
     if summary.is_empty() || summary.contains(['\n', '\r', '\0']) {
         return Err("Inserisci un riepilogo non vuoto su una sola riga.".into());
@@ -34,6 +53,13 @@ pub fn create_commit(
         return Err("Un repository bare non ha modifiche da salvare con questo comando.".into());
     }
     let root = Path::new(&repository.path);
+    if let Some(expected) = amend_head {
+        if repository.head.as_deref() != Some(expected) {
+            return Err(
+                "Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.".into(),
+            );
+        }
+    }
     for state in [
         "rebase-merge",
         "rebase-apply",
@@ -65,6 +91,7 @@ pub fn create_commit(
     }
     let staged = git(root, &["diff", "--cached", "--quiet", "--exit-code"])?;
     match staged.status.code() {
+        Some(0) if amend_head.is_some() => (),
         Some(0) => return Err("Aggiungi almeno una modifica allo stage prima del commit.".into()),
         Some(1) => (),
         _ => {
@@ -81,10 +108,16 @@ pub fn create_commit(
         format!("{summary}\n\n{description}\n")
     };
     let mut command = Command::new("git");
+    if amend_head.is_some() {
+        command
+            .arg("-C")
+            .arg(root)
+            .args(["commit", "--amend", "--allow-empty"]);
+    } else {
+        command.arg("-C").arg(root).arg("commit");
+    }
     command
-        .arg("-C")
-        .arg(root)
-        .args(["commit", "--cleanup=whitespace", "--file=-"])
+        .args(["--cleanup=whitespace", "--file=-"])
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "Never")
         .env("GIT_EDITOR", ":")
@@ -138,6 +171,67 @@ pub fn create_commit(
         id: id.into(),
         summary: actual_summary.into(),
     })
+}
+
+#[cfg(test)]
+mod amend_tests {
+    use super::*;
+    use crate::test_support::Fixture;
+    #[test]
+    fn amends_message_and_index_preserving_parent_author_and_unstaged_files() {
+        let f = Fixture::new("amend");
+        f.write("file", "base");
+        let root = f.commit("base");
+        f.write("file", "next");
+        let head = f.commit("next");
+        f.write("untracked", "keep");
+        let author = f.run(&["show", "-s", "--format=%an <%ae> %at", "HEAD"]);
+        let amended = amend_commit(&f.0, "renamed", "new body", &head).unwrap();
+        assert_ne!(amended.id, head);
+        assert_eq!(f.run(&["rev-parse", "HEAD^"]), root);
+        assert_eq!(
+            f.run(&["show", "-s", "--format=%an <%ae> %at", "HEAD"]),
+            author
+        );
+        assert_eq!(f.run(&["log", "-1", "--format=%B"]), "renamed\n\nnew body");
+        f.write("file", "staged");
+        f.run(&["add", "file"]);
+        f.write("file", "unstaged");
+        let updated = amend_commit(&f.0, "updated", "", &amended.id).unwrap();
+        assert_eq!(f.run(&["show", "HEAD:file"]), "staged");
+        assert_eq!(
+            std::fs::read_to_string(f.0.join("file")).unwrap(),
+            "unstaged"
+        );
+        assert_eq!(
+            std::fs::read_to_string(f.0.join("untracked")).unwrap(),
+            "keep"
+        );
+        assert!(amend_commit(&f.0, "stale", "", &head).is_err());
+        f.write(".git/MERGE_HEAD", &root);
+        assert!(amend_commit(&f.0, "merge", "", &updated.id).is_err());
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), updated.id);
+    }
+    #[test]
+    fn root_amend_and_hook_rejection() {
+        let f = Fixture::new("amend-hook");
+        assert!(amend_commit(&f.0, "none", "", "").is_err());
+        let head = f.commit("root");
+        let amended = amend_commit(&f.0, "root changed", "", &head).unwrap();
+        assert_eq!(f.run(&["rev-list", "--count", "HEAD"]), "1");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.write(".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n");
+            std::fs::set_permissions(
+                f.0.join(".git/hooks/pre-commit"),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+            assert!(amend_commit(&f.0, "rejected", "", &amended.id).is_err());
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), amended.id);
+        }
+    }
 }
 
 #[cfg(test)]

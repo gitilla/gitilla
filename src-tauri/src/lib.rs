@@ -185,9 +185,13 @@ async fn repository_commit(
     path: String,
     summary: String,
     description: String,
+    amend_head: Option<String>,
 ) -> Result<commit::CommitResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        commit::create_commit(std::path::Path::new(&path), &summary, &description)
+    tauri::async_runtime::spawn_blocking(move || match amend_head {
+        Some(head) => {
+            commit::amend_commit(std::path::Path::new(&path), &summary, &description, &head)
+        }
+        None => commit::create_commit(std::path::Path::new(&path), &summary, &description),
     })
     .await
     .map_err(|error| format!("Impossibile creare il commit: {error}"))?
