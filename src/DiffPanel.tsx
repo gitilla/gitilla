@@ -1,12 +1,14 @@
 import { useI18n } from "./i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parsePatch, splitRows, type FileDiff, type DiffLine } from "./diff";
+import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll, type DiffMode, type FileDiff, type DiffLine } from "./diff";
+import { ignoresShortcuts } from "./keyboard";
 import type { FileSelection } from "./worktree";
 import { highlightDiff, type HighlightedDiff } from "./syntax";
 import "./DiffPanel.css";
 import { Icon, WipButton } from "./WorkspaceControls";
 
+type HunkAction = "stage" | "unstage" | "discard";
 const groupLabels = { staged: "In stage", unstaged: "Non in stage", conflicts: "In conflitto" };
 function CodeText({ line, side, syntax }: { line: DiffLine; side: "old" | "new"; syntax: HighlightedDiff }) {
   const { t } = useI18n();
@@ -14,14 +16,56 @@ function CodeText({ line, side, syntax }: { line: DiffLine; side: "old" | "new";
   const html = number === null ? undefined : syntax[side].get(number);
   return <>{html === undefined ? line.text : <span dangerouslySetInnerHTML={{ __html: html }} />}{line.noNewline && <span className="diff-newline-note"> {" "}{t("⟵ Nessun newline finale")}</span>}</>;
 }
+export function DiffNavigation({ current, count, onNavigate }: { current: number; count: number; onNavigate: (direction: -1 | 1) => void }) {
+  const { t } = useI18n();
+  return <div className="diff-navigation" role="group" aria-label={t("Navigazione differenze")}>
+    <button className="icon-button diff-previous" disabled={!count || current === 0} aria-label={t("Differenza precedente")} title={t("Differenza precedente (Alt+↑)")} onClick={() => onNavigate(-1)}><Icon name="chevron-down" size={14} /></button>
+    <button className="icon-button" disabled={!count || current >= count - 1} aria-label={t("Differenza successiva")} title={t("Differenza successiva (Alt+↓)")} onClick={() => onNavigate(1)}><Icon name="chevron-down" size={14} /></button>
+    <span role="status" aria-live="polite" aria-label={t("Blocco {current} di {total}", { current: count ? current + 1 : 0, total: count })}>{count ? current + 1 : 0}/{count}</span>
+  </div>;
+}
+
+export function HunkActions({ staged, disabled, onAction }: { staged: boolean; disabled: boolean; onAction: (action: HunkAction) => void }) {
+  const { t } = useI18n();
+  return <span className="hunk-actions" role="group" aria-label={t("Azioni sul blocco")}>
+    {!staged && <button className="discard-hunk" disabled={disabled} onClick={() => onAction("discard")}>{t("Discard Hunk")}</button>}
+    <button className="stage-hunk" disabled={disabled} onClick={() => onAction(staged ? "unstage" : "stage")}>{staged ? t("Unstage Hunk") : t("Stage Hunk")}</button>
+  </span>;
+}
+
 function CodeCell({ line, side, syntax }: { line: DiffLine | null; side: "old" | "new"; syntax: HighlightedDiff }) {
   return <><td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td><td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
 }
 
-export default function DiffPanel({ repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose }: {
-  repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: "inline" | "split"; onModeChange: (mode: "inline" | "split") => void; onClose: () => void;
+export default function DiffPanel({ repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh }: {
+  operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void;
+  repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: DiffMode; onModeChange: (mode: DiffMode) => void; onClose: () => void; maximized: boolean; onToggleMaximize: () => void;
 }) {
   const { t, message } = useI18n();
+  const panel = useRef<HTMLElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [discard, setDiscard] = useState<{ index: number; patch: string } | null>(null);
+  const discardDialog = useRef<HTMLDialogElement>(null);
+  const discardTrigger = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (discard) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discard]);
+  function closeDiscard() {
+    setDiscard(null);
+    requestAnimationFrame(() => { if (discardTrigger.current?.isConnected) discardTrigger.current.focus(); });
+  }
+  async function actHunk(action: HunkAction, index: number, patch: string) {
+    if (!selection || commitId || operation.current || externalBusy || pending) return;
+    operation.current = true; onBusyChange(true); setPending(true); setActionError(""); setNotice("");
+    try {
+      await invoke("repository_hunk", { path: repositoryPath, filePath: selection.path, group: selection.group, index, expectedPatch: patch, action });
+      closeDiscard();
+      setNotice(action === "discard" ? t("Blocco scartato.") : action === "stage" ? t("Blocco aggiunto allo stage.") : t("Blocco rimosso dallo stage."));
+    } catch (cause) { setActionError(String(cause)); }
+    finally { operation.current = false; onBusyChange(false); setPending(false); onRefresh(); }
+  }
+  const [activeHunk, setActiveHunk] = useState(0);
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -41,15 +85,48 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
   const additions = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "added").length, 0);
   const removals = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "removed").length, 0);
   const blocked = busy || !!error || !!diff?.binary || !!diff?.truncated;
-  return <section className="diff-panel" aria-labelledby="diff-title" aria-busy={busy}>
-    <div className="diff-toolbar"><span className="diff-active-tab">Diff</span><WipButton label={t("File history")} /><WipButton label={t("Blame")} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div><WipButton label={t("Maximize diff")} icon="maximize-2" className="icon-only" /></div>
+  useEffect(() => { setActiveHunk(0); if (scroll.current) scroll.current.scrollTop = 0; }, [hunks, mode]);
+  function navigate(direction: -1 | 1) {
+    if (blocked || !hunks.length || !scroll.current) return;
+    const next = nextHunkIndex(activeHunk, hunks.length, direction);
+    const header = scroll.current.querySelectorAll<HTMLElement>(".diff-hunk")[next];
+    if (!header) return;
+    setActiveHunk(next);
+    const top = header.getBoundingClientRect().top - scroll.current.getBoundingClientRect().top + scroll.current.scrollTop;
+    scroll.current.scrollTo({ top: Math.max(0, top) });
+    header.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (!panel.current?.offsetParent || event.defaultPrevented || ignoresShortcuts(event.target) || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !["ArrowUp", "ArrowDown"].includes(event.key) || blocked || !hunks.length) return;
+      event.preventDefault(); navigate(event.key === "ArrowUp" ? -1 : 1);
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [activeHunk, hunks, blocked, mode]);
+  return <section ref={panel} className="diff-panel" aria-labelledby="diff-title" aria-busy={busy || pending}>
+    <div className="diff-toolbar"><span className="diff-active-tab">Diff</span><WipButton label={t("File history")} /><WipButton label={t("Blame")} /><DiffNavigation current={activeHunk} count={blocked ? 0 : hunks.length} onNavigate={navigate} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button disabled={blocked || !selection} aria-pressed={mode === "hunk"} onClick={() => onModeChange("hunk")} title={t("Vista per hunk")}>Hunk</button><button disabled={blocked || !selection} aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button disabled={blocked || !selection} aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div><button className="diff-maximize icon-button" aria-label={maximized ? t("Restore diff") : t("Maximize diff")} title={maximized ? t("Restore diff") : t("Maximize diff")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button></div>
     <header className="diff-header"><Icon name="file" size={14} /><h2 id="diff-title" title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span><span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
+    {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
+    {notice && <div className="diff-notice" role="status">{notice}</div>}
+    <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby="discard-hunk-title" onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
+      <h2 id="discard-hunk-title">{t("Scartare questo blocco?")}</h2><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
+      {actionError && <p role="alert">{message(actionError)}</p>}
+      <footer><button autoFocus disabled={pending} onClick={closeDiscard}>{t("Annulla")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch); }}>{pending ? t("Operazione in corso…") : t("Discard Hunk")}</button></footer>
+    </dialog>
     {diff?.originalPath && <div className="diff-notice">{t("Rinominato:")}{" "}<code>{diff.originalPath}</code> → <code>{diff.path}</code></div>}
     {diff?.conflict && <div className="diff-notice conflict-notice">{t("Conflitto non risolto: confronto tra la nostra versione e la directory di lavoro, inclusi gli eventuali marcatori di conflitto.")}</div>}
     {selection && !blocked && hunks.length > 0 && <div className="diff-side-labels">{mode === "split" ? <><span>{commitId ? t("Primo genitore / base vuota") : selection.group === "staged" ? "HEAD" : selection.group === "conflicts" ? t("La nostra versione") : t("Indice")}</span><span>{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span></> : <span>{t("Versione precedente →")}{" "}{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span>}<span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span></div>}
-    <div className="diff-scroll" tabIndex={0} role="region" aria-label={mode === "split" ? t("Diff affiancato") : t("Diff inline")} key={`${mode}:${refreshRevision}`}>
+    <div ref={scroll} className="diff-scroll" onScroll={(event) => {
+      const element = event.currentTarget;
+      const positions = Array.from(element.querySelectorAll<HTMLElement>(".diff-hunk")).map((header) => header.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
+      setActiveHunk(hunkAtScroll(positions, element.scrollTop, element.scrollHeight - element.clientHeight - element.scrollTop <= 2));
+    }} tabIndex={0} role="region" aria-label={mode === "split" ? t("Diff affiancato") : mode === "hunk" ? t("Diff per hunk") : t("Diff inline")} key={`${mode}:${refreshRevision}`}>
       {!selection ? <div className="diff-empty"><Icon name="file" size={28} /><p>{t("Seleziona un file per visualizzare le differenze.")}</p><span>{t("Split and unified diff · Syntax highlighting")}</span></div> : busy ? <p className="diff-message" role="status">{t("Lettura differenze…")}</p> : error ? <div className="error diff-error" role="alert"><strong>{t("Impossibile leggere il diff")}</strong><p>{message(error)}</p></div> : diff?.binary ? <p className="diff-message">{t("File binario: anteprima testuale non disponibile.")}</p> : diff?.truncated ? <p className="diff-message">{t("Diff troppo grande per l’anteprima. Apri il file nel tuo editor per esaminarlo.")}</p> : hunks.length === 0 ? <p className="diff-message">{(diff?.message ? message(diff.message) : "") || (diff?.status === "renamed" ? t("Il file è stato rinominato senza modifiche al contenuto.") : t("Nessuna differenza testuale da mostrare."))}</p> : <table className={`diff-table ${mode}`} aria-label={t("Righe modificate")}><colgroup>{mode === "split" ? <><col className="number-column" /><col /><col className="number-column" /><col /></> : <><col className="number-column" /><col className="number-column" /><col /></>}</colgroup>{hunks.map((hunk, index) => <tbody key={index}>
-        <tr className="diff-hunk"><td colSpan={mode === "split" ? 4 : 3}>{hunk.header}</td></tr>
+        <tr className="diff-hunk" tabIndex={-1} aria-current={index === activeHunk ? "true" : undefined}><td colSpan={mode === "split" ? 4 : 3}><span className="hunk-header-content"><span>{hunk.header}</span>{!commitId && selection?.group !== "conflicts" && <HunkActions staged={selection?.group === "staged"} disabled={blocked || pending || externalBusy || ["renamed", "copied", "typechanged"].includes(diff?.status ?? "")} onAction={(action) => {
+          if (action === "discard") { discardTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setActionError(""); setDiscard({ index, patch: diff!.patch }); }
+          else void actHunk(action, index, diff!.patch);
+        }} />}</span></td></tr>
         {mode === "split" ? splitRows(hunk.lines).map((row, rowIndex) => <tr key={rowIndex}><CodeCell line={row.left} side="old" syntax={syntax} /><CodeCell line={row.right} side="new" syntax={syntax} /></tr>) : hunk.lines.map((line, lineIndex) => <tr key={lineIndex} className={line.kind}><td className="diff-number">{line.oldLine}</td><td className="diff-number">{line.newLine}</td><td className={`diff-code ${line.kind}`}><span className="diff-sign" aria-hidden="true">{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span>{line.kind === "note" ? t("Nessun newline finale") : <CodeText line={line} side={line.kind === "removed" ? "old" : "new"} syntax={syntax} />}</td></tr>)}
       </tbody>)}</table>}
     </div>

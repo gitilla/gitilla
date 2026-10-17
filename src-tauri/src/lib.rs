@@ -4,10 +4,12 @@ mod commit;
 mod commit_details;
 mod diff;
 mod history;
+mod hunks;
 mod pull;
 mod push;
 mod repository;
 mod staging;
+mod stash;
 #[cfg(test)]
 mod test_support;
 mod worktree;
@@ -78,6 +80,39 @@ async fn select_clone_directory(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_stashes(path: String) -> Result<Vec<stash::Stash>, String> {
+    tauri::async_runtime::spawn_blocking(move || stash::read_stashes(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| format!("Impossibile leggere gli stash: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_stash_create(
+    path: String,
+    message: String,
+    paths: Option<Vec<String>>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        stash::create_stash(std::path::Path::new(&path), &message, paths)
+    })
+    .await
+    .map_err(|e| format!("Impossibile creare lo stash: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_stash_action(
+    path: String,
+    id: String,
+    action: String,
+) -> Result<stash::StashResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        stash::stash_action(std::path::Path::new(&path), &id, &action)
+    })
+    .await
+    .map_err(|e| format!("Impossibile completare l’operazione stash: {e}"))?
 }
 
 #[tauri::command]
@@ -211,6 +246,29 @@ async fn repository_stage(
 }
 
 #[tauri::command]
+async fn repository_hunk(
+    path: String,
+    file_path: String,
+    group: String,
+    index: usize,
+    expected_patch: String,
+    action: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        hunks::update_hunk(
+            std::path::Path::new(&path),
+            &file_path,
+            &group,
+            index,
+            &expected_patch,
+            &action,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile aggiornare il blocco: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_diff(
     path: String,
     file_path: String,
@@ -236,9 +294,16 @@ async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, S
 async fn repository_history(
     path: String,
     limit: Option<usize>,
+    show_tags: Option<bool>,
+    show_stashes: Option<bool>,
 ) -> Result<history::History, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        history::read_history(std::path::Path::new(&path), limit.unwrap_or(200))
+        history::read_visible_history(
+            std::path::Path::new(&path),
+            limit.unwrap_or(200),
+            show_tags.unwrap_or(true),
+            show_stashes.unwrap_or(true),
+        )
     })
     .await
     .map_err(|error| format!("Impossibile caricare la cronologia: {error}"))?
@@ -295,12 +360,16 @@ pub fn run() {
             repository_changes,
             repository_diff,
             repository_stage,
+            repository_hunk,
             repository_commit,
             repository_pull_info,
             repository_configure_pull_upstream,
             repository_pull,
             repository_push_info,
-            repository_push
+            repository_push,
+            repository_stashes,
+            repository_stash_create,
+            repository_stash_action
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

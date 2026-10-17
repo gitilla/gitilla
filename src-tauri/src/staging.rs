@@ -13,7 +13,7 @@ use std::{
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-struct IndexTransaction {
+pub(crate) struct IndexTransaction {
     index: PathBuf,
     lock: PathBuf,
     temporary: PathBuf,
@@ -31,7 +31,7 @@ impl Drop for IndexTransaction {
     }
 }
 impl IndexTransaction {
-    fn new(root: &Path) -> Result<Self, String> {
+    pub(crate) fn new(root: &Path) -> Result<Self, String> {
         let output = git(
             root,
             &["rev-parse", "--path-format=absolute", "--git-path", "index"],
@@ -81,7 +81,7 @@ impl IndexTransaction {
         args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
         self.run(root, &args, &input)
     }
-    fn run(&self, root: &Path, args: &[&str], input: &[u8]) -> Result<Output, String> {
+    pub(crate) fn run(&self, root: &Path, args: &[&str], input: &[u8]) -> Result<Output, String> {
         let mut command = Command::new("git");
         command
             .arg("-C")
@@ -123,7 +123,7 @@ impl IndexTransaction {
         }
         Ok(output)
     }
-    fn publish(mut self) -> Result<(), String> {
+    pub(crate) fn publish(mut self) -> Result<(), String> {
         let bytes = fs::read(&self.temporary)
             .map_err(|error| format!("Impossibile leggere il nuovo indice: {error}"))?;
         let file = self.file.as_mut().unwrap();

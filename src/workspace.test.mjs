@@ -172,3 +172,252 @@ test('saved language takes precedence and unavailable storage does not prevent r
     else delete globalThis.localStorage;
   }
 });
+
+
+test('diff maximize and restore are real accessible buttons', async () => {
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const props = { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {} };
+  for (const maximized of [false, true]) {
+    const html = renderToStaticMarkup(createElement(DiffPanel, { ...props, maximized }));
+    assert(html.includes(`<button class="diff-maximize icon-button" aria-label="${maximized ? 'Ripristina diff (Esc)' : 'Espandi diff'}"`));
+    assert.match(html, new RegExp(`aria-pressed="${maximized}"[^>]*><svg[^>]*><use href="[^"]*#${maximized ? 'minimize-2' : 'maximize-2'}"`));
+    assert.doesNotMatch(html, /wip-control[^>]*aria-label="(?:Espandi|Ripristina) diff/);
+  }
+});
+
+test('workspace exposes three keyboard resize handles and bounds resizing', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const { resizedValue } = await server.ssrLoadModule('/src/ResizeHandle.tsx');
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, {
+    repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false,
+    refreshRevision: 0, onRefresh() {}, onOpen() {},
+  }));
+  for (const label of ['Larghezza pannello repository', 'Larghezza pannello dettagli', 'Altezza grafo e diff']) {
+    assert.match(html, new RegExp(`role="separator" aria-label="${label}"[^>]*tabindex="0"`));
+  }
+  assert.equal(resizedValue(52, 10, 20, 80), 62);
+  assert.equal(resizedValue(52, -200, 20, 80), 20);
+  assert.equal(resizedValue(52, 200, 20, 80), 80);
+  assert.equal(resizedValue(28, -8, 20, 45), 20);
+});
+
+test('stash list exposes Apply, Pop and Delete with immutable identities and escaped labels', async () => {
+  const { StashList } = await server.ssrLoadModule('/src/StashControls.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const stashes = [{ id: 'a'.repeat(40), selector: 'stash@{0}', message: 'On main: <script>literal</script>' }, { id: 'b'.repeat(40), selector: 'stash@{1}', message: 'WIP on feature' }];
+  const render = (busy = false, language = 'it', error = '') => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(StashList, { stashes, busy, loading: false, error, onAction() {}, onRefresh() {} })));
+  const html = render();
+  for (const label of ['Applica stash', 'Estrai stash (Pop)', 'Elimina stash']) assert(html.includes(label));
+  assert.equal((html.match(/class="stash-entry"/g) ?? []).length, 2);
+  assert.equal((html.match(/<button/g) ?? []).length, 6);
+  assert.match(html, /stash@\{1\}/);
+  assert.match(html, /&lt;script&gt;literal&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>|wip-control/);
+  assert.equal((render(true).match(/disabled=""/g) ?? []).length, 6);
+  for (const label of ['Apply Stash', 'Pop Stash', 'Delete Stash']) assert(render(false, 'en').includes(label));
+  assert.match(render(false, 'it', 'stash unavailable'), /role="alert"/);
+});
+
+test('graph visibility controls hide badges without altering branch merge links', async () => {
+  const { CommitGraph, GraphOptions } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const { GraphVisibilityButton } = await server.ssrLoadModule('/src/WorkspaceControls.tsx');
+  const history = { commits: [{ id: 'c'.repeat(40), parents: ['b'.repeat(40), 'a'.repeat(40)], subject: 'Branch merge', author: 'Author', timestamp: 1780000000 }], refs: [{ kind: 'local', name: 'main', target: 'c'.repeat(40), current: true }, { kind: 'tag', name: 'release-label', target: 'c'.repeat(40), current: false }, { kind: 'stash', name: 'stash@{0}', target: 'c'.repeat(40), current: false }], wip: null, hasMore: false };
+  const render = (showTags, showStashes) => renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, showTags, showStashes }));
+  assert.match(render(true, true), /release-label/);
+  assert.match(render(true, true), /ref-stash/);
+  assert.doesNotMatch(render(false, false), /release-label|ref-stash/);
+  assert.match(render(false, false), /main/);
+  assert.match(render(false, false), /merge-label/);
+  assert.equal((render(false, false).match(/<path[^>]*stroke-width="2" fill="none"/g) ?? []).length, 2);
+  const options = renderToStaticMarkup(createElement(GraphOptions, { visibility: { tags: true, stashes: false }, onChange() {} }));
+  assert.equal((options.match(/type="checkbox"/g) ?? []).length, 2);
+  assert.equal((options.match(/checked=""/g) ?? []).length, 1);
+  assert.match(options, /Mostra tutti i tag/);
+  assert.match(options, /Mostra tutti gli stash/);
+  const toggle = renderToStaticMarkup(createElement(GraphVisibilityButton, { visible: false, label: 'Mostra tutti i tag', onToggle() {} }));
+  assert.match(toggle, /aria-pressed="false"/);
+  assert.match(toggle, /#eye-off/);
+  assert.doesNotMatch(toggle, /disabled|wip-control/);
+});
+
+test('stash graph nodes use a dotted square and tray with a dotted parent link', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const base = 'a'.repeat(40), stash = 'b'.repeat(40);
+  const commit = (id, parents, subject) => ({ id, parents, subject, author: 'Test', timestamp: 1780000000 });
+  const history = { commits: [commit(stash, [base], 'Saved changes'), commit(base, [], 'Base commit')], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: base, staged: 0, unstaged: 1, untracked: 0, conflicts: 0 }, hasMore: false };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: stash, onSelect() {}, onWorktree() {} }));
+  assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
+  assert.match(html, /<g[^>]*class="graph-stash-node"[^>]*><title>Stash<\/title><rect[^>]*width="22"[^>]*stroke-dasharray="1 3"/);
+  assert.match(html, /<path[^>]*stroke-dasharray="1 3" stroke-linecap="round"/);
+  // Ordinary commit stays circular; the working directory retains its dotted circle.
+  assert.equal((html.match(/<circle/g) ?? []).length, 2);
+  assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
+  assert.match(html, /<circle[^>]*r="5"/);
+});
+
+test('graph column preferences clamp widths, retain Commit and control actual table cells', async () => {
+  const { readGraphColumns, columnWidth } = await server.ssrLoadModule('/src/graphColumns.ts');
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const defaults = readGraphColumns(null);
+  assert.deepEqual(readGraphColumns('{broken'), defaults);
+  assert.deepEqual(readGraphColumns('null'), defaults);
+  const columns = readGraphColumns('{"graph":{"visible":false,"width":-10},"commit":{"visible":false,"width":999999},"author":{"visible":false},"date":{"visible":false},"sha":{"width":"bad"}}');
+  assert.equal(columns.graph.width, 70);
+  assert.equal(columns.commit.width, 1600);
+  assert.equal(columns.commit.visible, true);
+  assert.equal(columns.sha.width, defaults.sha.width);
+  assert.equal(columnWidth('author', 85), 85);
+  assert.equal(columnWidth('date', -100), 70);
+  const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Visible message', author: 'Hidden author', timestamp: 1780000000 }], refs: [], wip: null, hasMore: false };
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { assert.equal(key, 'gitilla.graphColumns:/example'); return JSON.stringify(columns); } } });
+    const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, repositoryPath: '/example' }));
+    assert.match(html, /Visible message/);
+    assert.doesNotMatch(html, /graph-cell|commit-author-column|commit-date-column|Hidden author/);
+    assert.equal((html.match(/<col style=/g) ?? []).length, 2);
+    assert.equal((html.match(/role="separator"/g) ?? []).length, 2);
+    assert.match(html, /aria-label="Ridimensiona colonna Commit"/);
+    assert.match(html, /data-column="sha"/);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('theme choices expose seven palettes and apply all colors including light mode', async () => {
+  const { themes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
+  const { ThemeChoices } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  assert.equal(themes.length, 7);
+  assert.equal(new Set(themes.map(theme => theme.id)).size, 7);
+  for (const value of [null, '', 'missing', '__proto__']) assert.equal(resolveTheme(value), 'gitilla');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map(), root = { dataset: {}, style: { setProperty(key, value) { values.set(key, value); } } };
+  try {
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { return 'nord'; } } });
+    assert.equal(savedTheme(), 'nord');
+    for (const theme of themes) {
+      applyTheme(theme.id);
+      assert.equal(root.dataset.theme, theme.id);
+      assert.equal(root.style.colorScheme, theme.mode);
+      for (const key of ['bg', 'panel', 'raised', 'border', 'text', 'muted', 'accent', 'purple', 'blue', 'red', 'green', 'yellow', 'cyan', 'orange']) {
+        assert.match(theme[key], /^#[a-f0-9]{6}$/i);
+        assert.equal(values.get(`--${key}`), theme[key]);
+      }
+      assert.equal(values.get('--on-accent'), theme.mode === 'light' ? '#ffffff' : theme.bg);
+      const html = renderToStaticMarkup(createElement(ThemeChoices, { selected: theme.id, onChange() {} }));
+      assert.equal((html.match(/type="radio"/g) ?? []).length, 7);
+      assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+      assert(html.includes(theme.name));
+      assert.match(html, /name="app-theme"/);
+    }
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { throw new Error('blocked'); } } });
+    assert.equal(savedTheme(), 'gitilla');
+  } finally {
+    for (const [key, value] of [['document', descriptor], ['localStorage', storage]]) {
+      if (value) Object.defineProperty(globalThis, key, value); else delete globalThis[key];
+    }
+  }
+});
+
+test('theme text and primary actions keep readable contrast in every palette', async () => {
+  const { themes } = await server.ssrLoadModule('/src/themes.ts');
+  const luminance = hex => {
+    const channels = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  };
+  const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+  for (const theme of themes) {
+    for (const background of [theme.bg, theme.panel]) {
+      assert(contrast(theme.text, background) >= 4.5, `${theme.id}: text contrast`);
+      assert(contrast(theme.muted, background) >= 4.5, `${theme.id}: secondary text contrast`);
+    }
+    assert(contrast(theme.mode === 'light' ? '#ffffff' : theme.bg, theme.accent) >= 4.5, `${theme.id}: primary action contrast`);
+  }
+});
+
+test('commit composer has a keyboard accessible resize handle without remounting the form', async () => {
+  const { default: WorktreePanel } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
+  const html = renderToStaticMarkup(createElement(WorktreePanel, {
+    repositoryPath: '/example', refreshRevision: 0, onRefresh() {}, selection: null, setSelection() {}, branch: 'feat/example', onChanges() {},
+    operation: { current: false }, externalBusy: false, onBusyChange() {}, onStash() {},
+  }));
+  assert.match(html, /--composer-size:42%/);
+  assert.match(html, /class="workspace-resizer commit-composer-resizer" role="separator" aria-label="Altezza riquadro commit e stash" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="70" aria-valuenow="42" aria-valuetext="42%" tabindex="0"/);
+  assert.equal((html.match(/class="commit-form"/g) ?? []).length, 1);
+  assert.match(html, /Commit su feat\/example/);
+});
+
+test('diff navigation exposes hunk count, boundary controls and the Hunk view', async () => {
+  const { DiffNavigation, default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  for (const [current, count, disabled] of [[0, 0, 2], [0, 3, 1], [1, 3, 0], [2, 3, 1]]) {
+    const html = renderToStaticMarkup(createElement(DiffNavigation, { current, count, onNavigate() {} }));
+    assert.equal((html.match(/disabled=""/g) ?? []).length, disabled);
+    assert.match(html, /aria-label="Differenza precedente"/);
+    assert.match(html, /aria-label="Differenza successiva"/);
+    assert.match(html, new RegExp(`aria-label="Blocco ${count ? current + 1 : 0} di ${count}"`));
+  }
+  const html = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
+  assert.match(html, /aria-pressed="true" title="Vista per hunk">Hunk/);
+  assert.match(html, /aria-label="Diff per hunk"/);
+});
+
+test('hunk actions offer Stage and Discard for unstaged changes and Unstage for staged changes', async () => {
+  const { HunkActions } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const unstaged = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: false, onAction() {} }));
+  assert.match(unstaged, /Discard Hunk/);
+  assert.match(unstaged, /Stage Hunk/);
+  assert.doesNotMatch(unstaged, /Unstage Hunk|disabled|wip-control/);
+  const staged = renderToStaticMarkup(createElement(HunkActions, { staged: true, disabled: false, onAction() {} }));
+  assert.match(staged, /Unstage Hunk/);
+  assert.doesNotMatch(staged, /Discard Hunk/);
+  const blocked = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, onAction() {} }));
+  assert.equal((blocked.match(/disabled=""/g) ?? []).length, 2);
+});
+
+test('repository sidebar restores visibility and keeps a labelled reopen control', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const props = { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} };
+  try {
+    for (const [saved, open] of [['hidden', false], ['visible', true], [null, true]]) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.repositorySidebar' ? saved : null; } } });
+      const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
+      assert.match(html, new RegExp(`class="repository-content ${open ? 'sidebar-open' : 'sidebar-collapsed'}"`));
+      assert.match(html, new RegExp(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="repository-sidebar"`));
+      assert.match(html, /id="repository-sidebar"/);
+      assert.match(html, /class="diff-panel"/);
+      assert.match(html, /class="workspace-history"/);
+    }
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage;
+  }
+});
+
+test('merged graph retains search, column controls, stash markers and copy SHA together', async () => {
+  const { default: HistoryGraph, CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const toolbar = renderToStaticMarkup(createElement(HistoryGraph, { repositoryPath: '/example', refreshRevision: 0, onRefresh() {}, onHistory() {}, selected: null, onSelect() {}, onWorktree() {}, visibility: { tags: true, stashes: true }, onVisibilityChange() {} }));
+  assert.match(toolbar, /aria-label="Cerca commit"/);
+  assert.match(toolbar, /class="graph-options"/);
+  const id = 'a'.repeat(40);
+  const graph = renderToStaticMarkup(createElement(CommitGraph, { history: { commits: [{ id, parents: [], subject: 'Saved work', author: 'Author', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: id, current: false }], wip: null, hasMore: false }, selected: id, onSelect() {} }));
+  assert.match(graph, /class="graph-stash-node"/);
+  assert.match(graph, /aria-label="Copia SHA"/);
+  assert.match(graph, /class="graph-column-resizer"/);
+});
+
+test('merged workspace retains active amend and branch creation with stash and theme controls', async () => {
+  const { default: WorktreePanel } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const common = { repositoryPath: '/example', branch: 'main', refreshRevision: 0, onRefresh() {}, selection: null, setSelection() {}, onChanges() {}, operation: { current: false }, externalBusy: false, onBusyChange() {}, onStash() {} };
+  const panel = renderToStaticMarkup(createElement(WorktreePanel, { ...common, head: 'a'.repeat(40) }));
+  assert.match(panel, /class="amend-checkbox"/);
+  assert.match(panel, /commit-composer-resizer/);
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {}, onSettings() {} }));
+  assert.match(html, /class="action-trigger"/);
+  assert.match(html, /class="stash-toolbar"/);
+  assert.match(html, /class="icon-button sidebar-toggle"/);
+  assert.match(html, /class="icon-button" aria-label="Impostazioni"/);
+});

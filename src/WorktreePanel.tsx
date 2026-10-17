@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { buildFileTree, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import CommitForm from "./CommitForm";
+import ResizeHandle from "./ResizeHandle";
 import { Icon } from "./WorkspaceControls";
 import useFileMotion from "./useFileMotion";
 import "./WorktreePanel.css";
@@ -69,8 +70,17 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   </section>;
 }
 
-export default function WorktreePanel({ repositoryPath, refreshRevision, onRefresh, selection, setSelection, branch, onChanges, operation, externalBusy, onBusyChange, head }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; selection: Selection | null; setSelection: Dispatch<SetStateAction<Selection | null>>; branch: string; onChanges: (changes: WorktreeChanges) => void; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; head: string | null }) {
+export default function WorktreePanel({ repositoryPath, refreshRevision, onRefresh, selection, setSelection, branch, onChanges, operation, externalBusy, onBusyChange, head, onStash }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; selection: Selection | null; setSelection: Dispatch<SetStateAction<Selection | null>>; branch: string; onChanges: (changes: WorktreeChanges) => void; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; head: string | null; onStash: (paths: string[]) => void }) {
   const { t, message } = useI18n();
+  const [stashMenu, setStashMenu] = useState<{ x: number; y: number; paths: string[]; trigger: HTMLButtonElement } | null>(null);
+  const stashMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!stashMenu) return;
+    stashMenuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const close = (event: PointerEvent) => { if (!stashMenuRef.current?.contains(event.target as Node)) setStashMenu(null); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [stashMenu]);
   const [snapshot, setSnapshot] = useState<{ path: string; changes: WorktreeChanges } | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -80,6 +90,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
+  const [composerSize, setComposerSize] = useState(42);
   const [split, setSplit] = useState(50);
   const resizing = useRef<{ y: number; first: number; total: number } | null>(null);
   const resizeTo = (value: number) => setSplit(Math.max(20, Math.min(80, value)));
@@ -166,7 +177,16 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
 
-  return <aside ref={panel} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("Modifiche locali")} aria-busy={busy || mutating || committing || externalBusy} onKeyDown={(event) => {
+  return <aside ref={panel} style={{ "--composer-size": `${composerSize}%` } as CSSProperties} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("Modifiche locali")} aria-busy={busy || mutating || committing || externalBusy} onContextMenu={(event) => {
+    const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
+    if (!row || row.dataset.fileGroup === "conflicts" || busy || externalBusy || conflict) return;
+    event.preventDefault();
+    const group = row.dataset.fileGroup as Group, path = row.dataset.filePath!;
+    const picked = selection?.group === group ? selection.paths ?? [selection.path] : [];
+    const paths = picked.includes(path) ? picked : [path];
+    if (!picked.includes(path)) setSelection({ group, path, paths: [path] });
+    setStashMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 64)), paths, trigger: row });
+  }} onKeyDown={(event) => {
     if (ignoresShortcuts(event.target) || event.altKey) return;
     const key = event.key.toLowerCase();
     const summary = event.target instanceof Element ? event.target.closest("summary") : null;
@@ -194,7 +214,11 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     setSelection(selectFiles(selection, { group, path: row.dataset.filePath! }, rows.filter((item) => item.dataset.fileGroup === group).map((item) => item.dataset.filePath!), false, event.shiftKey));
     row.focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" });
   }}>
-    {!changes?.bare && <div className="file-list-toolbar"><button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("Ordina percorsi {direction}", { direction: descending ? t("in ordine crescente") : t("in ordine decrescente") })} title={descending ? t("Ordine decrescente") : t("Ordine crescente")}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label={t("Vista file")}><button aria-pressed={!tree} onClick={() => setTree(false)}>{t("List")}</button><button aria-pressed={tree} onClick={() => setTree(true)}>{t("Tree")}</button></div></div>}
+    {stashMenu && <div ref={stashMenuRef} className="file-stash-menu" role="menu" aria-label={t("Azioni file")} style={{ left: stashMenu.x, top: stashMenu.y }} onKeyDown={(event) => {
+      event.stopPropagation();
+      if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); stashMenu.trigger.focus(); setStashMenu(null); }
+    }}><button role="menuitem" disabled={busy || externalBusy || conflict} onClick={() => { onStash(stashMenu.paths); setStashMenu(null); }}>{t("Stash {count} file selezionati", { count: stashMenu.paths.length })}</button></div>}
+    {!changes?.bare && <div className="file-list-toolbar">{selection && selection.group !== "conflicts" && <button className="stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} title={t("Stash dei file selezionati")}><Icon name="archive" size={14} />{t("Stash {count}", { count: selection.paths?.length ?? 1 })}</button>}<button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("Ordina percorsi {direction}", { direction: descending ? t("in ordine crescente") : t("in ordine decrescente") })} title={descending ? t("Ordine decrescente") : t("Ordine crescente")}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label={t("Vista file")}><button aria-pressed={!tree} onClick={() => setTree(false)}>{t("List")}</button><button aria-pressed={tree} onClick={() => setTree(true)}>{t("Tree")}</button></div></div>}
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("Elenco non aggiornato") : t("Impossibile leggere le modifiche")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("Operazione non riuscita")}</strong><p>{message(actionError)}</p></div>}
     {notice && <div className="operation-toast" role="status">{message(notice)}</div>}
@@ -222,6 +246,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       </div>
     </> : <p className="files-empty files-message">{busy ? t("Caricamento elenco file…") : t("Premi aggiorna per riprovare.")}</p>}
     {!changes?.bare && <div className="staging-hint">{t("Select files ·")}{" "}<kbd>S</kbd> stage · <kbd>U</kbd> unstage</div>}
+    {!changes?.bare && <ResizeHandle className="commit-composer-resizer" label={t("Altezza riquadro commit e stash")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
     {!changes?.bare && <CommitForm repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
     <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? t("Stato non aggiornato") : !changes ? t("Verifica repository…") : changes.bare ? t("Bare repository") : conflict ? t("{count} conflitti da risolvere", { count: changes.conflicts.length }) : t("No merge conflicts")}</span></div>
   </aside>;
