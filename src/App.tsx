@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import RepositoryWorkspace from "./RepositoryWorkspace";
-import KeyboardHelp from "./KeyboardHelp";
+import { Icon, WipButton } from "./WorkspaceControls";
 
 type Repository = {
   name: string;
@@ -60,15 +60,16 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
       <header className="app-header">
-        <span className="brand-mark" aria-hidden="true">⑂</span>
-        <strong>gitilla</strong>
-        <span className="header-label">Repository locali</span>
-        <KeyboardHelp />
+        <Icon name="git-fork" /><strong>Gitilla</strong>
+        {repository && <div className="repository-tab"><Icon name="folder-git-2" /><span title={repository.path}>{repository.name}</span><WipButton label="Close repository tab" icon="x" className="icon-only" /></div>}
+        <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? "Torna al repository" : "Apri repository"} title={showOpen && repository ? "Torna al repository" : "Apri repository"}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
+        <div className="header-spacer" />
+        <WipButton label="Search anything" icon="search" className="global-search" /><kbd>⌘ K</kbd>
+        <WipButton label="Notifications" icon="bell" className="icon-only" />
       </header>
       <main className={repository ? "has-repository" : undefined}>
-        {repository && <div className="repo-header"><div><div className="repository-heading"><span className="success-dot" /> Repository aperto</div><h1>{repository.name}</h1><p className="repo-path">{repository.path}</p></div><div className="repo-header-actions"><details className="repo-metadata"><summary aria-label="Informazioni sul repository" title="Informazioni sul repository">ⓘ</summary><div><strong>{repository.bare ? "Repository bare" : "Directory di lavoro"}</strong><p>{repository.path}</p><p>Directory Git: <code>{repository.gitDir}</code></p></div></details><button disabled={busy} onClick={() => setShowOpen((value) => !value)}>{showOpen ? "Chiudi apertura" : "Cambia repository"}</button></div></div>}
         {showOpen && <section className="open-panel" aria-labelledby="open-title" aria-busy={busy}>
           <div className="eyebrow">IL TUO CODICE, DA QUI</div>
           <h1 id="open-title">Apri un repository locale</h1>
@@ -92,7 +93,7 @@ function App() {
         </section>}
         {repository ? (
           <div className="repository-workspace" hidden={showOpen}>
-            <RepositoryWorkspace key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} refreshRevision={refreshRevision} onRefresh={refreshRepository} />
+            <RepositoryWorkspace key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} repositoryName={repository.name} initialBranch={repository.branch} gitDir={repository.gitDir} bare={repository.bare} refreshRevision={refreshRevision} onRefresh={refreshRepository} onOpen={() => setShowOpen(true)} />
           </div>
         ) : (
           <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>Un punto di partenza per il tuo progetto</h2><p>Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.</p></aside>

@@ -3,24 +3,25 @@ import { invoke } from "@tauri-apps/api/core";
 import { layoutGraph } from "./graph";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import "./HistoryGraph.css";
+import { Icon, WipButton } from "./WorkspaceControls";
 
 export type Commit = { id: string; parents: string[]; subject: string; author: string; timestamp: number };
 export type GitRef = { name: string; kind: string; target: string; current: boolean };
 export type WorkInProgress = { staged: number; unstaged: number; untracked: number; conflicts: number; parent: string | null };
 export type History = { commits: Commit[]; refs: GitRef[]; wip: WorkInProgress | null; hasMore: boolean };
 
-const colors = ["#69d9bd", "#8faeff", "#d5a0ff", "#f3c178", "#f28eaa", "#7ed4ed", "#b7dc87"];
-const rowHeight = 52;
-const x = (lane: number) => 18 + lane * 22;
-const dateFormat = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "short", year: "numeric" });
+const colors = ["#56d8ba", "#b09aff", "#74adff", "#f3c178", "#ff8797", "#7ed4ed", "#b7dc87"];
+const rowHeight = 34;
+const x = (lane: number) => 24 + lane * 28;
+const dateFormat = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "short" });
 const fullDateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "long", timeStyle: "short" });
 
 
 function RefBadge({ reference }: { reference: GitRef }) {
   const label = reference.kind === "tag" ? "Tag" : reference.kind === "remote" ? "Remoto" : reference.kind === "head" ? "HEAD" : "Branch";
   return <span className={`ref-badge ref-${reference.kind} ${reference.current ? "ref-current" : ""}`} title={`${label}: ${reference.name}${reference.current ? " · corrente" : ""}`}>
-    <span aria-hidden="true">{reference.kind === "tag" ? "◇" : reference.kind === "remote" ? "☁" : reference.kind === "head" ? "●" : "⑂"}</span>
-    <span className="sr-only">{label}: </span>{reference.name}{reference.current && reference.kind !== "head" && <span className="current-ref">HEAD</span>}
+    <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "remote" ? "cloud" : "git-branch"} size={11} />
+    <span className="sr-only">{label}: </span>{reference.name}
   </span>;
 }
 
@@ -40,11 +41,11 @@ export function CommitGraph({ history, selected, onSelect }: { history: History;
     refs.push(reference);
     refsByTarget.set(reference.target, refs);
   }
-  const graphWidth = x(layout.lanes - 1) + 20;
+  const graphWidth = Math.max(100, x(layout.lanes - 1) + 20);
   const positions = new Map(nodes.map((node, index) => [node.id, index]));
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={nodes.length * rowHeight}>
-    {selected && positions.has(selected) && <rect x="0" y={positions.get(selected)! * rowHeight} width={graphWidth} height={rowHeight} fill="#263d4c" />}
-    {dirty && <rect x="0" y="0" width={graphWidth} height={rowHeight} fill="#242d35" />}
+    {selected && positions.has(selected) && <rect x="0" y={positions.get(selected)! * rowHeight} width={graphWidth} height={rowHeight} fill="#203d3c" />}
+    {dirty && <rect x="0" y="0" width={graphWidth} height={rowHeight} fill="#1c3434" />}
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
       const startX = x(layout.rows[index].lane);
       const endX = x(parent.lane);
@@ -58,16 +59,12 @@ export function CommitGraph({ history, selected, onSelect }: { history: History;
     {nodes.map((node, index) => {
       const row = layout.rows[index];
       const isWip = node.id === "work-in-progress";
-      return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "#1e242d" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} />;
+      return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "#10131b" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} />;
     })}
   </svg>;
   const selectedCommit = history.commits.find((commit) => commit.id === selected);
 
   return <>
-    {wip && <div className={`worktree-summary ${dirty ? "worktree-dirty" : ""}`} role="status">
-      <span className="success-dot" />{dirty ? "Modifiche nella directory di lavoro" : "Directory di lavoro pulita"}
-      {dirty && <span>{wip.staged} in stage · {wip.unstaged} non in stage · {wip.untracked} non tracciati{wip.conflicts > 0 ? ` · ${wip.conflicts} conflitti` : ""}</span>}
-    </div>}
     {nodes.length ? <div className="graph-scroll" role="region" aria-label="Grafo della cronologia" tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey || !history.commits.length) return;
       const key = event.key.toLowerCase();
@@ -84,17 +81,16 @@ export function CommitGraph({ history, selected, onSelect }: { history: History;
     }}>
       <table className="commit-table">
         <caption className="sr-only">Commit in ordine topologico, con branch, tag e collegamenti ai genitori.</caption>
-        <thead><tr><th scope="col">Branch / Tag</th><th scope="col">Grafo</th><th scope="col">Messaggio commit</th><th scope="col" className="commit-metadata-column">Autore</th><th scope="col" className="commit-metadata-column">Data</th><th scope="col" className="commit-metadata-column">SHA</th></tr></thead>
+        <thead><tr><th scope="col" className="graph-column" style={{ width: graphWidth + 16 }}>Graph</th><th scope="col">Commit</th><th scope="col" className="commit-author-column">Author</th><th scope="col" className="commit-sha-column">SHA</th><th scope="col" className="commit-date-column">When</th></tr></thead>
         <tbody>{nodes.map((node, index) => {
           const isWip = node.id === "work-in-progress";
           const commit = isWip ? null : history.commits[index - (dirty ? 1 : 0)];
           return <tr key={node.id} className={`${selected === node.id ? "selected-commit" : ""} ${isWip ? "wip-row" : ""}`}>
-            <td><div className="row-refs">{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} />)}</div></td>
             {index === 0 && <td className="graph-cell" rowSpan={nodes.length}>{graphSvg}</td>}
-            <td>{isWip ? <div className="commit-subject"><span className="wip-badge">WIP</span> Lavoro in corso</div> : <button className="commit-subject commit-select" onClick={() => onSelect(node.id)} aria-pressed={selected === node.id} title={commit!.subject}>{commit!.subject || "(senza messaggio)"}{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>
-            <td className="commit-metadata-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>
-            <td className="commit-metadata-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? dateFormat.format(new Date(commit.timestamp * 1000)) : "Adesso"}</div></td>
-            <td className="commit-metadata-column"><code className="commit-sha" title={commit?.id}>{commit?.id.slice(0, 8) ?? "—"}</code></td>
+            <td>{isWip ? <div className="commit-subject"><span>Working directory</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} changes</span></div> : <button className="commit-subject commit-select" onClick={() => onSelect(node.id)} aria-pressed={selected === node.id} title={commit!.subject}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} />)}<span className="commit-message">{commit!.subject || "(senza messaggio)"}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>
+            <td className="commit-author-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>
+            <td className="commit-sha-column"><code className="commit-sha" title={commit?.id}>{commit?.id.slice(0, 7) ?? "—"}</code></td>
+            <td className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? dateFormat.format(new Date(commit.timestamp * 1000)) : "now"}</div></td>
           </tr>;
         })}</tbody>
       </table>
@@ -107,7 +103,7 @@ export function CommitGraph({ history, selected, onSelect }: { history: History;
   </>;
 }
 
-export default function HistoryGraph({ repositoryPath, refreshRevision, onRefresh }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void }) {
+export default function HistoryGraph({ repositoryPath, refreshRevision, onRefresh, onHistory }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void }) {
   const [snapshot, setSnapshot] = useState<{ path: string; history: History } | null>(null);
   const [limit, setLimit] = useState(200);
   const [busy, setBusy] = useState(true);
@@ -124,19 +120,20 @@ export default function HistoryGraph({ repositoryPath, refreshRevision, onRefres
       .then((result) => {
         if (id === request.current) {
           setSnapshot({ path: repositoryPath, history: result });
+          onHistory(result);
           setSelected((value) => result.commits.some((commit) => commit.id === value) ? value : null);
         }
       })
       .catch((cause) => { if (id === request.current) setError(String(cause)); })
       .finally(() => { if (id === request.current) setBusy(false); });
     return () => { ++request.current; };
-  }, [repositoryPath, limit, refreshRevision]);
+  }, [repositoryPath, limit, refreshRevision, onHistory]);
 
   return <section className="history-panel" aria-labelledby="history-title" aria-busy={busy}>
-    <div className="history-toolbar"><div><div className="eyebrow">GRAFICO E CRONOLOGIA</div><h2 id="history-title">Grafo dei commit</h2></div><button disabled={busy} onClick={onRefresh}>{busy ? "Caricamento…" : "Aggiorna"}</button></div>
-    {history && <div className="graph-legend"><span>{history.commits.length} commit</span><span>{history.refs.filter((ref) => ref.kind === "local").length} branch locali</span><span>{history.refs.filter((ref) => ref.kind === "remote").length} remoti</span><span>{history.refs.filter((ref) => ref.kind === "tag").length} tag</span><span className="legend-help">Le linee collegano ciascun commit ai suoi genitori.</span></div>}
+    <div className="history-toolbar"><h2 id="history-title">Commit graph</h2><span className="all-branches-badge">All branches</span><div className="toolbar-spacer" /><WipButton label="Filter commits" icon="list-filter" className="filter-commits" /><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label="Aggiorna cronologia" title="Aggiorna cronologia"><Icon name="refresh-cw" /></button><WipButton label="History options" icon="ellipsis" className="icon-only" /></div>
     {error && <div className="error" role="alert"><strong>{history ? "Cronologia non aggiornata" : "Impossibile caricare la cronologia"}</strong><p>{error}</p></div>}
     {history ? <CommitGraph history={history} selected={selected} onSelect={setSelected} /> : <p className="history-empty" role="status">{busy ? "Lettura dei commit e dei riferimenti…" : "Riprova con Aggiorna."}</p>}
+    {history && <div className="history-footer"><span>{history.commits.length} commits · {history.refs.filter((reference) => reference.kind === "local").length} local branches</span><span>Topological order</span></div>}
     {history?.hasMore && <div className="graph-pagination"><span>La cronologia continua oltre i commit caricati.</span>{limit < 2000 ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 200, 2000))}>Carica altri commit</button> : <span>Mostrati i primi 2000 commit.</span>}</div>}
   </section>;
 }

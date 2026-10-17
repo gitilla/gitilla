@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import HistoryGraph from "./HistoryGraph";
+import HistoryGraph, { type History } from "./HistoryGraph";
 import WorktreePanel from "./WorktreePanel";
 import DiffPanel from "./DiffPanel";
-import type { FileSelection } from "./worktree";
+import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
+import { Icon, WipButton } from "./WorkspaceControls";
+import KeyboardHelp from "./KeyboardHelp";
+import "./RepositoryWorkspace.css";
 
-export default function RepositoryWorkspace({ repositoryPath, refreshRevision, onRefresh }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void }) {
+export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen }: { repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
   const [selection, setSelection] = useState<FileSelection | null>(null);
   const [mode, setMode] = useState<"inline" | "split">("split");
+  const [history, setHistory] = useState<History | null>(null);
+  const [changes, setChanges] = useState<WorktreeChanges | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? "Detached HEAD" : initialBranch ?? "No branch");
+  const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   const workspace = useRef<HTMLDivElement>(null);
+  const focusGraph = () => (workspace.current?.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? workspace.current?.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true });
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       const root = workspace.current;
@@ -54,9 +63,47 @@ export default function RepositoryWorkspace({ repositoryPath, refreshRevision, o
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [selection]);
-  return <div className="repository-content" ref={workspace}>
-    <div className="workspace-history" hidden={!!selection}><HistoryGraph repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} /></div>
-    {selection && <DiffPanel key={`${selection.group}:${selection.path}`} repositoryPath={repositoryPath} selection={selection} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={() => setSelection(null)} />}
-    <WorktreePanel repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} />
+  return <div className="workspace-root" ref={workspace}>
+    <div className="git-actions-toolbar" aria-label="Azioni repository">
+      <button className="repository-switch" onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
+      <WipButton label={`/ ${branch}`} icon="chevron-down" className="branch-switch" />
+      <div className="toolbar-spacer" />
+      <div className="git-actions">
+        <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Pull" icon="arrow-down-to-line" /><WipButton label="Push" icon="arrow-up-from-line" />
+        <span className="toolbar-separator" />
+        <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label="Open terminal" icon="terminal" /><details className="repo-metadata"><summary aria-label="Informazioni sul repository" title="Informazioni sul repository"><Icon name="ellipsis" /></summary><div><strong>{bare ? "Repository bare" : "Directory di lavoro"}</strong><p>{repositoryPath}</p><p>Directory Git: <code>{gitDir}</code></p></div></details>
+      </div>
+    </div>
+    <div className={`repository-content ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <nav className="navigation-rail" aria-label="Navigazione principale">
+        <button className="icon-button rail-active" onClick={focusGraph} title="Commit graph" aria-label="Commit graph"><Icon name="git-fork" size={20} /></button>
+        <button className="icon-button sidebar-toggle" onClick={() => setSidebarOpen((value) => !value)} title="Repository sidebar" aria-label="Repository sidebar" aria-expanded={sidebarOpen}><Icon name="folders" size={20} /></button>
+        <WipButton label="Pull requests" icon="git-pull-request" className="icon-only" /><WipButton label="Workflows" icon="workflow" className="icon-only" />
+        <div className="rail-spacer" /><KeyboardHelp /><WipButton label="Settings" icon="settings-2" className="icon-only" /><WipButton label="Account" icon="user-round" className="icon-only account-control" />
+      </nav>
+      <aside className="repository-sidebar" aria-label="Riferimenti repository">
+        <div className="sidebar-scroll">
+          <div className="sidebar-heading">REPOSITORY<WipButton label="Repository options" icon="ellipsis" className="icon-only" /></div>
+          <button className="sidebar-row" onClick={() => workspace.current?.querySelector<HTMLElement>(".changes-panel")?.focus()}><Icon name="square-pen" /><span>Working directory</span><span className="sidebar-count">{total ?? "…"}</span></button>
+          <button className="sidebar-row sidebar-selected" onClick={focusGraph}><Icon name="git-fork" /><span>Commit graph</span></button>
+          <WipButton label="Pull requests" icon="git-pull-request" className="sidebar-row" />
+          {([['local', 'LOCAL BRANCHES', 'git-branch'], ['remote', 'REMOTES', 'cloud']] as const).map(([kind, title, icon]) => <details className="reference-section" key={kind} open><summary><Icon name="chevron-down" size={12} />{title}</summary>
+            {history?.refs.filter((reference) => reference.kind === kind).map((reference) => <div className={`reference-row ${reference.current ? "sidebar-selected" : ""}`} key={reference.name}><WipButton label={reference.name} icon={icon} className="sidebar-row" />{reference.current && <Icon name="check" size={12} />}</div>)}
+            {!history && <p className="sidebar-empty">Lettura riferimenti…</p>}
+            {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? "Nessun branch locale" : "Nessun riferimento remoto"}</p>}
+          </details>)}
+          <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />STASHES</div><WipButton label="Stashes" icon="archive" className="sidebar-row" />
+          <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />WORKTREES</div><WipButton label="Worktrees" icon="layers" className="sidebar-row" />
+          <details className="reference-section" open><summary><Icon name="chevron-down" size={12} />TAGS</summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="sidebar-row tag-row" key={reference.name} title={reference.target}><Icon name="tag" /><span>{reference.name}</span></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">Nessun tag</p>}</details>
+        </div>
+        <div className="provider-status"><WipButton label="Connect GitHub" icon="github" /></div>
+      </aside>
+      <div className="workspace-center">
+        <div className="workspace-history"><HistoryGraph repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} /></div>
+        <DiffPanel key={selection ? `${selection.group}:${selection.path}` : "empty"} repositoryPath={repositoryPath} selection={selection} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={() => setSelection(null)} />
+      </div>
+      <WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} />
+    </div>
+    <footer className="workspace-status"><span className="status-branch"><Icon name="git-branch" size={12} />{branch}</span><span title={repositoryPath} className="status-path">{repositoryPath}</span><span className="status-spacer" /><Icon name="folder-git-2" size={12} /><span>Local repository</span></footer>
   </div>;
 }

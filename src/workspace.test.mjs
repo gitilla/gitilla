@@ -1,0 +1,31 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
+after(() => server.close());
+
+// Load the actual TSX components with the project's existing Vite transformer.
+test('unavailable actions expose a disabled button and a focusable WIP trigger', async () => {
+  const { WipButton } = await server.ssrLoadModule('/src/WorkspaceControls.tsx');
+  const html = renderToStaticMarkup(createElement(WipButton, { label: 'Fetch', icon: 'refresh-cw' }));
+  assert.match(html, /tabindex="0" title="WIP" aria-label="Fetch"/);
+  assert.match(html, /<button[^>]*disabled=""/);
+  assert.match(html, /#refresh-cw/);
+});
+
+test('workspace keeps history and an empty diff visible before selecting a file', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, {
+    repositoryPath: '/example/project', repositoryName: 'project', initialBranch: 'main', gitDir: '/example/project/.git', bare: false,
+    refreshRevision: 0, onRefresh() {}, onOpen() {},
+  }));
+  assert.match(html, /class="workspace-history"/);
+  assert.doesNotMatch(html, /class="workspace-history" hidden/);
+  assert.match(html, /class="diff-panel"/);
+  assert.match(html, /Seleziona un file/);
+  assert.match(html, /Commit to main/);
+});

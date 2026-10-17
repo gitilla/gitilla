@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import "./CommitForm.css";
+import { Icon, WipButton } from "./WorkspaceControls";
 
-export default function CommitForm({ staged, conflicts, pending, loading, onCommit }: {
-  staged: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string) => Promise<void>;
+export default function CommitForm({ staged, conflicts, pending, loading, onCommit, branch }: {
+  branch: string; staged: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string) => Promise<void>;
 }) {
   const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
@@ -30,14 +31,16 @@ export default function CommitForm({ staged, conflicts, pending, loading, onComm
     catch (cause) { setError(String(cause)); }
     finally { submitting.current = false; }
   }}>
-    <header><h2 id="commit-form-title"><span aria-hidden="true">⊙</span> Commit</h2><span className="commit-file-count">{staged} file in stage</span></header>
+    <header><h2 id="commit-form-title"><Icon name="git-commit-horizontal" />Commit to {branch}</h2><WipButton label="Generate commit message" icon="sparkles" className="icon-only generate-message" /></header>
     <fieldset disabled={pending}>
-      <div className="commit-summary-field"><label className="sr-only" htmlFor="commit-summary">Riepilogo del commit</label><input ref={title} id="commit-summary" value={summary} placeholder="Riepilogo del commit" autoComplete="off" spellCheck={false} aria-describedby="commit-summary-count" onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
+      <div className="commit-summary-field"><label className="sr-only" htmlFor="commit-summary">Riepilogo del commit</label><input ref={title} id="commit-summary" value={summary} placeholder="Commit summary" autoComplete="off" spellCheck={false} aria-describedby="commit-summary-count" onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); body.current?.focus(); }
       }} /><span id="commit-summary-count" className={remaining < 0 ? "commit-length-warning" : ""} title="72 caratteri consigliati; puoi superarli">{remaining}</span></div>
-      <label className="sr-only" htmlFor="commit-description">Descrizione del commit</label><textarea ref={body} id="commit-description" value={description} placeholder="Descrizione (facoltativa)" rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
+      <label className="sr-only" htmlFor="commit-description">Descrizione del commit</label><textarea ref={body} id="commit-description" value={description} placeholder="Add an optional description…" rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
+      <div className="commit-options"><WipButton label="Amend last commit" className="amend-option" /><kbd>⌘ ↵</kbd></div>
       {error && <div className="commit-error" role="alert"><strong>Commit non creato</strong><p>{error}</p></div>}
-      <button className="create-commit" type="submit" disabled={!!reason} title={reason || "Crea commit (⌘/Ctrl+Invio)"}>{reason || `Crea commit (${staged})`}</button>
+      <button className="create-commit" type="submit" disabled={!!reason} title={reason || "Crea commit (⌘/Ctrl+Invio)"}><Icon name="check" />{pending ? "Creazione commit…" : `Commit ${staged} staged ${staged === 1 ? "file" : "files"}`}</button>
     </fieldset>
+    <div className="commit-author-settings"><WipButton label="Commit author" icon="user-round" /><WipButton label="Signed commit" icon="shield-check" /></div>
   </form>;
 }
