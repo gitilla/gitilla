@@ -10,12 +10,11 @@ export function configuredDestination(info: PushInfo) {
     ? { remote: info.defaultRemote, branch: info.upstreamBranch } : null;
 }
 
-export default function PushButton({ repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void }) {
+export default function PushButton({ repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange, operation, busy, onBusyChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const remoteSelect = useRef<HTMLSelectElement>(null);
   const setup = useRef<HTMLFormElement>(null);
   const request = useRef(0);
-  const operation = useRef(false);
   const [info, setInfo] = useState<PushInfo | null>(null);
   const [remote, setRemote] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
@@ -56,12 +55,13 @@ export default function PushButton({ repositoryPath, refreshRevision, onRefresh,
       setMessage(`Push completato: ${source.branch} → ${selectedRemote}/${target}`);
       closeSetup();
     } catch (cause) { setError(String(cause)); }
-    finally { setPending(false); onRefresh(); }
+    finally { setPending(false); }
   }
 
   async function start(chooseDestination: boolean) {
     if (operation.current) return;
     operation.current = true;
+    onBusyChange(true);
     const id = ++request.current;
     setError(""); setMessage(""); setLoading(true);
     try {
@@ -78,13 +78,13 @@ export default function PushButton({ repositoryPath, refreshRevision, onRefresh,
         onSetupChange(true);
       }
     } catch (cause) { if (id === request.current) setError(String(cause)); }
-    finally { operation.current = false; if (id === request.current) setLoading(false); }
+    finally { operation.current = false; onBusyChange(false); if (id === request.current) { setLoading(false); onRefresh(); } }
   }
 
   return <div className="push-control">
     {!setupOpen && <>
-      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? `Push verso ${destination.remote}/${destination.branch}` : "Scegli la destinazione del push"} disabled={loading || pending} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
-      <button type="button" className="icon-button push-options" aria-label="Destinazione push" title="Scegli remote e branch" disabled={loading || pending} aria-expanded={setupOpen} aria-controls="push-setup" onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
+      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? `Push verso ${destination.remote}/${destination.branch}` : "Scegli la destinazione del push"} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
+      <button type="button" className="icon-button push-options" aria-label="Destinazione push" title="Scegli remote e branch" disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls="push-setup" onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     </>}
     {pending && <span className="sr-only" role="status">Push in corso…</span>}
     {message && <div className="push-feedback" role="status"><Icon name="circle-check" /><span>{message}</span><button className="icon-button" aria-label="Chiudi notifica push" onClick={() => setMessage("")}><Icon name="x" size={14} /></button></div>}
@@ -96,17 +96,18 @@ export default function PushButton({ repositoryPath, refreshRevision, onRefresh,
       event.preventDefault();
       if (!remote || !targetBranch.trim() || loading || operation.current) return;
       operation.current = true;
+      onBusyChange(true);
       try { await send(info, remote, targetBranch.trim(), setUpstream); }
-      finally { operation.current = false; }
+      finally { operation.current = false; onBusyChange(false); onRefresh(); }
     }}>
       <span className="push-question">Dove vuoi inviare <code>{info.branch}</code>?</span>
-      {!info.remotes.length ? <span className="push-empty">Nessun remote configurato. Aggiungi prima una destinazione al repository.</span> : <fieldset disabled={pending}>
+      {!info.remotes.length ? <span className="push-empty">Nessun remote configurato. Aggiungi prima una destinazione al repository.</span> : <fieldset disabled={pending || busy}>
         <select ref={remoteSelect} id="push-remote" aria-label="Remote" value={remote} onChange={(event) => { setRemote(event.target.value); setTargetBranch(targetFor(info, event.target.value)); }}>{info.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select>
         <span aria-hidden="true">/</span>
         <input id="push-branch" aria-label="Branch di destinazione" value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} />
         <label className="push-upstream" title="Usa questa destinazione per i prossimi push"><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />Imposta upstream</label>
       </fieldset>}
-      <button className="primary" type="submit" disabled={pending || loading || !remote || !targetBranch.trim()}>{pending ? "Push in corso…" : "Invia commit"}</button>
+      <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? "Push in corso…" : "Invia commit"}</button>
       <button type="button" disabled={pending} onClick={closeSetup}>Annulla</button>
     </form>}
   </div>;

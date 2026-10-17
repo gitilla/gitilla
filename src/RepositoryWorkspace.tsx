@@ -7,6 +7,7 @@ import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { Icon, WipButton } from "./WorkspaceControls";
 import KeyboardHelp from "./KeyboardHelp";
 import PushButton from "./PushButton";
+import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
 import "./RepositoryWorkspace.css";
 
@@ -22,6 +23,9 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   const [changes, setChanges] = useState<WorktreeChanges | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pushSetupOpen, setPushSetupOpen] = useState(false);
+  const [pullSetupOpen, setPullSetupOpen] = useState(false);
+  const operation = useRef(false);
+  const [mutating, setMutating] = useState(false);
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? "Detached HEAD" : initialBranch ?? "No branch");
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   const workspace = useRef<HTMLDivElement>(null);
@@ -72,12 +76,12 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
     return () => window.removeEventListener("keydown", keys);
   }, [selection, selectedCommit, commitFile]);
   return <div className="workspace-root" ref={workspace}>
-    <div className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : ""}`} aria-label="Azioni repository">
-      <button className="repository-switch" onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
+    <div className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : pullSetupOpen ? " pull-configuring" : ""}`} aria-label="Azioni repository">
+      <button className="repository-switch" disabled={mutating} onClick={onOpen} title={repositoryPath}><Icon name="folder-git-2" size={20} /><strong>{repositoryName}</strong></button>
       <WipButton label={`/ ${branch}`} icon="chevron-down" className="branch-switch" />
       <div className="toolbar-spacer" />
       <div className="git-actions">
-        <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Pull" icon="arrow-down-to-line" /><PushButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} />
+        <WipButton label="Fetch" icon="refresh-cw" /><PullButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setMutating} onRefresh={onRefresh} onConflicts={showWorktree} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setMutating} />
         <span className="toolbar-separator" />
         <WipButton label="Branch" icon="git-branch" /><WipButton label="Merge" icon="git-merge" /><WipButton label="Stash" icon="archive" /><WipButton label="Pop" icon="archive-restore" /><WipButton label="Open terminal" icon="terminal" /><details className="repo-metadata"><summary aria-label="Informazioni sul repository" title="Informazioni sul repository"><Icon name="ellipsis" /></summary><div><strong>{bare ? "Repository bare" : "Directory di lavoro"}</strong><p>{repositoryPath}</p><p>Directory Git: <code>{gitDir}</code></p></div></details>
       </div>
@@ -110,7 +114,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
         <div className="workspace-history"><HistoryGraph repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} selected={selectedCommit} onSelect={(id) => { setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
         <DiffPanel key={`${selectedCommit ?? "worktree"}:${diffSelection ? `${diffSelection.group}:${diffSelection.path}` : "empty"}`} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} />
       </div>
-      <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} /></div>
+      <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setMutating} /></div>
       {selectedCommit && <CommitDetailsPanel key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} />}
     </div>
     <footer className="workspace-status"><span className="status-branch"><Icon name="git-branch" size={12} />{branch}</span><span title={repositoryPath} className="status-path">{repositoryPath}</span><span className="status-spacer" /><Icon name="folder-git-2" size={12} /><span>Local repository</span></footer>

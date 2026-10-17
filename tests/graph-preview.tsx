@@ -26,12 +26,44 @@ function initialChanges(path?: string | null): WorktreeChanges {
 const stageSnapshots = new Map<string, WorktreeChanges>();
 const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? initialChanges(path);
 const savedCommits = new Map<string, Commit[]>();
+const pullUpstreams = new Map<string, { remote: string; branch: string }>();
 
 const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: "stage" | "unstage"; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean };
+  if (command === "repository_pull_info") {
+    if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
+    if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";
+    if (values.path === "/fixture/empty") throw "Crea almeno un commit prima del pull.";
+    const configured = pullUpstreams.get(values.path ?? "");
+    const missing = values.path === "/fixture/pull-no-upstream" && !configured;
+    return { branch: "main", remotes: values.path === "/fixture/push-no-remote" ? [] : ["origin", "backup"], upstreamRemote: missing ? null : configured?.remote ?? "origin", upstreamBranch: missing ? null : configured?.branch ?? "main" };
+  }
+  if (command === "repository_configure_pull_upstream") {
+    if (values.branch !== "main" || !["origin", "backup"].includes(values.remote ?? "") || !values.targetBranch) throw "Upstream non valido.";
+    if (values.targetBranch === "missing") throw "Il branch upstream non esiste sul remote.";
+    pullUpstreams.set(values.path ?? "", { remote: values.remote!, branch: values.targetBranch });
+    return { branch: "main", remotes: ["origin", "backup"], upstreamRemote: values.remote, upstreamBranch: values.targetBranch };
+  }
+  if (command === "repository_pull") {
+    const configured = pullUpstreams.get(values.path ?? "") ?? { remote: "origin", branch: "main" };
+    if (values.branch !== "main" || values.remote !== configured.remote || values.targetBranch !== configured.branch || !["merge", "ff-only", "rebase"].includes(values.mode ?? "")) throw "Destinazione o modalità pull non valida.";
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (values.path === "/fixture/pull-failure") throw "Pull non riuscito: impossibile aggiornare in fast-forward le cronologie divergenti.";
+    if (values.path === "/fixture/pull-conflicts") {
+      const changes = structuredClone(changesFor(values.path));
+      changes.conflicts = [file("src/conflitto.txt", "conflicted", "U", "U")];
+      stageSnapshots.set(values.path, changes);
+      return { status: "conflicts", message: "Il pull ha prodotto conflitti. L’operazione resta aperta: risolvi i file prima di continuarla o annullarla." };
+    }
+    const saved = savedCommits.get(values.path ?? "") ?? [];
+    const received = commit(6000 + saved.length, [], `Commit ricevuto con pull ${values.mode}`);
+    received.parents = [saved[0]?.id ?? sha(4)];
+    savedCommits.set(values.path ?? "", [received, ...saved]);
+    return { status: "completed", message: "Pull completato da origin/main." };
+  }
   if (command === "repository_commit_details") {
     if (values.path === "/fixture/commit-details-failure") throw "Oggetto commit non più disponibile.";
     const selected = [...(savedCommits.get(values.path ?? "") ?? []), ...commits].find((entry) => entry.id === values.commitId);

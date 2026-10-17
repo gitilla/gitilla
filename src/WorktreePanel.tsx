@@ -64,7 +64,7 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   </section>;
 }
 
-export default function WorktreePanel({ repositoryPath, refreshRevision, onRefresh, selection, setSelection, branch, onChanges }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; selection: Selection | null; setSelection: Dispatch<SetStateAction<Selection | null>>; branch: string; onChanges: (changes: WorktreeChanges) => void }) {
+export default function WorktreePanel({ repositoryPath, refreshRevision, onRefresh, selection, setSelection, branch, onChanges, operation, externalBusy, onBusyChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; selection: Selection | null; setSelection: Dispatch<SetStateAction<Selection | null>>; branch: string; onChanges: (changes: WorktreeChanges) => void; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void }) {
   const [snapshot, setSnapshot] = useState<{ path: string; changes: WorktreeChanges } | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -77,7 +77,6 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [split, setSplit] = useState(50);
   const resizing = useRef<{ y: number; first: number; total: number } | null>(null);
   const resizeTo = (value: number) => setSplit(Math.max(20, Math.min(80, value)));
-  const operation = useRef(false);
   const request = useRef(0);
   const panel = useRef<HTMLElement>(null);
   const changes = snapshot?.path === repositoryPath ? snapshot.changes : null;
@@ -109,6 +108,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   async function act(paths: string[] | null, group: Group) {
     if (group === "conflicts" || operation.current || busy || !changes || changes.bare || error) return;
     operation.current = true;
+    onBusyChange(true);
     ++request.current;
     setMutating(true); setActionError(""); setNotice("");
     try {
@@ -118,19 +118,20 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       setSelection((current) => reconcileSelection(current, result, true));
       setNotice(group === "staged" ? "Unstage completato." : "Stage completato.");
     } catch (cause) { setActionError(String(cause)); }
-    finally { operation.current = false; setMutating(false); onRefresh(); }
+    finally { operation.current = false; onBusyChange(false); setMutating(false); onRefresh(); }
   }
 
   async function createCommit(summary: string, description: string) {
     if (operation.current || busy || error || !changes) throw new Error("Attendi l’aggiornamento del repository e riprova.");
     operation.current = true;
+    onBusyChange(true);
     ++request.current;
     setCommitting(true); setActionError(""); setNotice("");
     try {
       const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description });
       setSelection(null);
       setNotice(`Commit creato · ${result.id.slice(0, 8)}`);
-    } finally { operation.current = false; setCommitting(false); onRefresh(); }
+    } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }
   }
 
   useEffect(() => {
@@ -159,7 +160,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
 
-  return <aside ref={panel} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label="Modifiche locali" aria-busy={busy || mutating || committing} onKeyDown={(event) => {
+  return <aside ref={panel} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label="Modifiche locali" aria-busy={busy || mutating || committing || externalBusy} onKeyDown={(event) => {
     if (ignoresShortcuts(event.target) || event.altKey) return;
     const key = event.key.toLowerCase();
     const summary = event.target instanceof Element ? event.target.closest("summary") : null;
@@ -195,7 +196,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       {total === 0 && <p className="clean-worktree"><span className="success-dot" /> Directory di lavoro pulita</p>}
       <div className="file-groups" style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
         {conflict && <FileGroup key="conflicts" group="conflicts" title="File in conflitto" files={changes.conflicts} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled onAction={act} />}
-        {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title="Unstaged changes" files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || !!error} onAction={act} />}
+        {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title="Unstaged changes" files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
         <div className="changes-resizer" role="separator" aria-label="Dimensione liste unstaged e staged" aria-orientation="horizontal" aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(split)} aria-valuetext={`${Math.round(split)}% unstaged, ${100 - Math.round(split)}% staged`} tabIndex={0} title="Trascina per ridimensionare le liste · ↑ / ↓ da tastiera" onPointerDown={(event) => {
           if (event.button !== 0) return;
           const first = event.currentTarget.previousElementSibling!.getBoundingClientRect();
@@ -210,12 +211,12 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
           event.preventDefault(); event.stopPropagation();
           resizeTo(event.key === "Home" ? 20 : event.key === "End" ? 80 : split + (event.key === "ArrowUp" ? -5 : 5));
         }} />
-        <FileGroup key={`staged-${conflict}`} group="staged" title={conflict ? "File risolti · in stage" : "Staged changes"} files={changes.staged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || !!error} onAction={act} />
-        {conflict && changes.unstaged.length > 0 && <FileGroup key="unstaged-other" group="unstaged" title="Altre modifiche non in stage" files={changes.unstaged} tree={tree} descending={descending} defaultOpen={false} selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || !!error} onAction={act} />}
+        <FileGroup key={`staged-${conflict}`} group="staged" title={conflict ? "File risolti · in stage" : "Staged changes"} files={changes.staged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />
+        {conflict && changes.unstaged.length > 0 && <FileGroup key="unstaged-other" group="unstaged" title="Altre modifiche non in stage" files={changes.unstaged} tree={tree} descending={descending} defaultOpen={false} selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
       </div>
     </> : <p className="files-empty files-message">{busy ? "Caricamento elenco file…" : "Premi aggiorna per riprovare."}</p>}
     {!changes?.bare && <div className="staging-hint">Select files · <kbd>S</kbd> stage · <kbd>U</kbd> unstage</div>}
-    {!changes?.bare && <CommitForm branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || !!error || !changes} onCommit={createCommit} />}
+    {!changes?.bare && <CommitForm branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
     <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? "Stato non aggiornato" : !changes ? "Verifica repository…" : changes.bare ? "Bare repository" : conflict ? `${changes.conflicts.length} conflitti da risolvere` : "No merge conflicts"}</span></div>
   </aside>;
 }

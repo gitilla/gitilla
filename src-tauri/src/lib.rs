@@ -2,6 +2,7 @@ mod commit;
 mod commit_details;
 mod diff;
 mod history;
+mod pull;
 mod push;
 mod repository;
 mod staging;
@@ -33,6 +34,53 @@ async fn repository_commit_diff(
     })
     .await
     .map_err(|error| format!("Impossibile leggere il diff del commit: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_pull_info(path: String) -> Result<pull::PullInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || pull::read_pull_info(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| format!("Impossibile preparare il pull: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_configure_pull_upstream(
+    path: String,
+    branch: String,
+    remote: String,
+    target_branch: String,
+) -> Result<pull::PullInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pull::configure_pull_upstream(
+            std::path::Path::new(&path),
+            &branch,
+            &remote,
+            &target_branch,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile configurare l’upstream: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_pull(
+    path: String,
+    branch: String,
+    remote: String,
+    target_branch: String,
+    mode: String,
+) -> Result<pull::PullResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pull::pull_branch(
+            std::path::Path::new(&path),
+            &branch,
+            &remote,
+            &target_branch,
+            &mode,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile completare il pull: {error}"))?
 }
 
 #[tauri::command]
@@ -166,6 +214,9 @@ pub fn run() {
             repository_diff,
             repository_stage,
             repository_commit,
+            repository_pull_info,
+            repository_configure_pull_upstream,
+            repository_pull,
             repository_push_info,
             repository_push
         ])

@@ -29,9 +29,42 @@ test('workspace keeps history and an empty diff visible before selecting a file'
   assert.match(html, /Seleziona un file/);
   assert.match(html, /Commit to main/);
   assert.match(html, /class="push-trigger" aria-label="Push"/);
+  assert.match(html, /class="pull-trigger" aria-label="Pull"/);
+  assert.match(html, /aria-label="Opzioni pull" aria-haspopup="menu"/);
+  assert.doesNotMatch(html, /title="WIP" aria-label="Pull"/);
   assert.doesNotMatch(html, /title="WIP" aria-label="Push"/);
   assert.match(html, /aria-label="Destinazione push"/);
   assert.doesNotMatch(html, /push-dialog/);
+});
+
+test('pull menu separates executing a mode from changing the default', async () => {
+  const { PullMenu, readPullMode, pullModes } = await server.ssrLoadModule('/src/PullButton.tsx');
+  assert.deepEqual(pullModes.map(mode => mode.id), ['merge', 'ff-only', 'rebase']);
+  for (const mode of pullModes) assert.equal(readPullMode(mode.id), mode.id);
+  for (const value of [null, '', 'invalid', 'fetch']) assert.equal(readPullMode(value), 'merge');
+  const actions = [], defaults = [];
+  const props = { mode: 'ff-only', disabled: false, onPull: mode => actions.push(mode), onDefault: mode => defaults.push(mode) };
+  const html = renderToStaticMarkup(createElement(PullMenu, props));
+  assert.match(html, /Pull \(fast-forward if possible\)/);
+  assert.match(html, /Pull \(fast-forward only\)/);
+  assert.match(html, /Pull \(rebase\)/);
+  assert.match(html, /Imposta Pull \(fast-forward only\) come predefinito \(attuale\)/);
+  assert.match(html, /disabled="" title="WIP · GK-083"/);
+  const buttons = [];
+  function visit(element) {
+    if (!element || typeof element !== 'object') return;
+    if (Array.isArray(element)) { element.forEach(visit); return; }
+    if (element.type === 'button') buttons.push(element.props);
+    visit(element.props?.children);
+  }
+  visit(PullMenu(props));
+  buttons.find(button => button['aria-label']?.includes('rebase')).onClick();
+  assert.deepEqual(defaults, ['rebase']);
+  assert.deepEqual(actions, []);
+  buttons.find(button => button.title?.startsWith('Aggiorna soltanto')).onClick();
+  assert.deepEqual(actions, ['ff-only']);
+  const disabled = renderToStaticMarkup(createElement(PullMenu, { ...props, disabled: true }));
+  assert.equal((disabled.match(/disabled=""/g) ?? []).length, 7);
 });
 
 test('direct push requires a configured destination on the selected remote', async () => {

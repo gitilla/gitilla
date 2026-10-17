@@ -1,0 +1,647 @@
+use crate::{
+    repository::{git, git_command, inspect_repository},
+    worktree::read_worktree_changes,
+};
+use serde::Serialize;
+use std::{
+    path::Path,
+    process::{Command, Stdio},
+};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullInfo {
+    pub branch: String,
+    pub remotes: Vec<String>,
+    pub upstream_remote: Option<String>,
+    pub upstream_branch: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PullResult {
+    pub status: String,
+    pub message: String,
+}
+
+fn config(path: &Path, key: &str) -> Result<Option<String>, String> {
+    let output = git(path, &["config", "--get", key])?;
+    match output.status.code() {
+        Some(0) => String::from_utf8(output.stdout)
+            .map(|s| Some(s.trim_end_matches(['\r', '\n']).into()))
+            .map_err(|_| "Configurazione Git non UTF-8.".into()),
+        Some(1) => Ok(None),
+        _ => Err("Impossibile leggere la configurazione del pull.".into()),
+    }
+}
+
+fn read(path: &Path, args: &[&str]) -> Result<String, String> {
+    let output = git(path, args)?;
+    if !output.status.success() {
+        return Err("Impossibile leggere la configurazione del repository per il pull.".into());
+    }
+    String::from_utf8(output.stdout)
+        .map(|s| s.trim_end_matches(['\r', '\n']).into())
+        .map_err(|_| "Configurazione Git non UTF-8.".into())
+}
+
+pub fn read_pull_info(path: &Path) -> Result<PullInfo, String> {
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err("Un repository bare non permette il pull nella working directory.".into());
+    }
+    let branch = repository
+        .branch
+        .ok_or("Seleziona un branch locale prima del pull: HEAD è separato.")?;
+    if repository.head.is_none() {
+        return Err("Crea almeno un commit prima del pull.".into());
+    }
+    let root = Path::new(&repository.path);
+    let remotes: Vec<String> = read(root, &["remote"])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let mut upstream_remote = config(root, &format!("branch.{branch}.remote"))?;
+    let merges = git(
+        root,
+        &["config", "--get-all", &format!("branch.{branch}.merge")],
+    )?;
+    if !matches!(merges.status.code(), Some(0) | Some(1)) {
+        return Err("Impossibile leggere il branch upstream.".into());
+    }
+    let merges = String::from_utf8(merges.stdout).map_err(|_| "Upstream Git non UTF-8.")?;
+    let refs: Vec<_> = merges.lines().collect();
+    if refs.len() > 1 {
+        return Err("Configura un solo branch upstream prima del pull.".into());
+    }
+    let mut upstream_branch = refs
+        .first()
+        .and_then(|r| r.strip_prefix("refs/heads/"))
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned);
+    let valid_remote = upstream_remote
+        .as_deref()
+        .is_some_and(|remote| remote == "." || remotes.iter().any(|r| r == remote));
+    if !valid_remote || upstream_branch.is_none() {
+        upstream_remote = None;
+        upstream_branch = None;
+    }
+    Ok(PullInfo {
+        branch,
+        remotes,
+        upstream_remote,
+        upstream_branch,
+    })
+}
+
+pub fn configure_pull_upstream(
+    path: &Path,
+    branch: &str,
+    remote: &str,
+    target_branch: &str,
+) -> Result<PullInfo, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    ensure_idle(root)?;
+    let info = read_pull_info(root)?;
+    if info.branch != branch {
+        return Err("Il branch corrente è cambiato. Riapri Pull e riprova.".into());
+    }
+    if !info.remotes.iter().any(|r| r == remote) {
+        return Err("Scegli un remote configurato nel repository.".into());
+    }
+    let source = format!("refs/heads/{target_branch}");
+    let reference = format!("refs/remotes/{remote}/{target_branch}");
+    for value in [&source, &reference] {
+        if !git(root, &["check-ref-format", value])?.status.success() {
+            return Err("Il nome del branch upstream non è valido.".into());
+        }
+    }
+    if git(root, &["symbolic-ref", "--quiet", &reference])?
+        .status
+        .success()
+    {
+        return Err("Scegli un branch remoto, non un riferimento simbolico HEAD.".into());
+    }
+    if !git(root, &["show-ref", "--verify", "--quiet", &reference])?
+        .status
+        .success()
+    {
+        let urls = read(root, &["remote", "get-url", "--all", remote])?;
+        let mut command = git_command(root);
+        command.args([
+            "fetch",
+            "--no-tags",
+            "--recurse-submodules=no",
+            "--",
+            remote,
+            &format!("{source}:{reference}"),
+        ]);
+        prepare_network_command(root, &mut command)?;
+        let output = command
+            .output()
+            .map_err(|e| format!("Impossibile recuperare il branch upstream: {e}"))?;
+        if !output.status.success() {
+            let mut details = String::from_utf8_lossy(&output.stderr).into_owned();
+            for url in urls.lines() {
+                details = details.replace(url, remote);
+            }
+            return Err(format!(
+                "Impossibile recuperare {remote}/{target_branch}.\n{}",
+                details.trim()
+            ));
+        }
+    }
+    // Fetch can run hooks/helpers: revalidate the branch before changing its configuration.
+    if inspect_repository(root)?.branch.as_deref() != Some(branch) {
+        return Err("Il branch corrente è cambiato durante il fetch. Riapri Pull.".into());
+    }
+    ensure_idle(root)?;
+    let output = git(
+        root,
+        &["branch", "--set-upstream-to", &reference, "--", branch],
+    )?;
+    if !output.status.success() {
+        return Err("Impossibile configurare l’upstream del branch.".into());
+    }
+    read_pull_info(root)
+}
+
+fn prepare_network_command(root: &Path, command: &mut Command) -> Result<(), String> {
+    command
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("SSH_ASKPASS_REQUIRE", "never")
+        .env("GIT_EDITOR", ":")
+        .stdin(Stdio::null());
+    if std::env::var_os("GIT_SSH_COMMAND").is_none()
+        && std::env::var_os("GIT_SSH").is_none()
+        && config(root, "core.sshCommand")?.is_none()
+    {
+        command.env(
+            "GIT_SSH_COMMAND",
+            "ssh -o BatchMode=yes -o ConnectTimeout=30",
+        );
+    }
+    Ok(())
+}
+
+fn ensure_idle(root: &Path) -> Result<(), String> {
+    for state in [
+        "MERGE_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "sequencer",
+    ] {
+        let location = read(
+            root,
+            &["rev-parse", "--path-format=absolute", "--git-path", state],
+        )?;
+        if Path::new(&location).exists() {
+            return Err("Completa o annulla l’operazione Git in corso prima del pull.".into());
+        }
+    }
+    if !read_worktree_changes(root)?.conflicts.is_empty() {
+        return Err("Risolvi i file in conflitto prima del pull.".into());
+    }
+    Ok(())
+}
+
+pub fn pull_branch(
+    path: &Path,
+    branch: &str,
+    remote: &str,
+    target_branch: &str,
+    mode: &str,
+) -> Result<PullResult, String> {
+    if !matches!(mode, "merge" | "rebase" | "ff-only") {
+        return Err("Scegli merge, rebase o solo fast-forward.".into());
+    }
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    ensure_idle(root)?;
+    let info = read_pull_info(root)?;
+    if info.upstream_remote.is_none() || info.upstream_branch.is_none() {
+        return Err("Configura un upstream prima del pull.".into());
+    }
+    if info.branch != branch
+        || info.upstream_remote.as_deref() != Some(remote)
+        || info.upstream_branch.as_deref() != Some(target_branch)
+    {
+        return Err("Il branch o l’upstream è cambiato. Riapri Pull e riprova.".into());
+    }
+    let urls = if remote == "." {
+        String::new()
+    } else {
+        read(root, &["remote", "get-url", "--all", remote])?
+    };
+    let mut command = git_command(root);
+    // Git autostash restores local content; staged/unstaged boundaries can be recombined.
+    command.args([
+        "-c",
+        "pull.ff=true",
+        "pull",
+        "--autostash",
+        "--no-edit",
+        "--recurse-submodules=no",
+    ]);
+    match mode {
+        "merge" => {
+            command.args(["--no-rebase", "--ff"]);
+        }
+        "rebase" => {
+            command.args(["--rebase", "--ff"]);
+        }
+        _ => {
+            command.args(["--no-rebase", "--ff-only"]);
+        }
+    }
+    command.args(["--", remote, &format!("refs/heads/{target_branch}")]);
+    prepare_network_command(root, &mut command)?;
+    let output = command
+        .output()
+        .map_err(|e| format!("Impossibile eseguire il pull: {e}"))?;
+    let mut details = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stderr).trim(),
+        String::from_utf8_lossy(&output.stdout).trim()
+    );
+    for url in urls.lines() {
+        details = details.replace(url, remote);
+    }
+    if !read_worktree_changes(root)?.conflicts.is_empty() {
+        return Ok(PullResult {
+            status: "conflicts".into(),
+            message: format!(
+                "Il pull o il ripristino delle modifiche locali ha prodotto conflitti. Git conserva l’eventuale autostash per il recupero; risolvi i file e verifica lo stato del repository.\n{}",
+                details.trim()
+            ),
+        });
+    }
+    if output.status.success() {
+        return Ok(PullResult {
+            status: "completed".into(),
+            message: format!("Pull completato da {remote}/{target_branch}."),
+        });
+    }
+    Err(format!(
+        "Pull non riuscito da {remote}/{target_branch}.\n{}",
+        details.trim()
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    struct Fixture {
+        root: PathBuf,
+        source: PathBuf,
+        local: PathBuf,
+    }
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "gitilla-pull-{}-{}-{} è",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&root).unwrap();
+            let source = root.join("source repo");
+            fs::create_dir(&source).unwrap();
+            let local = root.join("local repo");
+            let f = Self {
+                root,
+                source,
+                local,
+            };
+            f.run_at(&f.source, &["init", "--initial-branch=main"]);
+            f.configure(&f.source);
+            f.commit_at(&f.source, "file.txt", "base\n", "Base");
+            f.run_at(
+                &f.root,
+                &[
+                    "clone",
+                    f.source.to_str().unwrap(),
+                    f.local.to_str().unwrap(),
+                ],
+            );
+            f.configure(&f.local);
+            f
+        }
+        fn configure(&self, path: &Path) {
+            for (key, value) in [
+                ("user.name", "Gitilla Test"),
+                ("user.email", "test@example.invalid"),
+                ("commit.gpgsign", "false"),
+                ("core.hooksPath", ".git/hooks"),
+            ] {
+                self.run_at(path, &["config", key, value]);
+            }
+        }
+        fn run_at(&self, path: &Path, args: &[&str]) -> String {
+            let output = git(path, args).unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .trim_end_matches('\n')
+                .into()
+        }
+        fn run(&self, args: &[&str]) -> String {
+            self.run_at(&self.local, args)
+        }
+        fn commit_at(&self, path: &Path, file: &str, text: &str, title: &str) -> String {
+            fs::write(path.join(file), text).unwrap();
+            self.run_at(path, &["add", "--", file]);
+            self.run_at(path, &["commit", "-m", title]);
+            self.run_at(path, &["rev-parse", "HEAD"])
+        }
+        fn pull(&self, mode: &str) -> Result<PullResult, String> {
+            pull_branch(&self.local, "main", "origin", "main", mode)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn upstream_info_and_fast_forward_modes_preserve_unrelated_dirty_files() {
+        for mode in ["merge", "rebase", "ff-only"] {
+            let f = Fixture::new();
+            let info = read_pull_info(&f.local).unwrap();
+            assert_eq!(info.branch, "main");
+            assert_eq!(info.upstream_remote.as_deref(), Some("origin"));
+            assert_eq!(info.upstream_branch.as_deref(), Some("main"));
+            f.run(&["config", "pull.ff", "only"]);
+            let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+            // Untracked files that do not overlap incoming files remain untouched in every mode.
+            fs::write(f.local.join("keep.txt"), "untracked").unwrap();
+            assert_eq!(f.pull(mode).unwrap().status, "completed");
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), remote_head);
+            assert_eq!(
+                fs::read_to_string(f.local.join("keep.txt")).unwrap(),
+                "untracked"
+            );
+            assert_eq!(f.pull(mode).unwrap().status, "completed");
+            assert_eq!(f.run(&["stash", "list"]), "");
+        }
+    }
+
+    #[test]
+    fn divergence_merge_creates_two_parents_rebase_replays_and_ff_only_refuses() {
+        for mode in ["merge", "rebase", "ff-only"] {
+            let f = Fixture::new();
+            let local_head = f.commit_at(&f.local, "local.txt", "local\n", "Local");
+            let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+            // Explicit UI choice overrides repository defaults.
+            f.run(&["config", "pull.rebase", "true"]);
+            f.run(&["config", "pull.ff", "only"]);
+            let result = f.pull(mode);
+            if mode == "ff-only" {
+                assert!(result.is_err());
+                assert_eq!(f.run(&["rev-parse", "HEAD"]), local_head);
+                assert!(!f.local.join("remote.txt").exists());
+            } else {
+                assert_eq!(result.unwrap().status, "completed");
+                let parents = f.run(&["rev-list", "--parents", "-1", "HEAD"]);
+                let parts: Vec<_> = parents.split_whitespace().collect();
+                assert_eq!(parts.len(), if mode == "merge" { 3 } else { 2 });
+                if mode == "rebase" {
+                    assert_eq!(parts[1], remote_head);
+                }
+                assert_eq!(
+                    fs::read_to_string(f.local.join("local.txt")).unwrap(),
+                    "local\n"
+                );
+            }
+            assert_eq!(f.run_at(&f.source, &["rev-parse", "HEAD"]), remote_head);
+        }
+    }
+
+    #[test]
+    fn merge_and_rebase_conflicts_remain_available_without_automatic_abort() {
+        for mode in ["merge", "rebase"] {
+            let f = Fixture::new();
+            f.commit_at(&f.local, "file.txt", "local\n", "Local");
+            f.commit_at(&f.source, "file.txt", "remote\n", "Remote");
+            let result = f.pull(mode).unwrap();
+            assert_eq!(result.status, "conflicts");
+            assert!(
+                !read_worktree_changes(&f.local)
+                    .unwrap()
+                    .conflicts
+                    .is_empty()
+            );
+            assert!(
+                fs::read_to_string(f.local.join("file.txt"))
+                    .unwrap()
+                    .contains("<<<<<<<")
+            );
+            let index = f.run(&["ls-files", "--stage"]);
+            assert!(f.pull(mode).unwrap_err().contains("corso"));
+            assert_eq!(f.run(&["ls-files", "--stage"]), index);
+            assert!(
+                f.local
+                    .join(if mode == "merge" {
+                        ".git/MERGE_HEAD"
+                    } else {
+                        ".git/rebase-merge"
+                    })
+                    .exists()
+            );
+        }
+    }
+
+    #[test]
+    fn autostash_restores_dirty_tracked_files_and_preserves_untracked_files() {
+        for mode in ["merge", "rebase", "ff-only"] {
+            let f = Fixture::new();
+            let remote = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+            fs::write(f.local.join("file.txt"), "staged\n").unwrap();
+            f.run(&["add", "file.txt"]);
+            fs::write(f.local.join("file.txt"), "unstaged\n").unwrap();
+            fs::write(f.local.join("untracked.txt"), "keep\n").unwrap();
+            f.run(&["config", "pull.autostash", "false"]);
+            assert_eq!(f.pull(mode).unwrap().status, "completed");
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), remote);
+            assert_eq!(
+                fs::read_to_string(f.local.join("file.txt")).unwrap(),
+                "unstaged\n"
+            );
+            assert_eq!(
+                fs::read_to_string(f.local.join("untracked.txt")).unwrap(),
+                "keep\n"
+            );
+            assert_eq!(f.run(&["stash", "list"]), "");
+        }
+    }
+
+    #[test]
+    fn autostash_restore_conflicts_are_reported_even_when_git_exits_successfully() {
+        for mode in ["merge", "rebase", "ff-only"] {
+            let f = Fixture::new();
+            let remote = f.commit_at(&f.source, "file.txt", "remote\n", "Remote");
+            fs::write(f.local.join("file.txt"), "dirty local\n").unwrap();
+            assert_eq!(f.pull(mode).unwrap().status, "conflicts");
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), remote);
+            assert!(
+                !read_worktree_changes(&f.local)
+                    .unwrap()
+                    .conflicts
+                    .is_empty()
+            );
+            assert!(!f.run(&["stash", "list"]).is_empty());
+            assert!(f.run(&["stash", "show", "-p"]).contains("dirty local"));
+        }
+    }
+
+    #[test]
+    fn autostash_never_overwrites_untracked_files_and_ff_only_failure_restores_dirty_changes() {
+        for mode in ["merge", "rebase", "ff-only"] {
+            let f = Fixture::new();
+            let head = f.run(&["rev-parse", "HEAD"]);
+            f.commit_at(&f.source, "incoming.txt", "remote\n", "Remote");
+            fs::write(f.local.join("incoming.txt"), "precious untracked\n").unwrap();
+            fs::write(f.local.join("file.txt"), "dirty tracked\n").unwrap();
+            assert!(f.pull(mode).is_err());
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+            assert_eq!(
+                fs::read_to_string(f.local.join("incoming.txt")).unwrap(),
+                "precious untracked\n"
+            );
+            assert_eq!(
+                fs::read_to_string(f.local.join("file.txt")).unwrap(),
+                "dirty tracked\n"
+            );
+        }
+        let f = Fixture::new();
+        let head = f.commit_at(&f.local, "local.txt", "local\n", "Local");
+        f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+        fs::write(f.local.join("file.txt"), "keep dirty\n").unwrap();
+        assert!(f.pull("ff-only").is_err());
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        assert_eq!(
+            fs::read_to_string(f.local.join("file.txt")).unwrap(),
+            "keep dirty\n"
+        );
+    }
+
+    #[test]
+    fn configuring_upstream_accepts_cached_or_fetched_branch_and_preserves_worktree() {
+        let f = Fixture::new();
+        f.run(&["branch", "--unset-upstream"]);
+        let info = read_pull_info(&f.local).unwrap();
+        assert!(info.upstream_remote.is_none());
+        assert_eq!(info.remotes, vec!["origin"]);
+        fs::write(f.local.join("file.txt"), "dirty\n").unwrap();
+        let before = f.run(&["status", "--porcelain"]);
+        assert!(configure_pull_upstream(&f.local, "main", "origin", "missing").is_err());
+        assert!(configure_pull_upstream(&f.local, "other", "origin", "main").is_err());
+        let info = configure_pull_upstream(&f.local, "main", "origin", "main").unwrap();
+        assert_eq!(info.upstream_remote.as_deref(), Some("origin"));
+        assert_eq!(info.upstream_branch.as_deref(), Some("main"));
+        assert_eq!(f.run(&["status", "--porcelain"]), before);
+        f.run_at(&f.source, &["branch", "new/remote"]);
+        let info = configure_pull_upstream(&f.local, "main", "origin", "new/remote").unwrap();
+        assert_eq!(info.upstream_branch.as_deref(), Some("new/remote"));
+        assert_eq!(f.run(&["status", "--porcelain"]), before);
+        for invalid in ["missing", "bad name", "main:refs/heads/evil", "../main"] {
+            assert!(configure_pull_upstream(&f.local, "main", "origin", invalid).is_err());
+            assert_eq!(
+                read_pull_info(&f.local).unwrap().upstream_branch.as_deref(),
+                Some("new/remote")
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_stale_targets_invalid_modes_missing_upstream_bare_detached_unborn_and_active_operations()
+     {
+        let f = Fixture::new();
+        let head = f.run(&["rev-parse", "HEAD"]);
+        for (branch, remote, target, mode) in [
+            ("other", "origin", "main", "merge"),
+            ("main", "backup", "main", "merge"),
+            ("main", "origin", "other", "merge"),
+            ("main", "origin", "main", "invalid"),
+        ] {
+            assert!(pull_branch(&f.local, branch, remote, target, mode).is_err());
+        }
+        for state in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
+            fs::write(f.local.join(".git").join(state), &head).unwrap();
+            assert!(f.pull("merge").unwrap_err().contains("corso"));
+            fs::remove_file(f.local.join(".git").join(state)).unwrap();
+        }
+        f.run(&["config", "--unset", "branch.main.remote"]);
+        assert!(read_pull_info(&f.local).unwrap().upstream_remote.is_none());
+        f.run(&["checkout", "--detach"]);
+        assert!(read_pull_info(&f.local).unwrap_err().contains("separato"));
+        f.run(&["checkout", "--orphan", "empty"]);
+        assert!(read_pull_info(&f.local).unwrap_err().contains("commit"));
+        let bare = f.root.join("bare.git");
+        f.run_at(&f.root, &["init", "--bare", bare.to_str().unwrap()]);
+        assert!(read_pull_info(&bare).unwrap_err().contains("bare"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejecting_merge_hook_is_respected_without_discarding_local_history() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let local = f.commit_at(&f.local, "local.txt", "local\n", "Local");
+        f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+        let hook = f.local.join(".git/hooks/pre-merge-commit");
+        fs::write(
+            &hook,
+            "#!/bin/sh\necho 'Hook refuses this merge' >&2\nexit 1\n",
+        )
+        .unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = f.pull("merge").unwrap_err();
+        assert!(error.contains("Hook refuses this merge"), "{error}");
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), local);
+        assert!(f.local.join(".git/MERGE_HEAD").exists());
+        assert!(f.pull("merge").unwrap_err().contains("corso"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn respects_custom_ssh_and_redacts_fetch_credentials() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let url = "ssh://test:fake-secret@example.invalid/repository";
+        f.run(&["remote", "set-url", "origin", url]);
+        let ssh = f.root.join("fake-ssh");
+        fs::write(
+            &ssh,
+            format!("#!/bin/sh\necho 'Permission denied (publickey) at {url}' >&2\nexit 1\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+        f.run(&["config", "core.sshCommand", &format!("'{}'", ssh.display())]);
+        let error = f.pull("merge").unwrap_err();
+        assert!(error.contains("Permission denied"), "{error}");
+        assert!(!error.contains("fake-secret"), "{error}");
+        f.run(&["branch", "--unset-upstream"]);
+        let error = configure_pull_upstream(&f.local, "main", "origin", "uncached").unwrap_err();
+        assert!(error.contains("Permission denied"), "{error}");
+        assert!(!error.contains("fake-secret"), "{error}");
+        assert!(read_pull_info(&f.local).unwrap().upstream_remote.is_none());
+    }
+}
