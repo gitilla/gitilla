@@ -31,7 +31,7 @@ export function CherryPickProgress({ state, busy, onAction, onWorktree }: { stat
   const { t } = useI18n();
   return <section className="cherry-pick-progress" aria-label={t("Cherry-pick in corso")}>
     <strong>{t("Cherry-pick in corso")}</strong>
-    <p>{state.conflicts ? t("Risolvi i conflitti nel tuo editor e aggiungi i file risolti allo stage con git add. Poi premi Continua.") : t("Controlla lo stage prima di continuare. Se il commit è vuoto o già applicato, premi Salta commit.")}</p>
+    <p>{state.conflicts ? t("Seleziona i file in conflitto e risolvili nell’app. Poi premi Continua.") : t("Controlla lo stage prima di continuare. Se il commit è vuoto o già applicato, premi Salta commit.")}</p>
     <div><button disabled={busy} onClick={onWorktree}>{t("Mostra modifiche")}</button><button disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("Continua")}</button><button disabled={busy} onClick={() => onAction("skip")}>{t("Salta commit")}</button><button disabled={busy} onClick={() => onAction("abort")}>{t("Annulla cherry-pick")}</button></div>
     <small>{t("Annulla ripristina il branch prima della sequenza. Salta scarta le modifiche del commit corrente.")}</small>
   </section>;

@@ -444,5 +444,20 @@ test('cherry-pick preview lists the exact commit order and target branch', async
   assert.match(progress, /disabled="">Continua/);
   assert.match(progress, /Salta commit/);
   assert.match(progress, /Annulla cherry-pick/);
-  assert.match(progress, /git add/);
+  assert.match(progress, /risolvili nell’app/);
+});
+
+test('conflict resolver exposes current and incoming line choices and a whole-file entry point', async () => {
+  const { ConflictChoices } = await server.ssrLoadModule('/src/ConflictResolution.tsx');
+  const { conflictParts } = await server.ssrLoadModule('/src/conflicts.ts');
+  const parts = conflictParts('context\n<<<<<<< ours\n<script>ours</script>\n=======\ntheirs\n>>>>>>> incoming\n');
+  const html = renderToStaticMarkup(createElement(ConflictChoices, { parts, choices: { 1: { ours: [0], theirs: [] } }, disabled: false, onChange() {} }));
+  assert.match(html, /Versione corrente \(A\)/); assert.match(html, /Versione in arrivo \(B\)/);
+  assert.equal((html.match(/type="checkbox"/g) ?? []).length, 2);
+  assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+  assert.match(html, /&lt;script&gt;ours&lt;\/script&gt;/); assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /Includi riga 1 del blocco 1, versione A/);
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const panel = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: { group: 'conflicts', path: 'file' }, refreshRevision: 0, mode: 'split', operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
+  assert.match(panel, /Risolvi conflitto/);
 });

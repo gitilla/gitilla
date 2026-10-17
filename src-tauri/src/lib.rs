@@ -3,6 +3,7 @@ mod cherry_pick;
 mod clone;
 mod commit;
 mod commit_details;
+mod conflicts;
 mod diff;
 mod history;
 mod hunks;
@@ -17,6 +18,32 @@ mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_conflict(
+    path: String,
+    file_path: String,
+) -> Result<conflicts::ConflictFile, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        conflicts::read_conflict(std::path::Path::new(&path), &file_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_resolve_conflict(
+    path: String,
+    expected: conflicts::ConflictFile,
+    choice: String,
+    content: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        conflicts::resolve_conflict(std::path::Path::new(&path), &expected, &choice, &content)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 
 #[tauri::command]
 async fn repository_cherry_pick(
@@ -374,6 +401,8 @@ pub fn run() {
             open_repository,
             repository_branch,
             repository_cherry_pick,
+            repository_conflict,
+            repository_resolve_conflict,
             clone_repository,
             select_clone_directory,
             repository_history,

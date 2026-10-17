@@ -91,3 +91,6 @@
 .discard-hunk-dialog code { display: block; overflow-wrap: anywhere; font-size: 11px; }
 .discard-hunk-dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 @container (max-width: 400px) { .hunk-header-content { flex-wrap: wrap; gap: 6px; } .hunk-actions { margin-left: auto; } }
+
+.conflict-resolve-action { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.conflict-resolve-action button { flex-shrink: 0; padding: 7px 12px; font-size: 12px; }
