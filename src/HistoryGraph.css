@@ -47,3 +47,12 @@
 @media (max-width: 1400px) { .filter-commits .control-label { display: none; } }
 @media (max-width: 1250px) { .commit-table .commit-author-column { width: 80px; } .commit-table .commit-date-column { display: none; } }
 @media (max-width: 900px) { .commit-table .commit-sha-column, .commit-table .commit-author-column { display: none; } .all-branches-badge { display: none; } .history-toolbar { gap: 8px; padding: 0 12px; } .commit-table .graph-column { width: 88px; } .history-footer > span:last-child { display: none; } }
+.copy-value { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; }
+.commit-search { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.commit-search > input { width: 100%; padding: 8px; }
+.search-results { max-height: 200px; overflow: auto; font-size: 11px; }
+.search-result { display: flex; align-items: center; gap: 6px; }
+.search-result > button:first-child { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 7px; border: 0; text-align: left; background: transparent; font-size: 12px; }
+.search-result > button:first-child[aria-pressed=true] { background: var(--selected); }
+.search-result span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result small { margin-left: auto; color: var(--muted); }

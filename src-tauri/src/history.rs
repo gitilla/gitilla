@@ -185,6 +185,107 @@ pub fn read_history(path: &Path, limit: usize) -> Result<History, String> {
     })
 }
 
+pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
+    let repo = inspect_repository(path)?;
+    let root = Path::new(&repo.path);
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(vec![]);
+    }
+    if query.contains('\0') || query.len() > 1000 {
+        return Err("Testo di ricerca non valido.".into());
+    }
+    let mut found = Vec::new();
+    let mut searches = vec![
+        vec!["--grep".to_owned(), query.into()],
+        vec!["--author".to_owned(), query.into()],
+    ];
+    if query.len() >= 4 && query.len() <= 64 && query.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let resolved = git(
+            root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{query}^{{commit}}"),
+            ],
+        )?;
+        if resolved.status.success() {
+            searches.push(vec![
+                String::from_utf8_lossy(&resolved.stdout).trim().into(),
+            ]);
+        }
+    }
+    for search in searches {
+        let mut args = vec![
+            "log",
+            "--regexp-ignore-case",
+            "--fixed-strings",
+            "-z",
+            "--no-show-signature",
+            "--format=%H%x00%P%x00%s%x00%an%x00%at",
+            "-n",
+            "100",
+        ];
+        if search[0].starts_with("--") {
+            args.extend(["--branches", "--remotes", "--tags"]);
+            if repo.head.is_some() {
+                args.push("HEAD");
+            }
+        }
+        args.extend(search.iter().map(String::as_str));
+        args.push("--");
+        let raw = output(root, &args)?;
+        let mut fields: Vec<_> = raw.split(|b| *b == 0).collect();
+        if fields.last() == Some(&&b""[..]) {
+            fields.pop();
+        }
+        if fields.len() % 5 != 0 {
+            return Err("Risposta Git log non valida.".into());
+        }
+        for c in fields.chunks_exact(5) {
+            let s = |i| String::from_utf8_lossy(c[i]).into_owned();
+            if !found.iter().any(|commit: &Commit| commit.id == s(0)) {
+                found.push(Commit {
+                    id: s(0),
+                    parents: s(1).split_whitespace().map(str::to_owned).collect(),
+                    subject: s(2),
+                    author: s(3),
+                    timestamp: s(4).parse().map_err(|_| "Data commit non valida.")?,
+                });
+            }
+        }
+    }
+    found.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then(a.id.cmp(&b.id)));
+    found.truncate(100);
+    Ok(found)
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+    use crate::test_support::Fixture;
+    #[test]
+    fn searches_full_messages_authors_and_sha_beyond_graph_page() {
+        let f = Fixture::new("search");
+        assert!(search_commits(&f.0, "anything").unwrap().is_empty());
+        let first = f.commit("Unique [literal]\n\nBody needle");
+        for _ in 0..3 {
+            f.commit("later");
+        }
+        assert_eq!(read_history(&f.0, 1).unwrap().commits.len(), 1);
+        for query in ["[LITERAL]", "body NEEDLE", &first[..9], &first] {
+            let found = search_commits(&f.0, query).unwrap();
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].id, first);
+        }
+        assert_eq!(search_commits(&f.0, "Gitilla Test").unwrap().len(), 4);
+        assert!(search_commits(&f.0, "missing").unwrap().is_empty());
+        assert!(search_commits(&f.0, " ").unwrap().is_empty());
+        assert!(search_commits(&f.0, "bad\0query").is_err());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,3 +1,4 @@
+import CopyButton from "./CopyButton";
 import { useI18n } from "./i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,7 +25,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile }: { detail
       <div className="commit-identity"><span className="commit-avatar" aria-hidden="true">{Array.from(details.author || "?").slice(0, 2).join("").toUpperCase()}</span><div><strong>{details.author || t("Autore sconosciuto")}</strong><span>{details.authorEmail}</span><time dateTime={new Date(details.timestamp * 1000).toISOString()}>{fullDate.format(new Date(details.timestamp * 1000))}</time></div></div>
       <h3>{details.subject || t("(senza messaggio)")}</h3>
       {description && <pre className="commit-full-message">{description}</pre>}
-      <dl><div><dt>SHA</dt><dd><code>{details.id}</code></dd></div><div><dt>{details.parents.length > 1 ? t("Genitori") : t("Genitore")}</dt><dd>{details.parents.length ? details.parents.map((id) => <code key={id}>{id}</code>) : t("Commit iniziale")}</dd></div></dl>
+      <dl><div><dt>SHA</dt><dd><code>{details.id}</code><CopyButton value={details.id} label={t("Copia SHA")} /></dd></div><div><dt>{details.parents.length > 1 ? t("Genitori") : t("Genitore")}</dt><dd>{details.parents.length ? details.parents.map((id) => <code key={id}>{id}</code>) : t("Commit iniziale")}</dd></div></dl>
       {details.parents.length > 1 && <p className="commit-comparison">{t("Merge · modifiche rispetto al primo genitore.")}</p>}
     </div>
     <div className="commit-files-heading"><Icon name="file" size={14} /><h3>{t("Files changed")}{" "}<span>({details.files.length})</span></h3></div>

@@ -16,6 +16,18 @@ use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
+async fn repository_search_commits(
+    path: String,
+    query: String,
+) -> Result<Vec<history::Commit>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        history::search_commits(std::path::Path::new(&path), &query)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn repository_branch(
     path: String,
     action: String,
@@ -273,6 +285,7 @@ pub fn run() {
             clone_repository,
             select_clone_directory,
             repository_history,
+            repository_search_commits,
             repository_commit_details,
             repository_commit_diff,
             repository_changes,
