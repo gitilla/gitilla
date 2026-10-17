@@ -68,3 +68,16 @@ export function isHiddenGraphSelection(selected: string | null, refs: { target: 
   const targets = refs.filter((reference) => reference.target === selected);
   return targets.length > 0 && targets.every((reference) => (reference.kind === "tag" && !visibility.tags) || (reference.kind === "stash" && !visibility.stashes));
 }
+
+export function selectCommits(current: { ids: string[]; anchor: string } | null, id: string, order: string[], toggle: boolean, range: boolean) {
+  if (range && current && order.includes(current.anchor) && order.includes(id)) {
+    const start = order.indexOf(current.anchor), end = order.indexOf(id);
+    const ids = order.slice(Math.min(start, end), Math.max(start, end) + 1);
+    return { ids: toggle ? [...new Set([...current.ids, ...ids])] : ids, anchor: current.anchor };
+  }
+  if (toggle && current) {
+    const ids = current.ids.includes(id) ? current.ids.filter((value) => value !== id) : [...current.ids, id];
+    return { ids: ids.length ? ids : [id], anchor: id };
+  }
+  return { ids: [id], anchor: id };
+}

@@ -1,4 +1,5 @@
 mod branches;
+mod cherry_pick;
 mod clone;
 mod commit;
 mod commit_details;
@@ -16,6 +17,27 @@ mod worktree;
 
 use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_cherry_pick(
+    path: String,
+    action: String,
+    ids: Vec<String>,
+    expected_head: String,
+    expected_branch: String,
+) -> Result<cherry_pick::CherryPickState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        cherry_pick::cherry_pick(
+            std::path::Path::new(&path),
+            &action,
+            &ids,
+            &expected_head,
+            &expected_branch,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 
 #[tauri::command]
 async fn repository_search_commits(
@@ -351,6 +373,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_branch,
+            repository_cherry_pick,
             clone_repository,
             select_clone_directory,
             repository_history,

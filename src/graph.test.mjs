@@ -101,3 +101,18 @@ test('visibility filters retain search selections outside the loaded graph and b
   assert.equal(isHiddenGraphSelection('tag', [{ target: 'tag', kind: 'tag' }, { target: 'tag', kind: 'local' }], hidden), false);
   assert.equal(isHiddenGraphSelection('stash', [{ target: 'stash', kind: 'stash' }], { tags: true, stashes: true }), false);
 });
+
+test('commit selection toggles, selects ranges and replaces the selection on a plain click', async () => {
+  const { selectCommits } = await import('./graph.ts');
+  const order = ['newest', 'middle', 'oldest'];
+  let selection = selectCommits(null, 'oldest', order, false, false);
+  selection = selectCommits(selection, 'newest', order, true, false);
+  assert.deepEqual(selection.ids, ['oldest', 'newest']);
+  selection = selectCommits(selection, 'oldest', order, true, false);
+  assert.deepEqual(selection.ids, ['newest']);
+  selection = selectCommits({ ids: ['newest'], anchor: 'newest' }, 'oldest', order, false, true);
+  assert.deepEqual(selection.ids, ['newest', 'middle', 'oldest']);
+  assert.equal(selection.anchor, 'newest');
+  assert.deepEqual(selectCommits(selection, 'middle', order, false, false).ids, ['middle']);
+  assert.deepEqual(selectCommits({ ids: ['newest'], anchor: 'newest' }, 'newest', order, true, false).ids, ['newest']);
+});

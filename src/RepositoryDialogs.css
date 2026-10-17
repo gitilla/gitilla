@@ -11,3 +11,9 @@
 .reference-row > .icon-button { flex-shrink: 0; padding: 4px; }
 button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6px; border: 0; color: var(--accent); background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media(max-width:760px) { .git-actions > .action-trigger { padding: 7px; } }
+
+.cherry-pick-commits { max-height: 220px; overflow: auto; padding-left: 24px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.cherry-pick-progress, .cherry-pick-notice { flex-shrink: 0; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px; }
+.cherry-pick-progress p, .cherry-pick-notice p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; }
+.cherry-pick-progress > div { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.cherry-pick-progress small { color: var(--muted); }

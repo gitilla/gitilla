@@ -5,7 +5,7 @@ import { graphColumns, columnWidth, readGraphColumns, type GraphColumnId } from 
 import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
-import { graphEdgePath, layoutGraph, type GraphVisibility } from "./graph";
+import { graphEdgePath, layoutGraph, selectCommits, type GraphVisibility } from "./graph";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import "./HistoryGraph.css";
 import { Icon } from "./WorkspaceControls";
@@ -30,7 +30,7 @@ function RefBadge({ reference }: { reference: GitRef }) {
   </span>;
 }
 
-export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateBranch, branchDisabled = false, showTags = true, showStashes = true, repositoryPath = "" }: { repositoryPath?: string; showTags?: boolean; showStashes?: boolean; history: History; selected: string | null; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; branchDisabled?: boolean }) {
+export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateBranch, onCherryPick, cherryPickDisabled, branchDisabled = false, showTags = true, showStashes = true, repositoryPath = "" }: { repositoryPath?: string; showTags?: boolean; showStashes?: boolean; history: History; selected: string | null; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; cherryPickDisabled?: boolean; branchDisabled?: boolean }) {
   const { t, locale, message } = useI18n();
   const [columns, setColumns] = useState(() => {
     try { return readGraphColumns(localStorage.getItem(`gitilla.graphColumns:${repositoryPath}`)); }
@@ -53,18 +53,33 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateB
     return () => document.removeEventListener("pointerdown", close);
   }, [columnMenu]);
   const visible = graphColumns.filter((column) => columns[column.id].visible);
+  const [picked, setPicked] = useState<{ ids: string[]; anchor: string } | null>(null);
+  const stashIds = new Set(history.refs.filter((reference) => reference.kind === "stash").map((reference) => reference.target));
+  const order = history.commits.filter((commit) => !stashIds.has(commit.id)).map((commit) => commit.id);
+  const pickedIds = selected && picked?.ids.includes(selected) ? picked.ids.filter((id) => order.includes(id)) : selected ? [selected] : [];
+  useEffect(() => { if (!selected || !picked?.ids.includes(selected)) setPicked(null); }, [selected]);
+  function selectCommit(id: string, event?: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
+    const next = selectCommits(pickedIds.length ? { ids: pickedIds, anchor: picked?.anchor ?? selected! } : null, id, order, !!event && (event.metaKey || event.ctrlKey), !!event?.shiftKey);
+    setPicked(next); onSelect(next.ids.includes(id) ? id : next.ids[next.ids.length - 1]);
+  }
   const menu = useRef<Menu | null>(null);
   const menuRequest = useRef(0);
   const [menuError, setMenuError] = useState("");
   useEffect(() => () => { ++menuRequest.current; void menu.current?.close().catch(() => {}); }, []);
   async function showCommitMenu(id: string, left: number, top: number) {
-    if (!onCreateBranch) return;
+    if (!onCreateBranch && !onCherryPick) return;
     const request = ++menuRequest.current;
     const previous = menu.current; menu.current = null;
+    const ids = pickedIds.includes(id) ? pickedIds : [id];
+    const commits = history.commits.filter((commit) => ids.includes(commit.id) && !stashIds.has(commit.id)).reverse();
+    setPicked({ ids, anchor: picked?.anchor ?? id });
     setMenuError(""); onSelect(id);
     try {
       await previous?.close();
-      const next = await Menu.new({ items: [{ id: "create-branch-here", text: t("Create branch here"), enabled: !branchDisabled, action: () => onCreateBranch(id) }] });
+      const next = await Menu.new({ items: [
+        ...(onCreateBranch ? [{ id: "create-branch-here", text: t("Create branch here"), enabled: !branchDisabled, action: () => onCreateBranch(id) }] : []),
+        ...(onCherryPick ? [{ id: "cherry-pick", text: commits.length > 1 ? t("Cherry pick {count} commits", { count: commits.length }) : t("Cherry pick commit"), enabled: !cherryPickDisabled && commits.length > 0 && commits.every((commit) => commit.parents.length < 2), action: () => onCherryPick(commits) }] : []),
+      ] });
       if (request !== menuRequest.current) { await next.close(); return; }
       menu.current = next;
       await next.popup(new LogicalPosition(left, top));
@@ -88,11 +103,11 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateB
     refs.push(reference);
     refsByTarget.set(reference.target, refs);
   }
-  const stashIds = new Set(history.refs.filter((reference) => reference.kind === "stash").map((reference) => reference.target));
+
   const graphWidth = Math.max(100, x(layout.lanes - 1) + 20);
   const positions = new Map(nodes.map((node, index) => [node.id, index]));
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={nodes.length * rowHeight}>
-    {selected && positions.has(selected) && <rect x="0" y={positions.get(selected)! * rowHeight} width={graphWidth} height={rowHeight} fill="var(--selected)" />}
+    {pickedIds.filter((id) => positions.has(id)).map((id) => <rect key={id} x="0" y={positions.get(id)! * rowHeight} width={graphWidth} height={rowHeight} fill="var(--selected)" />)}
     {dirty && <rect x="0" y="0" width={graphWidth} height={rowHeight} fill="var(--selected)" />}
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
       const startX = x(layout.rows[index].lane);
@@ -111,15 +126,16 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateB
         <rect x="-11" y="-11" width="22" height="22" rx="1" fill="var(--bg)" stroke={colors[row.color % colors.length]} strokeWidth="2" strokeDasharray="1 3" strokeLinecap="round" />
         <path d="M-7 0l3-4h8l3 4v5H-7Zm0 0h4l1 2h4l1-2h4" fill="none" stroke={colors[row.color % colors.length]} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
       </g>;
-      return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "var(--bg)" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={() => isWip ? onWorktree?.() : onSelect(node.id)} onContextMenu={(event) => {
+      return <circle key={node.id} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "var(--bg)" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={(event) => isWip ? onWorktree?.() : selectCommit(node.id, event)} onContextMenu={(event) => {
         event.stopPropagation();
-        if (isWip || !onCreateBranch) return;
+        if (isWip || (!onCreateBranch && !onCherryPick)) return;
         event.preventDefault(); void showCommitMenu(node.id, event.clientX, event.clientY);
       }} />;
     })}
   </svg>;
 
   return <>
+    {onCherryPick && <p className="commit-selection-hint">{t("Seleziona più commit con ⌘/Ctrl o Shift, poi fai clic destro.")}{pickedIds.length > 1 && ` · ${t("{count} commit selezionati", { count: pickedIds.length })}`}</p>}
     {menuError && <div className="error" role="alert"><strong>{t("Impossibile aprire il menu commit")}</strong><p>{message(menuError)}</p></div>}
     {columnMenu && createPortal(<div ref={menuRef} className="graph-column-menu" role="dialog" aria-label={t("Colonne del grafo")} style={{ left: columnMenu.x, top: columnMenu.y }} onKeyDown={(event) => {
       event.stopPropagation();
@@ -135,7 +151,7 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateB
       event.preventDefault(); event.stopPropagation();
       const index = history.commits.findIndex((commit) => commit.id === selected);
       const next = first ? 0 : last ? history.commits.length - 1 : nextItemIndex(index, history.commits.length, key === "arrowup" || key === "k");
-      onSelect(history.commits[next].id);
+      if (stashIds.has(history.commits[next].id)) onSelect(history.commits[next].id); else selectCommit(history.commits[next].id, event);
       const button = event.currentTarget.querySelectorAll<HTMLButtonElement>(".commit-select:not(.wip-select)")[next];
       button?.focus({ preventScroll: true }); button?.scrollIntoView({ block: "nearest" });
     }}>
@@ -173,21 +189,21 @@ export function CommitGraph({ history, selected, onSelect, onWorktree, onCreateB
         <tbody>{nodes.map((node, index) => {
           const isWip = node.id === "work-in-progress";
           const commit = isWip ? null : history.commits[index - (dirty ? 1 : 0)];
-          return <tr key={node.id} className={`${selected === node.id ? "selected-commit" : ""} ${isWip ? "wip-row" : ""}`} onContextMenu={(event) => {
-            if (isWip || stashIds.has(node.id) || !onCreateBranch || (event.target instanceof Element && event.target.closest(".graph-cell"))) return;
+          return <tr key={node.id} className={`${pickedIds.includes(node.id) ? "selected-commit" : ""} ${isWip ? "wip-row" : ""}`} onContextMenu={(event) => {
+            if (isWip || stashIds.has(node.id) || (!onCreateBranch && !onCherryPick) || (event.target instanceof Element && event.target.closest(".graph-cell"))) return;
             event.preventDefault(); event.stopPropagation(); void showCommitMenu(node.id, event.clientX, event.clientY);
           }} onClick={(event) => {
             if (event.target instanceof Element && !event.target.closest("button, .graph-cell")) {
-              if (isWip) onWorktree?.(); else onSelect(node.id);
+              if (isWip) onWorktree?.(); else if (stashIds.has(node.id)) onSelect(node.id); else selectCommit(node.id, event);
             }
           }}>
             {columns.graph.visible && index === 0 && <td className="graph-cell" rowSpan={nodes.length}>{graphSvg}</td>}
-            <td>{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={selected === null}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={() => onSelect(node.id)} aria-haspopup={onCreateBranch && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
-              if (stashIds.has(node.id) || !onCreateBranch || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+            <td>{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={selected === null}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
+              if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();
               const bounds = event.currentTarget.getBoundingClientRect();
               void showCommitMenu(node.id, bounds.left, bounds.bottom);
-            }} aria-pressed={selected === node.id} title={commit!.subject}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} />)}<span className="commit-message">{commit!.subject || t("(senza messaggio)")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>
+            }} aria-pressed={pickedIds.includes(node.id)} title={commit!.subject}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} />)}<span className="commit-message">{commit!.subject || t("(senza messaggio)")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>
             {columns.author.visible && <td className="commit-author-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>}
             {columns.sha.visible && <td className="commit-sha-column">{commit ? <CopyButton value={commit.id} label={t("Copia SHA")}><code className="commit-sha">{commit.id.slice(0, 7)}</code></CopyButton> : "—"}</td>}
             {columns.date.visible && <td className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? dateFormat.format(new Date(commit.timestamp * 1000)) : t("now")}</div></td>}
@@ -216,7 +232,7 @@ export function GraphOptions({ visibility, onChange }: { visibility: GraphVisibi
   </fieldset></details>;
 }
 
-export default function HistoryGraph({ repositoryPath, refreshRevision, onRefresh, onHistory, selected, onSelect, onWorktree, onCreateBranch, branchDisabled, visibility, onVisibilityChange }: { visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; selected: string | null; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; branchDisabled: boolean }) {
+export default function HistoryGraph({ repositoryPath, refreshRevision, onRefresh, onHistory, selected, onSelect, onWorktree, onCreateBranch, onCherryPick, cherryPickDisabled, branchDisabled, visibility, onVisibilityChange }: { visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; selected: string | null; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; onCherryPick: (commits: Commit[]) => void; cherryPickDisabled: boolean; branchDisabled: boolean }) {
   const { t, message } = useI18n();
   const [snapshot, setSnapshot] = useState<{ path: string; history: History } | null>(null);
   const [limit, setLimit] = useState(200);
@@ -259,7 +275,7 @@ export default function HistoryGraph({ repositoryPath, refreshRevision, onRefres
     <div className="history-toolbar"><h2 id="history-title">{t("Commit graph")}</h2><span className="all-branches-badge">{t("All branches")}</span><div className="toolbar-spacer" /><button className="icon-button" aria-label={t("Cerca commit")} title={t("Cerca commit")} aria-expanded={searchOpen} onClick={() => setSearchOpen((value) => !value)}><Icon name="search" /></button><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("Aggiorna cronologia")} title={t("Aggiorna cronologia")}><Icon name="refresh-cw" /></button><GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>
     {searchOpen && <div className="commit-search" onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") setSearchOpen(false); }}><label className="sr-only" htmlFor="commit-query">{t("Cerca per messaggio, autore o SHA")}</label><input autoFocus id="commit-query" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Cerca per messaggio, autore o SHA")} maxLength={1000} />{query.trim() && <div className="search-results" aria-busy={searching}>{searchError ? <p className="error" role="alert">{message(searchError)}</p> : searching ? <p role="status">{t("Ricerca…")}</p> : <><p role="status">{t("{count} risultati · massimo 100", { count: results.length })}</p>{results.map((commit) => <div className="search-result" key={commit.id}><button aria-pressed={selected === commit.id} onClick={() => onSelect(commit.id)}><code>{commit.id.slice(0, 7)}</code><span>{commit.subject}</span><small>{commit.author}</small></button><CopyButton value={commit.id} label={t("Copia SHA")} /></div>)}</>}</div>}</div>}
     {error && <div className="error" role="alert"><strong>{history ? t("Cronologia non aggiornata") : t("Impossibile caricare la cronologia")}</strong><p>{message(error)}</p></div>}
-    {history ? <CommitGraph key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} history={history} selected={selected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} branchDisabled={branchDisabled} /> : <p className="history-empty" role="status">{busy ? t("Lettura dei commit e dei riferimenti…") : t("Riprova con Aggiorna.")}</p>}
+    {history ? <CommitGraph key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} history={history} selected={selected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} cherryPickDisabled={cherryPickDisabled} branchDisabled={branchDisabled} /> : <p className="history-empty" role="status">{busy ? t("Lettura dei commit e dei riferimenti…") : t("Riprova con Aggiorna.")}</p>}
     {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("commits ·")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("local branches")}</span><span>{t("Date order · children first")}</span></div>}
     {history?.hasMore && <div className="graph-pagination"><span>{t("La cronologia continua oltre i commit caricati.")}</span>{limit < 2000 ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 200, 2000))}>{t("Carica altri commit")}</button> : <span>{t("Mostrati i primi 2000 commit.")}</span>}</div>}
   </section>;

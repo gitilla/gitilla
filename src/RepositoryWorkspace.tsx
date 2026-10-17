@@ -16,6 +16,7 @@ import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest } from "./BranchDialog";
 import CopyButton from "./CopyButton";
 import useStashes from "./StashControls";
+import useCherryPick from "./CherryPickControls";
 import "./RepositoryWorkspace.css";
 
 export default function RepositoryWorkspace({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings }: { onSettings?: () => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
@@ -58,7 +59,8 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
   const operation = useRef(false);
   const [mutating, setMutating] = useState(false);
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
-  const stash = useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), operation, busy: mutating, onBusyChange: setMutating, onRefresh, onWorktree: showWorktree });
+  const cherryPick = useCherryPick({ repositoryPath, refreshRevision, bare, operation, busy: mutating, onBusyChange: setMutating, onRefresh, onWorktree: showWorktree });
+  const stash = useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), operation, busy: mutating || cherryPick.active, onBusyChange: setMutating, onRefresh, onWorktree: showWorktree });
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? t("Detached HEAD") : initialBranch ?? t("No branch"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   useEffect(() => {
@@ -124,6 +126,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
         <button className="action-trigger" disabled={mutating || bare} onClick={() => setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" })}><Icon name="git-branch" /><span className="control-label">Branch</span></button><WipButton label="Merge" icon="git-merge" />{stash.toolbar}<WipButton label={t("Open terminal")} icon="terminal" /><details className="repo-metadata"><summary aria-label={t("Informazioni sul repository")} title={t("Informazioni sul repository")}><Icon name="ellipsis" /></summary><div><strong>{bare ? t("Repository bare") : t("Directory di lavoro")}</strong><p>{repositoryPath}</p><p>{t("Directory Git:")}{" "}<code>{gitDir}</code></p></div></details>
       </div>
     </div>
+    {cherryPick.progress}
     <div className={`repository-content ${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
       <nav className="navigation-rail" aria-label={t("Navigazione principale")}>
         <button className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-expanded={sidebarOpen} aria-controls="repository-sidebar"><Icon name="folders" size={20} /></button>
@@ -149,7 +152,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
       </aside>
       <ResizeHandle className="repository-resizer" label={t("Larghezza pannello repository")} orientation="vertical" value={repositorySize} min={12} max={30} onChange={setRepositorySize} />
       <div className={`workspace-center${diffMaximized ? " diff-maximized" : ""}`} style={{ gridTemplateRows: diffMaximized ? "minmax(0, 1fr)" : `minmax(0, ${historySize}fr) 6px minmax(0, ${100 - historySize}fr)` }}>
-        <div className="workspace-history" hidden={diffMaximized}><HistoryGraph onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={mutating || bare} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} selected={selectedCommit} onSelect={(id) => { setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
+        <div className="workspace-history" hidden={diffMaximized}><HistoryGraph onCherryPick={(commits) => cherryPick.open(commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} cherryPickDisabled={cherryPick.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={mutating || bare} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={setHistory} selected={selectedCommit} onSelect={(id) => { setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
         <ResizeHandle label={t("Altezza grafo e diff")} orientation="horizontal" value={historySize} min={20} max={80} onChange={setHistorySize} hidden={diffMaximized} />
         <DiffPanel operation={operation} externalBusy={mutating} onBusyChange={setMutating} onRefresh={onRefresh} maximized={diffMaximized} onToggleMaximize={() => setDiffMaximized((value) => !value)} key={`${selectedCommit ?? "worktree"}:${diffSelection ? `${diffSelection.group}:${diffSelection.path}` : "empty"}`} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} />
       </div>
@@ -159,6 +162,7 @@ export default function RepositoryWorkspace({ repositoryPath, repositoryName, in
     </div>
     {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setMutating} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} />}
     {stash.dialogs}
+    {cherryPick.dialog}
     <footer className="workspace-status"><span className="status-branch"><Icon name="git-branch" size={12} />{branch}</span><span title={repositoryPath} className="status-path">{repositoryPath}</span><span className="status-spacer" /><Icon name="folder-git-2" size={12} /><span>{t("Local repository")}</span></footer>
   </div>;
 }

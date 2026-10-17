@@ -80,3 +80,5 @@
 .search-result > button:first-child[aria-pressed=true] { background: var(--selected); }
 .search-result span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-result small { margin-left: auto; color: var(--muted); }
+
+.commit-selection-hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 10px; }

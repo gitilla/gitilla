@@ -430,3 +430,19 @@ test('merged workspace retains active amend and branch creation with stash and t
   assert.match(html, /class="icon-button sidebar-toggle"/);
   assert.match(html, /class="icon-button" aria-label="Impostazioni"/);
 });
+
+test('cherry-pick preview lists the exact commit order and target branch', async () => {
+  const { CherryPickDialog, CherryPickProgress } = await server.ssrLoadModule('/src/CherryPickControls.tsx');
+  const request = { commits: [{ id: 'a'.repeat(40), subject: 'First selected' }, { id: 'b'.repeat(40), subject: 'Second selected' }], branch: 'feature/target', head: 'c'.repeat(40) };
+  const html = renderToStaticMarkup(createElement(CherryPickDialog, { request, busy: false, error: '', onClose() {}, onSubmit() {} }));
+  assert.match(html, /Cherry-pick su feature\/target/);
+  assert.ok(html.indexOf('First selected') < html.indexOf('Second selected'));
+  assert.match(html, /aaaaaaa/);
+  assert.match(html, /bbbbbbb/);
+  assert.match(html, /class="primary">Cherry-pick/);
+  const progress = renderToStaticMarkup(createElement(CherryPickProgress, { state: { active: true, conflicts: 1, detail: '' }, busy: false, onAction() {}, onWorktree() {} }));
+  assert.match(progress, /disabled="">Continua/);
+  assert.match(progress, /Salta commit/);
+  assert.match(progress, /Annulla cherry-pick/);
+  assert.match(progress, /git add/);
+});
