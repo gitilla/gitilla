@@ -1,4 +1,5 @@
 mod branches;
+mod clone;
 mod commit;
 mod commit_details;
 mod diff;
@@ -33,6 +34,38 @@ async fn repository_branch(
     })
     .await
     .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn clone_repository(url: String, parent: String, name: String) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        clone::clone_repository(&url, std::path::Path::new(&parent), &name)
+    })
+    .await
+    .map_err(|e| format!("Impossibile clonare il repository: {e}"))?
+}
+
+#[tauri::command]
+async fn select_clone_directory(
+    app: tauri::AppHandle,
+    default_path: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut picker = app.dialog().file();
+        if let Some(path) = default_path {
+            picker = picker.set_directory(path);
+        }
+        picker
+            .blocking_pick_folder()
+            .map(|p| {
+                p.into_path()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .map_err(|e| e.to_string())
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -237,6 +270,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_branch,
+            clone_repository,
+            select_clone_directory,
             repository_history,
             repository_commit_details,
             repository_commit_diff,

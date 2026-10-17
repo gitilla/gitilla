@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import RepositoryWorkspace from "./RepositoryWorkspace";
+import CloneForm from "./CloneForm";
 import { Icon, WipButton } from "./WorkspaceControls";
 
-type Repository = {
+export type Repository = {
   name: string;
   path: string;
   gitDir: string;
@@ -18,6 +19,7 @@ function App() {
   const { t, message, language } = useI18n();
   const [repository, setRepository] = useState<Repository | null>(null);
   const [showOpen, setShowOpen] = useState(true);
+  const [cloning, setCloning] = useState(false);
   const [openRevision, setOpenRevision] = useState(0);
   const [refreshRevision, setRefreshRevision] = useState(0);
   const [path, setPath] = useState(() => {
@@ -28,6 +30,12 @@ function App() {
   const [error, setError] = useState("");
   const opening = useRef(false);
   const desktop = isTauri();
+
+  function acceptRepository(result: Repository) {
+    setRepository(result); setShowOpen(false); setOpenRevision((value) => value + 1); setPath(result.path);
+    try { localStorage.setItem("gitilla.lastRepositoryPath", result.path); }
+    catch { /* L’apertura resta disponibile se lo storage locale è disabilitato. */ }
+  }
 
   const refreshRepository = () => setRefreshRevision((value) => value + 1);
   useEffect(() => {
@@ -47,12 +55,7 @@ function App() {
         language,
       });
       if (result) {
-        setRepository(result);
-        setShowOpen(false);
-        setOpenRevision((value) => value + 1);
-        setPath(result.path);
-        try { localStorage.setItem("gitilla.lastRepositoryPath", result.path); }
-        catch { /* L’apertura resta disponibile se lo storage locale è disabilitato. */ }
+        acceptRepository(result);
       }
     } catch (cause) {
       setError(String(cause));
@@ -76,7 +79,9 @@ function App() {
       <main className={repository ? "has-repository" : undefined}>
         {showOpen && <section className="open-panel" aria-labelledby="open-title" aria-busy={busy}>
           <div className="eyebrow">{t("IL TUO CODICE, DA QUI")}</div>
-          <h1 id="open-title">{t("Apri un repository locale")}</h1>
+          <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={!cloning} onClick={() => setCloning(false)}>{t("Apri")}</button><button disabled={busy} aria-pressed={cloning} onClick={() => setCloning(true)}>{t("Clona da URL")}</button></div>
+          <h1 id="open-title">{t(cloning ? "Clona da URL" : "Apri un repository locale")}</h1>
+          {cloning ? <CloneForm desktop={desktop} busy={busy} onBusyChange={setBusy} onOpen={acceptRepository} /> : <>
           <p className="intro">{t("Scegli una cartella Git già presente sul tuo computer per iniziare.")}</p>
           <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>
             <span aria-hidden="true">▱</span> {busy ? t("Apertura in corso…") : t("Sfoglia cartelle…")}
@@ -94,6 +99,7 @@ function App() {
           </form>
           {!desktop && <p className="notice">{t("Apri Gitilla come applicazione desktop per accedere ai repository locali.")}</p>}
           {error && <div className="error" id="open-error" role="alert"><strong>{t("Apertura non riuscita")}</strong><p>{message(error)}</p></div>}
+          </>}
         </section>}
         {repository ? (
           <div className="repository-workspace" hidden={showOpen}>

@@ -9,6 +9,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 after(() => server.close());
 
+test('clone destination name handles HTTPS, SSH, local paths and suffixes', async () => {
+  const { cloneName } = await server.ssrLoadModule('/src/CloneForm.tsx');
+  for (const url of ['https://example.test/team/project.git', 'git@example.test:team/project.git', 'ssh://git@example.test/team/project.git', '/tmp/project.git/', 'https://example.test/project.git?token=opaque']) {
+    assert.equal(cloneName(url), 'project');
+  }
+  assert.equal(cloneName(''), '');
+});
+
 // Load the actual TSX components with the project's existing Vite transformer.
 test('unavailable actions expose a disabled button and a focusable WIP trigger', async () => {
   const { WipButton } = await server.ssrLoadModule('/src/WorkspaceControls.tsx');

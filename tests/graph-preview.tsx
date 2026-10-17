@@ -37,6 +37,12 @@ Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true }
 mockIPC(async (command, args) => {
   const values = args as { path?: string | null; limit?: number; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
   const key = values.path ?? "";
+  if (command === "select_clone_directory") return "/fixture";
+  if (command === "clone_repository") {
+    if (values.url?.includes("fail")) throw "Clonazione non riuscita.";
+    const path = `${values.parent}/${values.name}`;
+    return { name: values.name, path, gitDir: `${path}/.git`, branch: "main", head: sha(4), bare: false };
+  }
   if (command === "repository_branch") {
     const names = fixtureBranches.get(key) ?? ["main", "feature/login"];
     if (values.action === "create" || values.action === "rename") {
