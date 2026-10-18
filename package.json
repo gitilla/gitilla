@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test src/graph.test.mjs src/filetree.test.mjs src/diff.test.mjs src/syntax.test.mjs src/selection.test.mjs src/workspace.test.mjs src/repositorySession.test.mjs src/gitAccounts.test.mjs src/repositoryLayout.test.mjs src/commitAvatars.test.mjs",
+    "test": "node --experimental-strip-types --test src/graph.test.mjs src/filetree.test.mjs src/diff.test.mjs src/syntax.test.mjs src/selection.test.mjs src/workspace.test.mjs src/repositorySession.test.mjs src/gitAccounts.test.mjs src/repositoryLayout.test.mjs src/commitAvatars.test.mjs src/relativeTime.test.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",

@@ -1,0 +1,7 @@
+.command-palette { width: min(560px, calc(100vw - 40px)); margin-top: 12vh; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text); font-size: 13px; }
+.command-palette::backdrop { background: #0c101966; }
+.command-palette input { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; outline: none; }
+.command-palette ul { max-height: 50dvh; overflow: auto; margin: 0; padding: 4px 0; list-style: none; }
+.command-palette li { padding: 6px 12px; cursor: pointer; }
+.command-palette li[aria-selected="true"] { background: var(--selected); }
+.command-palette p { margin: 0; padding: 10px 12px; color: var(--muted); }

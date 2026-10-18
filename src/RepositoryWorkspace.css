@@ -102,6 +102,18 @@
   .sidebar-open .repository-resizer { left: calc(var(--rail-width, 56px) + clamp(200px, var(--repository-size), 70%)); }
 }
 @keyframes sidebar-enter { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+
+.commit-panel-toggle[aria-expanded="true"] { color: var(--accent); }
+/* commit-in-menu: the commit panel and the repository sidebar share the slot next to the rail, one at a time (VS Code activity bar). */
+.repository-content.commit-in-menu { grid-template-columns: var(--rail-width, 56px) minmax(0, 1fr); }
+/* Both views share one width (--details-size) so switching between them keeps the same space. */
+.repository-content.commit-in-menu.sidebar-open, .repository-content.commit-in-menu.commit-open { grid-template-columns: var(--rail-width, 56px) clamp(var(--details-min-width, 180px), var(--details-size), 45%) 6px minmax(0, 1fr); }
+.commit-in-menu.sidebar-collapsed > .repository-sidebar, .commit-in-menu.sidebar-collapsed > .repository-resizer { display: none; }
+.commit-in-menu.sidebar-open > .repository-sidebar { position: static; width: auto; box-shadow: none; animation: none; border-right: 0; }
+.commit-in-menu.sidebar-open > .repository-resizer { position: relative; left: auto; width: auto; } /* relative, not static: the resizer's ::after hover layer must stay inside it. */
+.commit-in-menu > .workspace-worktree, .commit-in-menu > .commit-details-panel { order: 1; }
+.commit-in-menu > .details-resizer { order: 2; }
+.commit-in-menu > .workspace-center { order: 3; } /* shortcut: Tab order stays DOM order, so the commit panel is reached after the graph; move the JSX if that matters. */
 @media (hover: none) { .graph-visibility-toggle { opacity: 1; } }
 
 .git-actions-toolbar { flex-wrap: nowrap; }
@@ -130,3 +142,8 @@
 .reference-row > .sidebar-row { flex: 1; min-width: 0; }
 .repository-account-feedback { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--panel); color: var(--green); font-size: 12px; }
 .repository-account-feedback.account-error { color: var(--red); }
+.sync-count { margin-left: 2px; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pull-trigger .sync-count { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+.status-sync { font-variant-numeric: tabular-nums; }
+button.status-path { padding: 0; border: 0; background: transparent; color: inherit; font-weight: 400; cursor: copy; }
+button.status-path:hover { color: var(--text); }

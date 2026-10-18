@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import Skeleton from "./Skeleton";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
@@ -29,7 +30,7 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
     buttons[next]?.focus();
   }}>
     <summary><Icon name="chevron-down" size={12} />{t("STASHES")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("Nascondi tutti gli stash") : t("Mostra tutti gli stash")} onToggle={onToggleStashes} />}</summary>
-    {loading && <p className="sidebar-empty" role="status">{t("Caricamento stash…")}</p>}
+    {loading && <Skeleton rows={2} label={t("Caricamento stash…")} />}
     {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("Riprova")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("Nessuno stash")}</p>}
     {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className="stash-entry" key={stash.id} onContextMenu={(event) => {
       event.preventDefault(); event.currentTarget.open = true;

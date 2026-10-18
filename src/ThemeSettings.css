@@ -32,5 +32,6 @@
 .editor-settings label { display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: 20px; padding: 18px 0; margin: 0; border-bottom: 1px solid var(--divider); cursor: pointer; }
 .editor-settings label:first-child { padding-top: 0; }.editor-settings label > span { display: grid; gap: 7px; }.editor-settings strong { font-size: 13px; font-weight: 500; }.editor-settings small { font-size: 12px; line-height: 1.5; color: var(--muted); }
 .editor-settings input { flex: none; justify-self: end; width: 16px; height: 16px; min-width: 16px; padding: 0; margin: 0; accent-color: var(--accent); }
+.layout-settings { margin-top: 24px; }
 .settings-content .git-account-settings { border: 0; margin: 0; padding: 0; }.settings-content .git-account-settings-heading h3 { font-size: 19px; }
 @media (max-width: 640px) { .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }.settings-navigation { flex-direction: row; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--divider); }.settings-navigation button { padding: 8px; font-size: 12px; }.settings-content { padding: 20px; } }

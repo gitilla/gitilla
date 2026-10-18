@@ -2,7 +2,7 @@ export type Repository = { name: string; path: string; gitDir: string; branch: s
 export type RepositoryTab = { repository: Repository; revision: number };
 export type RepositoryTabsState = { tabs: RepositoryTab[]; activePath: string | null };
 export type SavedRepositorySession = { paths: string[]; activePath: string | null };
-export type RecentRepository = { name: string; path: string };
+export type RecentRepository = { name: string; path: string; branch?: string | null; openedAt?: number };
 const validPath = (value: unknown): value is string => typeof value === "string" && !!value.trim();
 
 export function readRepositorySession(raw: string | null, legacyPath: string | null): SavedRepositorySession {
@@ -17,7 +17,7 @@ export function readRepositorySession(raw: string | null, legacyPath: string | n
 export function readRecentRepositories(raw: string | null, legacyPath: string | null): RecentRepository[] {
   let saved: unknown;
   try { saved = JSON.parse(raw ?? "null"); } catch { /* Keep opening available with invalid saved history. */ }
-  const entries: RecentRepository[] = Array.isArray(saved) ? saved.filter((entry) => validPath(entry?.path)).map((entry) => ({ path: entry.path, name: typeof entry.name === "string" && entry.name.trim() ? entry.name : entry.path.split(/[\\/]/).filter(Boolean).pop() ?? entry.path })) : [];
+  const entries: RecentRepository[] = Array.isArray(saved) ? saved.filter((entry) => validPath(entry?.path)).map((entry) => ({ path: entry.path, name: typeof entry.name === "string" && entry.name.trim() ? entry.name : entry.path.split(/[\\/]/).filter(Boolean).pop() ?? entry.path, ...(typeof entry.branch === "string" ? { branch: entry.branch } : {}), ...(typeof entry.openedAt === "number" ? { openedAt: entry.openedAt } : {}) })) : [];
   if (!Array.isArray(saved) && validPath(legacyPath) && !entries.some((entry) => entry.path === legacyPath)) entries.push({ path: legacyPath, name: legacyPath.split(/[\\/]/).filter(Boolean).pop() ?? legacyPath });
   return entries.filter((entry, index) => entries.findIndex((other) => other.path === entry.path) === index).slice(0, 20);
 }
@@ -33,7 +33,9 @@ export function loadRepositoryPreferences() {
 }
 
 export function rememberRepository(recent: RecentRepository[], repository: RecentRepository): RecentRepository[] {
-  return [{ path: repository.path, name: repository.name }, ...recent.filter((entry) => entry.path !== repository.path)].slice(0, 20);
+  const previous = recent.find((entry) => entry.path === repository.path);
+  const branch = repository.branch === undefined ? previous?.branch : repository.branch;
+  return [{ path: repository.path, name: repository.name, ...(branch ? { branch } : {}), openedAt: Date.now() }, ...recent.filter((entry) => entry.path !== repository.path)].slice(0, 20);
 }
 
 export function activateRepositoryTab(state: RepositoryTabsState, path: string): RepositoryTabsState {

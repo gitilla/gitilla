@@ -8,14 +8,19 @@ export const themes = [
   { id: "tokyo-night", name: "Tokyo Night", mode: "dark", bg: "#1a1b26", panel: "#16161e", raised: "#24283b", border: "#414868", text: "#c0caf5", muted: "#9aa5ce", accent: "#7aa2f7", purple: "#bb9af7", blue: "#7aa2f7", red: "#f7768e", green: "#9ece6a", yellow: "#e0af68", cyan: "#7dcfff", orange: "#ff9e64" },
 ] as const;
 export type ThemeId = typeof themes[number]["id"];
-export function resolveTheme(value: string | null): ThemeId {
+/** "system" follows the OS appearance: GitHub Light or Gitilla. */
+export type ThemePreference = ThemeId | "system";
+export const systemDarkQuery = "(prefers-color-scheme: dark)";
+export function resolveTheme(value: string | null): ThemePreference {
+  if (value === "system") return value;
   return themes.find((theme) => theme.id === value)?.id ?? "gitilla";
 }
-export function savedTheme(): ThemeId {
+export function savedTheme(): ThemePreference {
   try { return resolveTheme(localStorage.getItem("gitilla.theme")); }
   catch { return "gitilla"; }
 }
-export function applyTheme(id: ThemeId) {
+export function applyTheme(preference: ThemePreference) {
+  const id = preference !== "system" ? preference : typeof matchMedia === "function" && !matchMedia(systemDarkQuery).matches ? "github-light" : "gitilla";
   const theme = themes.find((theme) => theme.id === id)!;
   document.documentElement.dataset.theme = theme.id;
   document.documentElement.style.colorScheme = theme.mode;

@@ -119,3 +119,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .session-warning p { margin: 4px 0 8px; white-space: pre-wrap; color: var(--muted); }
 .session-warning > button { align-self: flex-start; }
 @media (hover: none) { .repository-tab-item .close-repository-tab { opacity: 1; } }
+.open-panel-dropping { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 8px; }
+.recent-repository small.recent-repository-meta { margin-top: 2px; }
+.recent-repository-meta em { color: var(--accent); font-style: normal; }
+.empty-state > .icon { color: var(--muted); }

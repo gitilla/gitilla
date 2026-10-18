@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
 import { LanguageSelector, useI18n } from "./i18n";
-import { themes, type ThemeId } from "./themes";
+import { themes, type ThemePreference } from "./themes";
 import type { EditorPreferences } from "./editorPreferences";
+import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { Icon } from "./WorkspaceControls";
 import "./ThemeSettings.css";
 
@@ -15,9 +16,15 @@ const settingsSections = [
   { id: "accounts", label: "Account Git", icon: "user-round" },
 ] as const;
 
-export function ThemeChoices({ selected, onChange }: { selected: ThemeId; onChange: (id: ThemeId) => void }) {
+export function ThemeChoices({ selected, onChange }: { selected: ThemePreference; onChange: (id: ThemePreference) => void }) {
   const { t } = useI18n();
+  const light = themes.find((theme) => theme.id === "github-light")!, dark = themes[0];
   return <fieldset className="theme-choices"><legend>{t("Tema dell’app")}</legend><p>{t("Il tema si applica subito e viene ricordato su questo dispositivo.")}</p><div className="theme-grid">
+    <label className={`theme-choice${selected === "system" ? " theme-selected" : ""}`}>
+      <input type="radio" name="app-theme" value="system" checked={selected === "system"} onChange={() => onChange("system")} />
+      <span className="theme-preview" aria-hidden="true" style={{ background: `linear-gradient(135deg, ${light.bg} 50%, ${dark.bg} 50%)`, color: dark.text, "--preview-panel": dark.panel } as CSSProperties}><span className="theme-preview-sidebar" /><span className="theme-preview-code"><i style={{ background: dark.purple }} /><i style={{ background: dark.green }} /><i style={{ background: light.blue }} /><i style={{ background: light.red }} /></span></span>
+      <span className="theme-choice-name">{t("Automatico")}<small>{t("Segue il sistema")}</small></span>
+    </label>
     {themes.map((theme) => <label className={`theme-choice${selected === theme.id ? " theme-selected" : ""}`} key={theme.id}>
       <input type="radio" name="app-theme" value={theme.id} checked={selected === theme.id} onChange={() => onChange(theme.id)} />
       <span className="theme-preview" aria-hidden="true" style={{ background: theme.bg, color: theme.text, "--preview-panel": theme.panel } as CSSProperties}><span className="theme-preview-sidebar" /><span className="theme-preview-code"><i style={{ background: theme.purple }} /><i style={{ background: theme.green }} /><i style={{ background: theme.blue }} /><i style={{ background: theme.red }} /></span></span>
@@ -26,7 +33,7 @@ export function ThemeChoices({ selected, onChange }: { selected: ThemeId; onChan
   </div></fieldset>;
 }
 
-export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, initialSection = "general" }: { open: boolean; onClose: () => void; selected: ThemeId; onChange: (id: ThemeId) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; initialSection?: SettingsSection }) {
+export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, panelPreferences = defaultPanelPreferences, onPanelPreferencesChange = () => {}, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, initialSection = "general" }: { open: boolean; onClose: () => void; selected: ThemePreference; onChange: (id: ThemePreference) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; panelPreferences?: PanelPreferences; onPanelPreferencesChange?: (value: PanelPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; initialSection?: SettingsSection }) {
   const { t } = useI18n();
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -52,8 +59,8 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
         setSection(settingsSections[next].id); tabs[next]?.focus();
       }}>{settingsSections.map((item) => <button type="button" key={item.id} id={`settings-tab-${item.id}`} role="tab" aria-selected={section === item.id} aria-controls="settings-section-panel" tabIndex={section === item.id ? 0 : -1} onClick={() => setSection(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}</nav>
       <section className="settings-content" id="settings-section-panel" role="tabpanel" aria-labelledby={`settings-tab-${section}`} tabIndex={0}>
-        {section === "general" && <><div className="settings-page-heading"><h3>{t("Generali")}</h3><p>{t("Preferenze dell’app su questo dispositivo.")}</p></div><fieldset className="language-settings"><legend>{t("Lingua dell’app")}</legend><LanguageSelector /></fieldset></>}
-        {section === "appearance" && <><div className="settings-page-heading"><h3>{t("Aspetto")}</h3><p>{t("Scegli i colori dell’interfaccia.")}</p></div><ThemeChoices selected={selected} onChange={onChange} /></>}
+        {section === "general" && <><div className="settings-page-heading"><h3>{t("Generali")}</h3><p>{t("Preferenze dell’app su questo dispositivo.")}</p></div><fieldset className="language-settings"><legend>{t("Lingua dell’app")}</legend><LanguageSelector /></fieldset><div className="editor-settings layout-settings"><label><span><strong>{t("Pannello commit come voce del menu")}</strong><small>{t("Sposta il pannello commit e staging accanto al menu laterale e lo apre e ripiega dalla sua voce nel menu.")}</small></span><input type="checkbox" checked={panelPreferences.commitPanelInMenu} onChange={(event) => onPanelPreferencesChange({ ...panelPreferences, commitPanelInMenu: event.target.checked })} /></label></div></>}
+        {section === "appearance" && <><div className="settings-page-heading"><h3>{t("Aspetto")}</h3><p>{t("Scegli i colori dell’interfaccia.")}</p></div><ThemeChoices selected={selected} onChange={onChange} /><div className="editor-settings layout-settings"><label><span><strong>{t("Grafo compatto")}</strong><small>{t("Righe più basse nel grafo dei commit, per vederne di più.")}</small></span><input type="checkbox" checked={panelPreferences.compactGraph} onChange={(event) => onPanelPreferencesChange({ ...panelPreferences, compactGraph: event.target.checked })} /></label></div></>}
         {section === "editor" && <><div className="settings-page-heading"><h3>{t("Editor e diff")}</h3><p>{t("Personalizza la lettura del codice e delle modifiche.")}</p></div><div className="editor-settings"><label><span><strong>{t("Syntax highlighting")}</strong><small>{t("Distingue gli elementi del codice con colori diversi.")}</small></span><input type="checkbox" checked={editorPreferences.syntaxHighlighting} onChange={(event) => onEditorPreferencesChange({ ...editorPreferences, syntaxHighlighting: event.target.checked })} /></label><label><span><strong>{t("Numeri di riga")}</strong><small>{t("Mostra i riferimenti alle righe nel codice e nei diff.")}</small></span><input type="checkbox" checked={editorPreferences.lineNumbers} onChange={(event) => onEditorPreferencesChange({ ...editorPreferences, lineNumbers: event.target.checked })} /></label></div></>}
         {section === "accounts" && <GitAccountSettings accounts={gitAccounts} onChange={onGitAccountsChange} current={currentGitAccount} />}
       </section>

@@ -1,4 +1,6 @@
 import { useI18n } from "./i18n";
+import Skeleton from "./Skeleton";
+import { showToast } from "./Toasts";
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { buildFileTree, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
@@ -92,7 +94,6 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [mutating, setMutating] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
   const [composerSize, setComposerSize] = useLayoutValue("composerSize");
   const [descriptionOpen] = useLayoutSection("commit:description", false);
   const [split, setSplit] = useLayoutValue("split");
@@ -103,11 +104,6 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const changes = snapshot?.path === repositoryPath ? snapshot.changes : null;
   const prepareMotion = useFileMotion(panel, changes);
   useEffect(() => { if (changes) onChanges(changes); }, [changes, onChanges]);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 2400);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   useEffect(() => {
     if (operation.current) return;
@@ -131,27 +127,38 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     operation.current = true;
     onBusyChange(true);
     ++request.current;
-    setMutating(true); setActionError(""); setNotice("");
+    setMutating(true); setActionError("");
     try {
       const result = await invoke<WorktreeChanges>("repository_stage", { path: repositoryPath, paths, action: group === "staged" ? "unstage" : "stage" });
       prepareMotion(paths ?? changes[group].map((file) => file.path), group);
       setSnapshot({ path: repositoryPath, changes: result });
       setSelection((current) => reconcileSelection(current, result, true));
-      setNotice(group === "staged" ? "Unstage completato." : "Stage completato.");
+      showToast({ text: group === "staged" ? "Unstage completato." : "Stage completato." });
     } catch (cause) { setActionError(String(cause)); }
     finally { operation.current = false; onBusyChange(false); setMutating(false); onRefresh(); }
   }
 
-  async function createCommit(summary: string, description: string, amendHead: string | null) {
+  async function undoCommit(id: string) {
+    if (operation.current) { showToast({ text: t("Attendi la fine dell’operazione in corso e riprova."), error: true }); return; }
+    operation.current = true; onBusyChange(true); ++request.current;
+    try {
+      await invoke("repository_branch", { path: repositoryPath, action: "undo-commit", kind: "commit", name: id, newName: "" });
+      showToast({ text: t("Commit annullato: le modifiche sono di nuovo in stage") });
+    } catch (cause) { showToast({ text: String(cause), error: true }); }
+    finally { operation.current = false; onBusyChange(false); onRefresh(); }
+  }
+
+  async function createCommit(summary: string, description: string, amendHead: string | null, stageAll = false) {
     if (operation.current || busy || error || !changes) throw new Error("Attendi l’aggiornamento del repository e riprova.");
     operation.current = true;
     onBusyChange(true);
     ++request.current;
-    setCommitting(true); setActionError(""); setNotice("");
+    setCommitting(true); setActionError("");
     try {
+      if (stageAll) await invoke<WorktreeChanges>("repository_stage", { path: repositoryPath, paths: null, action: "stage" });
       const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description, amendHead });
       setSelection(null);
-      setNotice(t("Commit creato · {id}", { id: result.id.slice(0, 8) }));
+      showToast({ text: t("Commit creato · {id}", { id: result.id.slice(0, 8) }), action: amendHead ? undefined : { label: "Annulla commit", run: () => void undoCommit(result.id) } });
     } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }
   }
 
@@ -184,7 +191,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     setStashMenu(null); menu.trigger.focus(); setActionError("");
     try {
       await runFileAction(repositoryPath, menu.paths, action);
-      if (action === "copy") setNotice(t("Percorso copiato"));
+      if (action === "copy") showToast({ text: t("Percorso copiato") });
     } catch (cause) { setActionError(`${t(action === "copy" ? "Impossibile copiare il percorso" : "Impossibile mostrare il file nel Finder")}: ${String(cause)}`); }
   }
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
@@ -246,7 +253,6 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     {!changes?.bare && <div className="file-list-toolbar">{selection && selection.group !== "conflicts" && <button className="stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} title={t("Stash dei file selezionati")}><Icon name="archive" size={14} />{t("Stash {count}", { count: selection.paths?.length ?? 1 })}</button>}<button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("Ordina percorsi {direction}", { direction: descending ? t("in ordine crescente") : t("in ordine decrescente") })} title={descending ? t("Ordine decrescente") : t("Ordine crescente")}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label={t("Vista file")}><button aria-pressed={!tree} onClick={() => setTree(false)}>{t("List")}</button><button aria-pressed={tree} onClick={() => setTree(true)}>{t("Tree")}</button></div></div>}
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("Elenco non aggiornato") : t("Impossibile leggere le modifiche")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("Operazione non riuscita")}</strong><p>{message(actionError)}</p></div>}
-    {notice && <div className="operation-toast" role="status">{message(notice)}</div>}
     {changes?.bare ? <p className="files-empty files-message">{t("Un repository bare non ha una directory di lavoro.")}</p> : changes ? <>
       {total === 0 && <p className="clean-worktree"><span className="success-dot" /> {" "}{t("Directory di lavoro pulita")}</p>}
       <div className="file-groups" style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
@@ -269,10 +275,10 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
         <FileGroup key={`staged-${conflict}`} group="staged" title={conflict ? t("File risolti · in stage") : t("Staged changes")} files={changes.staged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />
         {conflict && changes.unstaged.length > 0 && <FileGroup key="unstaged-other" group="unstaged" title={t("Altre modifiche non in stage")} files={changes.unstaged} tree={tree} descending={descending} defaultOpen={false} selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
       </div>
-    </> : <p className="files-empty files-message">{busy ? t("Caricamento elenco file…") : t("Premi aggiorna per riprovare.")}</p>}
+    </> : busy ? <Skeleton rows={5} label={t("Caricamento elenco file…")} /> : <p className="files-empty files-message">{t("Premi aggiorna per riprovare.")}</p>}
     {!changes?.bare && <div className="staging-hint">{t("Select files ·")}{" "}<kbd>S</kbd> stage · <kbd>U</kbd> unstage</div>}
     {!changes?.bare && <ResizeHandle className="commit-composer-resizer" hidden={!descriptionOpen} label={t("Altezza riquadro commit e stash")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
-    {!changes?.bare && <CommitForm repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
+    {!changes?.bare && <CommitForm unstaged={changes?.unstaged.length ?? 0} repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
     <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? t("Stato non aggiornato") : !changes ? t("Verifica repository…") : changes.bare ? t("Bare repository") : conflict ? t("{count} conflitti da risolvere", { count: changes.conflicts.length }) : t("No merge conflicts")}</span></div>
   </aside>;
 }

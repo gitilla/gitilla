@@ -1,4 +1,4 @@
-.keyboard-help-trigger { padding: 2px 8px; font-size: 21px; border: 0; background: transparent; color: var(--muted); }
+.keyboard-help-trigger { display: inline-flex; padding: 6px 8px; border: 0; background: transparent; color: var(--muted); }
 .keyboard-help { max-width: 660px; width: calc(100vw - 40px); max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid var(--muted); background: var(--panel); color: var(--text); border-radius: 5px; font-size: 12px; }
 .keyboard-help::backdrop { background: #0c1019b8; }
 .keyboard-help header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }

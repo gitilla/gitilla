@@ -55,6 +55,22 @@ test('workspace keeps history visible and opens no diff before selecting a file'
   assert.doesNotMatch(html, /push-dialog/);
 });
 
+test('commit panel becomes a menu entry only when the layout preference asks for it', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const props = { repositoryPath: '/example/project', repositoryName: 'project', initialBranch: 'main', gitDir: '/example/project/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} };
+  const plain = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
+  assert.doesNotMatch(plain, /commit-panel-toggle/);
+  assert.doesNotMatch(plain, /commit-collapsed/);
+  assert.match(plain, /class="workspace-worktree"/);
+  const menu = renderToStaticMarkup(createElement(RepositoryWorkspace, { ...props, commitPanelInMenu: true }));
+  assert.match(menu, /commit-panel-toggle[^>]*aria-expanded="true"/);
+  assert.doesNotMatch(menu, /commit-collapsed/);
+  // The commit panel takes the sidebar slot, so the repository view is closed while it is open.
+  assert.match(menu, /class="repository-content sidebar-collapsed commit-in-menu commit-open"/);
+  assert.match(menu, /sidebar-toggle[^>]*aria-expanded="false"/);
+  assert.match(menu, /class="workspace-worktree"/);
+});
+
 test('pull menu exposes localized actions and distinct default controls', async () => {
   const { PullMenu, readPullMode, pullModes } = await server.ssrLoadModule('/src/PullButton.tsx');
   assert.deepEqual(pullModes.map(mode => mode.id), ['merge', 'ff-only', 'rebase']);
@@ -319,11 +335,14 @@ test('theme choices expose seven palettes and apply all colors including light m
       }
       assert.equal(values.get('--on-accent'), theme.mode === 'light' ? '#ffffff' : theme.bg);
       const html = renderToStaticMarkup(createElement(ThemeChoices, { selected: theme.id, onChange() {} }));
-      assert.equal((html.match(/type="radio"/g) ?? []).length, 7);
+      assert.equal((html.match(/type="radio"/g) ?? []).length, 8);
       assert.equal((html.match(/checked=""/g) ?? []).length, 1);
       assert(html.includes(theme.name));
       assert.match(html, /name="app-theme"/);
     }
+    assert.equal(resolveTheme('system'), 'system');
+    applyTheme('system');
+    assert.equal(root.dataset.theme, 'gitilla');
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { throw new Error('blocked'); } } });
     assert.equal(savedTheme(), 'gitilla');
   } finally {

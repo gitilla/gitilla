@@ -11,7 +11,7 @@ export function configuredDestination(info: PushInfo) {
     ? { remote: info.defaultRemote, branch: info.upstreamBranch } : null;
 }
 
-export default function PushButton({ repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange, operation, busy, onBusyChange }: { repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
+export default function PushButton({ count, repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t, message: localizeMessage } = useI18n();
   const pushId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -86,7 +86,7 @@ export default function PushButton({ repositoryPath, refreshRevision, onRefresh,
 
   return <div className="push-control">
     {!setupOpen && <>
-      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? t("Push verso {remote}/{branch}", { remote: destination.remote, branch: destination.branch }) : t("Scegli la destinazione del push")} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span></button>
+      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? t("Push verso {remote}/{branch}", { remote: destination.remote, branch: destination.branch }) : t("Scegli la destinazione del push")} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span>{!pending && !!count && <span className="sync-count" aria-label={t("{count} commit da inviare", { count })}>{count}</span>}</button>
       <button type="button" className="icon-button push-options" aria-label={t("Destinazione push")} title={t("Scegli remote e branch")} disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls={`${pushId}-setup`} onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     </>}
     {pending && <span className="sr-only" role="status">{t("Push in corso…")}</span>}

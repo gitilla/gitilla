@@ -4,19 +4,24 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
 import ThemeSettings, { type SettingsSection } from "./ThemeSettings";
-import { applyTheme, savedTheme } from "./themes";
+import { applyTheme, savedTheme, systemDarkQuery } from "./themes";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import Toasts from "./Toasts";
+import { formatRelativeTime } from "./relativeTime";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import CloneForm from "./CloneForm";
 import { Icon } from "./WorkspaceControls";
+import type { Command } from "./CommandPalette";
 
 import RepositoryTabs from "./RepositoryTabs";
 import { defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
+import { defaultPanelPreferences, readPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
 import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
 export type { Repository } from "./repositorySession";
 
 function App() {
-  const { t, message, language } = useI18n();
+  const { t, message, language, locale } = useI18n();
   const [theme, setTheme] = useState(savedTheme);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
@@ -37,9 +42,22 @@ function App() {
     try { localStorage.setItem("gitilla.editorPreferences", JSON.stringify(editorPreferences)); }
     catch { /* Editor settings also work without storage. */ }
   }, [editorPreferences]);
+  const [panelPreferences, setPanelPreferences] = useState<PanelPreferences>(() => {
+    try { return readPanelPreferences(localStorage.getItem("gitilla.panelPreferences")); }
+    catch { return defaultPanelPreferences; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("gitilla.panelPreferences", JSON.stringify(panelPreferences)); }
+    catch { /* Panel preference also works without storage. */ }
+  }, [panelPreferences]);
   useEffect(() => {
     applyTheme(theme);
     try { localStorage.setItem("gitilla.theme", theme); } catch { /* Theme selection works without storage. */ }
+    if (theme !== "system" || typeof matchMedia !== "function") return;
+    const query = matchMedia(systemDarkQuery);
+    const follow = () => applyTheme("system");
+    query.addEventListener("change", follow);
+    return () => query.removeEventListener("change", follow);
   }, [theme]);
   const desktop = isTauri();
   const [preferences] = useState(loadRepositoryPreferences);
@@ -51,6 +69,7 @@ function App() {
   const [cloning, setCloning] = useState(false);
   const [path, setPath] = useState(preferences.lastPath);
   const [openingBusy, setOpeningBusy] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const [error, setError] = useState("");
   const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
   const operations = useRef(new Set<string>());
@@ -141,9 +160,26 @@ function App() {
     finally { opening.current = false; setOpeningBusy(false); }
   }
 
+  const openDropped = useRef(openRepository);
+  openDropped.current = openRepository;
+  useEffect(() => {
+    if (!desktop || !showOpen) return;
+    let stop: (() => void) | undefined, active = true;
+    void getCurrentWebview().onDragDropEvent(({ payload }) => {
+      setDropping(payload.type === "over" || payload.type === "enter");
+      if (payload.type === "drop" && payload.paths[0]) { setCloning(false); void openDropped.current(false, payload.paths[0]); }
+    }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch(() => {});
+    return () => { active = false; stop?.(); setDropping(false); };
+  }, [desktop, showOpen]);
+
+  const paletteCommands: Command[] = [
+    ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
+    ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("Passa a {name}", { name: tab.repository.name }), disabled: busy, run: () => activate(tab.repository.path) })),
+  ];
+
   return (
     <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
-      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} />
+      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} />
       <header className="app-header">
         <span className="app-brand" title="Gitilla"><Icon name="git-fork" /><span className="sr-only">Gitilla</span></span>
         {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong>Gitilla</strong>}
@@ -153,15 +189,15 @@ function App() {
       </header>
       <main className={repository ? "has-repository" : undefined}>
         {restoreFailures.length > 0 && <aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside>}
-        {showOpen && <section className="open-panel" aria-labelledby="open-title" aria-busy={busy}>
+        {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
           <div className="eyebrow">{t("IL TUO CODICE, DA QUI")}</div>
           <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={!cloning} onClick={() => setCloning(false)}>{t("Apri")}</button><button disabled={busy} aria-pressed={cloning} onClick={() => setCloning(true)}>{t("Clona da URL")}</button></div>
           <h1 id="open-title">{t(cloning ? "Clona da URL" : "Apri un repository locale")}</h1>
           {restoring ? <p className="intro" role="status">{t("Ripristino dei repository aperti…")}</p> : cloning ? <CloneForm desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
-          {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("Repository recenti")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong><small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("Rimuovi {name} dai recenti", { name: entry.name })} title={t("Rimuovi {name} dai recenti", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
+          {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("Repository recenti")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong>{(entry.branch || entry.openedAt) && <small className="recent-repository-meta">{entry.branch && <em>{entry.branch}</em>}{entry.branch && entry.openedAt ? " · " : ""}{entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""}</small>}<small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("Rimuovi {name} dai recenti", { name: entry.name })} title={t("Rimuovi {name} dai recenti", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
           <p className="intro">{t("Scegli una cartella Git già presente sul tuo computer per iniziare.")}</p>
           <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>
-            <span aria-hidden="true">▱</span> {busy ? t("Apertura in corso…") : t("Sfoglia cartelle…")}
+            <Icon name="folder-open" /> {busy ? t("Apertura in corso…") : t("Sfoglia cartelle…")}
           </button>
           <div className="separator"><span>{t("oppure inserisci il percorso")}</span></div>
           <form onSubmit={(event) => { event.preventDefault(); void openRepository(false); }}>
@@ -172,17 +208,18 @@ function App() {
                 disabled={busy || !desktop} aria-describedby={error ? "open-error" : "path-hint"} />
               <button type="submit" disabled={busy || !desktop || !path.trim()}>{t("Apri")}</button>
             </div>
-            <p className="hint" id="path-hint">{t("La cartella verrà verificata prima dell’apertura.")}</p>
+            <p className="hint" id="path-hint">{t("La cartella verrà verificata prima dell’apertura.")} {desktop && t("Puoi anche trascinarla nella finestra.")}</p>
           </form>
           {!desktop && <p className="notice">{t("Apri Gitilla come applicazione desktop per accedere ai repository locali.")}</p>}
           {error && <div className="error" id="open-error" role="alert"><strong>{t("Apertura non riuscita")}</strong><p>{message(error)}</p></div>}
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
+          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
-        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>}
+        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><Icon name="git-fork" size={35} /><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>}
       </main>
+      <Toasts />
     </div>
   );
 }

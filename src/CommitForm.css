@@ -40,3 +40,11 @@
 .commit-form .generate-message, .commit-author-settings { opacity: .65; }
 .commit-author-settings:hover, .commit-author-settings:focus-within { opacity: 1; }
 .commit-ready-hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; }
+.commit-summary-field > span.commit-length-meter { left: 6px; right: 6px; bottom: 2px; height: 2px; border-radius: 1px; overflow: hidden; }
+.commit-length-meter i { display: block; height: 100%; background: var(--accent); transition: width 120ms ease; }
+.commit-length-meter i.long { background: var(--yellow); }
+.commit-length-meter i.over { background: var(--red); }
+.stage-all-commit { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 32px; margin-top: 6px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; }
+.stage-all-commit:hover:enabled { background: var(--hover); }
+.stage-all-commit:disabled { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .commit-length-meter i { transition: none; } }
