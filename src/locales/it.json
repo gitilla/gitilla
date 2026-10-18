@@ -245,7 +245,6 @@
   "TAGS": "TAG",
   "WORKTREES": "WORKTREE",
   "WIP": "In sviluppo",
-  "WIP · GK-083": "In sviluppo · GK-083",
   "Commit {count} staged file": "Commit di {count} file in stage",
   "Commit {count} staged files": "Commit di {count} file in stage",
   "Commit creato · {id}": "Commit creato · {id}",
@@ -1012,5 +1011,13 @@
   "Push": "Push",
   "Checkout del commit": "Checkout del commit",
   "Stage": "Stage",
-  "Unstage": "Unstage"
+  "Unstage": "Unstage",
+  "Fetch {remote}": "Fetch di {remote}",
+  "Aggiorna i branch remoti di tutti i remote senza modificare il branch corrente.": "Aggiorna i branch remoti di tutti i remote senza modificare il branch corrente.",
+  "Fetch completato da {remote}.": "Fetch completato da {remote}.",
+  "Fetch completato da tutti i remote.": "Fetch completato da tutti i remote.",
+  "Fetch non riuscito.\n{detail}": "Fetch non riuscito.\n{detail}",
+  "Nessun remote configurato. Aggiungi un remote al repository prima del fetch.": "Nessun remote configurato. Aggiungi un remote al repository prima del fetch.",
+  "Impossibile completare il fetch: {error}": "Impossibile completare il fetch: {error}",
+  "Impossibile eseguire il fetch: {error}": "Impossibile eseguire il fetch: {error}"
 }

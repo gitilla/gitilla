@@ -289,6 +289,58 @@ pub fn pull_branch(
     ))
 }
 
+/// Fetches one remote, or every configured remote when `remote` is `None`.
+/// Only remote-tracking refs and FETCH_HEAD change: branches, index and files stay untouched.
+pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let remotes: Vec<String> = read(root, &["remote"])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    if remotes.is_empty() {
+        return Err(
+            "Nessun remote configurato. Aggiungi un remote al repository prima del fetch.".into(),
+        );
+    }
+    if let Some(name) = remote {
+        if !remotes.iter().any(|r| r == name) {
+            return Err("Scegli un remote configurato nel repository.".into());
+        }
+    }
+    let mut urls = String::new();
+    for name in remotes
+        .iter()
+        .filter(|r| remote.is_none_or(|n| n == r.as_str()))
+    {
+        urls.push_str(&read(root, &["remote", "get-url", "--all", name])?);
+        urls.push('\n');
+    }
+    let mut command = git_command(root);
+    command.args(["fetch", "--recurse-submodules=no"]);
+    match remote {
+        Some(name) => command.args(["--", name]),
+        None => command.arg("--all"),
+    };
+    prepare_network_command(root, &mut command)?;
+    let output = crate::activity::output(root, &mut command)
+        .map_err(|e| format!("Impossibile eseguire il fetch: {e}"))?;
+    if output.status.success() {
+        return Ok(PullResult {
+            status: "completed".into(),
+            message: match remote {
+                Some(name) => format!("Fetch completato da {name}."),
+                None => "Fetch completato da tutti i remote.".into(),
+            },
+        });
+    }
+    let mut details = String::from_utf8_lossy(&output.stderr).into_owned();
+    for url in urls.lines().filter(|url| !url.is_empty()) {
+        details = details.replace(url, remote.unwrap_or("remote"));
+    }
+    Err(format!("Fetch non riuscito.\n{}", details.trim()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,6 +670,57 @@ mod tests {
         assert!(f.pull("merge").unwrap_err().contains("corso"));
     }
 
+    #[test]
+    fn fetch_updates_remote_refs_only_for_one_or_all_remotes() {
+        let f = Fixture::new();
+        let backup = f.root.join("backup repo");
+        f.run_at(
+            &f.root,
+            &[
+                "clone",
+                "--bare",
+                f.source.to_str().unwrap(),
+                backup.to_str().unwrap(),
+            ],
+        );
+        f.run(&["remote", "add", "backup", backup.to_str().unwrap()]);
+        let head = f.run(&["rev-parse", "HEAD"]);
+        fs::write(f.local.join("file.txt"), "dirty\n").unwrap();
+        let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+        let result = fetch_remotes(&f.local, Some("origin")).unwrap();
+        assert_eq!(result.message, "Fetch completato da origin.");
+        assert_eq!(f.run(&["rev-parse", "origin/main"]), remote_head);
+        assert!(
+            git(
+                &f.local,
+                &["rev-parse", "--verify", "--quiet", "backup/main"]
+            )
+            .unwrap()
+            .stdout
+            .is_empty()
+        );
+        assert!(fetch_remotes(&f.local, Some("missing")).is_err());
+        fetch_remotes(&f.local, None).unwrap();
+        assert_eq!(f.run(&["rev-parse", "backup/main"]), head);
+        // Fetch never moves the branch or touches local files.
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        assert_eq!(
+            fs::read_to_string(f.local.join("file.txt")).unwrap(),
+            "dirty\n"
+        );
+        assert!(!f.local.join("remote.txt").exists());
+        // Detached HEAD still fetches; a repository without remotes explains why it cannot.
+        f.run(&["checkout", "--detach"]);
+        fetch_remotes(&f.local, None).unwrap();
+        f.run(&["remote", "remove", "backup"]);
+        f.run(&["remote", "remove", "origin"]);
+        assert!(
+            fetch_remotes(&f.local, None)
+                .unwrap_err()
+                .contains("Nessun remote")
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn respects_custom_ssh_and_redacts_fetch_credentials() {
@@ -641,5 +744,8 @@ mod tests {
         assert!(error.contains("Permission denied"), "{error}");
         assert!(!error.contains("fake-secret"), "{error}");
         assert!(read_pull_info(&f.local).unwrap().upstream_remote.is_none());
+        let error = fetch_remotes(&f.local, None).unwrap_err();
+        assert!(error.contains("Permission denied"), "{error}");
+        assert!(!error.contains("fake-secret"), "{error}");
     }
 }

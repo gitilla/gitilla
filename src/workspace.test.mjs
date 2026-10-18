@@ -73,7 +73,7 @@ test('commit panel becomes a menu entry only when the layout preference asks for
 
 test('pull menu exposes localized actions and distinct default controls', async () => {
   const { PullMenu, readPullMode, pullModes } = await server.ssrLoadModule('/src/PullButton.tsx');
-  assert.deepEqual(pullModes.map(mode => mode.id), ['merge', 'ff-only', 'rebase']);
+  assert.deepEqual(pullModes.map(mode => mode.id), ['fetch-all', 'merge', 'ff-only', 'rebase']);
   for (const mode of pullModes) assert.equal(readPullMode(mode.id), mode.id);
   for (const value of [null, '', 'invalid', 'fetch']) assert.equal(readPullMode(value), 'merge');
   const actions = [], defaults = [];
@@ -83,11 +83,16 @@ test('pull menu exposes localized actions and distinct default controls', async 
   assert.match(html, /Pull \(solo fast-forward\)/);
   assert.match(html, /Pull \(rebase\)/);
   assert.match(html, /Imposta Pull \(solo fast-forward\) come predefinito \(attuale\)/);
-  assert.match(html, /disabled="" title="In sviluppo · GK-083"/);
-  assert.equal((html.match(/class="pull-default"/g) ?? []).length, 3);
+  assert.match(html, /Fetch di tutti i remote/);
+  assert.doesNotMatch(html, /disabled=""/);
+  assert.equal((html.match(/class="pull-default"/g) ?? []).length, 4);
   assert.equal((html.match(/class="pull-default-dot checked"/g) ?? []).length, 1);
   const disabled = renderToStaticMarkup(createElement(PullMenu, { ...props, disabled: true }));
-  assert.equal((disabled.match(/disabled=""/g) ?? []).length, 7);
+  assert.equal((disabled.match(/disabled=""/g) ?? []).length, 8);
+  // Without a pullable branch only Fetch All stays usable.
+  const detached = renderToStaticMarkup(createElement(PullMenu, { ...props, pullDisabled: true }));
+  assert.equal((detached.match(/disabled=""/g) ?? []).length, 6);
+  assert.match(detached, /role="menuitem" title="Aggiorna i branch remoti[^"]*"><span>Fetch di tutti i remote/);
 });
 
 test('direct push requires a configured destination on the selected remote', async () => {

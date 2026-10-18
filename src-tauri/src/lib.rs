@@ -370,6 +370,18 @@ async fn repository_pull(
 }
 
 #[tauri::command]
+async fn repository_fetch(
+    path: String,
+    remote: Option<String>,
+) -> Result<pull::PullResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pull::fetch_remotes(std::path::Path::new(&path), remote.as_deref())
+    })
+    .await
+    .map_err(|error| format!("Impossibile completare il fetch: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
     tauri::async_runtime::spawn_blocking(move || push::read_push_info(std::path::Path::new(&path)))
         .await
@@ -645,6 +657,7 @@ pub fn run() {
             repository_pull_info,
             repository_configure_pull_upstream,
             repository_pull,
+            repository_fetch,
             repository_push_info,
             repository_sync_status,
             repository_push,

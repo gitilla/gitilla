@@ -143,6 +143,15 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     } catch (error) { showToast({ text: String(error), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
+  async function fetchRemotes(remote: string | null) {
+    if (operation.current || mutating) return;
+    operation.current = true; setOperationBusy(true);
+    try {
+      const result = await invoke<{ message: string }>("repository_fetch", { path: repositoryPath, remote });
+      showToast({ text: message(result.message) });
+    } catch (error) { showToast({ text: message(String(error)), error: true }); }
+    finally { operation.current = false; setOperationBusy(false); onRefresh(); }
+  }
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? t("Detached HEAD") : initialBranch ?? t("No branch"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   useEffect(() => {
@@ -228,7 +237,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     event.preventDefault();
     const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
     const targets = branchTargets(`${kind}:${name}`);
+    const remote = kind === "remote" ? name.split("/")[0] : null;
     void Menu.new({ items: [
+      ...(remote ? [{ id: "fetch-remote", text: t("Fetch {remote}", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }] : []),
       { id: "merge-branch", text: t("Merge {source} in {branch}", { source: name, branch }), enabled: !!source && !mergeDisabled, action: () => openMerge(source!.ref) },
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("Non puoi eliminare il branch corrente") : targets.length > 1 ? t("Elimina {count} branch…", { count: targets.length }) : t("Elimina branch…"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
     ] }).then((menu) => menu.popup(new LogicalPosition(event.clientX, event.clientY))).catch((cause) => showToast({ text: String(cause), error: true }));
@@ -236,6 +247,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const commands: Command[] = [
     { id: "graph", label: t("Commit graph"), group: go, icon: "git-fork", shortcut: [modifierKey, "1"], run: focusGraph },
     { id: "worktree", label: t("Working directory"), group: go, icon: "square-pen", shortcut: [modifierKey, "2"], run: showWorktree },
+    { id: "fetch", label: t("Fetch All"), disabled: mutating, group: branchGroup, icon: "refresh-cw", run: () => void fetchRemotes(null) },
     { id: "pull", label: t("Pull"), disabled: mutating || bare, group: branchGroup, icon: "arrow-down-to-line", detail: sync?.behind ? t("{count} da ricevere", { count: sync.behind }) : undefined, run: click(".pull-trigger") },
     { id: "push", label: t("Push"), disabled: mutating || bare, group: branchGroup, icon: "arrow-up-from-line", detail: sync?.ahead ? t("{count} da inviare", { count: sync.ahead }) : undefined, run: click(".push-trigger") },
     { id: "branch", label: t("Crea branch"), group: branchGroup, icon: "git-branch", disabled: mutating || bare, run: () => setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" }) },
@@ -277,7 +289,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       <button type="button" className="palette-trigger" onClick={() => window.dispatchEvent(new CustomEvent(paletteEvent))} title={t("Apri la palette dei comandi")}><Icon name="search" size={14} /><span>{t("Cerca o esegui un comando")}</span><kbd>{modifierKey === "⌘" ? "⌘P" : "Ctrl P"}</kbd></button>
       <div className="git-actions">
         <div className={`sync-group${syncState}`} title={sync ? t("{ahead} commit da inviare · {behind} da ricevere", sync) : t("Nessun upstream")}>
-          <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
+          <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} onFetch={() => fetchRemotes(null)} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
         </div>
         {stash.toolbar}
         <GitAccountSelector accounts={gitAccounts} current={gitAccount} disabled={mutating || commitOperation.active} onSelect={(id) => void selectGitAccount(id)} onSettings={() => onSettings?.("accounts")} />
