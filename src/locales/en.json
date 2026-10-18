@@ -36,6 +36,7 @@
   "Chiudi errore push": "Dismiss push error",
   "Torna al grafo": "Return to the graph",
   "Chiudi il diff e torna all’elenco file": "Close the diff and return to the file list",
+  "Annulla la selezione dei commit": "Clear the commit selection",
   "Chiudi notifica pull": "Dismiss pull notification",
   "Chiudi notifica push": "Dismiss push notification",
   "Chiudi scorciatoie": "Close keyboard shortcuts",

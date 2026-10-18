@@ -125,6 +125,11 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         requestAnimationFrame(() => row?.focus({ preventScroll: true }));
         return;
       }
+      if (key === "escape" && selectedCommit) {
+        event.preventDefault(); setSelectedCommit(null); setCommitFile(null); setSelection(null);
+        requestAnimationFrame(() => root.querySelector<HTMLElement>(".graph-scroll")?.focus({ preventScroll: true }));
+        return;
+      }
       const files = () => Array.from(root.querySelectorAll<HTMLButtonElement>(".changed-file")).filter((row) => row.offsetParent !== null);
       const openFile = (row: HTMLButtonElement | undefined) => {
         if (!row) return;
