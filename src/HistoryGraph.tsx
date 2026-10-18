@@ -291,7 +291,7 @@ export function CommitGraph({ active = true, history, selected, worktreeSelected
   useEffect(() => {
     const index = nodes.findIndex((node) => node.id === (selected ?? (wipSelected ? "work-in-progress" : null)));
     if (index >= 0 && (index < start + overscanRows || index >= end - overscanRows)) revealRow(index);
-  }, [selected, wipSelected]);
+  }, [selected, wipSelected, nodes.length]);
   useLayoutEffect(() => {
     if (!pendingFocus.current) return;
     const button = graphScroll.current?.querySelector<HTMLButtonElement>(`tr[data-node="${CSS.escape(pendingFocus.current)}"] .commit-select`);
@@ -525,6 +525,10 @@ export default function HistoryGraph({ compact = false, onCheckoutCommit, onTag,
       .finally(() => { if (id === request.current) setBusy(false); });
     return () => { ++request.current; };
   }, [repositoryPath, limit, refreshRevision, onHistory, visibility.tags, visibility.stashes, visibility.hiddenBranches]);
+
+  useEffect(() => {
+    if (selected && history && !history.commits.some((commit) => commit.id === selected) && history.hasMore && !busy && limit < maxCommits) setLimit((value) => Math.min(value + 500, maxCommits));
+  }, [selected, history, busy, limit]);
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {

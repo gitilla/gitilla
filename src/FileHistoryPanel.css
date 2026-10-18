@@ -1,0 +1,34 @@
+.file-history-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); container-type: inline-size; }
+.file-history-heading { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.file-history-heading strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.file-history-context { margin: 0; padding: 6px 12px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+.file-history-body { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.file-history-revisions { width: 27%; min-width: 180px; max-width: 45%; overflow: auto; border-right: 1px solid var(--border); }
+.file-history-revisions ol { padding: 0; margin: 0; list-style: none; }
+.file-history-revisions button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 4px; width: 100%; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 10px 12px; background: transparent; }
+.file-history-revisions button[aria-current] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
+.file-history-revisions strong { font-size: 12px; overflow-wrap: anywhere; }
+.file-history-revisions span, .file-history-revisions small, .file-history-revisions p { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.file-history-revisions code { color: var(--accent); font-size: 11px; }
+.file-history-revisions p { padding: 12px; }
+.file-history-viewer { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.file-history-viewer > .diff-panel { flex: 1; }
+.file-history-revision { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 11px; flex-wrap: wrap; }
+.file-history-revision span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.file-history-revision button { font-size: 11px; }
+.blame-table th { padding: 4px 10px; color: var(--muted); text-align: left; font-size: 11px; font-weight: 400; border-bottom: 1px solid var(--border); }
+.blame-table .blame-attribution { width: 200px; min-width: 200px; background: var(--chrome); border-right: 1px solid var(--border); }
+.blame-attribution button { display: flex; gap: 8px; padding: 0 8px; width: 200px; height: 24px; border: 0; border-radius: 0; font-size: 11px; background: transparent; text-align: left; }
+.blame-attribution code { color: var(--accent); }
+.blame-attribution span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ .file-history-resizer { flex: 0 0 6px; }
+@container (max-width: 700px) {
+  .file-history-body { flex-direction: column; }
+  .file-history-revisions { width: 100% !important; min-width: 0; max-width: none; max-height: 30%; border-bottom: 1px solid var(--border); }
+  .file-history-resizer { display: none; }
+}
+.diff-fullscreen .workspace-center > .file-history-panel { position: absolute; inset: 0; }
+.diff-fullscreen .file-history-viewer > .diff-panel { position: relative; inset: auto; }
+.file-history-panel .diff-toolbar { flex-wrap: wrap; padding-block: 4px; gap: 6px; }
+
+.diff-fullscreen .file-history-heading { padding-left: 80px; }

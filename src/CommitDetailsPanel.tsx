@@ -19,7 +19,7 @@ export type CommitDetails = {
 };
 const statuses: Record<string, string> = { added: "Aggiunto", modified: "Modificato", deleted: "Eliminato", renamed: "Rinominato", copied: "Copiato", typechanged: "Tipo modificato" };
 
-export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, restoreDisabled = false }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; restoreDisabled?: boolean }) {
+export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean }) {
   const { t, locale } = useI18n();
   const [menu, setMenu] = useState<{ x: number; y: number; file: ChangedFile; trigger: HTMLButtonElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
     <div className="commit-files-heading"><Icon name="file" size={14} /><h3>{t("Files changed")}{" "}<span>({details.files.length})</span></h3></div>
     <div className="commit-files-scroll" role="region" aria-label={t("File modificati nel commit")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey) return;
-      if (onRestore && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+      if ((onRestore || onFileHistory) && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
         const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
         if (row) { event.preventDefault(); const bounds = row.getBoundingClientRect(); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: bounds.left, clientY: bounds.bottom })); }
         return;
@@ -61,19 +61,25 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       const row = event.currentTarget.querySelectorAll<HTMLButtonElement>(".changed-file")[next];
       row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "nearest" });
     }}>
-      {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={onRestore ? (event) => {
+      {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={onRestore || onFileHistory ? (event) => {
         event.preventDefault(); onFile(file.path);
-        setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 80)), file, trigger: event.currentTarget });
+        setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
       } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t(", da {path}", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path">{file.path}</span>{file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}</button></li>)}</ul> : <p className="files-empty">{t("Questo commit non modifica file rispetto alla base di confronto.")}</p>}
     </div>
-    {menu && onRestore && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("Azioni file")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
+    {menu && (onRestore || onFileHistory) && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("Azioni file")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); menu.trigger.focus(); setMenu(null); }
-    }}><button role="menuitem" disabled={restoreDisabled || menu.file.status === "deleted"} title={menu.file.status === "deleted" ? t("Il file è eliminato in questo commit.") : undefined} onClick={() => { onRestore(menu.file); menu.trigger.focus(); setMenu(null); }}>{t("Ripristina file da questo commit")}</button></div>}
+      if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        buttons[event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : nextItemIndex(index, buttons.length, event.key === "ArrowUp")]?.focus();
+      }
+    }}>{onFileHistory && ([['history', 'Cronologia'], ['blame', 'Blame']] as const).map(([view, label]) => <button key={view} role="menuitem" onClick={() => { onFileHistory(menu.file.path, view); setMenu(null); }}>{t(label)}</button>)}{onRestore && <button role="menuitem" disabled={restoreDisabled || menu.file.status === "deleted"} title={menu.file.status === "deleted" ? t("Il file è eliminato in questo commit.") : undefined} onClick={() => { onRestore(menu.file); menu.trigger.focus(); setMenu(null); }}>{t("Ripristina file da questo commit")}</button>}</div>}
   </>;
 }
 
-export default function CommitDetailsPanel({ repositoryPath, commitId, selectedPath, onFile, onWorktree, onCheckout, githubRepository, changes, operation, busy, onBusyChange, onRefresh }: { repositoryPath: string; commitId: string; selectedPath: string | null; onFile: (path: string) => void; onWorktree: () => void; onCheckout?: () => void; githubRepository?: string | null; changes: WorktreeChanges | null; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void }) {
+export default function CommitDetailsPanel({ onFileHistory, repositoryPath, commitId, selectedPath, onFile, onWorktree, onCheckout, githubRepository, changes, operation, busy, onBusyChange, onRefresh }: { onFileHistory?: (path: string, view: "history" | "blame") => void; repositoryPath: string; commitId: string; selectedPath: string | null; onFile: (path: string) => void; onWorktree: () => void; onCheckout?: () => void; githubRepository?: string | null; changes: WorktreeChanges | null; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void }) {
   const { t, message } = useI18n();
   const [restoreFile, setRestoreFile] = useState<ChangedFile | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -108,7 +114,7 @@ export default function CommitDetailsPanel({ repositoryPath, commitId, selectedP
     <header className="commit-details-heading"><Icon name="git-commit-horizontal" /><h2>{t("Commit details")}</h2><button className="icon-button" onClick={onWorktree} title={t("Torna alle modifiche locali")} aria-label={t("Torna alle modifiche locali")}><Icon name="x" /></button></header>
     {onCheckout && <button className="return-worktree" onClick={onCheckout}>{t("Checkout commit")}</button>}
     <button className="return-worktree" onClick={onWorktree}><Icon name="square-pen" size={14} />{t("Working directory")}</button>
-    {error ? <div className="error changes-error" role="alert"><strong>{t("Impossibile leggere il commit")}</strong><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("Riprova")}</button></div> : details ? <CommitDetailsContent details={details} selectedPath={selectedPath} onFile={onFile} githubRepository={githubRepository} onRestore={(file) => { setRestoreError(""); setRestoreFile(file); }} restoreDisabled={busy || !changes || changes.bare || changes.conflicts.length > 0} /> : <p className="files-empty" role="status">{t("Lettura dettagli e file del commit…")}</p>}
+    {error ? <div className="error changes-error" role="alert"><strong>{t("Impossibile leggere il commit")}</strong><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("Riprova")}</button></div> : details ? <CommitDetailsContent onFileHistory={onFileHistory} details={details} selectedPath={selectedPath} onFile={onFile} githubRepository={githubRepository} onRestore={(file) => { setRestoreError(""); setRestoreFile(file); }} restoreDisabled={busy || !changes || changes.bare || changes.conflicts.length > 0} /> : <p className="files-empty" role="status">{t("Lettura dettagli e file del commit…")}</p>}
     <dialog ref={restoreDialog} className="discard-hunk-dialog" aria-labelledby={`${restoreId}-title`} onCancel={(event) => { event.preventDefault(); if (!restoring) setRestoreFile(null); }}>
       <h2 id={`${restoreId}-title`}>{t("Ripristinare il file da questo commit?")}</h2>
       {restoreFile && <code>{restoreFile.path}</code>}
