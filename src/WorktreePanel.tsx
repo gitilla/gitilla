@@ -1,11 +1,12 @@
 import { useI18n } from "./i18n";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { buildFileTree, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import CommitForm from "./CommitForm";
 import ResizeHandle from "./ResizeHandle";
 import { Icon } from "./WorkspaceControls";
+import { runFileAction } from "./fileActions";
 import useFileMotion from "./useFileMotion";
 import "./WorktreePanel.css";
 
@@ -55,6 +56,7 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
 }) {
   const { t, locale } = useI18n();
   const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+  const groupId = useId();
   const [open, setOpen] = useState(defaultOpen);
   useEffect(() => { if (selection?.group === group) setOpen(true); }, [selection, group]);
   const picked = selection?.group === group ? selection.paths ?? [selection.path] : [];
@@ -63,8 +65,8 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
     onSelect(selectFiles(selection, { group, path: file.path }, rows, event.metaKey || event.ctrlKey, event.shiftKey));
   }} />;
   return <section className={`file-group file-group-${group} ${open ? "" : "group-collapsed"}`} aria-label={title}>
-    <div className="file-group-header"><button className="file-group-heading" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={`files-${group}`}><span className="disclosure" aria-hidden="true">{open ? "▾" : "▸"}</span>{title} <span className="file-count">({files.length})</span></button>{group !== "conflicts" && <button className={`group-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled || files.length === 0} onClick={() => onAction(picked.length > 1 ? picked : null, group)} title={picked.length > 1 ? t("Agisci sui file selezionati") : t("Agisci su tutti i file del gruppo")}>{group === "staged" ? "Unstage" : "Stage"} {picked.length > 1 ? `(${picked.length})` : t("all")}</button>}</div>
-    <div id={`files-${group}`} className="file-group-content" hidden={!open}>
+    <div className="file-group-header"><button className="file-group-heading" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={`${groupId}-files-${group}`}><span className="disclosure" aria-hidden="true">{open ? "▾" : "▸"}</span>{title} <span className="file-count">({files.length})</span></button>{group !== "conflicts" && <button className={`group-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled || files.length === 0} onClick={() => onAction(picked.length > 1 ? picked : null, group)} title={picked.length > 1 ? t("Agisci sui file selezionati") : t("Agisci su tutti i file del gruppo")}>{group === "staged" ? "Unstage" : "Stage"} {picked.length > 1 ? `(${picked.length})` : t("all")}</button>}</div>
+    <div id={`${groupId}-files-${group}`} className="file-group-content" hidden={!open}>
       {files.length ? <ul className="changed-files">{tree ? <FolderRows node={buildFileTree(files)} descending={descending} renderFile={renderFile} /> : [...files].sort((a, b) => (descending ? -1 : 1) * collator.compare(a.path, b.path)).map(renderFile)}</ul> : <p className="files-empty">{t("Nessun file")}</p>}
     </div>
   </section>;
@@ -174,20 +176,34 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     while (parent && parent !== panel.current) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement; }
   }, [selection, tree, changes]);
 
+  async function fileAction(action: "reveal" | "copy") {
+    if (!stashMenu) return;
+    const menu = stashMenu;
+    setStashMenu(null); menu.trigger.focus(); setActionError("");
+    try {
+      await runFileAction(repositoryPath, menu.paths, action);
+      if (action === "copy") setNotice(t("Percorso copiato"));
+    } catch (cause) { setActionError(`${t(action === "copy" ? "Impossibile copiare il percorso" : "Impossibile mostrare il file nel Finder")}: ${String(cause)}`); }
+  }
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
 
   return <aside ref={panel} style={{ "--composer-size": `${composerSize}%` } as CSSProperties} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("Modifiche locali")} aria-busy={busy || mutating || committing || externalBusy} onContextMenu={(event) => {
     const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
-    if (!row || row.dataset.fileGroup === "conflicts" || busy || externalBusy || conflict) return;
+    if (!row) return;
     event.preventDefault();
     const group = row.dataset.fileGroup as Group, path = row.dataset.filePath!;
     const picked = selection?.group === group ? selection.paths ?? [selection.path] : [];
     const paths = picked.includes(path) ? picked : [path];
     if (!picked.includes(path)) setSelection({ group, path, paths: [path] });
-    setStashMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 64)), paths, trigger: row });
+    setStashMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 160)), paths, trigger: row });
   }} onKeyDown={(event) => {
     if (ignoresShortcuts(event.target) || event.altKey) return;
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
+      if (row) { event.preventDefault(); const bounds = row.getBoundingClientRect(); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: bounds.left, clientY: bounds.bottom })); }
+      return;
+    }
     const key = event.key.toLowerCase();
     const summary = event.target instanceof Element ? event.target.closest("summary") : null;
     if (summary && ["arrowleft", "arrowright", "h", "l"].includes(key) && !event.metaKey && !event.ctrlKey) {
@@ -217,7 +233,14 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
     {stashMenu && <div ref={stashMenuRef} className="file-stash-menu" role="menu" aria-label={t("Azioni file")} style={{ left: stashMenu.x, top: stashMenu.y }} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); stashMenu.trigger.focus(); setStashMenu(null); }
-    }}><button role="menuitem" disabled={busy || externalBusy || conflict} onClick={() => { onStash(stashMenu.paths); setStashMenu(null); }}>{t("Stash {count} file selezionati", { count: stashMenu.paths.length })}</button></div>}
+      if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : nextItemIndex(current, buttons.length, event.key === "ArrowUp");
+        buttons[next]?.focus();
+      }
+    }}><button role="menuitem" onClick={() => void fileAction("reveal")}>{t("Mostra nel Finder")}</button><button role="menuitem" onClick={() => void fileAction("copy")}>{t("Copia percorso completo")}</button><button role="menuitem" disabled={busy || mutating || committing || externalBusy || conflict || stashMenu.trigger.dataset.fileGroup === "conflicts"} onClick={() => { onStash(stashMenu.paths); setStashMenu(null); }}>{t("Stash {count} file selezionati", { count: stashMenu.paths.length })}</button></div>}
     {!changes?.bare && <div className="file-list-toolbar">{selection && selection.group !== "conflicts" && <button className="stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} title={t("Stash dei file selezionati")}><Icon name="archive" size={14} />{t("Stash {count}", { count: selection.paths?.length ?? 1 })}</button>}<button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("Ordina percorsi {direction}", { direction: descending ? t("in ordine crescente") : t("in ordine decrescente") })} title={descending ? t("Ordine decrescente") : t("Ordine crescente")}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label={t("Vista file")}><button aria-pressed={!tree} onClick={() => setTree(false)}>{t("List")}</button><button aria-pressed={tree} onClick={() => setTree(true)}>{t("Tree")}</button></div></div>}
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("Elenco non aggiornato") : t("Impossibile leggere le modifiche")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("Operazione non riuscita")}</strong><p>{message(actionError)}</p></div>}

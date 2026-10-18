@@ -1,5 +1,5 @@
 import { useI18n } from "./i18n";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll, diffScrollPosition, type DiffMode, type FileDiff, type DiffLine } from "./diff";
@@ -8,6 +8,7 @@ import type { FileSelection } from "./worktree";
 import { highlightDiff, type HighlightedDiff } from "./syntax";
 import "./DiffPanel.css";
 import ConflictResolution from "./ConflictResolution";
+import { runFileAction } from "./fileActions";
 import { Icon } from "./WorkspaceControls";
 
 type HunkAction = "stage" | "unstage" | "discard";
@@ -39,11 +40,12 @@ function CodeCell({ line, side, syntax }: { line: DiffLine | null; side: "old" |
   return <><td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td><td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
 }
 
-export default function DiffPanel({ repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh }: {
-  operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void;
+export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh }: {
+  active?: boolean; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void;
   repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: DiffMode; onModeChange: (mode: DiffMode) => void; onClose: () => void; maximized: boolean; onToggleMaximize: () => void;
 }) {
   const { t, message } = useI18n();
+  const diffId = useId();
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [resolving, setResolving] = useState(false);
@@ -53,7 +55,7 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
   const [discard, setDiscard] = useState<{ index: number; patch: string } | null>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTrigger = useRef<HTMLElement | null>(null);
-  useEffect(() => { if (discard) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discard]);
+  useEffect(() => { if (discard && active) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discard, active]);
   function closeDiscard() {
     setDiscard(null);
     requestAnimationFrame(() => { if (discardTrigger.current?.isConnected) discardTrigger.current.focus(); });
@@ -78,6 +80,11 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
   const diff = snapshot?.identity === identity ? snapshot.diff : null;
   const viewport = useRef({ identity: viewportIdentity, mode, top: 0, left: 0 });
   useEffect(() => { setNotice(""); setActionError(""); setDiscard(null); }, [identity]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -127,14 +134,22 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [activeHunk, hunks, blocked, mode]);
-  return <section ref={panel} className="diff-panel" aria-labelledby="diff-title" aria-busy={busy || pending}>
+  async function fileAction(action: "reveal" | "copy") {
+    if (!selection) return;
+    setActionError("");
+    try {
+      await runFileAction(repositoryPath, [selection.path], action);
+      if (action === "copy") setNotice(t("Percorso copiato"));
+    } catch (cause) { setActionError(`${t(action === "copy" ? "Impossibile copiare il percorso" : "Impossibile mostrare il file nel Finder")}: ${String(cause)}`); }
+  }
+  return <section ref={panel} className="diff-panel" aria-labelledby={`${diffId}-title`} aria-busy={busy || pending}>
     <div className="diff-toolbar"><span className="diff-active-tab">Diff</span><DiffNavigation current={activeHunk} count={blocked ? 0 : hunks.length} onNavigate={navigate} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button disabled={blocked || !selection} aria-pressed={mode === "hunk"} onClick={() => onModeChange("hunk")} title={t("Vista per hunk")}>Hunk</button><button disabled={blocked || !selection} aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button disabled={blocked || !selection} aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div><button className="diff-maximize icon-button" aria-label={maximized ? t("Restore diff") : t("Maximize diff")} title={maximized ? t("Restore diff") : t("Maximize diff")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button></div>
-    <header className="diff-header"><Icon name="file" size={14} /><h2 id="diff-title" title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span><span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
+    <header className="diff-header"><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span><span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span><button className="icon-button" aria-label={t("Mostra nel Finder")} title={t("Mostra nel Finder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("Copia percorso completo")} title={t("Copia percorso completo")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
     {busy && selection && <div className="diff-loading" role="status">{t("Lettura differenze…")}</div>}
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
-    {notice && createPortal(<div className="operation-toast" role="status">{notice}</div>, document.body)}
-    <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby="discard-hunk-title" onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
-      <h2 id="discard-hunk-title">{t("Scartare questo blocco?")}</h2><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
+    {notice && active && createPortal(<div className="operation-toast" role="status">{notice}</div>, document.body)}
+    <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${diffId}-discard-title`} onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
+      <h2 id={`${diffId}-discard-title`}>{t("Scartare questo blocco?")}</h2><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
       {actionError && <p role="alert">{message(actionError)}</p>}
       <footer><button autoFocus disabled={pending} onClick={closeDiscard}>{t("Annulla")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch); }}>{pending ? t("Operazione in corso…") : t("Discard Hunk")}</button></footer>
     </dialog>
