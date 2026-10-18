@@ -816,5 +816,14 @@
   "Il commit non esiste più. Aggiorna il repository.": "The commit no longer exists. Refresh the repository.",
   "Il file {file} non esiste in questo commit.": "The file {file} does not exist in this commit.",
   "I file hanno modifiche locali che verrebbero sovrascritte. Conferma il ripristino per continuare.": "The files have local changes that would be overwritten. Confirm the restore to continue.",
-  "Nessun file in stage: ⌘/Ctrl+Invio mette in stage tutto e crea il commit": "Nothing staged: ⌘/Ctrl+Enter stages everything and creates the commit"
+  "Nessun file in stage: ⌘/Ctrl+Invio mette in stage tutto e crea il commit": "Nothing staged: ⌘/Ctrl+Enter stages everything and creates the commit",
+  "Separatori di tempo": "Time separators",
+  "Oggi": "Today",
+  "Ieri": "Yesterday",
+  "Ultimi 7 giorni": "Last 7 days",
+  "Torna alla punta di {name}": "Back to the tip of {name}",
+  "Allineato con {remote}": "In sync with {remote}",
+  "Evidenzia il branch al passaggio": "Highlight branch on hover",
+  "Collega le etichette ai nodi": "Connect labels to nodes",
+  "Unisci branch locale e remoto": "Merge local and remote branch labels"
 }

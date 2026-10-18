@@ -1,12 +1,12 @@
 export type RepositoryLayout = {
   historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
-  sidebarOpen: boolean; commitPanelOpen: boolean; tree: boolean; descending: boolean; graphAvatars: boolean; diffMode: "hunk" | "split" | "inline";
+  sidebarOpen: boolean; commitPanelOpen: boolean; tree: boolean; descending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
   sections: Record<string, boolean>;
 };
 
 export const defaultRepositoryLayout: RepositoryLayout = {
   historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
-  sidebarOpen: true, commitPanelOpen: true, tree: false, descending: false, graphAvatars: false, diffMode: "split", sections: {},
+  sidebarOpen: true, commitPanelOpen: true, tree: false, descending: false, authorPhotos: true, diffMode: "split", sections: {},
 };
 
 export function readRepositoryLayout(raw: string | null, legacySidebar: string | null = null, sidebarDefault = true): RepositoryLayout {
@@ -18,7 +18,7 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
     composerSize: size(saved.composerSize, 42, 20, 70), split: size(saved.split, 50, 20, 80),
     sidebarOpen: typeof saved.sidebarOpen === "boolean" ? saved.sidebarOpen : legacySidebar === "hidden" ? false : legacySidebar === "visible" ? true : sidebarDefault,
     commitPanelOpen: typeof saved.commitPanelOpen === "boolean" ? saved.commitPanelOpen : true,
-    tree: saved.tree === true, descending: saved.descending === true, graphAvatars: saved.graphAvatars === true,
+    tree: saved.tree === true, descending: saved.descending === true, authorPhotos: saved.authorPhotos !== false,
     diffMode: saved.diffMode === "hunk" || saved.diffMode === "inline" ? saved.diffMode : "split",
     sections: saved.sections && typeof saved.sections === "object" && !Array.isArray(saved.sections) ? Object.fromEntries(Object.entries(saved.sections).filter(([, value]) => typeof value === "boolean")) : {},
   };

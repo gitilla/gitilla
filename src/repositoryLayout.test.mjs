@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readRepositoryLayout, defaultRepositoryLayout } from './repositoryLayout.ts';
 
 test('layout restores panel sizes, views and open sections through a storage round trip', () => {
-  const saved = { ...defaultRepositoryLayout, historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, split: 64, sidebarOpen: false, tree: true, descending: true, graphAvatars: true, diffMode: 'inline', sections: { 'refs:local': false, 'files:staged': false, 'folders:unstaged/src': true } };
+  const saved = { ...defaultRepositoryLayout, historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, split: 64, sidebarOpen: false, tree: true, descending: true, authorPhotos: false, diffMode: 'inline', sections: { 'refs:local': false, 'files:staged': false, 'folders:unstaged/src': true } };
   assert.deepEqual(readRepositoryLayout(JSON.stringify(saved)), saved);
   assert.deepEqual(readRepositoryLayout(null), defaultRepositoryLayout);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { graphEdgePath, layoutGraph, readGraphVisibility, isHiddenGraphSelection } from './graph.ts';
+import { graphEdgePath, layoutGraph, readGraphVisibility, isHiddenGraphSelection, branchColorIndex, strandNames, remoteBranchName } from './graph.ts';
 
 const node = (id, ...parents) => ({ id, parents });
 
@@ -131,4 +131,27 @@ test('current branch emphasis follows first parents through merges without inclu
 test('saved hidden branches validate keys, distinguish remotes and remove duplicates', () => {
   assert.deepEqual(readGraphVisibility('{"hiddenBranches":["local:main","remote:origin/main","local:main",42,null,"tag:v1","local:"]}'), { tags: true, stashes: true, hiddenBranches: ['local:main', 'remote:origin/main'] });
   assert.deepEqual(readGraphVisibility('{"hiddenBranches":"invalid"}'), { tags: true, stashes: true });
+});
+
+test('pinned first parents of HEAD stay in lane 0 even below a newer branch tip', () => {
+  const nodes = [node('feature', 'base'), node('head', 'base', 'side'), node('base', 'root'), node('side', 'root'), node('root')];
+  const graph = layoutGraph(nodes, new Set(['head', 'base', 'root']));
+  assert.deepEqual(graph.rows.map(row => row.lane), [1, 0, 0, 2, 0]);
+  assert.equal(graph.rows[1].color, graph.rows[2].color);
+  assert.equal(graph.rows[2].color, graph.rows[4].color);
+  assert.notEqual(graph.rows[0].color, graph.rows[2].color);
+  assert.equal(graph.rows[0].parents[0].lane, 0);
+  assert.equal(graph.rows[0].parents[0].via, 1);
+});
+
+test('branch colors follow names and strands are named after their first branch label', () => {
+  assert.equal(branchColorIndex('main'), 0);
+  assert.equal(branchColorIndex('master'), 0);
+  assert.equal(branchColorIndex('feature/login'), branchColorIndex('feature/login'));
+  assert(branchColorIndex('feature/login') > 0 && branchColorIndex('feature/login') < 7);
+  const nodes = [node('tip', 'base'), node('base')];
+  const graph = layoutGraph(nodes);
+  const names = strandNames(nodes, graph.rows, new Map([['tip', [{ name: 'origin/feature/x', kind: 'remote' }]]]), ['origin']);
+  assert.equal(names.get(graph.rows[0].color), 'feature/x');
+  assert.equal(remoteBranchName('upstream/fix/a', ['origin', 'upstream']), 'fix/a');
 });

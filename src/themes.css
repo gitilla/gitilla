@@ -22,10 +22,10 @@ input, textarea, select { color: var(--text); background-color: var(--bg); borde
 /* Shape, branch lanes and small details shared by every theme. */
 :root {
   --radius-s: 4px; --radius-l: 8px; --shadow-pop: 0 8px 24px rgb(0 0 0 / .32);
-  --lane-0: var(--accent); --lane-1: var(--purple); --lane-2: var(--blue); --lane-3: var(--yellow); --lane-4: var(--red); --lane-5: var(--cyan); --lane-6: var(--green);
+  --lane-muted: color-mix(in srgb, var(--muted) 75%, var(--bg)); --lane-0: var(--accent); --lane-1: var(--purple); --lane-2: var(--blue); --lane-3: var(--yellow); --lane-4: var(--red); --lane-5: var(--cyan); --lane-6: var(--green);
 }
 /* Gitilla keeps the accent for selection and focus; branches get their own palette. */
-:root[data-theme="gitilla"] { --lane-0: #e9a23b; --lane-1: #57c3a4; --lane-2: #b28cf0; --lane-3: #ec6e6a; --lane-4: #8db84a; --lane-5: #5aa9e6; --lane-6: #d97bb5; }
+:root[data-theme="gitilla"] { --lane-muted: #6e6e73; --lane-0: #e9a23b; --lane-1: #57c3a4; --lane-2: #b28cf0; --lane-3: #ec6e6a; --lane-4: #8db84a; --lane-5: #5aa9e6; --lane-6: #d97bb5; }
 ::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
 input, textarea { caret-color: var(--accent); }
 * { scrollbar-width: thin; }

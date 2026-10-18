@@ -278,8 +278,8 @@ test('stash graph nodes use a dotted square and tray with a dotted parent link',
   assert.match(html, /<path[^>]*stroke-dasharray="1 3" stroke-linecap="round"/);
   // Ordinary commit stays circular; the working directory retains its dotted circle.
   assert.equal((html.match(/<circle opacity=/g) ?? []).length, 2);
-  assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
-  assert.match(html, /<circle[^>]*r="4"/);
+  assert.match(html, /<circle[^>]*r="6"[^>]*stroke-dasharray="3 2"/);
+  assert.match(html, /<circle[^>]*r="3.5"/);
 });
 
 test('graph column preferences clamp widths, retain Commit and control actual table cells', async () => {
@@ -289,7 +289,7 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
   assert.deepEqual(readGraphColumns('{broken'), defaults);
   assert.deepEqual(readGraphColumns('null'), defaults);
   const columns = readGraphColumns('{"graph":{"visible":false,"width":-10},"commit":{"visible":false,"width":999999},"author":{"visible":false},"date":{"visible":false},"sha":{"width":"bad"}}');
-  assert.equal(columns.graph.width, 70);
+  assert.equal(columns.graph.width, 48);
   assert.equal(columns.commit.width, 1600);
   assert.equal(columns.commit.visible, true);
   assert.equal(columns.sha.width, defaults.sha.width);
@@ -679,10 +679,10 @@ test('merge symbols identify two-parent and octopus commits while multi-parent s
   };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: 'merge', onSelect() {}, onCreateBranch() {} }));
   assert.equal((html.match(/class="graph-merge-node"/g) ?? []).length, 2);
-  assert.equal((html.match(/#git-merge"/g) ?? []).length, 2);
+  assert.equal((html.match(/#git-merge"/g) ?? []).length, 0);
   assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
-  assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
-  assert.equal((html.match(/<circle[^>]*r="4"/g) ?? []).length, 2);
+  assert.match(html, /<circle[^>]*r="6"[^>]*stroke-dasharray="3 2"/);
+  assert.equal((html.match(/<circle[^>]*r="3.5"/g) ?? []).length, 2);
   assert.equal((html.match(/<path[^>]*stroke-width="1.5" fill="none"/g) ?? []).length, 8);
 });
 
@@ -706,7 +706,7 @@ test('long histories render only the rows near the viewport plus spacer rows', a
   const html = renderToStaticMarkup(createElement(CommitGraph, { history: { commits, refs: [], wip: null, hasMore: false }, selected: null, onSelect() {} }));
   assert.equal((html.match(/data-node="/g) ?? []).length, 80);
   assert.match(html, /class="graph-cell" rowSpan="80"/i);
-  assert.match(html, /class="graph-spacer" aria-hidden="true"><td colSpan="\d+" style="height:14280px"/i);
+  assert.match(html, /class="graph-spacer" aria-hidden="true"><td colSpan="\d+" style="height:12600px"/i);
   assert.equal((html.match(/<circle /g) ?? []).length, 80);
   assert.match(html, /Commit 79</); assert.doesNotMatch(html, /Commit 80</);
 });
@@ -856,7 +856,7 @@ test('working directory does not paint a permanent graph selection, while select
   assert.match(render(null, true), /<rect[^>]*y="0"[^>]*fill="var\(--selected\)"/);
   assert.match(render('head', true), /wip-select"[^>]*aria-pressed="false"/);
   assert.doesNotMatch(render(null), /<rect[^>]*fill="var\(--selected\)"/);
-  assert.match(render('head'), /<rect[^>]*y="34"[^>]*fill="var\(--selected\)"/);
+  assert.match(render('head'), /<rect[^>]*y="30"[^>]*fill="var\(--selected\)"/);
   assert.match(render(null), /graph-head-ring/);
 });
 
@@ -928,7 +928,7 @@ test('author photos replace commit nodes while preserving HEAD, stash and workin
   assert.match(html, />GH<\/text>/);
   assert.match(html, /class="graph-head-ring"/);
   assert.match(html, /class="graph-stash-node"/);
-  assert.match(html, /r="7"[^>]*stroke-dasharray="3 2"/);
+  assert.match(html, /r="6"[^>]*stroke-dasharray="3 2"/);
   const classic = renderToStaticMarkup(createElement(CommitGraph, { ...props, avatars: false }));
   assert.doesNotMatch(classic, /graph-avatar-node|<image/);
   assert.match(classic, /class="graph-merge-node"/);

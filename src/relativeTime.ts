@@ -12,3 +12,16 @@ export function formatRelativeTime(timestamp: number, locale: string, now = Date
   const date = new Date(timestamp);
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", ...(date.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) }).format(date);
 }
+
+export type TimePeriod = { key: string; label: string | null; unit?: "today" | "yesterday" | "week" };
+/** Groups commits for the graph's time separators: today, yesterday, the last 7 days, then calendar months. */
+export function timePeriod(timestamp: number, locale: string, now = Date.now()): TimePeriod {
+  const day = (value: number) => { const date = new Date(value); return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(); };
+  const days = Math.round((day(now) - day(timestamp)) / 86400000);
+  if (days <= 0) return { key: "today", label: null, unit: "today" };
+  if (days === 1) return { key: "yesterday", label: null, unit: "yesterday" };
+  if (days < 7) return { key: "week", label: null, unit: "week" };
+  const date = new Date(timestamp);
+  const month = new Intl.DateTimeFormat(locale, { month: "long", ...(date.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) }).format(date);
+  return { key: `${date.getFullYear()}-${date.getMonth()}`, label: month.charAt(0).toLocaleUpperCase(locale) + month.slice(1) };
+}

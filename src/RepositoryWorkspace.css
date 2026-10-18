@@ -163,3 +163,6 @@ button.status-path { font: inherit; }
 /* The current branch is marked by weight and its lane color; only navigation gets the filled selection. */
 .reference-row.sidebar-selected { color: var(--text); background: transparent; font-weight: 600; }
 .reference-row.sidebar-selected > .icon, .reference-row.sidebar-selected .icon { color: var(--lane-0); }
+/* Sidebar and status bar reuse each branch's graph color. */
+.reference-row > .sidebar-row > .icon:first-child, .reference-row.sidebar-selected > .sidebar-row > .icon:first-child { color: var(--lane, var(--muted)); }
+.status-branch .icon { color: var(--lane, var(--lane-0)); }

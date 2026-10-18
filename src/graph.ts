@@ -2,14 +2,17 @@ export type GraphNode = { id: string; parents: string[] };
 export type GraphRow = { lane: number; color: number; incoming: boolean; parents: { lane: number; via: number; color: number }[] };
 
 // Le corsie restano ferme tra righe: una convergenza libera la corsia senza spostare le altre.
-export function layoutGraph(nodes: GraphNode[]): { rows: GraphRow[]; lanes: number } {
+// Pinned ids (HEAD's first parents) always use lane 0 and one shared color, so the current branch never looks like a side branch.
+export function layoutGraph(nodes: GraphNode[], pinned: ReadonlySet<string> = new Set()): { rows: GraphRow[]; lanes: number } {
   const active: ({ id: string; color: number } | null)[] = [];
   const rows: GraphRow[] = [];
   let nextColor = 0;
+  let pinnedColor = -1;
   let lanes = 1;
   const allocate = (id: string, color: number) => {
-    let lane = active.indexOf(null);
-    if (lane < 0) lane = active.length;
+    let lane = pinned.has(id) && !active[0] ? 0 : active.findIndex((item, index) => item === null && (!pinned.size || index > 0));
+    if (lane < 0) lane = Math.max(active.length, pinned.size ? 1 : 0);
+    while (active.length < lane) active.push(null);
     active[lane] = { id, color };
     return lane;
   };
@@ -17,8 +20,10 @@ export function layoutGraph(nodes: GraphNode[]): { rows: GraphRow[]; lanes: numb
   for (const node of nodes) {
     let lane = active.findIndex((item) => item?.id === node.id);
     const incoming = lane >= 0;
-    if (lane < 0) lane = allocate(node.id, nextColor++);
-    const color = active[lane]!.color;
+    if (pinned.has(node.id) && pinnedColor < 0) pinnedColor = nextColor++;
+    if (lane < 0) lane = allocate(node.id, pinned.has(node.id) ? pinnedColor : nextColor++);
+    else if (lane > 0 && pinned.has(node.id) && !active[0]) lane = 0;
+    const color = pinned.has(node.id) ? pinnedColor : active[lane]!.color;
     const parents: GraphRow["parents"] = [];
     // Incoming branch lanes join at this commit, never at an earlier child row.
     for (let index = 0; index < active.length; index++) {
@@ -47,6 +52,34 @@ export function layoutGraph(nodes: GraphNode[]): { rows: GraphRow[]; lanes: numb
     if (target !== undefined) parent.lane = rows[target].lane;
   }));
   return { rows, lanes };
+}
+
+/** Branch colors follow the name, so a branch keeps its color across reloads, filters and panels. */
+export function branchColorIndex(name: string, palette = 7): number {
+  const short = name.replace(/^refs\/(heads|remotes)\//, "");
+  if (/^(main|master|trunk)$/.test(short)) return 0;
+  let hash = 5381;
+  for (const char of short) hash = (hash * 33 + char.charCodeAt(0)) >>> 0;
+  return 1 + hash % (palette - 1);
+}
+
+/** Names each color strand after the first branch label found along it; strands without one stay unnamed (drawn grey). */
+export function strandNames(nodes: GraphNode[], rows: GraphRow[], refs: ReadonlyMap<string, readonly { name: string; kind: string }[]>, remotes: readonly string[] = ["origin"]): Map<number, string> {
+  const names = new Map<number, string>();
+  nodes.forEach((node, index) => {
+    const color = rows[index]?.color;
+    if (color === undefined || names.has(color)) return;
+    const labels = refs.get(node.id) ?? [];
+    const local = labels.find((reference) => reference.kind === "local");
+    const remote = labels.find((reference) => reference.kind === "remote" && !reference.name.endsWith("/HEAD"));
+    if (local) names.set(color, local.name);
+    else if (remote) names.set(color, remoteBranchName(remote.name, remotes));
+  });
+  return names;
+}
+export function remoteBranchName(name: string, remotes: readonly string[] = ["origin"]) {
+  const remote = remotes.find((item) => name.startsWith(`${item}/`));
+  return remote ? name.slice(remote.length + 1) : name.slice(name.indexOf("/") + 1);
 }
 
 export function graphEdgePath(start: { x: number; y: number }, viaX: number, end: { x: number; y: number }, bend: number): string {
