@@ -1003,5 +1003,14 @@
   "Ridimensiona elenco revisioni": "Ridimensiona elenco revisioni",
   "Blame non disponibile per questo tipo di oggetto Git.": "Blame non disponibile per questo tipo di oggetto Git.",
   " · Doppio clic per passare al branch": " · Doppio clic per passare al branch",
-  " · Checkout non disponibile": " · Checkout non disponibile"
+  " · Checkout non disponibile": " · Checkout non disponibile",
+  "Parti da": "Parti da",
+  "Filtra branch, tag o commit…": "Filtra branch, tag o commit…",
+  "Comando non disponibile nello stato attuale del repository.": "Comando non disponibile nello stato attuale del repository.",
+  "Merge": "Merge",
+  "Pull": "Pull",
+  "Push": "Push",
+  "Checkout del commit": "Checkout del commit",
+  "Stage": "Stage",
+  "Unstage": "Unstage"
 }

@@ -1003,5 +1003,14 @@
   "Ridimensiona elenco revisioni": "Resize revision list",
   "Blame non disponibile per questo tipo di oggetto Git.": "Blame is unavailable for this Git object type.",
   " · Doppio clic per passare al branch": " · Double-click to switch to this branch",
-  " · Checkout non disponibile": " · Checkout unavailable"
+  " · Checkout non disponibile": " · Checkout unavailable",
+  "Parti da": "Start from",
+  "Filtra branch, tag o commit…": "Filter branches, tags or commits…",
+  "Comando non disponibile nello stato attuale del repository.": "Command unavailable in the current repository state.",
+  "Merge": "Merge",
+  "Pull": "Pull",
+  "Push": "Push",
+  "Checkout del commit": "Check out commit",
+  "Stage": "Stage",
+  "Unstage": "Unstage"
 }

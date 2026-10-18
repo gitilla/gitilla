@@ -509,10 +509,12 @@ test('revert preview identifies the commit and requires explicit mainline choice
   assert.match(html, /class="primary">Revert commit/);
   assert.doesNotMatch(html, /<select/);
   const merge = render({ ...props, request: { ...request, commits: [{ ...request.commits[0], parents: ['b'.repeat(40), 'c'.repeat(40)] }] } });
-  assert.match(merge, /<select required=""/);
-  assert.match(merge, /value="" selected="">Scegli un genitore/);
-  assert.match(merge, /Genitore 1 · bbbbbbb/);
-  assert.match(merge, /Genitore 2 · ccccccc/);
+  assert.doesNotMatch(merge, /<select/);
+  assert.match(merge, /role="radiogroup" aria-label="Genitore di riferimento del merge"/);
+  assert.equal((merge.match(/type="radio"/g) ?? []).length, 2);
+  assert.doesNotMatch(merge, /checked=""/);
+  assert.match(merge, /Genitore 1 · <code>bbbbbbb/);
+  assert.match(merge, /Genitore 2 · <code>ccccccc/);
   assert.match(merge, /class="primary" disabled="">Revert commit/);
   assert.match(render(props, 'en'), /A new commit will undo/);
   const progress = renderToStaticMarkup(createElement(CommitOperationProgress, { state: { kind: 'revert', active: true, conflicts: 1, detail: '' }, busy: false, onAction() {}, onWorktree() {} }));
@@ -680,11 +682,11 @@ test('merge symbols identify two-parent and octopus commits while multi-parent s
   };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: 'merge', onSelect() {}, onCreateBranch() {} }));
   assert.equal((html.match(/class="graph-merge-node"/g) ?? []).length, 2);
-  assert.equal((html.match(/#git-merge"/g) ?? []).length, 0);
+  assert.equal((html.match(/#git-merge"/g) ?? []).length, 2);
   assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
   assert.match(html, /<circle[^>]*r="6"[^>]*stroke-dasharray="3 2"/);
-  assert.equal((html.match(/<circle[^>]*r="3.5"/g) ?? []).length, 2);
-  assert.equal((html.match(/<path[^>]*stroke-width="1.5" fill="none"/g) ?? []).length, 8);
+  assert.equal((html.match(/class="graph-merge-node"[\s\S]*?<circle r="7"/g) ?? []).length, 2);
+
 });
 
 test('column order restores valid preferences and reorders without losing hidden columns', async () => {
@@ -921,12 +923,14 @@ test('author photos replace commit nodes while preserving HEAD, stash and workin
     ], refs: [{ kind: 'local', name: 'main', target: 'merge', current: true }, { kind: 'stash', name: 'stash@{0}', target: 'stash', current: false }],
     wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false,
   };
-  const props = { history, selected: 'merge', onSelect() {}, avatars: true, authorAvatars: { 'ada@example.com': 'https://avatars.githubusercontent.com/u/123?s=48' } };
+  const props = { history, selected: 'merge', onSelect() {}, avatars: true, authorAvatars: { 'ada@example.com': 'https://avatars.githubusercontent.com/u/123?s=48', 'grace@example.com': 'https://avatars.githubusercontent.com/u/456?s=48' } };
   const html = renderToStaticMarkup(createElement(CommitGraph, props));
-  assert.equal((html.match(/class="graph-avatar-node"/g) ?? []).length, 2);
-  assert.match(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/123\?s=48"/);
+  assert.equal((html.match(/class="graph-avatar-node"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/123\?s=48"/);
+  assert.match(html, /class="graph-merge-node"/);
+  assert.match(html, /#git-merge"/);
   assert.match(html, /clip-path="url\(#avatar-/);
-  assert.match(html, />GH<\/text>/);
+  assert.match(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/456\?s=48"/);
   assert.match(html, /class="graph-head-ring"/);
   assert.match(html, /class="graph-stash-node"/);
   assert.match(html, /r="6"[^>]*stroke-dasharray="3 2"/);
@@ -1054,4 +1058,76 @@ test('graph branch labels expose checkout without making Git tags or HEAD aliase
   for (const badge of badges.filter(badge => badge.includes('ref-tag') || badge.includes('origin/HEAD'))) assert.doesNotMatch(badge, /role="button"/);
   const busy = render(true).match(/<span\b[^>]*class="ref-badge[^>]*>/g).find(badge => badge.includes('title="Branch: main'));
   assert.match(busy, /aria-disabled="true"/); assert.doesNotMatch(busy, /tabindex="0"/);
+});
+
+
+test('disabled legacy commands remain visible and explained in both languages', async () => {
+  const { default: CommandPalette } = await server.ssrLoadModule('/src/CommandPalette.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CommandPalette, { active: true, commands: [{ id: 'locked', label: 'Unavailable action', disabled: true, run() {} }] })));
+    assert.match(html, /role="option" aria-disabled="true"/);
+    assert.match(html, /Unavailable action/);
+    assert.match(html, language === 'it' ? /title="Comando non disponibile nello stato attuale del repository\."/ : /title="Command unavailable in the current repository state\."/);
+  }
+});
+
+test('merge picker keeps local and remote references distinct, searchable and escaped', async () => {
+  const { MergeDialog } = await server.ssrLoadModule('/src/CommitOperationControls.tsx');
+  const html = renderToStaticMarkup(createElement(MergeDialog, { request: { kind: 'merge', branch: 'main', head: 'a'.repeat(40), commits: [], sources: [{ ref: 'refs/heads/feature', name: 'feature<&>', remote: false }, { ref: 'refs/remotes/origin/feature', name: 'origin/feature', remote: true }] }, busy: false, error: '', onClose() {}, onSubmit() {} }));
+  assert.doesNotMatch(html, /<select/);
+  assert.match(html, /role="combobox" aria-label="Branch da unire"/);
+  assert.match(html, /role="listbox"/);
+  assert.match(html, /role="group" aria-label="Locali"/);
+  assert.match(html, /role="group" aria-label="Remoti"/);
+  assert.match(html, /feature&lt;&amp;&gt;/);
+  assert.equal((html.match(/role="option" aria-selected="true"/g) ?? []).length, 1);
+});
+
+
+test('dialog backdrops preserve inside drags and respect cancellation guards', async () => {
+  const beforeDocument = globalThis.document, beforeDialog = globalThis.HTMLDialogElement;
+  const handlers = {};
+  class Dialog {
+    open = true;
+    blocked = false;
+    getBoundingClientRect() { return { left: 10, right: 100, top: 10, bottom: 100 }; }
+    dispatchEvent(event) { assert.equal(event.type, 'cancel'); return !this.blocked; }
+    close() { this.open = false; }
+  }
+  try {
+    globalThis.document = { addEventListener(name, handler) { handlers[name] = handler; } };
+    globalThis.HTMLDialogElement = Dialog;
+    await server.ssrLoadModule('/src/dialogBackdrop.ts');
+    const dialog = new Dialog();
+    const inside = { target: dialog, clientX: 50, clientY: 50 };
+    const outside = { target: dialog, clientX: 200, clientY: 200 };
+    handlers.mousedown(inside); handlers.click(outside);
+    assert.equal(dialog.open, true, 'drag beginning on dialog padding must stay open');
+    handlers.mousedown(outside); handlers.click(inside);
+    assert.equal(dialog.open, true, 'drag ending inside must stay open');
+    dialog.blocked = true;
+    handlers.mousedown(outside); handlers.click(outside);
+    assert.equal(dialog.open, true, 'busy dialog cancellation guard must win');
+    dialog.blocked = false;
+    handlers.mousedown(outside); handlers.click(outside);
+    assert.equal(dialog.open, false, 'ordinary backdrop click must close');
+  } finally {
+    if (beforeDocument === undefined) delete globalThis.document; else globalThis.document = beforeDocument;
+    if (beforeDialog === undefined) delete globalThis.HTMLDialogElement; else globalThis.HTMLDialogElement = beforeDialog;
+  }
+});
+
+test('invalid saved graph aids keep defaults while explicit false stays disabled', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const id = 'a'.repeat(40);
+  const history = { commits: [{ id, parents: [], subject: 'Test', author: 'Test', timestamp: 1780000000 }], refs: [{ kind: 'local', name: 'main', target: id, current: true }, { kind: 'remote', name: 'origin/main', target: id, current: false }], wip: null, hasMore: false };
+  try {
+    for (const [saved, fused] of [['{"hover":0,"fuseRemotes":null,"refLinks":"false"}', true], ['null', true], ['[]', true], ['{"fuseRemotes":false}', false]]) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.graphAids' ? saved : null; } } });
+      const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {} }));
+      assert.equal(html.includes('class="ref-synced"'), fused, saved);
+    }
+  } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; }
 });

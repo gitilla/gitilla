@@ -1,4 +1,4 @@
-.file-view-table { width: 100%; border-collapse: collapse; font: 12px/24px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; }
+.file-view-table { width: 100%; border-collapse: collapse; font: 12px/24px var(--mono); tab-size: 4; }
 .file-view-table td { height: 24px; padding: 0; vertical-align: top; }
 .file-line-number { width: 1%; min-width: 44px; padding: 0 9px 0 6px !important; color: var(--muted); background: var(--chrome); text-align: right; user-select: none; border-right: 1px solid var(--border); }
 .file-code-line { padding-left: 12px !important; white-space: pre; color: var(--text); }

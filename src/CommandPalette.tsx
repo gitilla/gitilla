@@ -31,7 +31,10 @@ export default function CommandPalette({ active, commands, context }: { active: 
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [usage, setUsage] = useState<Record<string, number>>(() => {
-    try { return JSON.parse(localStorage.getItem("gitilla.commandUsage") ?? "{}") ?? {}; } catch { return {}; }
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem("gitilla.commandUsage") ?? "{}");
+      return saved && typeof saved === "object" && !Array.isArray(saved) ? Object.fromEntries(Object.entries(saved).filter(([, count]) => typeof count === "number" && Number.isFinite(count) && count >= 0)) : {};
+    } catch { return {}; }
   });
   useEffect(() => {
     const open = (prefix = "") => { setQuery(prefix); setIndex(0); dialog.current?.showModal(); requestAnimationFrame(() => input.current?.focus()); };
@@ -47,7 +50,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
 
   const mode = (modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
   const text = query.slice(mode.length).trim();
-  const available = commands.filter((command) => !command.disabled || command.disabledReason);
+  const available = commands;
   const kindOf = (command: Command) => command.kind ?? "command";
   const scored = (kind: Command["kind"]) => available.filter((command) => kindOf(command) === kind).flatMap((command) => {
     const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) ? { score: 1, marks: [] } : null);
@@ -83,7 +86,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
   };
   const setMode = (next: Mode) => { setQuery(next + query.slice(mode.length)); setIndex(0); input.current?.focus(); };
   let position = -1;
-  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
+  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId}>
     <h2 id={titleId} className="sr-only">{t("Palette dei comandi")}</h2>
     <div className="palette-input">
       <Icon name="search" size={15} />
@@ -102,7 +105,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
         <div className="palette-group" aria-hidden="true">{section.title}</div>
         {section.items.map(({ command, match }) => {
           const item = ++position;
-          return <div id={`${listId}-${item}`} key={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
+          return <div id={`${listId}-${item}`} key={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason ?? t("Comando non disponibile nello stato attuale del repository.") : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
             <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>
             <span className="palette-label">{command.kind === "commit" && command.detail && <code>{command.detail}</code>}{highlight(command.label, match.marks)}{command.kind !== "commit" && command.detail && <small>{command.detail}</small>}</span>
             {command.shortcut && <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span>}

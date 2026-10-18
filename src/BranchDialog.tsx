@@ -56,9 +56,9 @@ export default function BranchDialog({ request, references, repositoryPath, busy
     setSource(keyOf(visible[(index + step + visible.length) % visible.length].choice));
   };
   const detail = (choice: Choice) => choice.current ? t("corrente") : action !== "checkout" ? null : choice.kind === "remote" ? t("crea locale") : choice.kind === "tag" || choice.kind === "commit" ? t("HEAD separato") : null;
-  const subject = action === "create" && reference === "HEAD" ? currentBranch?.name ?? "HEAD" : reference;
+  const subject = action === "create" && reference === "HEAD" ? currentBranch?.name ?? "HEAD" : kind === "commit" ? reference.slice(0, 8) : reference;
   const danger = action === "reset" && name === "hard";
-  const target = action === "create" || action === "rename" || action === "tag" ? name.trim() : action === "reset" ? "" : reference;
+  const nameField = <label className="dialog-field">{t(action === "rename" ? "Nuovo nome" : "Nome branch")}<input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="feature/…" /></label>;
   return <dialog ref={dialog} className="git-dialog branch-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <form aria-busy={busy} onSubmit={async (event) => {
       event.preventDefault(); if (operation.current || busy) return;
@@ -76,9 +76,10 @@ export default function BranchDialog({ request, references, repositoryPath, busy
       </div></header>
       <fieldset disabled={busy}>
         {!commitOnly && <div className="dialog-segments" role="group" aria-label={t("Operazione")}>{(["checkout", "create", "rename"] as const).map((value) => <button type="button" key={value} aria-pressed={action === value} onClick={() => switchAction(value)}>{t(value === "rename" ? "Rinomina" : labels[value])}</button>)}</div>}
-        {!commitOnly && <div className="ref-picker">
-          <label className="ref-filter"><Icon name="search" size={14} /><span className="sr-only">{t(action === "create" ? "Crea da" : "Riferimento")}</span><input ref={filterInput} value={filter} placeholder={t(action === "create" ? "Crea da…" : "Cerca branch o tag…")} autoComplete="off" spellCheck={false} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={`${listId}-${source}`} onChange={(event) => { setFilter(event.target.value); const first = options.find((choice) => fuzzyMatch(choice.name, event.target.value)); if (first) setSource(keyOf(first)); }} onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); move(event.key === "ArrowUp" ? -1 : 1); } }} /></label>
-          <div className="ref-list" id={listId} role="listbox" aria-label={t(action === "create" ? "Crea da" : "Riferimento")}>
+        {action === "create" && nameField}
+        {!commitOnly && <div className="ref-picker">{action === "create" && <span className="ref-picker-label">{t("Parti da")}</span>}
+          <label className="ref-filter"><Icon name="search" size={14} /><span className="sr-only">{t(action === "create" ? "Parti da" : "Riferimento")}</span><input ref={filterInput} value={filter} placeholder={t(action === "create" ? "Filtra branch, tag o commit…" : "Cerca branch o tag…")} autoComplete="off" spellCheck={false} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={`${listId}-${source}`} onChange={(event) => { setFilter(event.target.value); const first = options.find((choice) => fuzzyMatch(choice.name, event.target.value)); if (first) setSource(keyOf(first)); }} onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); move(event.key === "ArrowUp" ? -1 : 1); } }} /></label>
+          <div className="ref-list" id={listId} role="listbox" aria-label={t(action === "create" ? "Parti da" : "Riferimento")}>
             {groups.map(([group, title]) => { const items = visible.filter(({ choice }) => choice.kind === group); return items.length > 0 && <div role="group" aria-label={title} key={group}>
               {group !== "head" && group !== "commit" && <div className="ref-group" aria-hidden="true">{title}</div>}
               {items.map(({ choice, match }) => <div id={`${listId}-${keyOf(choice)}`} key={keyOf(choice)} role="option" aria-selected={keyOf(choice) === source} className={`ref-option${choice.current ? " is-current" : ""}`} onClick={() => setSource(keyOf(choice))} onDoubleClick={(event) => { setSource(keyOf(choice)); event.currentTarget.closest("form")?.requestSubmit(); }}>
@@ -93,11 +94,11 @@ export default function BranchDialog({ request, references, repositoryPath, busy
         {action === "reset" && <div className="reset-modes" role="radiogroup" aria-label={t("Modalità")}>{Object.entries(resetModes).map(([value, [label, hint]]) => <label key={value} className={`reset-mode${value === "hard" ? " is-danger" : ""}`}><input type="radio" name="reset-mode" value={value} checked={name === value} onChange={() => setName(value)} /><span><strong>{label}</strong><small>{t(hint)}</small></span></label>)}</div>}
         {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} />{t("Le modifiche non salvate in un commit andranno perse. Non si può annullare.")}</p>}
         {action === "tag" && <label className="dialog-field">{t("Nome tag")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="v1.0.0" /></label>}
-        {(action === "create" || action === "rename") && <label className="dialog-field">{t(action === "rename" ? "Nuovo nome" : "Nome branch")}<input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="feature/…" /></label>}
+        {action === "rename" && nameField}
         {action === "checkout" && (kind === "tag" || kind === "commit") && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("Il checkout di un commit o tag separa HEAD. Crea un branch per salvare nuovi commit.")}</p>}
         {action === "checkout" && kind === "remote" && <p className="dialog-note"><Icon name="info" size={14} />{t("Verrà creato un branch locale che segue il branch remoto.")}</p>}
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer>{!commitOnly && <span className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd>{t("scegli")}</span>}<span className="dialog-spacer" /><button type="button" onClick={onClose}>{t("Annulla")}</button><button className={danger ? "dialog-danger" : "primary"} disabled={(action !== "checkout" && action !== "reset" && !name.trim()) || !reference}>{busy ? t("Attendi…") : danger ? t("Reset hard") : <>{t(labels[action])}{target && <code>{target}</code>}</>}</button></footer>
+        <footer>{!commitOnly && <span className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd>{t("scegli")}</span>}<span className="dialog-spacer" /><button type="button" onClick={onClose}>{t("Annulla")}</button><button className={danger ? "dialog-danger" : "primary"} disabled={(action !== "checkout" && action !== "reset" && !name.trim()) || !reference}>{busy ? t("Attendi…") : danger ? t("Reset hard") : t(labels[action])}</button></footer>
       </fieldset>
     </form>
   </dialog>;

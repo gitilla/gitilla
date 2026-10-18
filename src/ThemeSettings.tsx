@@ -48,7 +48,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     }
   }, [open, initialSection]);
   return <dialog ref={dialog} className="theme-settings" aria-labelledby="theme-settings-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header><h2 id="theme-settings-title"><Icon name="settings-2" />{t("Settings")}</h2><button className="icon-button" onClick={onClose} aria-label={t("Chiudi impostazioni")}><Icon name="x" /></button></header>
+    <header><h2 id="theme-settings-title"><Icon name="settings-2" />{t("Settings")}</h2><button className="icon-button" onClick={onClose} aria-label={t("Chiudi impostazioni")} title={t("Chiudi impostazioni")}><Icon name="x" /></button></header>
     <div className="settings-body">
       <nav className="settings-navigation" role="tablist" aria-label={t("Sezioni impostazioni")} aria-orientation="vertical" onKeyDown={(event) => {
         if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;

@@ -17,7 +17,7 @@ export default function KeyboardHelp() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, []);
-  return <><button ref={trigger} className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("Scorciatoie da tastiera")} title={t("Scorciatoie da tastiera (?)")}><Icon name="keyboard" size={20} /></button><dialog className="keyboard-help" ref={dialog} aria-labelledby={titleId}><header><h2 id={titleId}>{t("Scorciatoie da tastiera")}</h2><form method="dialog"><button aria-label={t("Chiudi scorciatoie")}>×</button></form></header><p>{t("I comandi si applicano al pannello attivo. Nei campi di testo puoi scrivere normalmente.")}</p><dl>
+  return <><button ref={trigger} className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("Scorciatoie da tastiera")} title={t("Scorciatoie da tastiera (?)")}><Icon name="keyboard" size={20} /></button><dialog className="keyboard-help" ref={dialog} aria-labelledby={titleId}><header><h2 id={titleId}>{t("Scorciatoie da tastiera")}</h2><form method="dialog"><button aria-label={t("Chiudi scorciatoie")} title={t("Chiudi scorciatoie")}><Icon name="x" size={14} /></button></form></header><p>{t("I comandi si applicano al pannello attivo. Nei campi di testo puoi scrivere normalmente.")}</p><dl>
     <div><dt>{t("↑ / ↓ oppure K / J")}</dt><dd>{t("File o commit precedente / successivo")}</dd></div>
     <div><dt>⌘ / Ctrl + F</dt><dd>{t("Cerca commit")}</dd></div>
     <div><dt>Ctrl + Tab / Ctrl + Shift + Tab</dt><dd>{t("Repository successivo / precedente")}</dd></div>

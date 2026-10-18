@@ -49,6 +49,7 @@ These are fixed rules, not settings:
 - In the Gitilla theme the lane palette is separate from the accent (`--lane-0` amber, then teal, violet, coral, olive, sky, pink) so selection never looks like a branch.
 - **Branch labels take their lane's color**; only the current branch's label is filled, others are outlined.
 - **Narrow lanes**: 16 px without avatars, 28 px with author photos. Row height 30 px, 26 px compact.
+- **Merge commits always show the `git-merge` glyph** on a filled lane-colored node, also when author photos are on, so merges are easy to spot.
 - **Automatic merges are quiet** (smaller/dimmer merge nodes) and **off-screen branch tips** are listed at the top of the graph with their name (or tag, or short SHA if unnamed). Both always on.
 - The **Branch / Tag column stays**. Labels are connected to their node with a short line in the lane color, inside that column.
 - The graph is virtualized (only visible rows ±20 are rendered). Any new per-row feature must work with spacer rows and must not measure off-screen rows.
@@ -113,7 +114,7 @@ Reference: `BranchDialog.tsx` (Checkout / Create / Rename / Tag / Reset).
 - **Related operations are segments**, not a select: `.dialog-segments` with `aria-pressed` buttons (Checkout | Crea branch | Rinomina).
 - **Modes are radios with a one-line explanation** (`.reset-modes`), the risky one marked `.is-danger`.
 - **Notes by severity** (`.dialog-note`): neutral info on `--raised`, `.is-warning` yellow (e.g. detached HEAD), `.is-danger` red (data loss). One short sentence, with the info icon.
-- **Footer**: bar with top divider; optional keyboard hint on the left (`.dialog-hint`, `<kbd>`), Annulla then the primary action on the right. **The primary button names the action and its target** (`Checkout feature/login`, `Crea branch`), never a generic "OK"/"Conferma".
+- **Footer**: bar with top divider; optional keyboard hint on the left (`.dialog-hint`, `<kbd>`), Annulla then the primary action on the right. **The primary button names the action only** (`Checkout`, `Crea branch`, `Merge`), never a generic "OK"/"Conferma" and never the target: the target lives in the header or the fields (Angelo found names inside the button confusing).
 - **Danger**: when the chosen option loses data, the primary becomes red (`.dialog-danger`) with an explicit label (`Reset hard`) and a `.is-danger` note says what is lost and that it can't be undone.
 
 ### Command palette (⌘P / Ctrl+P)
@@ -133,6 +134,9 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Red (`danger: true` in the palette, `--danger`/`--red` buttons), and always behind a confirmation dialog that says what will be lost and that it can't be undone (e.g. Discard all changes, hard reset, drop stash, restore file over local changes).
 - Disable them during conflicts, merges/rebases, running operations, or when there is nothing to act on.
 - The backend must refuse the destructive path without the explicit confirmation flag.
+
+### Text selection
+- The app is not selectable by default (`body { user-select: none }`), so Cmd/Ctrl+A or a stray drag never highlights the UI. Selection is re-enabled only for inputs, textareas, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable) and the terminal; ask Angelo before opening it up elsewhere.
 
 ### Feedback
 - Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
@@ -169,4 +173,4 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Activity Log keeps the latest 500 app-started Git operations in memory for the current app session, separated by repository. It shows status, timing, hook outcomes from Git Trace2, and bounded stderr diagnostics. It does not record terminal keystrokes, stdin, Git configuration values, diffs, or argument lists. Temporary traces live in private temporary directories and are removed after the operation.
 - Hook data is refreshed only while the Activity Log is visible. Lack of Trace2 data is reported as unavailable, never as proof that no hook ran. The activity viewer does not change hooks or repository configuration.
 
-Known existing mismatch: older palette commands without `disabledReason` are currently omitted when unavailable. Preserve their existing behavior when working on unrelated features; new tools use visible disabled entries with a reason.
+Unavailable palette commands stay visible. Use `disabledReason` for a specific explanation; the palette supplies a localized repository-state explanation for older commands without one.

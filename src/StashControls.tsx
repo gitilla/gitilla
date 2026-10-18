@@ -126,6 +126,8 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     else void run(action, stash);
   }
   return {
+    canCreate,
+    canPop: !unavailable && !bare && !!stashes.length && !loadError,
     create,
     toolbar: <div className="stash-toolbar">
       <button className="stash-trigger" aria-label={t("Salva tutte le modifiche in uno stash")} disabled={!canCreate} onClick={() => create(null)} title={t("Salva tutte le modifiche in uno stash")}><Icon name="archive" /><span className="control-label">Stash</span></button>
@@ -133,10 +135,10 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     </div>,
     sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
     dialogs: <>
-      {(notice || (error && !prompt)) && <ToastSlot><div className={`stash-feedback${error ? " stash-failure" : ""}`} role={error ? "alert" : "status"}><span>{error ? message(error) : notice}</span><button className="icon-button" aria-label={t("Chiudi notifica stash")} onClick={() => { setError(""); setNotice(""); }}><Icon name="x" size={14} /></button></div></ToastSlot>}
+      {(notice || (error && !prompt)) && <ToastSlot><div className={`stash-feedback${error ? " stash-failure" : ""}`} role={error ? "alert" : "status"}><span>{error ? message(error) : notice}</span><button className="icon-button" aria-label={t("Chiudi notifica stash")} title={t("Chiudi notifica stash")} onClick={() => { setError(""); setNotice(""); }}><Icon name="x" size={14} /></button></div></ToastSlot>}
       <dialog ref={dialog} className="stash-dialog" aria-labelledby={`${stashId}-title`} onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
         {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void run(prompt.kind === "create" ? "create" : "drop", prompt.kind === "drop" ? prompt.stash : undefined); }}>
-          <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("Crea stash") : t("Elimina stash")}</h2><button type="button" className="icon-button" aria-label={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
+          <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("Crea stash") : t("Elimina stash")}</h2><button type="button" className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
           {prompt.kind === "create" ? <>
             <p>{prompt.paths ? t("Salva le modifiche dei {count} file selezionati e rimuovile dalla directory di lavoro.", { count: prompt.paths.length }) : t("Salva tutte le modifiche, inclusi i file non tracciati, e pulisci la directory di lavoro.")}</p>
             {prompt.paths && <ul className="stash-paths">{prompt.paths.map((path) => <li key={path}>{path}</li>)}</ul>}

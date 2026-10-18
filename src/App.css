@@ -1,15 +1,17 @@
 @import "./fonts.css";
 
-:root { --bg: #1c1c1e; --panel: #232325; --raised: #2c2c2f; --border: #38383b; --text: #ececec; --muted: #98989d; --accent: #0a84ff; --purple: #b28cf0; --blue: #5aa9e6; --red: #ff6961; --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace; font-family: var(--sans); color: var(--text); background: var(--bg); font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: dark; }
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace; font-family: var(--sans); font-size: 12px; color: var(--text); background: var(--bg); font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 html { overflow: hidden; overscroll-behavior: none; }
-body { margin: 0; min-width: 320px; overflow: hidden; overscroll-behavior: none; }
+body { margin: 0; min-width: 320px; overflow: hidden; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+/* Like a native app, text is selectable only where copying it makes sense (Angelo: select-all elsewhere just gets in the way). */
+input, textarea, [contenteditable], .commit-details-panel, .diff-scroll, .markdown-preview, .xterm { user-select: text; -webkit-user-select: text; }
 #root { display: flex; flex-direction: column; min-height: 0; }
 .app-shell { height: 100dvh; min-height: 0; min-width: 0; display: grid; grid-template-rows: 40px minmax(0, 1fr); overflow: hidden; }
 #root > .app-shell { flex: 1; height: auto; }
-button, input { font: inherit; }
-button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--blue); padding: 11px 20px; font-weight: 600; }
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); padding: 11px 20px; font-weight: 600; }
 button:hover:enabled { background: var(--border); }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -25,11 +27,11 @@ h1 { font-size: clamp(24px, 4vw, 31px); letter-spacing: -1px; margin: 13px 0 10p
 .separator::before, .separator::after { content: ""; height: 1px; background: var(--raised); flex: 1; }
 label { display: block; font-size: 13px; margin-bottom: 9px; }
 .path-row { display: flex; gap: 10px; }
-input { min-width: 0; flex: 1; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--blue); padding: 12px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; }
+input { min-width: 0; flex: 1; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--blue); padding: 12px; font-family: var(--mono); font-size: 13px; }
 input::placeholder { color: var(--muted); }
 .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
 .notice, .error { padding: 15px; border-radius: var(--radius-s); margin-top: 20px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.notice { background: var(--raised); color: var(--blue); }
+.notice { background: var(--raised); color: var(--text); }
 .error { border: 1px solid var(--red-border); background: var(--red-bg); color: var(--red); }
 .error p { margin: 5px 0 0; white-space: pre-wrap; }
 .empty-state { text-align: center; max-width: 430px; margin: 38px auto; color: var(--muted); }
@@ -39,7 +41,7 @@ input::placeholder { color: var(--muted); }
 .repository-heading { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 12px; }
 .success-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 h2 { margin: 15px 0 8px; font-size: 22px; }
-.repo-path { overflow-wrap: anywhere; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; line-height: 1.7; }
+.repo-path { overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; line-height: 1.7; }
 p.repo-path { color: var(--muted); }
 dl { margin-bottom: 0; }
 dl > div { display: grid; grid-template-columns: 115px minmax(0, 1fr); gap: 15px; padding: 13px 0; border-top: 1px solid var(--raised); font-size: 13px; }
@@ -82,7 +84,7 @@ main.has-repository { display: flex; flex-direction: column; max-width: none; pa
 .clone-form > .error { white-space: pre-wrap; }
 
 :root { --motion-fast: 140ms; --motion-panel: 200ms; --motion-ease: cubic-bezier(.2,.8,.2,1); --divider: color-mix(in srgb, var(--border) 60%, transparent); }
-button, input, textarea, select, summary { transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease; }
+button, input, textarea, select, summary { transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease); }
 button:active:enabled:not(.commit-select):not(.changed-file) { filter: brightness(.94); }
 .icon-button { min-width: 28px; min-height: 28px; border-radius: var(--radius-s); }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -96,7 +98,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .repository-tab-item .repository-tab { flex: 1; min-width: 0; max-width: 240px; padding: 0 8px; }
 .repository-tab[aria-selected="true"] { background: transparent; box-shadow: none; }
 .repository-tab-item .close-repository-tab { flex-shrink: 0; min-width: 24px; min-height: 24px; margin-right: 4px; opacity: 0; }
-.repository-tab-item:hover .close-repository-tab, .repository-tab-item:focus-within .close-repository-tab, .repository-tab-item[data-active="true"] .close-repository-tab { opacity: 1; }
+.repository-tab-item:hover .close-repository-tab, .repository-tab-item:has(:focus-visible) .close-repository-tab, .repository-tab-item[data-active="true"] .close-repository-tab { opacity: 1; }
 .repository-tab-item .close-repository-tab:disabled { opacity: .4; }
 .recent-repositories { margin: 20px 0 24px; }
 .recent-repositories h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
@@ -146,3 +148,5 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .repository-tab-item[data-active="true"] .repository-tab > .icon { color: var(--accent); }
 .repository-tab-item:not([data-active="true"]):hover { background: var(--hover); }
 .repository-tab-item .repository-tab { color: var(--muted); padding-right: 4px; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

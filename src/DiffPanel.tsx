@@ -172,7 +172,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
     {notice && active && <ToastSlot><div className="operation-toast" role="status">{notice}</div></ToastSlot>}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${diffId}-discard-title`} onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
-      <h2 id={`${diffId}-discard-title`}>{t("Scartare questo blocco?")}</h2><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><h2 id={`${diffId}-discard-title`}>{t("Scartare questo blocco?")}</h2></header><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
       {actionError && <p role="alert">{message(actionError)}</p>}
       <footer><button autoFocus={!!discard} disabled={pending} onClick={closeDiscard}>{t("Annulla")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch); }}>{pending ? t("Operazione in corso…") : t("Discard Hunk")}</button></footer>
     </dialog>

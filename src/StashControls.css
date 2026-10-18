@@ -8,16 +8,16 @@
 .stash-entry > summary .icon { color: var(--muted); }
 .stash-entry[open] > summary { background: var(--selected); color: var(--accent); }
 .stash-entry-actions { display: flex; flex-direction: column; padding: 4px 8px 8px 26px; }
-.stash-entry-actions small { padding: 6px; color: var(--muted); font-size: 10px; }
+.stash-entry-actions small { padding: 6px; color: var(--muted); font-size: 11px; }
 .stash-entry-actions button { display: flex; align-items: center; gap: 7px; text-align: left; border: 0; background: transparent; padding: 7px 6px; font-size: 11px; }
 .stash-entry-actions button:hover:enabled { background: var(--selected); }
 .stash-entry-actions .stash-delete { color: var(--red); }
 .stash-list-error { font-size: 11px; color: var(--red); padding: 0 12px; overflow-wrap: anywhere; }
-.stash-dialog { width: min(480px, calc(100vw - 40px)); padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); }
-.stash-dialog::backdrop { background: #0008; }
+.stash-dialog { width: min(440px, calc(100vw - 40px)); padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); }
+.stash-dialog::backdrop { background: var(--backdrop); }
 .stash-dialog header, .stash-dialog h2, .stash-dialog footer { display: flex; align-items: center; gap: 10px; }
 .stash-dialog header { justify-content: space-between; }
-.stash-dialog h2 { margin: 0; font-size: 16px; }
+.stash-dialog h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .stash-dialog p, .stash-dialog label { font-size: 12px; line-height: 1.6; }
 .stash-dialog p { color: var(--muted); }
 .stash-dialog input { width: 100%; margin-top: 6px; }
@@ -25,7 +25,7 @@
 .stash-dialog blockquote { margin: 16px 0; padding: 10px; background: var(--chrome); overflow-wrap: anywhere; }
 .stash-dialog blockquote small { display: block; margin-top: 7px; color: var(--muted); }
 .stash-paths { max-height: 180px; overflow: auto; padding-left: 22px; font-size: 12px; overflow-wrap: anywhere; }
-.stash-danger { background: var(--danger); border-color: var(--danger); color: white; }
+.stash-danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 .stash-dialog-error { margin-top: 14px; padding: 10px; border: 1px solid var(--red-border); background: var(--red-bg); color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .stash-feedback { position: fixed; bottom: 16px; left: 16px; z-index: 40; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); box-shadow: var(--shadow-pop); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stash-failure { color: var(--red); border-color: var(--red-border); }
@@ -35,3 +35,8 @@
 .file-stash-menu button:hover { background: var(--selected); }
 @media (max-width: 1150px) { .stash-toolbar { gap: 3px; } .stash-trigger { padding: 7px; } }
 @media (max-width: 760px) { .stash-trigger .control-label { display: none; } }
+
+.stash-dialog footer { padding-top: 12px; border-top: 1px solid var(--divider); }
+.stash-dialog footer button { height: 28px; padding: 0 12px; font-size: 12px; }
+.stash-dialog label { color: var(--muted); font-size: 11px; }
+.stash-dialog input { height: 30px; padding: 0 10px; font-size: 13px; }

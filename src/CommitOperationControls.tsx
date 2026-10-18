@@ -1,6 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Commit } from "./HistoryGraph";
+import { fuzzyMatch } from "./fuzzy";
+import { branchColorIndex, remoteBranchName } from "./graph";
+import { nextItemIndex } from "./keyboard";
+import { Icon } from "./WorkspaceControls";
 import { useI18n } from "./i18n";
 import "./RepositoryDialogs.css";
 
@@ -13,22 +17,31 @@ export function MergeDialog({ request, busy, error, onClose, onSubmit }: { reque
   const { t, message } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [source, setSource] = useState(request.onto ?? "");
+  const [source, setSource] = useState(request.onto ?? request.sources?.[0]?.ref ?? "");
+  const [filter, setFilter] = useState("");
+  const listId = useId();
   useEffect(() => {
     const element = dialog.current!, previous = document.activeElement as HTMLElement | null;
-    element.showModal(); element.querySelector<HTMLElement>(request.onto ? ".primary" : "select")?.focus();
+    element.showModal(); element.querySelector<HTMLElement>("input")?.focus();
     return () => { element.close(); previous?.focus(); };
   }, []);
-  const sources = request.sources ?? [];
+  const sources = (request.sources ?? []).flatMap((item) => { const match = fuzzyMatch(item.name, filter); return match ? [{ ...item, match }] : []; });
+  const selectedIndex = sources.findIndex((item) => item.ref === source);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && source) onSubmit(source); }}>
-      <h2 id={titleId}>{t("Merge in {branch}", { branch: request.branch })}</h2>
-      <fieldset disabled={busy}><label>{t("Branch da unire")}<select required value={source} onChange={(event) => setSource(event.target.value)}><option value="">{t("Scegli un branch…")}</option>
-        {[false, true].map((remote) => sources.some((item) => item.remote === remote) && <optgroup key={String(remote)} label={remote ? t("Remoti") : t("Locali")}>{sources.filter((item) => item.remote === remote).map((item) => <option key={item.ref} value={item.ref}>{item.name}</option>)}</optgroup>)}
-      </select></label></fieldset>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("Merge")}</h2><p>{t("Sei su")} <code style={{ "--lane": `var(--lane-${branchColorIndex(request.branch)})` } as CSSProperties}>{request.branch}</code></p></div></header>
+      <fieldset disabled={busy}><div className="ref-picker"><label className="ref-filter"><Icon name="search" size={14} /><input role="combobox" aria-label={t("Branch da unire")} aria-expanded="true" aria-controls={listId} aria-activedescendant={selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined} placeholder={t("Cerca branch o tag…")} value={filter} autoComplete="off" spellCheck={false} onChange={(event) => { setFilter(event.target.value); const first = (request.sources ?? []).find((item) => fuzzyMatch(item.name, event.target.value)); setSource(first?.ref ?? ""); }} onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        const next = nextItemIndex(selectedIndex, sources.length, event.key === "ArrowUp");
+        if (sources[next]) { setSource(sources[next].ref); document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" }); }
+      }} /></label><div className="ref-list" id={listId} role="listbox" aria-label={t("Branch da unire")}>
+        {[false, true].map((remote) => sources.some((item) => item.remote === remote) && <div role="group" aria-label={t(remote ? "Remoti" : "Locali")} key={String(remote)}><div className="ref-group" aria-hidden="true">{t(remote ? "Remoti" : "Locali")}</div>{sources.map((item, index) => item.remote === remote && <div id={`${listId}-${index}`} key={item.ref} className="ref-option" role="option" aria-selected={source === item.ref} onClick={() => { if (!busy) setSource(item.ref); }} onDoubleClick={() => { if (!busy) onSubmit(item.ref); }}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(item.remote ? remoteBranchName(item.name) : item.name)})` } as CSSProperties} /><span className="ref-name">{[...item.name].map((char, position) => item.match.marks.includes(position) ? <mark key={position}>{char}</mark> : char)}</span></div>)}</div>)}
+        {!sources.length && <p className="ref-empty">{t("Nessun risultato per “{query}”", { query: filter })}</p>}
+      </div></div></fieldset>
       <p className="hint">{t("Avanza il branch quando possibile; altrimenti crea un commit di merge. La directory di lavoro deve essere pulita.")}</p>
       {error && <p className="error" role="alert">{message(error)}</p>}
-      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={!source}>{busy ? t("Attendi…") : "Merge"}</button></footer></fieldset>
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={!source}>{busy ? t("Attendi…") : t("Merge")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -45,16 +58,16 @@ export function CommitOperationDialog({ request, busy, error, onClose, onSubmit 
   const [parent, setParent] = useState("");
   useEffect(() => {
     const element = dialog.current!, previous = document.activeElement as HTMLElement | null;
-    element.showModal(); element.querySelector<HTMLElement>("select, .primary")?.focus();
+    element.showModal(); element.querySelector<HTMLElement>("input, .primary")?.focus();
     return () => { element.close(); previous?.focus(); };
   }, []);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && (!parents.length || parent)) onSubmit(parents.length ? Number(parent) : null, commits); }}>
-      <h2 id={titleId}>{rebasing ? t(request.interactive ? "Rebase interattivo di {branch}" : "Rebase di {branch}", { branch: request.branch }) : reverting ? t("Revert su {branch}", { branch: request.branch }) : t("Cherry-pick su {branch}", { branch: request.branch })}</h2>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name={rebasing ? "git-branch" : reverting ? "undo-2" : "git-commit-horizontal"} size={14} /></span><h2 id={titleId}>{rebasing ? t(request.interactive ? "Rebase interattivo di {branch}" : "Rebase di {branch}", { branch: request.branch }) : reverting ? t("Revert su {branch}", { branch: request.branch }) : t("Cherry-pick su {branch}", { branch: request.branch })}</h2></header>
       <p>{rebasing ? t("I commit verranno riscritti a partire da {onto}:", { onto: request.onto?.slice(0, 7) ?? "" }) : reverting ? t("Un nuovo commit annullerà le modifiche del commit selezionato:") : t("I commit saranno copiati sul branch corrente in questo ordine:")}</p>
-      <ol className="cherry-pick-commits">{commits.map((commit, index) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}{rebasing && request.interactive && <span><button type="button" disabled={busy || index === 0} aria-label={t("Sposta commit in alto")} onClick={() => setCommits((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}>↑</button><button type="button" disabled={busy || index === commits.length - 1} aria-label={t("Sposta commit in basso")} onClick={() => setCommits((items) => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })}>↓</button></span>}</li>)}</ol>
+      <ol className="cherry-pick-commits">{commits.map((commit, index) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}{rebasing && request.interactive && <span><button type="button" disabled={busy || index === 0} aria-label={t("Sposta commit in alto")} title={t("Sposta commit in alto")} onClick={() => setCommits((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}><Icon name="arrow-up-from-line" size={14} /></button><button type="button" disabled={busy || index === commits.length - 1} aria-label={t("Sposta commit in basso")} title={t("Sposta commit in basso")} onClick={() => setCommits((items) => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })}><Icon name="arrow-down-to-line" size={14} /></button></span>}</li>)}</ol>
       <p className="hint">{rebasing ? t("Il rebase riscrive gli SHA dei commit selezionati. La directory di lavoro deve essere pulita.") : reverting ? t("La cronologia esistente resta invariata. La directory di lavoro deve essere pulita.") : t("Il branch sorgente resta invariato. La directory di lavoro deve essere pulita.")}</p>
-      {parents.length > 0 && <fieldset disabled={busy}><label>{t("Genitore di riferimento del merge")}<select required value={parent} onChange={(event) => setParent(event.target.value)}><option value="">{t("Scegli un genitore…")}</option>{parents.map((id, index) => <option key={id} value={index + 1}>{t("Genitore {number}", { number: index + 1 })} · {id.slice(0, 7)}</option>)}</select></label><p>{t("Il revert annulla le modifiche introdotte dal merge rispetto al genitore scelto. Questo influisce anche sui merge futuri.")}</p></fieldset>}
+      {parents.length > 0 && <fieldset disabled={busy}><div className="reset-modes" role="radiogroup" aria-label={t("Genitore di riferimento del merge")}>{parents.map((id, index) => <label className="reset-mode" key={id}><input type="radio" name={`${titleId}-parent`} value={index + 1} checked={parent === String(index + 1)} onChange={(event) => setParent(event.target.value)} /><span>{t("Genitore {number}", { number: index + 1 })} · <code>{id.slice(0, 7)}</code></span></label>)}</div><p>{t("Il revert annulla le modifiche introdotte dal merge rispetto al genitore scelto. Questo influisce anche sui merge futuri.")}</p></fieldset>}
       {error && <p className="error" role="alert">{message(error)}</p>}
       <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={(parents.length > 0 && !parent) || !commits.length}>{busy ? t("Attendi…") : rebasing ? t("Avvia rebase") : reverting ? t("Revert commit") : t("Cherry-pick")}</button></footer></fieldset>
     </form>

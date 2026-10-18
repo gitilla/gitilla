@@ -61,7 +61,11 @@ export function CommitGraph({ onCheckoutRef, onMerge, mergeDisabled = false, act
   // Graph aids someone may not want; each one can be switched off from the header menu.
   const [aids, setAids] = useState(() => {
     const defaults = { hover: true, fuseRemotes: true, refLinks: true };
-    try { return { ...defaults, ...JSON.parse(localStorage.getItem("gitilla.graphAids") ?? "{}") as Partial<typeof defaults> }; }
+    try {
+      const saved = JSON.parse(localStorage.getItem("gitilla.graphAids") ?? "{}");
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
+      return { hover: typeof saved.hover === "boolean" ? saved.hover : true, fuseRemotes: typeof saved.fuseRemotes === "boolean" ? saved.fuseRemotes : true, refLinks: typeof saved.refLinks === "boolean" ? saved.refLinks : true };
+    }
     catch { return defaults; }
   });
   useEffect(() => {
@@ -260,6 +264,16 @@ export function CommitGraph({ onCheckoutRef, onMerge, mergeDisabled = false, act
         <rect x="-11" y="-11" width="22" height="22" rx="1" fill="var(--bg)" stroke={paint(row.color)} strokeWidth="2" strokeDasharray="1 3" strokeLinecap="round" />
         <path d="M-7 0l3-4h8l3 4v5H-7Zm0 0h4l1 2h4l1-2h4" fill="none" stroke={paint(row.color)} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
       </g>;
+      if (!isWip && node.parents.length > 1) {
+        // Merges carry their own glyph so they stand out from ordinary commits (automatic merges a bit smaller).
+        const auto = autoMerge.test(history.commits[index - (dirty ? 1 : 0)]?.subject ?? "");
+        const radius = (avatars ? 11 : 7) - (auto ? 1 : 0), glyph = Math.round(radius * 1.3);
+        return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onClick={(event) => selectCommit(node.id, event)} onContextMenu={onContextMenu}>
+          <title>Merge</title>
+          <circle r={radius} fill="currentColor" stroke="var(--bg)" strokeWidth="1.5" />
+          <g transform={`translate(${-glyph / 2} ${-glyph / 2})`} style={{ color: "var(--bg)" }}><Icon name="git-merge" size={glyph} /></g>
+        </g>;
+      }
       if (avatars && !isWip) {
         const commit = history.commits[index - (dirty ? 1 : 0)];
         return <g key={node.id} className="graph-avatar-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onClick={(event) => selectCommit(node.id, event)} onContextMenu={onContextMenu}>
@@ -267,10 +281,6 @@ export function CommitGraph({ onCheckoutRef, onMerge, mergeDisabled = false, act
           <GraphAvatar author={commit.author} url={authorAvatars[commit.authorEmail?.trim().toLowerCase() ?? ""]} />
         </g>;
       }
-      if (!isWip && node.parents.length > 1) return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onClick={(event) => selectCommit(node.id, event)} onContextMenu={onContextMenu}>
-        <title>Merge</title>
-        <circle r={nodeRadius + .5} fill="var(--bg)" stroke="currentColor" strokeWidth="1.5" />
-      </g>;
       return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 6 : nodeRadius} stroke={paint(row.color)} strokeWidth={isWip ? 1.5 : 2} fill={isWip ? "var(--bg)" : paint(row.color)} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={(event) => isWip ? onWorktree?.() : selectCommit(node.id, event)} onContextMenu={onContextMenu} />;
     })}
   </svg>;
@@ -339,7 +349,7 @@ export function CommitGraph({ onCheckoutRef, onMerge, mergeDisabled = false, act
       pendingFocus.current = nodes[next].id;
       revealRow(next);
     }}>
-      {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("Torna alla punta di {name}", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}>↑ {item.name}</button>)}</div></div>}
+      {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("Torna alla punta di {name}", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
       <table className="commit-table quiet-merges" onMouseLeave={() => setHoverStrand(null)} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
         <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
         <caption className="sr-only">{t("Commit in ordine topologico, con branch, tag e collegamenti ai genitori.")}</caption>

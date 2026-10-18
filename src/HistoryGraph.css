@@ -1,7 +1,7 @@
 .history-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); overflow: hidden; }
 .history-panel > :not(.graph-scroll):not(.commit-detail) { flex-shrink: 0; }
 .history-toolbar { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 18px; }
-.history-toolbar h2 { margin: 0; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.history-toolbar h2 { margin: 0; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .all-branches-badge { padding: 3px 7px; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); white-space: nowrap; font-size: 12px; font-weight: 600; }
 .history-toolbar .wip-control button { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
 .graph-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -28,7 +28,7 @@
 .commit-select:hover:enabled { background: transparent; color: var(--accent); }
 .commit-select:focus-visible { outline-offset: -2px; }
 .commit-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.merge-label { margin-left: auto; font-size: 9px; color: var(--muted); }
+.merge-label { margin-left: auto; font-size: 11px; color: var(--muted); }
 .wip-badge { font-size: 12px; border-radius: var(--radius-s); padding: 3px 7px; color: var(--accent); background: var(--selected); }
 .commit-author { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .commit-date { white-space: nowrap; color: var(--muted); font-size: 12px; }
@@ -75,11 +75,11 @@
 .search-result span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-result small { margin-left: auto; color: var(--muted); }
 
-.commit-selection-hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 10px; }
+.commit-selection-hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 11px; }
 .commit-table th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--divider); }
-.commit-table td:not(.graph-cell) { transition: background-color var(--motion-fast) ease; }
+.commit-table td:not(.graph-cell) { transition: background-color var(--motion-fast) var(--motion-ease); }
 .commit-table tr:not(.selected-commit):hover td:not(.graph-cell) { background: var(--hover); }
-.history-toolbar h2 { font-size: 14px; }
+.history-toolbar h2 { font-size: 13px; }
 
 .commit-refs { display: flex; align-items: center; gap: 4px; height: var(--graph-row, 34px); min-width: 0; overflow: hidden; white-space: nowrap; }
 .commit-refs .ref-badge { flex-shrink: 0; max-width: 100%; }
@@ -90,13 +90,13 @@
 .commit-table th.column-drop-after { box-shadow: inset -3px 0 var(--accent); }
 
 .current-branch-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-s); background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 500; }
-.graph-cell svg > path, .graph-cell svg > circle, .graph-cell svg > g { transition: opacity var(--motion-panel) ease; }
+.graph-cell svg > path, .graph-cell svg > circle, .graph-cell svg > g { transition: opacity var(--motion-panel) var(--motion-ease); }
 
 .current-branch-badge > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .current-branch-badge { font-weight: 600; }
 .ref-current { font-weight: 600; }
-.ref-current-label { font-size: 10px; font-weight: 400; }
+.ref-current-label { font-size: 11px; font-weight: 400; }
 .graph-head-ring { pointer-events: none; }
 
 .branch-node-link { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
@@ -118,7 +118,7 @@
 .commit-table tr.graph-spacer:not(.selected-commit):hover td:not(.graph-cell) { background: transparent; }
 
 /* Labels read as text tied to their lane, not as tinted pills; only the current branch is filled. */
-.ref-badge { gap: 5px; padding: 2px 5px; border-radius: var(--radius-s); background: transparent; color: var(--text); font: 11.5px/14px var(--mono); }
+.ref-badge { gap: 5px; padding: 2px 5px; border-radius: var(--radius-s); background: transparent; color: var(--text); font: 11px/14px var(--mono); }
 .ref-badge .icon { color: var(--lane, var(--muted)); }
 .ref-remote { color: var(--muted); background: transparent; }
 .ref-remote .icon, .ref-tag .icon, .ref-stash .icon { color: var(--muted); }
@@ -129,34 +129,34 @@
 .ref-current-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .all-branches-badge, .current-branch-badge { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
 .current-branch-badge .icon { color: var(--lane-0); }
-.wip-badge { padding: 0; background: transparent; color: var(--muted); font: 11.5px var(--mono); }
-.commit-sha, .commit-date { font: 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.wip-badge { padding: 0; background: transparent; color: var(--muted); font: 11px var(--mono); }
+.commit-sha, .commit-date { font: 11px var(--mono); font-variant-numeric: tabular-nums; }
 .commit-table th { font-size: 11px; font-weight: 400; }
-.history-toolbar h2 { font-size: 15px; font-weight: 600; }
+.history-toolbar h2 { font-size: 13px; font-weight: 600; }
 
 /* Graph clarity: narrow lanes, labels tied to their lane, hover focus, time separators, names of branches above the viewport. */
 .commit-table .graph-cell { padding-left: 6px; }
 .commit-table .commit-refs-column { padding-left: 0; }
-.ref-local:not(.ref-current), .ref-remote { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lane, var(--border)) 70%, transparent); }
-.ref-synced { margin-left: 2px; color: var(--muted); font-size: 10px; }
+.ref-local:not(.ref-current), .ref-remote { box-shadow: inset 0 0 0 1px var(--lane-border); }
+.ref-synced { margin-left: 2px; color: var(--muted); font-size: 11px; }
 .ref-current .ref-synced { color: inherit; opacity: .7; }
 .commit-message.auto-merge { color: var(--muted); }
 .quiet-merges .merge-label { display: none; }
-.commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .45; transition: opacity var(--motion-fast) ease; }
+.commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .45; transition: opacity var(--motion-fast) var(--motion-ease); }
 .commit-table td[data-column="commit"] { position: relative; }
 .commit-table tr.period-start > td:not(.graph-cell) { box-shadow: inset 0 1px var(--border); }
-.period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 9.5px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
+.period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .period-first .period-label { transform: none; top: 1px; }
 .selected-commit .period-label { background: transparent; }
 .graph-offscreen { position: sticky; z-index: 2; height: 0; overflow: visible; }
-.graph-offscreen > div { display: flex; gap: 6px; height: 24px; align-items: center; background: color-mix(in srgb, var(--bg) 92%, transparent); box-shadow: inset 0 -1px var(--divider); }
-.graph-offscreen button { padding: 1px 6px; border: 1px solid var(--lane); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 10.5px var(--mono); white-space: nowrap; }
+.graph-offscreen > div { display: flex; gap: 6px; height: 24px; align-items: center; background: var(--graph-overlay); box-shadow: inset 0 -1px var(--divider); }
+.graph-offscreen button { padding: 1px 6px; border: 1px solid var(--lane); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 11px var(--mono); white-space: nowrap; }
 .graph-offscreen button:hover:enabled { background: var(--hover); }
 .ref-draggable { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
-.branch-drag-ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11.5px/14px var(--mono); white-space: nowrap; box-shadow: var(--shadow-pop); }
+.branch-drag-ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11px/14px var(--mono); white-space: nowrap; box-shadow: var(--shadow-pop); }
 .branch-drag-ghost.merge-drop-over { border-color: var(--accent-border); color: var(--text); }
 .branch-dragging, .branch-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.branch-dragging .commit-table tr[data-merge-target] > td, .branch-dragging .reference-row[data-merge-target] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.branch-dragging .commit-table tr[data-merge-target] > td, .branch-dragging .reference-row[data-merge-target] { background: var(--selected); }
 .branch-dragging .graph-offscreen button[data-merge-target] { outline: 1px dashed var(--accent-border); }
 .commit-table tr.merge-drop-over > td, .reference-row.merge-drop-over, .graph-offscreen button.merge-drop-over { background: var(--selected) !important; box-shadow: inset 0 1px 0 var(--accent-border), inset 0 -1px 0 var(--accent-border); }
 
