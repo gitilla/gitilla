@@ -799,5 +799,12 @@
   "Stage di {count} file e commit": "Stage {count} files and commit",
   "Nome tag non valido.": "Invalid tag name.",
   "Il commit non è più l’ultimo: annullamento non disponibile.": "The commit is no longer the latest, so it can’t be undone.",
-  "Annulla commit": "Undo"
+  "Annulla commit": "Undo",
+  "Scarta tutte le modifiche": "Discard all changes",
+  "Scarta tutto": "Discard all",
+  "Scartare tutte le modifiche?": "Discard all changes?",
+  "{count} file torneranno all’ultimo commit, sia in stage sia non in stage. I file non tracciati saranno eliminati, quelli ignorati restano. L’operazione non si può annullare.": "{count} files will go back to the last commit, staged and unstaged. Untracked files will be deleted; ignored files stay. This can’t be undone.",
+  "Modifiche scartate.": "Changes discarded.",
+  "Un repository bare non ha modifiche da scartare.": "A bare repository has no changes to discard.",
+  "Impossibile scartare le modifiche: {error}": "Could not discard changes: {error}"
 }

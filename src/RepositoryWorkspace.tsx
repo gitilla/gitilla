@@ -182,6 +182,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     { id: "pull", label: "Pull", run: click(".pull-trigger") },
     { id: "push", label: "Push", run: click(".push-trigger") },
     { id: "stash", label: t("Salva tutte le modifiche in uno stash"), run: () => stash.create(null) },
+    { id: "discard-all", label: t("Scarta tutte le modifiche"), disabled: mutating || bare || !total, run: () => { showWorktree(); if (commitPanelInMenu) setCommitPanelOpen(true); requestAnimationFrame(click(".discard-all-trigger")); } },
     { id: "pop", label: t("Applica e rimuovi lo stash più recente"), run: click(".stash-trigger + .stash-trigger") },
     { id: "branch", label: t("Crea branch"), disabled: mutating || bare, run: () => setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" }) },
     ...(history?.refs ?? []).filter((ref) => ["local", "remote", "tag"].includes(ref.kind) && !ref.current && !ref.name.endsWith("/HEAD")).map((ref) => ({ id: `checkout:${ref.kind}:${ref.name}`, label: t("Checkout {name}", { name: ref.name }), disabled: mutating || bare, run: () => setBranchRequest({ action: "checkout", kind: ref.kind, name: ref.name }) })),

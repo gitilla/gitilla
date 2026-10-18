@@ -1,5 +1,5 @@
 use crate::{
-    repository::{git, inspect_repository},
+    repository::{ensure_idle, git, inspect_repository},
     worktree::{ChangedFile, WorktreeChanges, read_worktree_changes},
 };
 use std::{
@@ -287,6 +287,31 @@ pub fn update_stage(
         }
     }
     transaction.publish()?;
+    read_worktree_changes(root)
+}
+
+pub fn discard_all(path: &Path) -> Result<WorktreeChanges, String> {
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err("Un repository bare non ha modifiche da scartare.".into());
+    }
+    let root = Path::new(&repository.path);
+    ensure_idle(root)?;
+    // Untracked files are removed too; ignored files stay.
+    let reset: &[&str] = if repository.head.is_some() {
+        &["reset", "--hard", "--quiet", "HEAD", "--"]
+    } else {
+        &["read-tree", "--empty"]
+    };
+    for args in [reset, &["clean", "-fdq", "--"]] {
+        let output = git(root, args)?;
+        if !output.status.success() {
+            return Err(format!(
+                "Impossibile scartare le modifiche: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+    }
     read_worktree_changes(root)
 }
 
@@ -591,5 +616,24 @@ mod tests {
         update_stage(&inverse.0, None, "unstage").unwrap();
         assert_eq!(inverse.run(&["show", ":config/old"]), b"old child");
         assert_eq!(fs::read(inverse.0.join("config")).unwrap(), b"new file");
+    }
+
+    #[test]
+    fn discard_all_restores_head_and_removes_untracked_but_keeps_ignored() {
+        let f = Fixture::new();
+        f.write(".gitignore", "ignored\n");
+        f.write("tracked", "base");
+        f.commit();
+        f.write("tracked", "changed");
+        f.write("staged", "new");
+        f.run(&["add", "staged"]);
+        fs::create_dir(f.0.join("dir")).unwrap();
+        f.write("dir/untracked", "new");
+        f.write("ignored", "keep");
+        let changes = discard_all(&f.0).unwrap();
+        assert!(changes.staged.is_empty() && changes.unstaged.is_empty());
+        assert_eq!(fs::read(f.0.join("tracked")).unwrap(), b"base");
+        assert!(!f.0.join("staged").exists() && !f.0.join("dir").exists());
+        assert_eq!(fs::read(f.0.join("ignored")).unwrap(), b"keep");
     }
 }

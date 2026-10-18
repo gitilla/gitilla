@@ -358,6 +358,13 @@ async fn repository_commit(
 }
 
 #[tauri::command]
+async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChanges, String> {
+    tauri::async_runtime::spawn_blocking(move || staging::discard_all(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| format!("Impossibile scartare le modifiche: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_stage(
     path: String,
     paths: Option<Vec<String>>,
@@ -535,6 +542,7 @@ pub fn run() {
             repository_diff,
             repository_file_content,
             repository_stage,
+            repository_discard_all,
             repository_hunk,
             repository_commit,
             repository_pull_info,

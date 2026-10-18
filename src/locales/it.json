@@ -799,5 +799,12 @@
   "Stage di {count} file e commit": "Stage di {count} file e commit",
   "Nome tag non valido.": "Nome tag non valido.",
   "Il commit non è più l’ultimo: annullamento non disponibile.": "Il commit non è più l’ultimo: annullamento non disponibile.",
-  "Annulla commit": "Annulla commit"
+  "Annulla commit": "Annulla commit",
+  "Scarta tutte le modifiche": "Scarta tutte le modifiche",
+  "Scarta tutto": "Scarta tutto",
+  "Scartare tutte le modifiche?": "Scartare tutte le modifiche?",
+  "{count} file torneranno all’ultimo commit, sia in stage sia non in stage. I file non tracciati saranno eliminati, quelli ignorati restano. L’operazione non si può annullare.": "{count} file torneranno all’ultimo commit, sia in stage sia non in stage. I file non tracciati saranno eliminati, quelli ignorati restano. L’operazione non si può annullare.",
+  "Modifiche scartate.": "Modifiche scartate.",
+  "Un repository bare non ha modifiche da scartare.": "Un repository bare non ha modifiche da scartare.",
+  "Impossibile scartare le modifiche: {error}": "Impossibile scartare le modifiche: {error}"
 }

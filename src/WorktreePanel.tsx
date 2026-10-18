@@ -94,6 +94,9 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [mutating, setMutating] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const discardDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (discardOpen) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discardOpen]);
   const [composerSize, setComposerSize] = useLayoutValue("composerSize");
   const [descriptionOpen] = useLayoutSection("commit:description", false);
   const [split, setSplit] = useLayoutValue("split");
@@ -136,6 +139,19 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       showToast({ text: group === "staged" ? "Unstage completato." : "Stage completato." });
     } catch (cause) { setActionError(String(cause)); }
     finally { operation.current = false; onBusyChange(false); setMutating(false); onRefresh(); }
+  }
+
+  async function discardAll() {
+    if (operation.current || busy || !changes || error) return;
+    operation.current = true; onBusyChange(true); ++request.current;
+    setMutating(true); setActionError("");
+    try {
+      const result = await invoke<WorktreeChanges>("repository_discard_all", { path: repositoryPath });
+      setSnapshot({ path: repositoryPath, changes: result });
+      setSelection(null);
+      showToast({ text: t("Modifiche scartate.") });
+    } catch (cause) { setActionError(String(cause)); }
+    finally { operation.current = false; onBusyChange(false); setMutating(false); setDiscardOpen(false); onRefresh(); }
   }
 
   async function undoCommit(id: string) {
@@ -196,6 +212,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   }
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
+  const panelId = useId();
 
   return <aside ref={panel} style={{ "--composer-size": `${composerSize}%` } as CSSProperties} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("Modifiche locali")} aria-busy={busy || mutating || committing || externalBusy} onContextMenu={(event) => {
     const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
@@ -250,7 +267,11 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
         buttons[next]?.focus();
       }
     }}><button role="menuitem" onClick={() => void fileAction("reveal")}>{t("Mostra nel Finder")}</button><button role="menuitem" onClick={() => void fileAction("copy")}>{t("Copia percorso completo")}</button><button role="menuitem" disabled={busy || mutating || committing || externalBusy || conflict || stashMenu.trigger.dataset.fileGroup === "conflicts"} onClick={() => { onStash(stashMenu.paths); setStashMenu(null); }}>{t("Stash {count} file selezionati", { count: stashMenu.paths.length })}</button></div>}
-    {!changes?.bare && <div className="file-list-toolbar">{selection && selection.group !== "conflicts" && <button className="stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} title={t("Stash dei file selezionati")}><Icon name="archive" size={14} />{t("Stash {count}", { count: selection.paths?.length ?? 1 })}</button>}<button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("Ordina percorsi {direction}", { direction: descending ? t("in ordine crescente") : t("in ordine decrescente") })} title={descending ? t("Ordine decrescente") : t("Ordine crescente")}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label={t("Vista file")}><button aria-pressed={!tree} onClick={() => setTree(false)}>{t("List")}</button><button aria-pressed={tree} onClick={() => setTree(true)}>{t("Tree")}</button></div></div>}
+    {!changes?.bare && <div className="file-list-toolbar">{selection && selection.group !== "conflicts" && <button className="stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} title={t("Stash dei file selezionati")}><Icon name="archive" size={14} />{t("Stash {count}", { count: selection.paths?.length ?? 1 })}</button>}<button className="discard-all-trigger" disabled={busy || mutating || committing || externalBusy || conflict || !!error || total === 0} onClick={() => setDiscardOpen(true)} title={t("Scarta tutte le modifiche")}><Icon name="trash-2" size={14} />{t("Scarta tutto")}</button><button className="sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("Ordina percorsi {direction}", { direction: descending ? t("in ordine crescente") : t("in ordine decrescente") })} title={descending ? t("Ordine decrescente") : t("Ordine crescente")}>A{descending ? "↑" : "↓"}Z</button><div className="file-view-toggle" role="group" aria-label={t("Vista file")}><button aria-pressed={!tree} onClick={() => setTree(false)}>{t("List")}</button><button aria-pressed={tree} onClick={() => setTree(true)}>{t("Tree")}</button></div></div>}
+    <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${panelId}-discard-all-title`} onCancel={(event) => { event.preventDefault(); if (!mutating) setDiscardOpen(false); }}>
+      <h2 id={`${panelId}-discard-all-title`}>{t("Scartare tutte le modifiche?")}</h2><p>{t("{count} file torneranno all’ultimo commit, sia in stage sia non in stage. I file non tracciati saranno eliminati, quelli ignorati restano. L’operazione non si può annullare.", { count: total })}</p>
+      <footer><button autoFocus disabled={mutating} onClick={() => setDiscardOpen(false)}>{t("Annulla")}</button><button className="discard-hunk" disabled={mutating || externalBusy} onClick={() => void discardAll()}>{mutating ? t("Operazione in corso…") : t("Scarta tutto")}</button></footer>
+    </dialog>
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("Elenco non aggiornato") : t("Impossibile leggere le modifiche")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("Operazione non riuscita")}</strong><p>{message(actionError)}</p></div>}
     {changes?.bare ? <p className="files-empty files-message">{t("Un repository bare non ha una directory di lavoro.")}</p> : changes ? <>
