@@ -3,13 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
-import ThemeSettings from "./ThemeSettings";
+import ThemeSettings, { type SettingsSection } from "./ThemeSettings";
 import { applyTheme, savedTheme } from "./themes";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import CloneForm from "./CloneForm";
 import { Icon } from "./WorkspaceControls";
 
 import RepositoryTabs from "./RepositoryTabs";
+import { defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
+import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
 import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
 export type { Repository } from "./repositorySession";
 
@@ -17,6 +19,24 @@ function App() {
   const { t, message, language } = useI18n();
   const [theme, setTheme] = useState(savedTheme);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
+  const openSettings = useCallback((section: SettingsSection = "general") => { setSettingsSection(section); setSettingsOpen(true); }, []);
+  const [gitAccounts, setGitAccounts] = useState<GitAccount[]>(() => {
+    try { return readGitAccounts(localStorage.getItem("gitilla.gitAccounts")); } catch { return []; }
+  });
+  const [repositoryAccounts, setRepositoryAccounts] = useState<Record<string, RepositoryGitAccount>>({});
+  const reportAccountState = useCallback((path: string, account: RepositoryGitAccount) => setRepositoryAccounts((current) => ({ ...current, [path]: account })), []);
+  useEffect(() => {
+    try { localStorage.setItem("gitilla.gitAccounts", JSON.stringify(gitAccounts)); } catch { /* Account profiles remain usable for this session. */ }
+  }, [gitAccounts]);
+  const [editorPreferences, setEditorPreferences] = useState<EditorPreferences>(() => {
+    try { return readEditorPreferences(localStorage.getItem("gitilla.editorPreferences")); }
+    catch { return defaultEditorPreferences; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("gitilla.editorPreferences", JSON.stringify(editorPreferences)); }
+    catch { /* Editor settings also work without storage. */ }
+  }, [editorPreferences]);
   useEffect(() => {
     applyTheme(theme);
     try { localStorage.setItem("gitilla.theme", theme); } catch { /* Theme selection works without storage. */ }
@@ -123,13 +143,13 @@ function App() {
 
   return (
     <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
-      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} />
+      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} />
       <header className="app-header">
         <span className="app-brand" title="Gitilla"><Icon name="git-fork" /><span className="sr-only">Gitilla</span></span>
         {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong>Gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         <div className="header-spacer" />
-        {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => setSettingsOpen(true)}><Icon name="settings-2" /></button>}
+        {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>
         {restoreFailures.length > 0 && <aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside>}
@@ -159,7 +179,7 @@ function App() {
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onSettings={() => setSettingsOpen(true)} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
+          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
         {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>}
       </main>

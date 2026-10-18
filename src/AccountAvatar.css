@@ -1,0 +1,1 @@
+.account-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; border-radius: 50%; background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 600; }

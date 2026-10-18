@@ -1,6 +1,7 @@
-.theme-settings { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 24px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 18px 60px #0008; }
+.theme-settings { width: min(960px, calc(100vw - 32px)); height: min(650px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 18px 60px #0008; }
+.theme-settings[open] { display: flex; flex-direction: column; }
 .theme-settings::backdrop { background: #0008; }
-.theme-settings header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.theme-settings > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--divider); }
 .theme-settings h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 18px; }
 .theme-choices { border: 0; margin: 0; padding: 0; min-width: 0; }
 .theme-choices legend { padding: 0; font-size: 15px; font-weight: 600; }
@@ -18,6 +19,18 @@
 .theme-choice-name { display: block; padding: 10px 22px 3px 3px; font-size: 12px; font-weight: 600; }
 .theme-choice-name small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 400; }
 
-.language-settings { display: flex; align-items: center; gap: 16px; padding: 0 0 20px; margin: 0 0 20px; border: 0; border-bottom: 1px solid var(--divider); }
+.language-settings { display: flex; align-items: center; gap: 16px; padding: 0; margin: 0; border: 0; }
 .language-settings legend { padding: 0; margin-bottom: 10px; font-size: 15px; font-weight: 600; }
 .language-settings .language-selector { max-width: none; min-width: 150px; padding: 8px 10px; font-size: 13px; }
+.settings-body { display: grid; grid-template-columns: 180px minmax(0, 1fr); flex: 1; min-height: 0; }
+.settings-navigation { display: flex; flex-direction: column; gap: 5px; padding: 16px 10px; background: var(--chrome); border-right: 1px solid var(--divider); }
+.settings-navigation button { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); text-align: left; font-size: 13px; white-space: nowrap; }
+.settings-navigation button:hover { background: var(--hover); color: var(--text); }.settings-navigation button[aria-selected="true"] { background: var(--selected); color: var(--accent); }
+.settings-content { min-width: 0; overflow: auto; padding: 26px; outline-offset: -3px; }
+.settings-page-heading { margin-bottom: 28px; }.settings-page-heading h3 { margin: 0 0 8px; font-size: 19px; font-weight: 600; }.settings-page-heading p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.editor-settings { display: grid; gap: 0; }
+.editor-settings label { display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: 20px; padding: 18px 0; margin: 0; border-bottom: 1px solid var(--divider); cursor: pointer; }
+.editor-settings label:first-child { padding-top: 0; }.editor-settings label > span { display: grid; gap: 7px; }.editor-settings strong { font-size: 13px; font-weight: 500; }.editor-settings small { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.editor-settings input { flex: none; justify-self: end; width: 16px; height: 16px; min-width: 16px; padding: 0; margin: 0; accent-color: var(--accent); }
+.settings-content .git-account-settings { border: 0; margin: 0; padding: 0; }.settings-content .git-account-settings-heading h3 { font-size: 19px; }
+@media (max-width: 640px) { .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }.settings-navigation { flex-direction: row; overflow-x: auto; padding: 8px; border-right: 0; border-bottom: 1px solid var(--divider); }.settings-navigation button { padding: 8px; font-size: 12px; }.settings-content { padding: 20px; } }
