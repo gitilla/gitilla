@@ -5,6 +5,7 @@ mod commit;
 mod commit_details;
 mod conflicts;
 mod diff;
+mod file_history;
 mod file_view;
 mod git_identity;
 mod history;
@@ -29,6 +30,36 @@ use tauri_plugin_dialog::DialogExt;
 async fn repository_activity(path: String) -> Result<Vec<activity::Entry>, String> {
     tauri::async_runtime::spawn_blocking(move || activity::read(std::path::Path::new(&path)))
         .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_file_history(
+    path: String,
+    file_path: String,
+    commit_id: Option<String>,
+) -> Result<file_history::FileHistory, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        file_history::read_file_history(
+            std::path::Path::new(&path),
+            &file_path,
+            commit_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_file_blame(
+    path: String,
+    file_path: String,
+    commit_id: String,
+) -> Result<file_history::FileBlame, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        file_history::read_file_blame(std::path::Path::new(&path), &file_path, &commit_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -347,9 +378,11 @@ async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
 
 #[tauri::command]
 async fn repository_sync_status(path: String) -> Result<Option<push::SyncStatus>, String> {
-    tauri::async_runtime::spawn_blocking(move || push::read_sync_status(std::path::Path::new(&path)))
-        .await
-        .map_err(|error| format!("Impossibile leggere lo stato di sincronizzazione: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        push::read_sync_status(std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|error| format!("Impossibile leggere lo stato di sincronizzazione: {error}"))?
 }
 
 #[tauri::command]
@@ -602,6 +635,8 @@ pub fn run() {
             repository_changes,
             repository_diff,
             repository_file_content,
+            repository_file_history,
+            repository_file_blame,
             repository_stage,
             repository_discard_all,
             repository_restore_files,

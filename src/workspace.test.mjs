@@ -205,6 +205,7 @@ test('selected-file diff provides close, maximize and restore controls', async (
   for (const maximized of [false, true]) {
     const html = renderToStaticMarkup(createElement(DiffPanel, { ...props, maximized }));
     assert.match(html, /class="close-diff icon-button" aria-label="Chiudi diff"/);
+    assert.doesNotMatch(html, /autofocus/, 'a closed discard dialog must not steal focus when a revision viewer mounts');
     assert(html.includes(`<button class="diff-maximize icon-button" aria-label="${maximized ? 'Ripristina diff' : 'Espandi diff'}"`));
     assert.match(html, new RegExp(`aria-pressed="${maximized}"[^>]*><svg[^>]*><use href="[^"]*#${maximized ? 'minimize-2' : 'maximize-2'}"`));
   }
@@ -1009,4 +1010,48 @@ test('native window close can complete after cancellation and requires the destr
     const capabilities = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8'));
     assert.ok(capabilities.permissions.includes('core:window:allow-destroy'));
   } finally { clearMocks(); if (before === undefined) delete globalThis.window; else globalThis.window = before; }
+});
+
+test('file history entries and blame expose revision context and escaped commit links in both languages', async () => {
+  const { BlameContent, default: FileHistoryPanel } = await server.ssrLoadModule('/src/FileHistoryPanel.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const id = 'a'.repeat(40);
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(BlameContent, {
+      blame: { lines: [{ commitId: id, author: 'Other <Author>', timestamp: 1780000000, subject: 'Change <script>', line: 42, content: '<script>alert(1)</script>' }], message: null }, onCommit() {},
+    })));
+    assert.match(html, /<button[^>]*aria-label="(?:Apri|Open) commit aaaaaaa:/);
+    assert.match(html, /<code>aaaaaaa<\/code>/);
+    assert.match(html, /Other &lt;Author&gt;/);
+    assert.match(html, /file-line-number">42/);
+    assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(html, /<script>/);
+    assert.match(html, new RegExp(id));
+    const empty = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(BlameContent, { blame: { lines: [], message: 'Il file è vuoto in questa revisione.' } })));
+    assert.match(empty, /role="status"/);
+    assert.match(empty, language === 'it' ? /Il file è vuoto/ : /The file is empty/);
+  }
+  const history = renderToStaticMarkup(createElement(FileHistoryPanel, { repositoryPath: '/tmp/example', filePath: 'è [file].txt', commitId: id, onClose() {}, renderRevision() {}, onToggleMaximize() {}, maximized: false }));
+  assert.match(history, /è \[file\].txt/);
+  assert.match(history, /aria-label="Chiudi cronologia"/);
+  assert.match(history, /aria-busy="true"/);
+});
+
+test('graph branch labels expose checkout without making Git tags or HEAD aliases actionable', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Main', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Feature', author: 'Test', timestamp: 1780000001 }], refs: [
+    { kind: 'local', name: 'main', target: 'a'.repeat(40), current: false },
+    { kind: 'local', name: 'feature', target: 'b'.repeat(40), current: true },
+    { kind: 'tag', name: 'v1', target: 'a'.repeat(40), current: false },
+    { kind: 'remote', name: 'origin/HEAD', target: 'a'.repeat(40), current: false },
+  ], wip: null, hasMore: false };
+  const render = (branchDisabled) => renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onCheckoutRef() {}, onMerge() {}, branchDisabled }));
+  const badges = render(false).match(/<span\b[^>]*class="ref-badge[^>]*>/g);
+  const main = badges.find(badge => badge.includes('title="Branch: main'));
+  assert.match(main, /role="button"/); assert.match(main, /tabindex="0"/); assert.match(main, /aria-disabled="false"/);
+  assert.match(main, /ref-draggable/);
+  assert.match(badges.find(badge => badge.includes('title="Branch: feature')), /aria-disabled="true"/);
+  for (const badge of badges.filter(badge => badge.includes('ref-tag') || badge.includes('origin/HEAD'))) assert.doesNotMatch(badge, /role="button"/);
+  const busy = render(true).match(/<span\b[^>]*class="ref-badge[^>]*>/g).find(badge => badge.includes('title="Branch: main'));
+  assert.match(busy, /aria-disabled="true"/); assert.doesNotMatch(busy, /tabindex="0"/);
 });

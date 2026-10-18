@@ -122,6 +122,8 @@ Reference: `BranchDialog.tsx` (Checkout / Create / Rename / Tag / Reset).
 - `@` searches branches, `#` searches commits. The current repo / branch context is shown next to the input.
 - Groups with icons, shortcut shown on the right, list height grows with results up to the window.
 
+Branch labels in the graph switch branches on double-click; Enter/Space provide the keyboard equivalent. Single-click selection and merge dragging keep their existing behavior. Checkout uses the shared backend protections and is disabled during Git operations; the current branch is a no-op.
+
 ### Context menus
 - Graph rows and graph header: native Tauri `Menu` (`showMenu` in `HistoryGraph.tsx`). File lists: the in-app `role="menu"` popover pattern (`file-stash-menu`) with keyboard support (Shift+F10, arrows, Esc).
 - Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).

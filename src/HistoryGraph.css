@@ -159,3 +159,6 @@
 .branch-dragging .commit-table tr[data-merge-target] > td, .branch-dragging .reference-row[data-merge-target] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .branch-dragging .graph-offscreen button[data-merge-target] { outline: 1px dashed var(--accent-border); }
 .commit-table tr.merge-drop-over > td, .reference-row.merge-drop-over, .graph-offscreen button.merge-drop-over { background: var(--selected) !important; box-shadow: inset 0 1px 0 var(--accent-border), inset 0 -1px 0 var(--accent-border); }
+
+.ref-checkout:not(.ref-draggable):not([aria-disabled="true"]) { cursor: pointer; }
+.ref-checkout:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
