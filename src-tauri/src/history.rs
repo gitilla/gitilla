@@ -10,6 +10,7 @@ pub struct History {
     pub refs: Vec<GitRef>,
     pub wip: Option<WorkInProgress>,
     pub has_more: bool,
+    pub github_repository: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -19,6 +20,7 @@ pub struct Commit {
     pub parents: Vec<String>,
     pub subject: String,
     pub author: String,
+    pub author_email: String,
     pub timestamp: i64,
 }
 
@@ -62,11 +64,11 @@ fn parse_commits(raw: &[u8]) -> Result<Vec<(Commit, i64)>, String> {
     if fields.last() == Some(&&b""[..]) {
         fields.pop();
     }
-    if fields.len() % 6 != 0 {
+    if fields.len() % 7 != 0 {
         return Err("Risposta Git log non valida.".into());
     }
     fields
-        .chunks_exact(6)
+        .chunks_exact(7)
         .map(|chunk| {
             let string = |index| String::from_utf8_lossy(chunk[index]).into_owned();
             Ok((
@@ -75,11 +77,12 @@ fn parse_commits(raw: &[u8]) -> Result<Vec<(Commit, i64)>, String> {
                     parents: string(1).split_whitespace().map(str::to_owned).collect(),
                     subject: string(2),
                     author: string(3),
-                    timestamp: string(4)
+                    author_email: string(4),
+                    timestamp: string(5)
                         .parse()
                         .map_err(|_| "Data del commit Git non valida.")?,
                 },
-                string(5)
+                string(6)
                     .parse()
                     .map_err(|_| "Data del commit Git non valida.")?,
             ))
@@ -199,7 +202,7 @@ pub fn read_filtered_history(
             "--date-order",
             "-z",
             "--no-show-signature",
-            "--format=%H%x00%P%x00%s%x00%an%x00%at%x00%ct",
+            "--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%at%x00%ct",
             "-n",
             &count,
         ];
@@ -222,7 +225,7 @@ pub fn read_filtered_history(
                 "--date-order",
                 "-z",
                 "--no-show-signature",
-                "--format=%H%x00%P%x00%s%x00%an%x00%at%x00%ct",
+                "--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%at%x00%ct",
             ];
             args.extend(stashes.iter().map(|stash| stash.id.as_str()));
             args.push("--");
@@ -267,7 +270,28 @@ pub fn read_filtered_history(
         refs,
         wip,
         has_more,
+        github_repository: github_repository(path),
     })
+}
+
+fn github_repository(path: &Path) -> Option<String> {
+    let remotes = git(path, &["config", "--get-regexp", "^remote\\..*\\.url$"]).ok()?;
+    if !remotes.status.success() { return None; }
+    let raw = String::from_utf8_lossy(&remotes.stdout);
+    let urls: Vec<_> = raw.lines().filter_map(|line| line.split_once(' ')).collect();
+    let (_, url) = urls.iter().find(|(key, _)| *key == "remote.origin.url").or_else(|| urls.first())?;
+    github_slug(url)
+}
+
+fn github_slug(url: &str) -> Option<String> {
+    // Only return public GitHub coordinates, never remote credentials or local paths.
+    let path = url.strip_prefix("git@github.com:")
+        .or_else(|| url.strip_prefix("https://github.com/"))
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
+    let path = path.trim_end_matches('/').strip_suffix(".git").unwrap_or(path.trim_end_matches('/'));
+    let parts: Vec<_> = path.split('/').collect();
+    if parts.len() != 2 || parts.iter().any(|part| part.is_empty() || *part == "." || *part == ".." || !part.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))) { return None; }
+    Some(path.to_owned())
 }
 
 pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
@@ -308,7 +332,7 @@ pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
             "--fixed-strings",
             "-z",
             "--no-show-signature",
-            "--format=%H%x00%P%x00%s%x00%an%x00%at",
+            "--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%at",
             "-n",
             "100",
         ];
@@ -325,10 +349,10 @@ pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
         if fields.last() == Some(&&b""[..]) {
             fields.pop();
         }
-        if fields.len() % 5 != 0 {
+        if fields.len() % 6 != 0 {
             return Err("Risposta Git log non valida.".into());
         }
-        for c in fields.chunks_exact(5) {
+        for c in fields.chunks_exact(6) {
             let s = |i| String::from_utf8_lossy(c[i]).into_owned();
             if !found.iter().any(|commit: &Commit| commit.id == s(0)) {
                 found.push(Commit {
@@ -336,7 +360,8 @@ pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
                     parents: s(1).split_whitespace().map(str::to_owned).collect(),
                     subject: s(2),
                     author: s(3),
-                    timestamp: s(4).parse().map_err(|_| "Data commit non valida.")?,
+                    author_email: s(4),
+                    timestamp: s(5).parse().map_err(|_| "Data commit non valida.")?,
                 });
             }
         }
@@ -424,6 +449,26 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn history_and_search_expose_author_email_and_only_safe_github_coordinates() {
+        let repo = Fixture::new();
+        repo.init();
+        repo.run(&["commit", "--allow-empty", "--author=Other Author <author@example.com>", "-m", "avatar test"]);
+        repo.run(&["remote", "add", "origin", "git@github.com:team/project.git"]);
+        let history = read_history(&repo.0, 20).unwrap();
+        assert_eq!(history.github_repository.as_deref(), Some("team/project"));
+        assert_eq!(history.commits[0].author_email, "author@example.com");
+        assert_eq!(search_commits(&repo.0, "avatar test").unwrap()[0].author_email, "author@example.com");
+        for url in ["https://github.com/team/project.git", "ssh://git@github.com/team/project.git/"] {
+            assert_eq!(github_slug(url).as_deref(), Some("team/project"));
+        }
+        for url in ["https://github.com.evil.test/team/project", "https://token@github.com/team/project.git", "git@github.com:../secret", "git@github.com:team/repo?token=secret", "/tmp/repo"] {
+            assert!(github_slug(url).is_none());
+        }
+        repo.run(&["remote", "set-url", "origin", "https://gitlab.com/team/project.git"]);
+        assert!(read_history(&repo.0, 20).unwrap().github_repository.is_none());
     }
 
     #[test]

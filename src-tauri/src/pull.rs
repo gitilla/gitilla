@@ -182,7 +182,7 @@ fn prepare_network_command(root: &Path, command: &mut Command) -> Result<(), Str
             "ssh -o BatchMode=yes -o ConnectTimeout=30",
         );
     }
-    Ok(())
+    crate::git_identity::prepare_ssh_command(root, command)
 }
 
 fn ensure_idle(root: &Path) -> Result<(), String> {

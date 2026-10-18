@@ -17,10 +17,54 @@ pub struct FileDiff {
     pub(crate) status: String,
     pub(crate) group: String,
     pub(crate) binary: bool,
+    pub(crate) image: bool,
     pub(crate) truncated: bool,
     pub(crate) conflict: bool,
     pub(crate) patch: String,
     pub(crate) message: Option<String>,
+}
+
+pub(crate) fn is_image_path(path: &str) -> bool {
+    matches!(
+        Path::new(path)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "svg")
+    )
+}
+
+fn conflict_is_binary(root: &Path, file_path: &str) -> Result<bool, String> {
+    let output = crate::repository::git_command(root)
+        .env("GIT_LITERAL_PATHSPECS", "1")
+        .args(["ls-files", "-u", "-z", "--", file_path])
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err("Impossibile leggere i dati del conflitto.".into());
+    }
+    for entry in output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        let header = entry
+            .split(|byte| *byte == b'\t')
+            .next()
+            .unwrap_or_default();
+        let Some(oid) = std::str::from_utf8(header)
+            .ok()
+            .and_then(|header| header.split_whitespace().nth(1))
+        else {
+            continue;
+        };
+        let (bytes, truncated) = bounded_diff(root, &["cat-file", "blob", oid])?;
+        if !truncated && (bytes.contains(&0) || std::str::from_utf8(&bytes).is_err()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 // Stop Git at the response limit rather than buffering an arbitrarily large patch.
@@ -103,11 +147,15 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
         status: file.status.clone(),
         group: group.into(),
         binary: false,
+        image: is_image_path(file_path),
         truncated: false,
         conflict: group == "conflicts",
         patch: String::new(),
         message: None,
     };
+    if group == "conflicts" {
+        result.binary = conflict_is_binary(root, file_path)?;
+    }
     let mut args = vec![
         "-c",
         "diff.suppressBlankEmpty=false",
@@ -174,7 +222,7 @@ pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool)
         return result;
     }
     result.patch = String::from_utf8_lossy(&bytes).into_owned();
-    result.binary = result
+    result.binary |= result
         .patch
         .lines()
         .any(|line| line.starts_with("Binary files ") || line == "GIT binary patch");
@@ -381,6 +429,22 @@ mod tests {
         );
         assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
         assert_eq!(working, fs::read(f.0.join("conflict")).unwrap());
+    }
+
+    #[test]
+    fn binary_image_conflict_is_flagged_for_external_resolution() {
+        let f = Fixture::new();
+        fs::write(f.0.join("image.png"), [0, 1, 2]).unwrap();
+        f.commit();
+        f.run(&["checkout", "-b", "feature"]);
+        fs::write(f.0.join("image.png"), [0, 3, 4]).unwrap();
+        f.commit();
+        f.run(&["checkout", "main"]);
+        fs::write(f.0.join("image.png"), [0, 5, 6]).unwrap();
+        f.commit();
+        assert!(!git(&f.0, &["merge", "feature"]).unwrap().status.success());
+        let diff = f.diff("image.png", "conflicts");
+        assert!(diff.conflict && diff.binary && diff.image);
     }
 
     #[cfg(unix)]

@@ -127,6 +127,7 @@ pub fn push_branch(
             "ssh -o BatchMode=yes -o ConnectTimeout=30",
         );
     }
+    crate::git_identity::prepare_ssh_command(root, &mut command)?;
     let output = command
         .output()
         .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;

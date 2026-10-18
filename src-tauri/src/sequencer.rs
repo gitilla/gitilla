@@ -13,6 +13,22 @@ pub struct CommitOperationState {
     pub detail: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebasePreview {
+    pub branch: String,
+    pub head: String,
+    pub onto: String,
+    pub commits: Vec<RebaseCommit>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RebaseCommit {
+    pub id: String,
+    pub subject: String,
+}
+
 fn state_path(root: &Path, name: &str) -> Result<std::path::PathBuf, String> {
     let output = git(
         root,
@@ -28,7 +44,11 @@ fn state_path(root: &Path, name: &str) -> Result<std::path::PathBuf, String> {
 }
 
 fn read_state(root: &Path) -> Result<CommitOperationState, String> {
-    let kind = if state_path(root, "REVERT_HEAD")?.exists() {
+    let kind = if state_path(root, "rebase-merge")?.exists()
+        || state_path(root, "rebase-apply")?.exists()
+    {
+        Some("rebase")
+    } else if state_path(root, "REVERT_HEAD")?.exists() {
         Some("revert")
     } else if state_path(root, "CHERRY_PICK_HEAD")?.exists() {
         Some("cherry-pick")
@@ -56,6 +76,73 @@ fn read_state(root: &Path) -> Result<CommitOperationState, String> {
     })
 }
 
+pub fn preview_rebase(path: &Path, onto: &str) -> Result<RebasePreview, String> {
+    let repo = inspect_repository(path)?;
+    let branch = repo
+        .branch
+        .ok_or("Il rebase richiede un branch locale attivo.")?;
+    let head = repo.head.ok_or("Il repository non ha un commit HEAD.")?;
+    if !valid_oid(onto) {
+        return Err("Commit di destinazione non valido.".into());
+    }
+    let output = git(
+        Path::new(&repo.path),
+        &["rev-parse", "--verify", &format!("{onto}^{{commit}}")],
+    )?;
+    if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != onto {
+        return Err("Il commit di destinazione non esiste più.".into());
+    }
+    let output = git(
+        Path::new(&repo.path),
+        &[
+            "log",
+            "-z",
+            "--reverse",
+            "--topo-order",
+            "--format=%H%x00%s",
+            &format!("{onto}..{head}"),
+        ],
+    )?;
+    if !output.status.success() {
+        return Err("Impossibile preparare l’anteprima del rebase.".into());
+    }
+    let fields: Vec<_> = output.stdout.split(|b| *b == 0).collect();
+    let mut commits = Vec::new();
+    for pair in fields.chunks_exact(2) {
+        let id = String::from_utf8_lossy(pair[0]).trim().to_owned();
+        let subject = String::from_utf8_lossy(pair[1])
+            .trim_end_matches('\n')
+            .to_owned();
+        if !id.is_empty() {
+            commits.push(RebaseCommit { id, subject });
+        }
+    }
+    Ok(RebasePreview {
+        branch,
+        head,
+        onto: onto.to_owned(),
+        commits,
+    })
+}
+
+fn valid_oid(id: &str) -> bool {
+    (id.len() == 40 || id.len() == 64) && id.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+fn sequence_editor() -> Result<(std::path::PathBuf, String), String> {
+    let path = std::env::temp_dir().join(format!("gitilla-sequence-{}.sh", std::process::id()));
+    fs::write(&path, r#"#!/bin/sh
+awk -v order="$GITILLA_REBASE_ORDER" 'BEGIN { n=split(order, ids, ",") } /^pick / { line[$2]=$0; next } { other[++count]=$0 } END { for (i=1; i<=n; i++) for (id in line) if (substr(ids[i], 1, length(id)) == id) print line[id]; for (i=1; i<=count; i++) print other[i] }' "$1" > "$1.gitilla" && mv "$1.gitilla" "$1"
+"#).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    }
+    let command = format!("sh '{}'", path.to_string_lossy().replace('\'', "'\\''"));
+    Ok((path, command))
+}
+
 pub fn run_operation(
     path: &Path,
     kind: &str,
@@ -65,11 +152,18 @@ pub fn run_operation(
     expected_head: &str,
     expected_branch: &str,
 ) -> Result<CommitOperationState, String> {
-    if !["cherry-pick", "revert"].contains(&kind) {
+    if !["cherry-pick", "revert", "rebase"].contains(&kind) {
         return Err("Operazione Git non valida.".into());
     }
+    let rebasing = kind == "rebase";
     let reverting = kind == "revert";
-    let label = if reverting { "Revert" } else { "Cherry-pick" };
+    let label = if rebasing {
+        "Rebase"
+    } else if reverting {
+        "Revert"
+    } else {
+        "Cherry-pick"
+    };
     let repository = inspect_repository(path)?;
     if repository.bare {
         return Err("Questa operazione richiede una directory di lavoro.".into());
@@ -108,6 +202,9 @@ pub fn run_operation(
             }
             if reverting && ids.len() != 1 {
                 return Err("Seleziona un solo commit per il revert.".into());
+            }
+            if rebasing {
+                return Err("Usa l’anteprima del rebase prima di avviarlo.".into());
             }
             if !reverting && mainline.is_some() {
                 return Err("Genitore non valido per questa operazione.".into());
@@ -270,6 +367,158 @@ pub fn run_operation(
         }
         if !state.active {
             return Err(format!("{label} non completato: {}", state.detail));
+        }
+    }
+    Ok(state)
+}
+
+pub fn run_rebase(
+    path: &Path,
+    action: &str,
+    onto: &str,
+    ids: &[String],
+    expected_head: &str,
+    expected_branch: &str,
+    interactive: bool,
+) -> Result<CommitOperationState, String> {
+    let repo = inspect_repository(path)?;
+    if repo.bare {
+        return Err("Questa operazione richiede una directory di lavoro.".into());
+    }
+    let root = Path::new(&repo.path);
+    if action == "status" {
+        return read_state(root);
+    }
+    let mut editor = None;
+    let mut command = git_command(root);
+    let mut args: Vec<String> = Vec::new();
+    match action {
+        "start" => {
+            ensure_idle(root)?;
+            let preview = preview_rebase(root, onto)?;
+            if preview.head != expected_head || preview.branch != expected_branch {
+                return Err("Il branch o HEAD è cambiato. Riapri il rebase e riprova.".into());
+            }
+            if preview.commits.is_empty() {
+                return Err("Non ci sono commit da spostare su questa destinazione.".into());
+            }
+            let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+            if !status.status.success() || !status.stdout.is_empty() {
+                return Err("Salva o metti in stash le modifiche locali prima del rebase.".into());
+            }
+            let ignored = git(
+                root,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--directory",
+                    "-z",
+                ],
+            )?;
+            let touched = git(
+                root,
+                &[
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "-z",
+                    &format!("{onto}..{}", preview.head),
+                    "--",
+                ],
+            )?;
+            if !ignored.status.success() || !touched.status.success() {
+                return Err("Impossibile verificare i file ignorati locali.".into());
+            }
+            let ignored: Vec<_> = ignored
+                .stdout
+                .split(|b| *b == 0)
+                .filter(|p| !p.is_empty())
+                .map(|p| p.strip_suffix(b"/").unwrap_or(p))
+                .collect();
+            for path in touched.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+                if ignored.iter().any(|other| {
+                    path == *other
+                        || path
+                            .strip_prefix(*other)
+                            .is_some_and(|rest| rest.starts_with(b"/"))
+                        || other
+                            .strip_prefix(path)
+                            .is_some_and(|rest| rest.starts_with(b"/"))
+                }) {
+                    return Err(format!(
+                        "Rebase toccherebbe file ignorati locali: {}. Spostali prima di continuare.",
+                        String::from_utf8_lossy(path)
+                    ));
+                }
+            }
+            if interactive {
+                let merges = git(
+                    root,
+                    &["rev-list", "--merges", &format!("{onto}..{}", preview.head)],
+                )?;
+                if !merges.stdout.is_empty() {
+                    return Err(
+                        "Il rebase interattivo non riordina sequenze che contengono merge.".into(),
+                    );
+                }
+                let expected: std::collections::HashSet<_> =
+                    preview.commits.iter().map(|c| c.id.as_str()).collect();
+                let supplied: std::collections::HashSet<_> =
+                    ids.iter().map(String::as_str).collect();
+                if ids.len() != expected.len()
+                    || supplied.len() != ids.len()
+                    || supplied != expected
+                    || ids.iter().any(|id| !valid_oid(id))
+                {
+                    return Err("L’ordine dei commit non è valido. Riapri l’anteprima.".into());
+                }
+                let (path, sequence_editor) = sequence_editor()?;
+                editor = Some(path);
+                command
+                    .env("GIT_SEQUENCE_EDITOR", sequence_editor)
+                    .env("GITILLA_REBASE_ORDER", ids.join(","));
+                args.push("--interactive".into());
+            }
+            args.extend(["--onto".into(), onto.into(), onto.into()]);
+        }
+        "continue" | "skip" | "abort" => {
+            if read_state(root)?.kind.as_deref() != Some("rebase") {
+                return Err("Nessun rebase in corso.".into());
+            }
+            args.push(
+                match action {
+                    "continue" => "--continue",
+                    "skip" => "--skip",
+                    _ => "--abort",
+                }
+                .into(),
+            );
+        }
+        _ => return Err("Operazione Git non valida.".into()),
+    }
+    command
+        .arg("rebase")
+        .args(args)
+        .env("GIT_EDITOR", ":")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never");
+    let output = command.output().map_err(|e| e.to_string())?;
+    if let Some(path) = editor {
+        let _ = fs::remove_file(path);
+    }
+    let mut state = read_state(root)?;
+    if !output.status.success() {
+        state.detail = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout).trim(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .trim()
+        .into();
+        if !state.active {
+            return Err(format!("Rebase non completato: {}", state.detail));
         }
     }
     Ok(state)
@@ -646,6 +895,71 @@ mod tests {
         let head = f.commit("destination");
         assert_ne!(base, head);
         (head, one, two)
+    }
+
+    #[test]
+    fn rebase_previews_and_reorders_the_complete_commit_range() {
+        let f = Fixture::new("rebase-order");
+        let (_, one, two) = source(&f);
+        let onto = f.run(&["rev-parse", "main"]);
+        f.run(&["checkout", "source"]);
+        let source_head = f.run(&["rev-parse", "HEAD"]);
+        let preview = preview_rebase(&f.0, &onto).unwrap();
+        assert_eq!(preview.head, f.run(&["rev-parse", "HEAD"]));
+        assert_eq!(preview.branch, "source");
+        assert_eq!(
+            preview
+                .commits
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>(),
+            [one.as_str(), two.as_str()]
+        );
+        assert!(
+            !run_rebase(
+                &f.0,
+                "start",
+                &onto,
+                &[two.clone(), one.clone()],
+                &source_head,
+                "source",
+                true
+            )
+            .unwrap()
+            .active
+        );
+        assert_eq!(
+            f.run(&["log", "--format=%s", "-2"]),
+            "first source\nsecond source"
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD^^"]), onto);
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn rebase_conflict_can_be_aborted_and_restores_the_original_head() {
+        let f = Fixture::new("rebase-abort");
+        f.write("file", "base\n");
+        f.commit("base");
+        f.run(&["checkout", "-b", "source"]);
+        f.write("file", "source\n");
+        f.commit("source change");
+        let original = f.run(&["rev-parse", "HEAD"]);
+        f.run(&["checkout", "main"]);
+        f.write("file", "target\n");
+        let onto = f.commit("target change");
+        f.run(&["checkout", "source"]);
+        let state = run_rebase(&f.0, "start", &onto, &[], &original, "source", false).unwrap();
+        assert!(state.active);
+        assert_eq!(state.kind.as_deref(), Some("rebase"));
+        assert_eq!(state.conflicts, 1);
+        assert!(
+            !run_rebase(&f.0, "abort", &onto, &[], "", "", false)
+                .unwrap()
+                .active
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), original);
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
     }
 
     #[test]

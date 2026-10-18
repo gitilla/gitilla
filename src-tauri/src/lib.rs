@@ -4,6 +4,8 @@ mod commit;
 mod commit_details;
 mod conflicts;
 mod diff;
+mod file_view;
+mod git_identity;
 mod history;
 mod hunks;
 mod pull;
@@ -54,8 +56,21 @@ async fn repository_commit_operation(
     ids: Vec<String>,
     expected_head: String,
     expected_branch: String,
+    onto: Option<String>,
+    interactive: Option<bool>,
 ) -> Result<sequencer::CommitOperationState, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if kind == "rebase" {
+            return sequencer::run_rebase(
+                std::path::Path::new(&path),
+                &action,
+                onto.as_deref().unwrap_or(""),
+                &ids,
+                &expected_head,
+                &expected_branch,
+                interactive.unwrap_or(false),
+            );
+        }
         sequencer::run_operation(
             std::path::Path::new(&path),
             &kind,
@@ -65,6 +80,18 @@ async fn repository_commit_operation(
             &expected_head,
             &expected_branch,
         )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_rebase_preview(
+    path: String,
+    onto: String,
+) -> Result<sequencer::RebasePreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        sequencer::preview_rebase(std::path::Path::new(&path), &onto)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -133,6 +160,39 @@ async fn select_clone_directory(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn select_ssh_key(
+    app: tauri::AppHandle,
+    language: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_title(if language.as_deref() == Some("en") {
+                "Select SSH private key"
+            } else {
+                "Seleziona la chiave SSH privata"
+            });
+        if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+            let directory = std::path::PathBuf::from(home).join(".ssh");
+            if directory.is_dir() {
+                picker = picker.set_directory(directory);
+            }
+        }
+        picker
+            .blocking_pick_file()
+            .map(|file| {
+                file.into_path()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .map_err(|error| error.to_string())
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -335,12 +395,54 @@ async fn repository_diff(
 }
 
 #[tauri::command]
+async fn repository_file_content(
+    path: String,
+    file_path: String,
+    group: Option<String>,
+    commit_id: Option<String>,
+) -> Result<file_view::FileContent, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        file_view::read_file_content(
+            std::path::Path::new(&path),
+            &file_path,
+            group.as_deref(),
+            commit_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, String> {
     tauri::async_runtime::spawn_blocking(move || {
         worktree::read_worktree_changes(std::path::Path::new(&path))
     })
     .await
     .map_err(|error| format!("Impossibile caricare le modifiche: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_git_account(
+    path: String,
+) -> Result<git_identity::RepositoryGitAccount, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_identity::repository_account(std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn repository_apply_git_account(
+    path: String,
+    account: Option<git_identity::GitAccount>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        git_identity::apply_account(std::path::Path::new(&path), account.as_ref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -405,8 +507,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_repository,
+            select_ssh_key,
             repository_branch,
             repository_commit_operation,
+            repository_rebase_preview,
             repository_conflict,
             repository_resolve_conflict,
             clone_repository,
@@ -417,6 +521,7 @@ pub fn run() {
             repository_commit_diff,
             repository_changes,
             repository_diff,
+            repository_file_content,
             repository_stage,
             repository_hunk,
             repository_commit,
@@ -427,7 +532,9 @@ pub fn run() {
             repository_push,
             repository_stashes,
             repository_stash_create,
-            repository_stash_action
+            repository_stash_action,
+            repository_git_account,
+            repository_apply_git_account
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

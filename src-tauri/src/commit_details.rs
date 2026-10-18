@@ -189,6 +189,7 @@ pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result
         status: file.status,
         group: "commit".into(),
         binary: false,
+        image: crate::diff::is_image_path(file_path),
         truncated: false,
         conflict: false,
         patch: String::new(),
