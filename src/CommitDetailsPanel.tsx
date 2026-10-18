@@ -8,6 +8,7 @@ import { StatusIcon } from "./WorktreePanel";
 import { Icon } from "./WorkspaceControls";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { showToast } from "./Toasts";
+import { splitCoAuthors } from "./commitAvatars";
 import "./CommitDetailsPanel.css";
 
 export type CommitDetails = {
@@ -30,10 +31,13 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
     return () => document.removeEventListener("pointerdown", close);
   }, [menu]);
   const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
-  const description = details.message.split("\n").slice(1).join("\n").trim();
+  const { coAuthors, description } = splitCoAuthors(details.message.split("\n").slice(1).join("\n"), details.authorEmail);
   return <>
     <div className="commit-metadata">
-      <div className="commit-identity"><AccountAvatar name={details.author} email={details.authorEmail} github={!!githubRepository} /><div><strong>{details.author || t("Autore sconosciuto")}</strong><span>{details.authorEmail}</span><time dateTime={new Date(details.timestamp * 1000).toISOString()}>{fullDate.format(new Date(details.timestamp * 1000))}</time></div></div>
+      <div className="commit-people">
+        <div className="commit-identity"><AccountAvatar name={details.author} email={details.authorEmail} github={!!githubRepository} /><div><strong>{details.author || t("Autore sconosciuto")}</strong><span>{details.authorEmail}</span><time dateTime={new Date(details.timestamp * 1000).toISOString()}>{fullDate.format(new Date(details.timestamp * 1000))}</time></div></div>
+        {coAuthors.length > 0 && <ul className="commit-coauthors" aria-label={t("Coautori")}>{coAuthors.map((person) => <li key={person.email} title={`${person.name} <${person.email}>`}><AccountAvatar name={person.name} email={person.email} github={!!githubRepository} size={24} /><div><strong>{person.name}</strong><span>{person.email}</span></div><em>{t("Coautore")}</em></li>)}</ul>}
+      </div>
       <h3>{details.subject || t("(senza messaggio)")}</h3>
       {description && <pre className="commit-full-message">{description}</pre>}
       <dl><div><dt>SHA</dt><dd><code>{details.id}</code><CopyButton value={details.id} label={t("Copia SHA")} /></dd></div><div><dt>{details.parents.length > 1 ? t("Genitori") : t("Genitore")}</dt><dd>{details.parents.length ? details.parents.map((id) => <code key={id}>{id}</code>) : t("Commit iniziale")}</dd></div></dl>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { authorAvatar } from './commitAvatars.ts';
+import { authorAvatar, splitCoAuthors } from './commitAvatars.ts';
 
 test('avatar fallback hashes normalized email without making API requests', async () => {
   const previous = globalThis.fetch;
@@ -22,4 +22,11 @@ test('GitHub photos resolve by commit email without public-repository API access
     assert.equal(await authorAvatar('123+user@users.noreply.github.com', true), 'https://avatars.githubusercontent.com/u/e?email=123%2Buser%40users.noreply.github.com&s=48');
     assert.equal(await authorAvatar('bad\nmail@example.com', true), null);
   } finally { globalThis.fetch = previous; }
+});
+
+test('co-author trailers are extracted, deduplicated and removed from the description', () => {
+  const result = splitCoAuthors('Body text\n\nCo-authored-by: Ada Lovelace <ada@example.com>\nco-authored-by: Ada <ADA@example.com>\nCo-Authored-By: Me <me@example.com>\nCo-authored-by: Bob <bob@example.com>', 'me@example.com');
+  assert.deepEqual(result.coAuthors, [{ name: 'Ada Lovelace', email: 'ada@example.com' }, { name: 'Bob', email: 'bob@example.com' }]);
+  assert.equal(result.description, 'Body text');
+  assert.deepEqual(splitCoAuthors('Mentions Co-authored-by: inline <x@y.z>').coAuthors, []);
 });

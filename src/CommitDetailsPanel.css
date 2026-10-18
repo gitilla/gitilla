@@ -7,6 +7,13 @@
 .commit-identity { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .commit-identity > div { min-width: 0; }
 .commit-identity > div > span, .commit-identity time { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+.commit-identity strong, .commit-coauthors strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-people { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); }
+.commit-coauthors { display: grid; gap: 6px; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); list-style: none; }
+.commit-coauthors li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; }
+.commit-coauthors li > div { flex: 1; min-width: 0; }
+.commit-coauthors li > div > span { display: block; overflow: hidden; margin-top: 1px; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.commit-coauthors em { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; background: var(--selected); color: var(--accent); font-size: 9px; font-style: normal; font-weight: 600; }
 .commit-metadata h3 { margin: 18px 0 8px; font-size: 14px; line-height: 1.5; }
 .commit-full-message { margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .commit-metadata dl { margin: 0; font-size: 10px; }
