@@ -194,8 +194,13 @@ pub fn read_filtered_history(
         })
         .map(|reference| reference.target.as_str())
         .collect();
+    let show_head = repository.head.is_some()
+        && repository
+            .branch
+            .as_ref()
+            .is_none_or(|branch| !hidden_branches.contains(&format!("local:{branch}")));
     let mut commits = Vec::new();
-    if repository.head.is_some() || !roots.is_empty() || !stashes.is_empty() {
+    if show_head || !roots.is_empty() || !stashes.is_empty() {
         let count = (limit + 1).to_string();
         let mut args = vec![
             "log",
@@ -213,7 +218,7 @@ pub fn read_filtered_history(
             .map(|stash| format!("{}^1", stash.id))
             .collect();
         args.extend(bases.iter().map(String::as_str));
-        if repository.head.is_some() {
+        if show_head {
             args.push("HEAD");
         }
         args.push("--");
@@ -507,6 +512,51 @@ mod tests {
         let merged = read_filtered_history(&repo.0, 20, false, false, &hidden).unwrap();
         assert!(merged.commits.iter().any(|commit| commit.id == feature));
         assert_eq!(merged.commits[0].parents.len(), 2);
+    }
+
+    #[test]
+    fn hiding_current_branch_does_not_keep_its_history_through_head() {
+        let repo = Fixture::new();
+        repo.init();
+        let base = repo.commit("base");
+        repo.run(&["checkout", "-b", "feature"]);
+        let tip = repo.commit("feature only");
+        let hidden = vec!["local:feature".into()];
+        let history = read_filtered_history(&repo.0, 20, false, false, &hidden).unwrap();
+        assert_eq!(history.commits.len(), 1);
+        assert_eq!(history.commits[0].id, base);
+        assert!(
+            history
+                .refs
+                .iter()
+                .any(|reference| reference.kind == "head" && reference.target == tip)
+        );
+
+        let all_hidden = vec!["local:feature".into(), "local:main".into()];
+        assert!(
+            read_filtered_history(&repo.0, 20, false, false, &all_hidden)
+                .unwrap()
+                .commits
+                .is_empty()
+        );
+
+        repo.run(&["update-ref", "refs/remotes/origin/feature", &tip]);
+        assert_eq!(
+            read_filtered_history(&repo.0, 20, false, false, &all_hidden)
+                .unwrap()
+                .commits[0]
+                .id,
+            tip
+        );
+        repo.run(&["update-ref", "-d", "refs/remotes/origin/feature"]);
+        repo.run(&["checkout", "--detach", &tip]);
+        assert_eq!(
+            read_filtered_history(&repo.0, 20, false, false, &all_hidden)
+                .unwrap()
+                .commits[0]
+                .id,
+            tip
+        );
     }
 
     #[test]

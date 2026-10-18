@@ -126,6 +126,7 @@
   "Navigazione principale": "Main navigation",
   "Nessun branch locale": "No local branches",
   "Nessun commit ancora. La cronologia comparirà qui dopo il primo commit.": "No commits yet. History will appear here after the first commit.",
+  "Nessun commit visibile con i filtri attuali.": "No commits visible with the current filters.",
   "Nessun file": "No files",
   "Nessun newline finale": "No newline at end of file",
   "Nessun remote configurato. Aggiungi prima una destinazione al repository.": "No remotes configured. Add a destination to the repository first.",

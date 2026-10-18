@@ -261,7 +261,8 @@ mockIPC(async (command, args) => {
     };
     const byId = new Map(historyCommits.map((commit) => [commit.id, commit]));
     const reachable = new Set<string>();
-    const pending = result.refs.filter((ref) => ref.kind === "head" || (ref.kind === "tag" ? values.showTags !== false : ref.kind === "stash" ? values.showStashes !== false : !values.hiddenBranches?.includes(`${ref.kind}:${ref.name}`))).map((ref) => ref.target);
+    const currentBranch = result.refs.find((ref) => ref.kind === "local" && ref.current);
+    const pending = result.refs.filter((ref) => ref.kind === "head" ? !currentBranch || !values.hiddenBranches?.includes(`local:${currentBranch.name}`) : ref.kind === "tag" ? values.showTags !== false : ref.kind === "stash" ? values.showStashes !== false : !values.hiddenBranches?.includes(`${ref.kind}:${ref.name}`)).map((ref) => ref.target);
     while (pending.length) {
       const id = pending.pop()!;
       if (reachable.has(id)) continue;

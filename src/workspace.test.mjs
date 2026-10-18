@@ -830,6 +830,16 @@ test('working directory does not paint a permanent graph selection, while select
   assert.match(render(null), /graph-head-ring/);
 });
 
+test('working directory keeps no edge to a branch hidden from history', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [], refs: [{ name: 'main', kind: 'local', target: 'hidden', current: true }], wip: { parent: 'hidden', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, hiddenBranches: ['local:main'] }));
+  assert.match(html, /wip-select/);
+  assert.doesNotMatch(html, /strokeDasharray="4 4"|stroke-dasharray="4 4"|graph-head-ring/);
+  const empty = renderToStaticMarkup(createElement(CommitGraph, { history: { ...history, wip: null }, selected: null, onSelect() {}, hiddenBranches: ['local:main'] }));
+  assert.match(empty, /Nessun commit visibile con i filtri attuali/);
+});
+
 
 test('local and remote branch sections expose independent global visibility controls', async () => {
   const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');

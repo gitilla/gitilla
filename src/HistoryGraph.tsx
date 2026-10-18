@@ -117,7 +117,7 @@ export function CommitGraph({ active = true, history, selected, worktreeSelected
   const dirty = !!wip && wip.staged + wip.unstaged + wip.untracked + wip.conflicts > 0;
   const wipSelected = worktreeSelected && selected === null;
   const nodes = [
-    ...(dirty ? [{ id: "work-in-progress", parents: wip.parent ? [wip.parent] : [] }] : []),
+    ...(dirty ? [{ id: "work-in-progress", parents: wip.parent && history.commits.some((commit) => commit.id === wip.parent) ? [wip.parent] : [] }] : []),
     ...history.commits,
   ];
   const layout = layoutGraph(nodes);
@@ -328,7 +328,7 @@ export function CommitGraph({ active = true, history, selected, worktreeSelected
           </tr>;
         })}</tbody>
       </table>
-    </div> : <div className="history-empty">{t("Nessun commit ancora. La cronologia comparirà qui dopo il primo commit.")}</div>}
+    </div> : <div className="history-empty">{t(history.refs.length ? "Nessun commit visibile con i filtri attuali." : "Nessun commit ancora. La cronologia comparirà qui dopo il primo commit.")}</div>}
   </>;
 }
 
