@@ -1018,6 +1018,10 @@
   "Fetch completato da tutti i remote.": "Fetch completed from all remotes.",
   "Fetch non riuscito.\n{detail}": "Fetch failed.\n{detail}",
   "Nessun remote configurato. Aggiungi un remote al repository prima del fetch.": "No remotes configured. Add a remote to the repository before fetching.",
+  "Ignora spazi": "Ignore whitespace",
+  "Ignora le modifiche che riguardano solo spazi e tabulazioni": "Hide changes that only affect spaces and tabs",
+  "Disattiva «Ignora spazi» per agire sui singoli blocchi": "Turn off “Ignore whitespace” to act on individual hunks",
+  "Nessuna differenza ignorando gli spazi.": "No differences when ignoring whitespace.",
   "Impossibile completare il fetch: {error}": "Could not complete fetch: {error}",
   "Impossibile eseguire il fetch: {error}": "Could not run fetch: {error}"
 }

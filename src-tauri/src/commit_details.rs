@@ -129,6 +129,15 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
 }
 
 pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result<FileDiff, String> {
+    read_commit_diff_with(path, commit_id, file_path, false)
+}
+
+pub fn read_commit_diff_with(
+    path: &Path,
+    commit_id: &str,
+    file_path: &str,
+    ignore_whitespace: bool,
+) -> Result<FileDiff, String> {
     let details = read_commit_details(path, commit_id)?;
     let file = details
         .files
@@ -158,6 +167,9 @@ pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result
         "--ignore-submodules=none",
         "--find-renames",
     ];
+    if ignore_whitespace {
+        args.push("--ignore-all-space");
+    }
     let old_blob;
     let new_blob;
     if let (Some(parent), Some(original)) = (details.parents.first(), file.original_path.as_deref())
@@ -195,7 +207,10 @@ pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result
         patch: String::new(),
         message: None,
     };
-    Ok(finish_diff(result, bytes, truncated))
+    Ok(crate::diff::whitespace_notice(
+        finish_diff(result, bytes, truncated),
+        ignore_whitespace,
+    ))
 }
 
 #[cfg(test)]
@@ -293,6 +308,12 @@ mod tests {
         assert_eq!(renamed.original_path.as_deref(), Some("old è\nname"));
         let diff = read_commit_diff(&f.0, &next, "new è\nname").unwrap();
         assert!(diff.patch.contains("+extra historical"));
+        assert!(
+            read_commit_diff_with(&f.0, &next, "new è\nname", true)
+                .unwrap()
+                .patch
+                .contains("+extra historical")
+        );
         assert!(!diff.patch.contains("working content"));
         assert_eq!(diff.group, "commit");
         assert!(read_commit_diff(&f.0, &next, "binary").unwrap().binary);

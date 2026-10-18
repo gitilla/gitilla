@@ -397,6 +397,8 @@ test('diff navigation exposes hunk count, boundary controls and the Hunk view', 
   }
   const html = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
   assert.match(html, /aria-pressed="true" title="Vista per hunk">Hunk/);
+  // Whitespace stays visible unless the user opts in.
+  assert.match(html, /class="diff-whitespace" disabled="" aria-pressed="false"[^>]*>Ignora spazi/);
   assert.match(html, /aria-label="Diff per hunk"/);
 });
 
@@ -436,6 +438,8 @@ test('hunk actions offer Stage and Discard for unstaged changes and Unstage for 
   assert.doesNotMatch(staged, /Discard Hunk/);
   const blocked = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, onAction() {} }));
   assert.equal((blocked.match(/disabled=""/g) ?? []).length, 2);
+  const whitespace = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, disabledReason: 'Disattiva «Ignora spazi» per agire sui singoli blocchi', onAction() {} }));
+  assert.equal((whitespace.match(/title="Disattiva «Ignora spazi»/g) ?? []).length, 2);
 });
 
 test('repository sidebar restores visibility and keeps a labelled reopen control', async () => {

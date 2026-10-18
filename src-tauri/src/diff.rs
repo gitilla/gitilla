@@ -121,6 +121,16 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
 }
 
 pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, String> {
+    read_diff_with(path, file_path, group, false)
+}
+
+/// `ignore_whitespace` is for reading only: hunk staging always works on the exact diff.
+pub fn read_diff_with(
+    path: &Path,
+    file_path: &str,
+    group: &str,
+    ignore_whitespace: bool,
+) -> Result<FileDiff, String> {
     if file_path.is_empty()
         || Path::new(file_path)
             .components()
@@ -170,6 +180,9 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
         "--submodule=short",
         "--ignore-submodules=none",
     ];
+    if ignore_whitespace {
+        args.push("--ignore-all-space");
+    }
     let absolute;
     let old_blob;
     let new_blob;
@@ -204,7 +217,22 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
         args.extend(["--find-renames", "--", file_path]);
     }
     let (bytes, truncated) = bounded_diff(root, &args)?;
-    Ok(finish_diff(result, bytes, truncated))
+    Ok(whitespace_notice(
+        finish_diff(result, bytes, truncated),
+        ignore_whitespace,
+    ))
+}
+
+pub(crate) fn whitespace_notice(mut result: FileDiff, ignore_whitespace: bool) -> FileDiff {
+    let hunks = result.patch.starts_with("@@") || result.patch.contains("\n@@");
+    if ignore_whitespace
+        && result.message.is_none()
+        && !hunks
+        && !matches!(result.status.as_str(), "renamed" | "copied")
+    {
+        result.message = Some("Nessuna differenza ignorando gli spazi.".into());
+    }
+    result
 }
 
 pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool) -> FileDiff {
@@ -320,6 +348,37 @@ mod tests {
             assert!(read_diff(&f.0, path, "unstaged").is_err());
         }
         assert!(read_diff(&f.0, "dual", "wrong").is_err());
+    }
+
+    #[test]
+    fn ignoring_whitespace_hides_space_only_changes_but_keeps_real_ones() {
+        let f = Fixture::new();
+        f.write("spaces", "a b\nkeep\n");
+        f.write("mixed", "one\ntwo\n");
+        f.commit();
+        f.write("spaces", "a    b\n\tkeep  \n");
+        f.write("mixed", "  one\nchanged\n");
+        f.write("new", "  added\n");
+        let exact = f.diff("spaces", "unstaged");
+        assert!(exact.patch.contains("+a    b") && exact.message.is_none());
+        let spaces = read_diff_with(&f.0, "spaces", "unstaged", true).unwrap();
+        assert!(!spaces.patch.contains("@@"));
+        assert_eq!(
+            spaces.message.as_deref(),
+            Some("Nessuna differenza ignorando gli spazi.")
+        );
+        let mixed = read_diff_with(&f.0, "mixed", "unstaged", true).unwrap();
+        assert!(mixed.patch.contains("+changed") && !mixed.patch.contains("+  one"));
+        assert!(mixed.message.is_none());
+        assert!(
+            read_diff_with(&f.0, "new", "unstaged", true)
+                .unwrap()
+                .patch
+                .contains("+  added")
+        );
+        f.run(&["add", "spaces"]);
+        let staged = read_diff_with(&f.0, "spaces", "staged", true).unwrap();
+        assert!(staged.message.is_some());
     }
 
     #[test]
