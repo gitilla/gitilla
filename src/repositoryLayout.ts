@@ -1,0 +1,24 @@
+export type RepositoryLayout = {
+  historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
+  sidebarOpen: boolean; tree: boolean; descending: boolean; graphAvatars: boolean; diffMode: "hunk" | "split" | "inline";
+  sections: Record<string, boolean>;
+};
+
+export const defaultRepositoryLayout: RepositoryLayout = {
+  historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
+  sidebarOpen: true, tree: false, descending: false, graphAvatars: false, diffMode: "split", sections: {},
+};
+
+export function readRepositoryLayout(raw: string | null, legacySidebar: string | null = null, sidebarDefault = true): RepositoryLayout {
+  let saved: Partial<RepositoryLayout> = {};
+  try { const value = JSON.parse(raw ?? "null"); if (value && typeof value === "object" && !Array.isArray(value)) saved = value; } catch { /* Restore defaults for invalid saved preferences. */ }
+  const size = (value: unknown, fallback: number, min: number, max: number) => typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+  return {
+    historySize: size(saved.historySize, 52, 20, 80), repositorySize: size(saved.repositorySize, 18, 12, 30), detailsSize: size(saved.detailsSize, 28, 20, 45),
+    composerSize: size(saved.composerSize, 42, 20, 70), split: size(saved.split, 50, 20, 80),
+    sidebarOpen: typeof saved.sidebarOpen === "boolean" ? saved.sidebarOpen : legacySidebar === "hidden" ? false : legacySidebar === "visible" ? true : sidebarDefault,
+    tree: saved.tree === true, descending: saved.descending === true, graphAvatars: saved.graphAvatars === true,
+    diffMode: saved.diffMode === "hunk" || saved.diffMode === "inline" ? saved.diffMode : "split",
+    sections: saved.sections && typeof saved.sections === "object" && !Array.isArray(saved.sections) ? Object.fromEntries(Object.entries(saved.sections).filter(([, value]) => typeof value === "boolean")) : {},
+  };
+}

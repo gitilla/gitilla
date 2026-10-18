@@ -5,6 +5,7 @@ import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
 import { nextItemIndex } from "./keyboard";
 import type { WorktreeChanges } from "./worktree";
 import "./StashControls.css";
+import { LayoutDetails } from "./LayoutPreferences";
 
 export type Stash = { id: string; selector: string; message: string };
 type Action = "apply" | "pop" | "drop";
@@ -16,7 +17,7 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
   onAction: (stash: Stash, action: Action) => void; onRefresh: () => void;
 }) {
   const { t, message } = useI18n();
-  return <details className={`reference-section stash-section${showStashes ? "" : " graph-refs-hidden"}`} open onKeyDown={(event) => {
+  return <LayoutDetails section="refs:stashes" className={`reference-section stash-section${showStashes ? "" : " graph-refs-hidden"}`} onKeyDown={(event) => {
     const entry = event.target instanceof Element ? event.target.closest<HTMLDetailsElement>(".stash-entry") : null;
     if (!entry || !["Escape", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault(); event.stopPropagation();
@@ -30,7 +31,7 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
     <summary><Icon name="chevron-down" size={12} />{t("STASHES")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("Nascondi tutti gli stash") : t("Mostra tutti gli stash")} onToggle={onToggleStashes} />}</summary>
     {loading && <p className="sidebar-empty" role="status">{t("Caricamento stash…")}</p>}
     {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("Riprova")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("Nessuno stash")}</p>}
-    {stashes.map((stash) => <details className="stash-entry" key={stash.id} onContextMenu={(event) => {
+    {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className="stash-entry" key={stash.id} onContextMenu={(event) => {
       event.preventDefault(); event.currentTarget.open = true;
       const entry = event.currentTarget;
       requestAnimationFrame(() => entry.querySelector<HTMLButtonElement>("button")?.focus());
@@ -42,8 +43,8 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
         <button disabled={busy || loading} onClick={() => onAction(stash, "pop")} title={t("Applica e rimuovi lo stash solo se riesce")}><Icon name="archive-restore" size={14} />{t("Pop Stash")}</button>
         <button className="stash-delete" disabled={busy || loading} onClick={() => onAction(stash, "drop")}><Icon name="x" size={14} />{t("Delete Stash")}</button>
       </div>
-    </details>)}
-  </details>;
+    </LayoutDetails>)}
+  </LayoutDetails>;
 }
 
 export default function useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes, onToggleStashes, operation, busy, onBusyChange, onRefresh, onWorktree }: {

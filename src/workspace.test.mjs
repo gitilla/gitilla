@@ -373,6 +373,31 @@ test('diff navigation exposes hunk count, boundary controls and the Hunk view', 
   assert.match(html, /aria-label="Diff per hunk"/);
 });
 
+test('file views render safe previews, syntax-colored code and configurable line numbers', async () => {
+  const { default: FilePreview } = await server.ssrLoadModule('/src/FilePreview.tsx');
+  const file = { content: 'const value = 1;\n', dataUrl: null, binary: false, tooLarge: false, image: false };
+  const numbered = renderToStaticMarkup(createElement(FilePreview, { path: 'main.ts', file, syntaxHighlighting: true, lineNumbers: true, codeOnly: true }));
+  assert(numbered.includes('class="file-line-number">1</td>'));
+  assert.match(numbered, /hljs-keyword/);
+  const plain = renderToStaticMarkup(createElement(FilePreview, { path: 'main.ts', file, syntaxHighlighting: false, lineNumbers: false, codeOnly: true }));
+  assert.doesNotMatch(plain, /file-line-number|hljs-keyword/);
+  const html = renderToStaticMarkup(createElement(FilePreview, { path: 'index.html', file: { ...file, content: '<script>alert(1)</script><h1>Preview</h1>' }, syntaxHighlighting: true, lineNumbers: true }));
+  assert.match(html, /sandbox=""/);
+  assert.match(html, /Content-Security-Policy/);
+  assert.doesNotMatch(html, /allow-scripts/);
+  const markdown = renderToStaticMarkup(createElement(FilePreview, { path: 'README.md', file: { ...file, content: '# Title\n\n<script>text</script>' }, syntaxHighlighting: true, lineNumbers: true }));
+  assert.match(markdown, /<h1>Title<\/h1>/);
+  assert.match(markdown, /&lt;script&gt;/);
+  assert.doesNotMatch(markdown, /<script>/);
+});
+
+test('editor preferences restore defaults safely and accept independent saved toggles', async () => {
+  const { defaultEditorPreferences, readEditorPreferences } = await server.ssrLoadModule('/src/editorPreferences.ts');
+  assert.deepEqual(readEditorPreferences(null), defaultEditorPreferences);
+  assert.deepEqual(readEditorPreferences('{broken'), defaultEditorPreferences);
+  assert.deepEqual(readEditorPreferences('{"syntaxHighlighting":false,"lineNumbers":true}'), { syntaxHighlighting: false, lineNumbers: true });
+});
+
 test('hunk actions offer Stage and Discard for unstaged changes and Unstage for staged changes', async () => {
   const { HunkActions } = await server.ssrLoadModule('/src/DiffPanel.tsx');
   const unstaged = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: false, onAction() {} }));
@@ -515,6 +540,55 @@ test('commit guidance explains the next step in both languages without relying o
       assert(html.includes(`class="commit-ready-hint">${expected}</p>`));
       assert.match(html, /aria-describedby="([^"]+)-commit-summary-count \1-commit-ready-hint"/);
     }
+  }
+});
+
+test('main account selector displays the actual identity and keeps it visible after removing a saved profile', async () => {
+  const { default: GitAccountSelector } = await server.ssrLoadModule('/src/GitAccountSelector.tsx');
+  const { default: GitAccountSettings } = await server.ssrLoadModule('/src/GitAccountSettings.tsx');
+  const accounts = [{ id: 'personal', name: 'Personal', email: 'personal@example.test', sshKeyPath: '/keys/personal' }, { id: 'work', name: 'Company', email: 'work@example.test', sshKeyPath: '/keys/work' }];
+  const props = { accounts, current: accounts[1], disabled: false, onSelect() {} };
+  const html = renderToStaticMarkup(createElement(GitAccountSelector, props));
+  assert.match(html, /Account in uso: Company, work@example.test/);
+  assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 1);
+  assert.match(html, /Ripristina configurazione precedente/);
+  const removed = renderToStaticMarkup(createElement(GitAccountSelector, { ...props, accounts: [] }));
+  assert.match(removed, /<strong>Company<\/strong><small>work@example.test<\/small>/);
+  const settings = renderToStaticMarkup(createElement(GitAccountSettings, { accounts, current: accounts[1], onChange() {} }));
+  assert.match(settings, /In uso in questo repository/);
+  assert.match(settings, /class="account-in-use"/);
+  assert.doesNotMatch(settings, /Identità Git predefinita|Default Git identity|<input/);
+});
+
+test('settings show one section at a time with a selected navigation tab', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true }, onEditorPreferencesChange() {} };
+  for (const [section, contentClass] of [['general', 'language-settings'], ['appearance', 'theme-choices'], ['editor', 'editor-settings'], ['accounts', 'git-account-settings']]) {
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
+    assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
+    assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
+    assert.match(html, new RegExp(`id="settings-tab-${section}"[^>]*aria-selected="true"`));
+    assert(html.includes(`class="${contentClass}"`));
+    for (const other of ['language-settings', 'theme-choices', 'editor-settings', 'git-account-settings'].filter(value => value !== contentClass)) assert(!html.includes(`class="${other}"`));
+  }
+});
+
+test('workspace restores each repository layout independently including collapsed references', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const saved = JSON.stringify({ historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, sidebarOpen: true, sections: { 'refs:local': false, 'refs:stashes': false } });
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.layout:/one' ? saved : null; } } });
+    const render = path => renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: path, repositoryName: path, initialBranch: 'main', gitDir: path + '/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} }));
+    const restored = render('/one');
+    assert.match(restored, /aria-valuenow="66"/); assert.match(restored, /--repository-size:24%/); assert.match(restored, /--details-size:36%/); assert.match(restored, /aria-valuenow="55"/);
+    assert.doesNotMatch(restored.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
+    assert.doesNotMatch(restored.match(/<details[^>]*data-layout-section="refs:stashes"[^>]*>/)[0], / open=/);
+    const other = render('/two');
+    assert.match(other, /aria-valuenow="52"/); assert.match(other, /--repository-size:18%/);
+    assert.match(other.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage;
   }
 });
 
@@ -791,5 +865,53 @@ test('file actions copy complete paths and reveal the selected files without she
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow); else delete globalThis.window;
     if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator); else delete globalThis.navigator;
+  }
+});
+
+test('author photos replace commit nodes while preserving HEAD, stash and working directory markers', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = {
+    commits: [
+      { id: 'merge', parents: ['base', 'side'], subject: 'Merge', author: 'Ada Lovelace', authorEmail: 'Ada@example.com', timestamp: 1780000000 },
+      { id: 'base', parents: [], subject: 'Base', author: 'Grace Hopper', authorEmail: 'grace@example.com', timestamp: 1780000000 },
+      { id: 'stash', parents: ['base'], subject: 'Stash', author: 'Stash Author', timestamp: 1780000000 },
+    ], refs: [{ kind: 'local', name: 'main', target: 'merge', current: true }, { kind: 'stash', name: 'stash@{0}', target: 'stash', current: false }],
+    wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false,
+  };
+  const props = { history, selected: 'merge', onSelect() {}, avatars: true, authorAvatars: { 'ada@example.com': 'https://avatars.githubusercontent.com/u/123?s=48' } };
+  const html = renderToStaticMarkup(createElement(CommitGraph, props));
+  assert.equal((html.match(/class="graph-avatar-node"/g) ?? []).length, 2);
+  assert.match(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/123\?s=48"/);
+  assert.match(html, /clip-path="url\(#avatar-/);
+  assert.match(html, />GH<\/text>/);
+  assert.match(html, /class="graph-head-ring"/);
+  assert.match(html, /class="graph-stash-node"/);
+  assert.match(html, /r="7"[^>]*stroke-dasharray="3 2"/);
+  const classic = renderToStaticMarkup(createElement(CommitGraph, { ...props, avatars: false }));
+  assert.doesNotMatch(classic, /graph-avatar-node|<image/);
+  assert.match(classic, /class="graph-merge-node"/);
+});
+
+test('commit description starts collapsed and restores the repository disclosure preference', async () => {
+  const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const { RepositoryLayoutProvider } = await server.ssrLoadModule('/src/LayoutPreferences.tsx');
+  const props = { repositoryPath: '/compact-commit', branch: 'main', head: null, staged: 1, conflicts: 0, pending: false, loading: false, onCommit: async () => {} };
+  const compact = renderToStaticMarkup(createElement(CommitForm, props));
+  assert.doesNotMatch(compact.match(/<details class="commit-description"[^>]*>/)?.[0] ?? '', / open=/);
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    for (const open of [false, true]) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.layout:/compact-commit' ? JSON.stringify({ sections: { 'commit:description': open } }) : null; } } });
+      const html = renderToStaticMarkup(createElement(RepositoryLayoutProvider, { repositoryPath: props.repositoryPath }, createElement(CommitForm, props)));
+      const disclosure = html.match(/<details class="commit-description"[^>]*>/)?.[0];
+      assert(disclosure);
+      assert.equal(disclosure.includes(' open=""'), open);
+      assert.match(html, /<summary>.*Descrizione del commit/);
+      assert.match(html, /<textarea[^>]*id="[^"]+-commit-description"/);
+      assert.match(html, /class="create-commit"[^>]*disabled=""/);
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
   }
 });

@@ -4,6 +4,7 @@ import "./CommitForm.css";
 import { Icon, WipButton } from "./WorkspaceControls";
 import { invoke } from "@tauri-apps/api/core";
 import type { CommitDetails } from "./CommitDetailsPanel";
+import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
 
 export default function CommitForm({ staged, conflicts, pending, loading, onCommit, branch, repositoryPath, head }: {
   repositoryPath: string; head: string | null; branch: string; staged: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null) => Promise<void>;
@@ -11,10 +12,11 @@ export default function CommitForm({ staged, conflicts, pending, loading, onComm
   const { t, message } = useI18n();
   const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
+  const [descriptionOpen, setDescriptionOpen] = useLayoutSection("commit:description", false);
   const [error, setError] = useState("");
   const [amendHead, setAmendHead] = useState<string | null>(null);
   const [loadingMessage, setLoadingMessage] = useState(false);
-  const draft = useRef<{ summary: string; description: string } | null>(null);
+  const draft = useRef<{ summary: string; description: string; descriptionOpen: boolean } | null>(null);
   const request = useRef(0);
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -28,15 +30,17 @@ export default function CommitForm({ staged, conflicts, pending, loading, onComm
     const id = ++request.current; setError("");
     if (!checked) {
       setAmendHead(null); setLoadingMessage(false);
-      if (draft.current) { setSummary(draft.current.summary); setDescription(draft.current.description); draft.current = null; }
+      if (draft.current) { setSummary(draft.current.summary); setDescription(draft.current.description); setDescriptionOpen(draft.current.descriptionOpen); draft.current = null; }
       return;
     }
     if (!head) return;
-    draft.current = { summary, description }; setLoadingMessage(true); setAmendHead(head);
+    draft.current = { summary, description, descriptionOpen }; setLoadingMessage(true); setAmendHead(head);
     try {
       const details = await invoke<CommitDetails>("repository_commit_details", { path: repositoryPath, commitId: head });
       if (id !== request.current) return;
-      setSummary(details.subject); setDescription(details.message.split("\n").slice(1).join("\n").trim());
+      const body = details.message.split("\n").slice(1).join("\n").trim();
+      setSummary(details.subject); setDescription(body);
+      if (body) setDescriptionOpen(true);
     } catch (cause) { if (id === request.current) { setError(String(cause)); setAmendHead(null); draft.current = null; } }
     finally { if (id === request.current) setLoadingMessage(false); }
   }
@@ -60,15 +64,18 @@ export default function CommitForm({ staged, conflicts, pending, loading, onComm
     <header><h2 id={`${formId}-commit-form-title`}><Icon name="git-commit-horizontal" />{t("Commit to")}{" "}{branch}</h2><WipButton label={t("Generate commit message")} icon="sparkles" className="icon-only generate-message" /></header>
     <fieldset disabled={pending || loadingMessage}>
       <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("Riepilogo del commit")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} placeholder={t("Commit summary")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); body.current?.focus(); }
+        if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); setDescriptionOpen(true); requestAnimationFrame(() => body.current?.focus()); }
       }} /><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : ""} title={t("72 caratteri consigliati; puoi superarli")}>{remaining}</span></div>
-      <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("Descrizione del commit")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("Add an optional description…")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
+      <LayoutDetails className="commit-description" section="commit:description" defaultOpen={false}>
+        <summary><Icon name="chevron-down" size={14} /><span>{t("Descrizione del commit")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
+        <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("Descrizione del commit")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("Add an optional description…")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
+      </LayoutDetails>
       <div className="commit-options"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("Amend last commit")}</label><kbd>⌘ ↵</kbd></div>
       {amendHead && <p className="amend-warning">{t("Riscrive l’ultimo commit e include lo stage. Se è già pubblicato, coordina la modifica con chi collabora.")}</p>}
       {error && <div className="commit-error" role="alert"><strong>{t("Commit non creato")}</strong><p>{message(error)}</p></div>}
       <p id={`${formId}-commit-ready-hint`} className="commit-ready-hint">{reason || t("Pronto per il commit")}</p>
       <button className="create-commit" type="submit" disabled={!!reason} title={reason || t("Crea commit (⌘/Ctrl+Invio)")}><Icon name="check" />{pending ? t("Creazione commit…") : amendHead ? t("Amend ultimo commit") : t(staged === 1 ? "Commit {count} staged file" : "Commit {count} staged files", { count: staged })}</button>
     </fieldset>
-    <div className="commit-author-settings"><WipButton label={t("Commit author")} icon="user-round" /><WipButton label={t("Signed commit")} icon="shield-check" /></div>
+    <div className="commit-author-settings"><WipButton label={t("Signed commit")} icon="shield-check" /></div>
   </form>;
 }

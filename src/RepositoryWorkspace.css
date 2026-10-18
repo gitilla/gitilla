@@ -121,3 +121,5 @@
 .reference-row .graph-visibility-toggle { flex-shrink: 0; margin-left: 0; min-width: 24px; min-height: 28px; }
 .reference-row[data-graph-hidden] > .sidebar-row { opacity: .55; }
 .reference-row > .sidebar-row { flex: 1; min-width: 0; }
+.repository-account-feedback { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--panel); color: var(--green); font-size: 12px; }
+.repository-account-feedback.account-error { color: var(--red); }

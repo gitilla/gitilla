@@ -9,6 +9,7 @@ import { Icon } from "./WorkspaceControls";
 import { runFileAction } from "./fileActions";
 import useFileMotion from "./useFileMotion";
 import "./WorktreePanel.css";
+import { LayoutDetails, useLayoutSection, useLayoutValue } from "./LayoutPreferences";
 
 type Group = "staged" | "unstaged" | "conflicts";
 type Selection = FileSelection;
@@ -40,12 +41,12 @@ function FileRow({ file, tree, selected, onSelect, group, disabled, onAction }: 
   </button>{group !== "conflicts" && <button className={`file-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled} onClick={() => onAction([file.path], group)} aria-label={`${group === "staged" ? "Unstage" : "Stage"}: ${file.path}`} title={group === "staged" ? t("Unstage file (U)") : t("Stage file (S)")}>{group === "staged" ? "−" : "+"}</button>}</li>;
 }
 
-function FolderRows({ node, descending, renderFile }: { node: FileTree; descending: boolean; renderFile: (file: ChangedFile) => React.ReactNode }) {
+function FolderRows({ node, descending, renderFile, path }: { node: FileTree; descending: boolean; renderFile: (file: ChangedFile) => React.ReactNode; path: string }) {
   const { locale } = useI18n();
   const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
   const direction = descending ? -1 : 1;
   return <>
-    {[...node.folders].sort(([a], [b]) => direction * collator.compare(a, b)).map(([name, folder]) => <li className="file-folder" key={name}><details><summary><span aria-hidden="true">▱</span> {name}</summary><ul><FolderRows node={folder} descending={descending} renderFile={renderFile} /></ul></details></li>)}
+    {[...node.folders].sort(([a], [b]) => direction * collator.compare(a, b)).map(([name, folder]) => <li className="file-folder" key={name}><LayoutDetails section={`${path}/${name}`} defaultOpen={false}><summary><span aria-hidden="true">▱</span> {name}</summary><ul><FolderRows node={folder} descending={descending} renderFile={renderFile} path={`${path}/${name}`} /></ul></LayoutDetails></li>)}
     {[...node.files].sort((a, b) => direction * collator.compare(a.path, b.path)).map(renderFile)}
   </>;
 }
@@ -57,8 +58,8 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   const { t, locale } = useI18n();
   const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
   const groupId = useId();
-  const [open, setOpen] = useState(defaultOpen);
-  useEffect(() => { if (selection?.group === group) setOpen(true); }, [selection, group]);
+  const [open, setOpen] = useLayoutSection(`files:${group}`, defaultOpen);
+  useEffect(() => { if (selection?.group === group) setOpen(true); }, [selection?.group, selection?.path, group]);
   const picked = selection?.group === group ? selection.paths ?? [selection.path] : [];
   const renderFile = (file: ChangedFile) => <FileRow key={file.path} file={file} tree={tree} group={group} disabled={disabled} onAction={onAction} selected={picked.includes(file.path)} onSelect={(event) => {
     const rows = Array.from(event.currentTarget.closest(".file-group")!.querySelectorAll<HTMLButtonElement>(".changed-file")).filter((row) => row.offsetParent !== null).map((row) => row.dataset.filePath!);
@@ -67,7 +68,7 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   return <section className={`file-group file-group-${group} ${open ? "" : "group-collapsed"}`} aria-label={title}>
     <div className="file-group-header"><button className="file-group-heading" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={`${groupId}-files-${group}`}><span className="disclosure" aria-hidden="true">{open ? "▾" : "▸"}</span>{title} <span className="file-count">({files.length})</span></button>{group !== "conflicts" && <button className={`group-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled || files.length === 0} onClick={() => onAction(picked.length > 1 ? picked : null, group)} title={picked.length > 1 ? t("Agisci sui file selezionati") : t("Agisci su tutti i file del gruppo")}>{group === "staged" ? "Unstage" : "Stage"} {picked.length > 1 ? `(${picked.length})` : t("all")}</button>}</div>
     <div id={`${groupId}-files-${group}`} className="file-group-content" hidden={!open}>
-      {files.length ? <ul className="changed-files">{tree ? <FolderRows node={buildFileTree(files)} descending={descending} renderFile={renderFile} /> : [...files].sort((a, b) => (descending ? -1 : 1) * collator.compare(a.path, b.path)).map(renderFile)}</ul> : <p className="files-empty">{t("Nessun file")}</p>}
+      {files.length ? <ul className="changed-files">{tree ? <FolderRows node={buildFileTree(files)} descending={descending} renderFile={renderFile} path={`folders:${group}`} /> : [...files].sort((a, b) => (descending ? -1 : 1) * collator.compare(a.path, b.path)).map(renderFile)}</ul> : <p className="files-empty">{t("Nessun file")}</p>}
     </div>
   </section>;
 }
@@ -86,14 +87,15 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
   const [snapshot, setSnapshot] = useState<{ path: string; changes: WorktreeChanges } | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const [tree, setTree] = useState(false);
-  const [descending, setDescending] = useState(false);
+  const [tree, setTree] = useLayoutValue("tree");
+  const [descending, setDescending] = useLayoutValue("descending");
   const [mutating, setMutating] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [composerSize, setComposerSize] = useState(42);
-  const [split, setSplit] = useState(50);
+  const [composerSize, setComposerSize] = useLayoutValue("composerSize");
+  const [descriptionOpen] = useLayoutSection("commit:description", false);
+  const [split, setSplit] = useLayoutValue("split");
   const resizing = useRef<{ y: number; first: number; total: number } | null>(null);
   const resizeTo = (value: number) => setSplit(Math.max(20, Math.min(80, value)));
   const request = useRef(0);
@@ -269,7 +271,7 @@ export default function WorktreePanel({ repositoryPath, refreshRevision, onRefre
       </div>
     </> : <p className="files-empty files-message">{busy ? t("Caricamento elenco file…") : t("Premi aggiorna per riprovare.")}</p>}
     {!changes?.bare && <div className="staging-hint">{t("Select files ·")}{" "}<kbd>S</kbd> stage · <kbd>U</kbd> unstage</div>}
-    {!changes?.bare && <ResizeHandle className="commit-composer-resizer" label={t("Altezza riquadro commit e stash")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
+    {!changes?.bare && <ResizeHandle className="commit-composer-resizer" hidden={!descriptionOpen} label={t("Altezza riquadro commit e stash")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
     {!changes?.bare && <CommitForm repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} />}
     <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? t("Stato non aggiornato") : !changes ? t("Verifica repository…") : changes.bare ? t("Bare repository") : conflict ? t("{count} conflitti da risolvere", { count: changes.conflicts.length }) : t("No merge conflicts")}</span></div>
   </aside>;
