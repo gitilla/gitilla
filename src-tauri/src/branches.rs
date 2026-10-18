@@ -129,6 +129,27 @@ pub fn update_branch(
                 ],
             )?;
         }
+        "tag" if kind == "commit" => {
+            if new_name.is_empty()
+                || new_name.starts_with('-')
+                || !git(root, &["check-ref-format", &format!("refs/tags/{new_name}")])?
+                    .status
+                    .success()
+            {
+                return Err("Nome tag non valido.".into());
+            }
+            run(root, &["tag", new_name, &reference])?;
+        }
+        "reset" if kind == "commit" && matches!(new_name, "soft" | "mixed" | "hard") => {
+            run(root, &["reset", &format!("--{new_name}"), &reference, "--"])?;
+        }
+        "undo-commit" if kind == "commit" => {
+            let head = git(root, &["rev-parse", "HEAD"])?;
+            if String::from_utf8_lossy(&head.stdout).trim() != name {
+                return Err("Il commit non è più l’ultimo: annullamento non disponibile.".into());
+            }
+            run(root, &["reset", "--soft", "HEAD~1", "--"])?;
+        }
         _ => return Err("Operazione branch non valida.".into()),
     }
     inspect_repository(root)
@@ -214,6 +235,28 @@ mod tests {
             f.run(&["rev-parse", "--abbrev-ref", "@{upstream}"]),
             "origin/remote-feature"
         );
+    }
+
+    #[test]
+    fn tags_resets_and_undoes_the_last_commit() {
+        let f = Fixture::new("branches-tag-reset");
+        f.write("file", "one");
+        let first = f.commit("first");
+        f.write("file", "two");
+        let second = f.commit("second");
+        update_branch(&f.0, "tag", "commit", &first, "v1").unwrap();
+        assert_eq!(f.run(&["rev-parse", "v1^{commit}"]), first);
+        assert!(update_branch(&f.0, "tag", "commit", &first, "v1").is_err());
+        assert!(update_branch(&f.0, "tag", "commit", &first, "-bad").is_err());
+        assert!(update_branch(&f.0, "undo-commit", "commit", &first, "").is_err());
+        let undone = update_branch(&f.0, "undo-commit", "commit", &second, "").unwrap();
+        assert_eq!(undone.head.as_deref(), Some(first.as_str()));
+        assert_eq!(f.run(&["diff", "--cached", "--name-only"]), "file");
+        f.run(&["commit", "-qm", "again"]);
+        assert!(update_branch(&f.0, "reset", "commit", &first, "keep").is_err());
+        let reset = update_branch(&f.0, "reset", "commit", &first, "hard").unwrap();
+        assert_eq!(reset.head.as_deref(), Some(first.as_str()));
+        assert_eq!(std::fs::read_to_string(f.0.join("file")).unwrap(), "one");
     }
 
     #[test]

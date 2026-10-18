@@ -71,6 +71,29 @@ pub fn read_push_info(path: &Path) -> Result<PushInfo, String> {
     })
 }
 
+#[derive(Debug, Serialize)]
+pub struct SyncStatus {
+    pub ahead: usize,
+    pub behind: usize,
+}
+
+/// Commits ahead of and behind the upstream; `None` without an upstream.
+pub fn read_sync_status(path: &Path) -> Result<Option<SyncStatus>, String> {
+    let output = git(
+        path,
+        &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
+    )?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut counts = text.split_whitespace().map(|value| value.parse().unwrap_or(0));
+    Ok(Some(SyncStatus {
+        ahead: counts.next().unwrap_or(0),
+        behind: counts.next().unwrap_or(0),
+    }))
+}
+
 pub fn push_branch(
     path: &Path,
     branch: &str,

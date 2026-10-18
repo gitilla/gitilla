@@ -1,6 +1,6 @@
 use crate::repository::{git, inspect_repository};
 use crate::worktree::read_worktree;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Debug, Serialize)]
@@ -109,7 +109,7 @@ pub fn read_filtered_history(
 ) -> Result<History, String> {
     let repository = inspect_repository(path)?;
     let path = Path::new(&repository.path);
-    let limit = limit.clamp(1, 2000);
+    let limit = limit.clamp(1, 20_000);
     let mut refs = Vec::new();
     let raw_refs = output(
         path,
@@ -299,21 +299,105 @@ fn github_slug(url: &str) -> Option<String> {
     Some(path.to_owned())
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SearchFilters {
+    pub author: String,
+    pub message: String,
+    pub path: String,
+    pub code: String,
+    pub since: String,
+    pub until: String,
+    pub branch: String,
+}
+
+#[cfg(test)]
 pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
+    search_commits_filtered(path, query, &SearchFilters::default())
+}
+
+fn is_date(value: &str) -> bool {
+    let b = value.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+pub fn search_commits_filtered(
+    path: &Path,
+    query: &str,
+    filters: &SearchFilters,
+) -> Result<Vec<Commit>, String> {
     let repo = inspect_repository(path)?;
     let root = Path::new(&repo.path);
     let query = query.trim();
-    if query.is_empty() {
+    let f = |value: &str| value.trim().to_owned();
+    let (author, text, file, code, since, until, branch) = (
+        f(&filters.author),
+        f(&filters.message),
+        f(&filters.path),
+        f(&filters.code),
+        f(&filters.since),
+        f(&filters.until),
+        f(&filters.branch),
+    );
+    let all = [query, &author, &text, &file, &code, &since, &until, &branch];
+    if all.iter().all(|value| value.is_empty()) {
         return Ok(vec![]);
     }
-    if query.contains('\0') || query.len() > 1000 {
+    if all.iter().any(|value| value.contains('\0') || value.len() > 1000) {
         return Err("Testo di ricerca non valido.".into());
     }
+    if [&since, &until].iter().any(|value| !value.is_empty() && !is_date(value)) {
+        return Err("Data di ricerca non valida.".into());
+    }
+    let mut filter_args = Vec::new();
+    if !author.is_empty() {
+        filter_args.push(format!("--author={author}"));
+    }
+    if !text.is_empty() {
+        filter_args.extend(["--all-match".to_owned(), format!("--grep={text}")]);
+    }
+    if !code.is_empty() {
+        filter_args.push(format!("-S{code}"));
+    }
+    if !since.is_empty() {
+        filter_args.push(format!("--since={since} 00:00:00"));
+    }
+    if !until.is_empty() {
+        filter_args.push(format!("--until={until} 23:59:59"));
+    }
+    let revisions: Vec<String> = if branch.is_empty() {
+        let mut revisions: Vec<String> = ["--branches", "--remotes", "--tags"].map(String::from).into();
+        if repo.head.is_some() {
+            revisions.push("HEAD".into());
+        }
+        revisions
+    } else {
+        if branch.starts_with('-') {
+            return Err("Branch di ricerca non trovato.".into());
+        }
+        let resolved = git(
+            root,
+            &["rev-parse", "--verify", "--quiet", &format!("{branch}^{{commit}}")],
+        )?;
+        if !resolved.status.success() {
+            return Err("Branch di ricerca non trovato.".into());
+        }
+        vec![String::from_utf8_lossy(&resolved.stdout).trim().into()]
+    };
     let mut found = Vec::new();
-    let mut searches = vec![
-        vec!["--grep".to_owned(), query.into()],
-        vec!["--author".to_owned(), query.into()],
-    ];
+    // Free text matches message, author or SHA; filters narrow every variant.
+    let mut searches = if query.is_empty() {
+        vec![vec![]]
+    } else {
+        vec![
+            vec!["--all-match".to_owned(), format!("--grep={query}")],
+            vec![format!("--author={query}")],
+        ]
+    };
+    let author_variant = searches.len() - 1;
     if query.len() >= 4 && query.len() <= 64 && query.bytes().all(|b| b.is_ascii_hexdigit()) {
         let resolved = git(
             root,
@@ -326,11 +410,18 @@ pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
         )?;
         if resolved.status.success() {
             searches.push(vec![
+                "--no-walk".into(),
                 String::from_utf8_lossy(&resolved.stdout).trim().into(),
             ]);
         }
     }
-    for search in searches {
+    for (index, mut search) in searches.into_iter().enumerate() {
+        // Git ORs repeated --author patterns, so the free-text author check is applied here.
+        let author_query = (!query.is_empty() && index == author_variant && !author.is_empty())
+            .then(|| query.to_lowercase());
+        if author_query.is_some() {
+            search.clear();
+        }
         let mut args = vec![
             "log",
             "--regexp-ignore-case",
@@ -341,14 +432,15 @@ pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
             "-n",
             "100",
         ];
-        if search[0].starts_with("--") {
-            args.extend(["--branches", "--remotes", "--tags"]);
-            if repo.head.is_some() {
-                args.push("HEAD");
-            }
-        }
+        args.extend(filter_args.iter().map(String::as_str));
         args.extend(search.iter().map(String::as_str));
+        if search.first().map_or(true, |arg| arg != "--no-walk") {
+            args.extend(revisions.iter().map(String::as_str));
+        }
         args.push("--");
+        if !file.is_empty() {
+            args.push(&file);
+        }
         let raw = output(root, &args)?;
         let mut fields: Vec<_> = raw.split(|b| *b == 0).collect();
         if fields.last() == Some(&&b""[..]) {
@@ -359,6 +451,11 @@ pub fn search_commits(path: &Path, query: &str) -> Result<Vec<Commit>, String> {
         }
         for c in fields.chunks_exact(6) {
             let s = |i| String::from_utf8_lossy(c[i]).into_owned();
+            if author_query.as_ref().is_some_and(|q| {
+                !format!("{} <{}>", s(3), s(4)).to_lowercase().contains(q.as_str())
+            }) {
+                continue;
+            }
             if !found.iter().any(|commit: &Commit| commit.id == s(0)) {
                 found.push(Commit {
                     id: s(0),
@@ -398,6 +495,72 @@ mod search_tests {
         assert!(search_commits(&f.0, "missing").unwrap().is_empty());
         assert!(search_commits(&f.0, " ").unwrap().is_empty());
         assert!(search_commits(&f.0, "bad\0query").is_err());
+    }
+
+    #[test]
+    fn advanced_filters_combine_with_free_text() {
+        let f = Fixture::new("advanced-search");
+        f.write("a.txt", "needle\n");
+        let alpha = f.commit("fix alpha");
+        f.run(&[
+            "commit",
+            "--allow-empty",
+            "--author=Mario Rossi <mario@example.invalid>",
+            "-m",
+            "fix beta",
+        ]);
+        let beta = f.run(&["rev-parse", "HEAD"]);
+        f.write("b.txt", "other\n");
+        let docs = f.commit("docs");
+        f.run(&["checkout", "-q", "-b", "side", &alpha]);
+        let side = f.commit("side fix");
+        f.run(&["checkout", "-q", "main"]);
+        let ids = |query: &str, filters: SearchFilters| -> Vec<String> {
+            let mut ids: Vec<_> = search_commits_filtered(&f.0, query, &filters)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            ids.sort();
+            ids
+        };
+        let sorted = |mut v: Vec<&String>| {
+            v.sort();
+            v.into_iter().cloned().collect::<Vec<_>>()
+        };
+        let by = |field: fn(&mut SearchFilters) -> &mut String, value: &str| {
+            let mut filters = SearchFilters::default();
+            *field(&mut filters) = value.into();
+            filters
+        };
+        assert_eq!(ids("", by(|f| &mut f.author, "MARIO")), [beta.clone()]);
+        assert_eq!(
+            ids("", by(|f| &mut f.message, "fix")),
+            sorted(vec![&alpha, &beta, &side])
+        );
+        let mut main_fixes = by(|f| &mut f.message, "fix");
+        main_fixes.branch = "main".into();
+        assert_eq!(ids("", main_fixes), sorted(vec![&alpha, &beta]));
+        assert_eq!(ids("", by(|f| &mut f.path, "a.txt")), [alpha.clone()]);
+        assert_eq!(ids("", by(|f| &mut f.code, "needle")), [alpha.clone()]);
+        assert_eq!(ids("beta", by(|f| &mut f.author, "mario")), [beta.clone()]);
+        assert!(ids("alpha", by(|f| &mut f.author, "mario")).is_empty());
+        assert!(ids("mario", by(|f| &mut f.author, "gitilla")).is_empty());
+        assert!(ids(&docs[..10], by(|f| &mut f.message, "fix")).is_empty());
+        assert_eq!(
+            ids(&docs[..10], by(|f| &mut f.path, "b.txt")),
+            [docs.clone()]
+        );
+        assert!(ids("", by(|f| &mut f.since, "2099-01-01")).is_empty());
+        assert!(ids("", by(|f| &mut f.until, "2000-01-01")).is_empty());
+        assert_eq!(ids("", by(|f| &mut f.since, "2000-01-01")).len(), 4);
+        for filters in [
+            by(|f| &mut f.since, "ieri"),
+            by(|f| &mut f.branch, "-x"),
+            by(|f| &mut f.branch, "missing"),
+        ] {
+            assert!(search_commits_filtered(&f.0, "", &filters).is_err());
+        }
     }
 }
 

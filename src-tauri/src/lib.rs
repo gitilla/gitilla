@@ -101,9 +101,14 @@ async fn repository_rebase_preview(
 async fn repository_search_commits(
     path: String,
     query: String,
+    filters: Option<history::SearchFilters>,
 ) -> Result<Vec<history::Commit>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        history::search_commits(std::path::Path::new(&path), &query)
+        history::search_commits_filtered(
+            std::path::Path::new(&path),
+            &query,
+            &filters.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -305,6 +310,13 @@ async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
     tauri::async_runtime::spawn_blocking(move || push::read_push_info(std::path::Path::new(&path)))
         .await
         .map_err(|error| format!("Impossibile preparare il push: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_sync_status(path: String) -> Result<Option<push::SyncStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || push::read_sync_status(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| format!("Impossibile leggere lo stato di sincronizzazione: {error}"))?
 }
 
 #[tauri::command]
@@ -529,6 +541,7 @@ pub fn run() {
             repository_configure_pull_upstream,
             repository_pull,
             repository_push_info,
+            repository_sync_status,
             repository_push,
             repository_stashes,
             repository_stash_create,
