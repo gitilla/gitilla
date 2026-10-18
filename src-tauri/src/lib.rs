@@ -1,3 +1,4 @@
+mod activity;
 mod branches;
 mod clone;
 mod commit;
@@ -15,12 +16,20 @@ mod restore;
 mod sequencer;
 mod staging;
 mod stash;
+mod terminal;
 #[cfg(test)]
 mod test_support;
 mod worktree;
 
 use repository::{Repository, inspect_repository};
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
+
+#[tauri::command]
+async fn repository_activity(path: String) -> Result<Vec<activity::Entry>, String> {
+    tauri::async_runtime::spawn_blocking(move || activity::read(std::path::Path::new(&path)))
+        .await.map_err(|e| e.to_string())?
+}
 
 #[tauri::command]
 async fn repository_conflict(
@@ -61,6 +70,15 @@ async fn repository_commit_operation(
     interactive: Option<bool>,
 ) -> Result<sequencer::CommitOperationState, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if kind == "merge" {
+            return sequencer::run_merge(
+                std::path::Path::new(&path),
+                &action,
+                onto.as_deref().unwrap_or(""),
+                &expected_head,
+                &expected_branch,
+            );
+        }
         if kind == "rebase" {
             return sequencer::run_rebase(
                 std::path::Path::new(&path),
@@ -113,6 +131,20 @@ async fn repository_search_commits(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_delete_branches(
+    path: String,
+    branches: Vec<String>,
+    force: bool,
+    confirmed: bool,
+) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        branches::delete_branches(std::path::Path::new(&path), &branches, force, confirmed)
+    })
+    .await
+    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
 }
 
 #[tauri::command]
@@ -539,10 +571,24 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(terminal::Terminals::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window
+                    .state::<terminal::Terminals>()
+                    .close_owner(window.label());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close,
+            repository_activity,
             open_repository,
             select_ssh_key,
             repository_branch,
+            repository_delete_branches,
             repository_commit_operation,
             repository_rebase_preview,
             repository_conflict,

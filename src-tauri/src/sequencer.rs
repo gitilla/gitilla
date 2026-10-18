@@ -52,6 +52,8 @@ fn read_state(root: &Path) -> Result<CommitOperationState, String> {
         Some("revert")
     } else if state_path(root, "CHERRY_PICK_HEAD")?.exists() {
         Some("cherry-pick")
+    } else if state_path(root, "MERGE_HEAD")?.exists() {
+        Some("merge")
     } else {
         let todo = state_path(root, "sequencer/todo")?;
         if todo.exists() {
@@ -324,12 +326,11 @@ pub fn run_operation(
         }
         _ => return Err("Operazione Git non valida.".into()),
     }
-    let output = git_command(root)
+    let output = crate::activity::output(root, git_command(root)
         .args(args)
         .env("GIT_EDITOR", ":")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "Never")
-        .output()
+        .env("GCM_INTERACTIVE", "Never"))
         .map_err(|e| e.to_string())?;
     let mut state = read_state(root)?;
     if !output.status.success() {
@@ -504,7 +505,7 @@ pub fn run_rebase(
         .env("GIT_EDITOR", ":")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "Never");
-    let output = command.output().map_err(|e| e.to_string())?;
+    let output = crate::activity::output(root, &mut command).map_err(|e| e.to_string())?;
     if let Some(path) = editor {
         let _ = fs::remove_file(path);
     }
@@ -519,6 +520,140 @@ pub fn run_rebase(
         .into();
         if !state.active {
             return Err(format!("Rebase non completato: {}", state.detail));
+        }
+    }
+    Ok(state)
+}
+
+/// Merges a local or remote-tracking branch (full ref name) into the current branch:
+/// fast-forward when possible, otherwise a merge commit; conflicts leave MERGE_HEAD for the app.
+pub fn run_merge(
+    path: &Path,
+    action: &str,
+    source: &str,
+    expected_head: &str,
+    expected_branch: &str,
+) -> Result<CommitOperationState, String> {
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err("Questa operazione richiede una directory di lavoro.".into());
+    }
+    let root = Path::new(&repository.path);
+    let message;
+    let args = match action {
+        "start" => {
+            ensure_idle(root)?;
+            if repository.head.as_deref() != Some(expected_head)
+                || repository.branch.as_deref() != Some(expected_branch)
+            {
+                return Err("Il branch o HEAD è cambiato. Riapri Merge e riprova.".into());
+            }
+            if !(source.starts_with("refs/heads/") || source.starts_with("refs/remotes/"))
+                || source == format!("refs/heads/{expected_branch}")
+                || !git(root, &["show-ref", "--verify", "--quiet", source])?
+                    .status
+                    .success()
+            {
+                return Err("Scegli un altro branch esistente da unire.".into());
+            }
+            let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+            if !status.status.success() || !status.stdout.is_empty() {
+                return Err("Salva o metti in stash le modifiche locali prima del merge.".into());
+            }
+            let ignored = git(
+                root,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--directory",
+                    "-z",
+                ],
+            )?;
+            let touched = git(
+                root,
+                &[
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "-z",
+                    &format!("HEAD...{source}"),
+                    "--",
+                ],
+            )?;
+            if !ignored.status.success() || !touched.status.success() {
+                return Err("Impossibile verificare i file ignorati locali.".into());
+            }
+            // Git's merge machinery may overwrite ignored files without warning.
+            for ignored in ignored.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+                let ignored = ignored.strip_suffix(b"/").unwrap_or(ignored);
+                if let Some(path) = touched.stdout.split(|b| *b == 0).find(|path| {
+                    !path.is_empty()
+                        && (*path == ignored
+                            || path
+                                .strip_prefix(ignored)
+                                .is_some_and(|rest| rest.starts_with(b"/"))
+                            || ignored
+                                .strip_prefix(*path)
+                                .is_some_and(|rest| rest.starts_with(b"/")))
+                }) {
+                    return Err(format!(
+                        "Il merge toccherebbe file ignorati locali: {}. Spostali prima di continuare.",
+                        String::from_utf8_lossy(path)
+                    ));
+                }
+            }
+            // Full ref names avoid tag ambiguity; the message keeps Git's usual wording.
+            message = match source.strip_prefix("refs/heads/") {
+                Some(name) => format!("Merge branch '{name}'"),
+                None => format!("Merge remote-tracking branch '{}'", &source[13..]),
+            };
+            vec![
+                "merge",
+                "--no-edit",
+                "--ff",
+                "--no-autostash",
+                "-m",
+                &message,
+                source,
+            ]
+        }
+        "continue" | "abort" => {
+            if read_state(root)?.kind.as_deref() != Some("merge") {
+                return Err("Nessun merge in corso.".into());
+            }
+            vec![
+                "merge",
+                if action == "continue" {
+                    "--continue"
+                } else {
+                    "--abort"
+                },
+            ]
+        }
+        _ => return Err("Operazione Git non valida.".into()),
+    };
+    let output = crate::activity::output(
+        root,
+        git_command(root)
+            .args(args)
+            .env("GIT_EDITOR", ":")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GCM_INTERACTIVE", "Never"),
+    )
+    .map_err(|e| e.to_string())?;
+    let mut state = read_state(root)?;
+    if !output.status.success() {
+        state.detail = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout).trim(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .trim()
+        .into();
+        if !state.active {
+            return Err(format!("Merge non completato: {}", state.detail));
         }
     }
     Ok(state)
@@ -1166,5 +1301,51 @@ mod tests {
                 "unrelated ignored file"
             );
         }
+    }
+
+    #[test]
+    fn merge_fast_forwards_creates_merge_commits_and_hands_conflicts_to_the_app() {
+        let f = Fixture::new("merge");
+        f.write("file", "base\n");
+        let base = f.commit("base");
+        f.run(&["checkout", "-b", "feature"]);
+        f.write("feature", "feature\n");
+        let feature = f.commit("feature");
+        f.run(&["checkout", "main"]);
+        let merge =
+            |action: &str, source: &str, head: &str| run_merge(&f.0, action, source, head, "main");
+        assert!(merge("start", "refs/heads/main", &base).is_err());
+        assert!(merge("start", "feature", &base).is_err());
+        assert!(merge("start", "refs/heads/missing", &base).is_err());
+        f.write("untracked", "keep me");
+        assert!(merge("start", "refs/heads/feature", &base).is_err());
+        fs::remove_file(f.0.join("untracked")).unwrap();
+        assert!(!merge("start", "refs/heads/feature", &base).unwrap().active);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), feature);
+
+        f.run(&["checkout", "feature"]);
+        f.write("file", "feature\n");
+        f.commit("conflicting");
+        f.run(&["checkout", "main"]);
+        f.write("file", "main\n");
+        let head = f.commit("main conflicting");
+        let state = merge("start", "refs/heads/feature", &head).unwrap();
+        assert_eq!(state.kind.as_deref(), Some("merge"));
+        assert_eq!(state.conflicts, 1);
+        assert!(merge("continue", "", "").unwrap().active);
+        assert!(!merge("abort", "", "").unwrap().active);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+
+        merge("start", "refs/heads/feature", &head).unwrap();
+        f.write("file", "resolved\n");
+        f.run(&["add", "file"]);
+        assert!(!merge("continue", "", "").unwrap().active);
+        assert_eq!(f.run(&["rev-parse", "HEAD^1"]), head);
+        assert_eq!(
+            f.run(&["show", "-s", "--format=%s", "HEAD"]),
+            "Merge branch 'feature'"
+        );
+        assert!(merge("abort", "", "").is_err());
     }
 }

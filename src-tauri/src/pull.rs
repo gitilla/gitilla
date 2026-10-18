@@ -137,8 +137,7 @@ pub fn configure_pull_upstream(
             &format!("{source}:{reference}"),
         ]);
         prepare_network_command(root, &mut command)?;
-        let output = command
-            .output()
+        let output = crate::activity::output(root, &mut command)
             .map_err(|e| format!("Impossibile recuperare il branch upstream: {e}"))?;
         if !output.status.success() {
             let mut details = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -259,8 +258,7 @@ pub fn pull_branch(
     }
     command.args(["--", remote, &format!("refs/heads/{target_branch}")]);
     prepare_network_command(root, &mut command)?;
-    let output = command
-        .output()
+    let output = crate::activity::output(root, &mut command)
         .map_err(|e| format!("Impossibile eseguire il pull: {e}"))?;
     let mut details = format!(
         "{}\n{}",

@@ -63,8 +63,7 @@ pub fn clone_repository(url: &str, parent: &Path, name: &str) -> Result<Reposito
     {
         command.env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes");
     }
-    let output = command
-        .output()
+    let output = crate::activity::output(&destination, &mut command)
         .map_err(|e| format!("Impossibile clonare il repository: {e}"))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr).replace(url, "[URL]");

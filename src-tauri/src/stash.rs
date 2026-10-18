@@ -130,14 +130,13 @@ impl StashIndex {
     }
     fn run(&self, root: &Path, index: &Path, args: &[&str]) -> Result<Output, String> {
         required(
-            git_command(root)
+            crate::activity::output(root, git_command(root)
                 .args(args)
                 .env("GIT_INDEX_FILE", index)
                 .env_remove("GIT_LITERAL_PATHSPECS")
                 .env_remove("GIT_GLOB_PATHSPECS")
                 .env_remove("GIT_NOGLOB_PATHSPECS")
-                .env_remove("GIT_ICASE_PATHSPECS")
-                .output()
+                .env_remove("GIT_ICASE_PATHSPECS"))
                 .map_err(|e| format!("Impossibile eseguire Git: {e}"))?,
         )
     }

@@ -94,6 +94,29 @@ pub fn read_sync_status(path: &Path) -> Result<Option<SyncStatus>, String> {
     }))
 }
 
+/// Rete senza prompt: credenziali e SSH falliscono invece di bloccare l’app.
+pub(crate) fn non_interactive<'a>(
+    root: &Path,
+    command: &'a mut std::process::Command,
+) -> Result<&'a mut std::process::Command, String> {
+    command
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("SSH_ASKPASS_REQUIRE", "never")
+        .stdin(Stdio::null());
+    if std::env::var_os("GIT_SSH_COMMAND").is_none()
+        && std::env::var_os("GIT_SSH").is_none()
+        && config(root, "core.sshCommand")?.is_none()
+    {
+        command.env(
+            "GIT_SSH_COMMAND",
+            "ssh -o BatchMode=yes -o ConnectTimeout=30",
+        );
+    }
+    crate::git_identity::prepare_ssh_command(root, command)?;
+    Ok(command)
+}
+
 pub fn push_branch(
     path: &Path,
     branch: &str,
@@ -135,24 +158,8 @@ pub fn push_branch(
     if set_upstream {
         command.arg("--set-upstream");
     }
-    command
-        .args(["--", remote, &format!("refs/heads/{branch}:{destination}")])
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "Never")
-        .env("SSH_ASKPASS_REQUIRE", "never")
-        .stdin(Stdio::null());
-    if std::env::var_os("GIT_SSH_COMMAND").is_none()
-        && std::env::var_os("GIT_SSH").is_none()
-        && config(root, "core.sshCommand")?.is_none()
-    {
-        command.env(
-            "GIT_SSH_COMMAND",
-            "ssh -o BatchMode=yes -o ConnectTimeout=30",
-        );
-    }
-    crate::git_identity::prepare_ssh_command(root, &mut command)?;
-    let output = command
-        .output()
+    command.args(["--", remote, &format!("refs/heads/{branch}:{destination}")]);
+    let output = crate::activity::output(root, non_interactive(root, &mut command)?)
         .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
     if !output.status.success() {
         let mut details = format!(
