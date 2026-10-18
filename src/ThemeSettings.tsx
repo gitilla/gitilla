@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { useI18n } from "./i18n";
+import { LanguageSelector, useI18n } from "./i18n";
 import { themes, type ThemeId } from "./themes";
 import { Icon } from "./WorkspaceControls";
 import "./ThemeSettings.css";
@@ -29,6 +29,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange }: { o
   }, [open]);
   return <dialog ref={dialog} className="theme-settings" aria-labelledby="theme-settings-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header><h2 id="theme-settings-title"><Icon name="settings-2" />{t("Settings")}</h2><button className="icon-button" onClick={onClose} aria-label={t("Chiudi impostazioni")}><Icon name="x" /></button></header>
+    <fieldset className="language-settings"><legend>{t("Lingua dell’app")}</legend><LanguageSelector /></fieldset>
     <ThemeChoices selected={selected} onChange={onChange} />
   </dialog>;
 }

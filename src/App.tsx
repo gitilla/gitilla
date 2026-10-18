@@ -1,5 +1,5 @@
-import { LanguageSelector, useI18n } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useI18n } from "./i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
@@ -7,16 +7,11 @@ import ThemeSettings from "./ThemeSettings";
 import { applyTheme, savedTheme } from "./themes";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import CloneForm from "./CloneForm";
-import { Icon, WipButton } from "./WorkspaceControls";
+import { Icon } from "./WorkspaceControls";
 
-export type Repository = {
-  name: string;
-  path: string;
-  gitDir: string;
-  branch: string | null;
-  head: string | null;
-  bare: boolean;
-};
+import RepositoryTabs from "./RepositoryTabs";
+import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
+export type { Repository } from "./repositorySession";
 
 function App() {
   const { t, message, language } = useI18n();
@@ -26,73 +21,124 @@ function App() {
     applyTheme(theme);
     try { localStorage.setItem("gitilla.theme", theme); } catch { /* Theme selection works without storage. */ }
   }, [theme]);
-  const [repository, setRepository] = useState<Repository | null>(null);
+  const desktop = isTauri();
+  const [preferences] = useState(loadRepositoryPreferences);
+  const [session, setSession] = useState<RepositoryTabsState>({ tabs: [], activePath: null });
+  const [recent, setRecent] = useState(preferences.recent);
+  const [restoring, setRestoring] = useState(desktop && preferences.session.paths.length > 0);
+  const [restoreFailures, setRestoreFailures] = useState<{ path: string; error: string }[]>([]);
   const [showOpen, setShowOpen] = useState(true);
   const [cloning, setCloning] = useState(false);
-  const [openRevision, setOpenRevision] = useState(0);
-  const [refreshRevision, setRefreshRevision] = useState(0);
-  const [path, setPath] = useState(() => {
-    try { return localStorage.getItem("gitilla.lastRepositoryPath") ?? ""; }
-    catch { return ""; }
-  });
-  const [busy, setBusy] = useState(false);
+  const [path, setPath] = useState(preferences.lastPath);
+  const [openingBusy, setOpeningBusy] = useState(false);
   const [error, setError] = useState("");
+  const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
+  const operations = useRef(new Set<string>());
   const opening = useRef(false);
-  const desktop = isTauri();
+  const busy = openingBusy || restoring;
+  const repository = session.tabs.find((tab) => tab.repository.path === session.activePath)?.repository ?? null;
 
-  function acceptRepository(result: Repository) {
-    setRepository(result); setShowOpen(false); setOpenRevision((value) => value + 1); setPath(result.path);
-    try { localStorage.setItem("gitilla.lastRepositoryPath", result.path); }
-    catch { /* L’apertura resta disponibile se lo storage locale è disabilitato. */ }
-  }
-
-  const refreshRepository = () => setRefreshRevision((value) => value + 1);
-  useEffect(() => {
-    window.addEventListener("focus", refreshRepository);
-    return () => window.removeEventListener("focus", refreshRepository);
+  const reportOperation = useCallback((path: string, pending: boolean) => {
+    if (pending) operations.current.add(path); else operations.current.delete(path);
+    setBusyPaths(new Set(operations.current));
   }, []);
+  const refreshRepository = useCallback((path: string) => setSession((current) => ({ ...current, tabs: current.tabs.map((tab) => tab.repository.path === path ? { ...tab, revision: tab.revision + 1 } : tab) })), []);
 
-  async function openRepository(browse: boolean) {
-    if (opening.current) return;
+  useEffect(() => {
+    if (!desktop || !preferences.session.paths.length) return;
+    let active = true;
     opening.current = true;
-    setBusy(true);
-    setError("");
+    restoreRepositoryTabs(preferences.session, (path) => invoke<Repository | null>("open_repository", { path, defaultPath: null, language }))
+      .then(({ state, failures }) => {
+        if (!active) return;
+        setSession(state); setRestoreFailures(failures); setShowOpen(state.tabs.length === 0);
+        const current = state.tabs.find((tab) => tab.repository.path === state.activePath)?.repository;
+        setRecent((old) => {
+          let next = state.tabs.reduce((entries, tab) => rememberRepository(entries, tab.repository), old);
+          if (current) next = rememberRepository(next, current);
+          return next;
+        });
+        if (current) setPath(current.path);
+      }).finally(() => { if (active) { opening.current = false; setRestoring(false); } });
+    return () => { active = false; };
+    // Restore once; a language change must not reopen closed tabs.
+  }, [desktop, preferences]);
+
+  useEffect(() => {
+    if (!desktop || restoring) return;
     try {
-      const result = await invoke<Repository | null>("open_repository", {
-        path: browse ? null : path,
-        defaultPath: repository?.path ?? (path || null),
-        language,
-      });
-      if (result) {
-        acceptRepository(result);
-      }
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      opening.current = false;
-      setBusy(false);
+      localStorage.setItem("gitilla.repositorySession", JSON.stringify({ paths: session.tabs.map((tab) => tab.repository.path), activePath: session.activePath }));
+      localStorage.setItem("gitilla.recentRepositories", JSON.stringify(recent));
+      if (session.activePath) localStorage.setItem("gitilla.lastRepositoryPath", session.activePath);
+    } catch { /* Tabs also work when storage is unavailable. */ }
+  }, [desktop, restoring, session, recent]);
+
+  function acceptRepository(result: Repository, requestedPath?: string) {
+    setSession((current) => addRepositoryTab(current, result)); setShowOpen(false); setPath(result.path); setError("");
+    setRecent((current) => rememberRepository(current.filter((entry) => entry.path !== requestedPath), result));
+  }
+  function activate(path: string) {
+    if (busy) return;
+    setSession((current) => activateRepositoryTab(current, path)); setShowOpen(false);
+    const result = session.tabs.find((tab) => tab.repository.path === path)?.repository;
+    if (result) { setPath(path); setRecent((current) => rememberRepository(current, result)); }
+  }
+  function closeTab(path: string) {
+    if (busy || operations.current.has(path)) return;
+    const next = closeRepositoryTab(session, path);
+    setSession(next);
+    if (!next.tabs.length) setShowOpen(true);
+    else if (next.activePath && next.activePath !== session.activePath) {
+      const repository = next.tabs.find((tab) => tab.repository.path === next.activePath)!.repository;
+      setPath(repository.path); setRecent((current) => rememberRepository(current, repository)); refreshRepository(repository.path);
     }
+  }
+  useEffect(() => {
+    const refresh = () => { if (session.activePath && !showOpen) refreshRepository(session.activePath); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [session.activePath, showOpen, refreshRepository]);
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (busy || !session.tabs.length || event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest("dialog[open]"))) return;
+      const backwards = event.key === "PageUp" || (event.key === "Tab" && event.shiftKey);
+      if (!["Tab", "PageUp", "PageDown"].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation();
+      const index = session.tabs.findIndex((tab) => tab.repository.path === session.activePath);
+      activate(session.tabs[(index + (backwards ? -1 : 1) + session.tabs.length) % session.tabs.length].repository.path);
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, [busy, session]);
+
+  async function openRepository(browse: boolean, requestedPath = path) {
+    if (opening.current || busy || !desktop) return;
+    opening.current = true; setOpeningBusy(true); setError("");
+    try {
+      const result = await invoke<Repository | null>("open_repository", { path: browse ? null : requestedPath, defaultPath: repository?.path ?? (path || null), language });
+      if (result) acceptRepository(result, browse ? undefined : requestedPath);
+    } catch (cause) { setError(String(cause)); }
+    finally { opening.current = false; setOpeningBusy(false); }
   }
 
   return (
     <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
       <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} />
       <header className="app-header">
-        <Icon name="git-fork" /><strong>Gitilla</strong>
-        {repository && <div className="repository-tab"><Icon name="folder-git-2" /><span title={repository.path}>{repository.name}</span><WipButton label={t("Close repository tab")} icon="x" className="icon-only" /></div>}
+        <span className="app-brand" title="Gitilla"><Icon name="git-fork" /><span className="sr-only">Gitilla</span></span>
+        {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong>Gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         <div className="header-spacer" />
-        <LanguageSelector />
-        <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => setSettingsOpen(true)}><Icon name="settings-2" /></button>
-        <WipButton label={t("Search anything")} icon="search" className="global-search" /><kbd>⌘ K</kbd>
-        <WipButton label={t("Notifications")} icon="bell" className="icon-only" />
+        {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => setSettingsOpen(true)}><Icon name="settings-2" /></button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>
+        {restoreFailures.length > 0 && <aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside>}
         {showOpen && <section className="open-panel" aria-labelledby="open-title" aria-busy={busy}>
           <div className="eyebrow">{t("IL TUO CODICE, DA QUI")}</div>
           <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={!cloning} onClick={() => setCloning(false)}>{t("Apri")}</button><button disabled={busy} aria-pressed={cloning} onClick={() => setCloning(true)}>{t("Clona da URL")}</button></div>
           <h1 id="open-title">{t(cloning ? "Clona da URL" : "Apri un repository locale")}</h1>
-          {cloning ? <CloneForm desktop={desktop} busy={busy} onBusyChange={setBusy} onOpen={acceptRepository} /> : <>
+          {restoring ? <p className="intro" role="status">{t("Ripristino dei repository aperti…")}</p> : cloning ? <CloneForm desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
+          {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("Repository recenti")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong><small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("Rimuovi {name} dai recenti", { name: entry.name })} title={t("Rimuovi {name} dai recenti", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
           <p className="intro">{t("Scegli una cartella Git già presente sul tuo computer per iniziare.")}</p>
           <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>
             <span aria-hidden="true">▱</span> {busy ? t("Apertura in corso…") : t("Sfoglia cartelle…")}
@@ -112,13 +158,10 @@ function App() {
           {error && <div className="error" id="open-error" role="alert"><strong>{t("Apertura non riuscita")}</strong><p>{message(error)}</p></div>}
           </>}
         </section>}
-        {repository ? (
-          <div className="repository-workspace" hidden={showOpen}>
-            <RepositoryWorkspace onSettings={() => setSettingsOpen(true)} key={`${repository.path}:${openRevision}`} repositoryPath={repository.path} repositoryName={repository.name} initialBranch={repository.branch} gitDir={repository.gitDir} bare={repository.bare} refreshRevision={refreshRevision} onRefresh={refreshRepository} onOpen={() => setShowOpen(true)} />
-          </div>
-        ) : (
-          <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>
-        )}
+        {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
+          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onSettings={() => setSettingsOpen(true)} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
+        </div>)}
+        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><span aria-hidden="true">⑂</span><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>}
       </main>
     </div>
   );

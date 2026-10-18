@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { GitRef } from "./HistoryGraph";
 import { useI18n } from "./i18n";
@@ -11,6 +11,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onCheckout: () => void;
 }) {
   const { t, message } = useI18n();
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState(request.action);
   const [source, setSource] = useState(`${request.kind}:${request.name}`);
@@ -22,7 +23,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   const reference = parts.join(":");
   const labels = { create: "Crea branch", checkout: "Checkout", rename: "Rinomina branch" };
   useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLInputElement>("input")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
-  return <dialog ref={dialog} className="git-dialog" aria-labelledby="branch-title" onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
+  return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <form aria-busy={busy} onSubmit={async (event) => {
       event.preventDefault(); if (operation.current || busy) return;
       operation.current = true; onBusyChange(true); setError("");
@@ -33,7 +34,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
       } catch (cause) { setError(String(cause)); }
       finally { operation.current = false; onBusyChange(false); onRefresh(); }
     }}>
-      <h2 id="branch-title">{t(labels[action])}</h2>
+      <h2 id={titleId}>{t(labels[action])}</h2>
       <fieldset disabled={busy}>
         <label>{t("Operazione")}<select value={action} onChange={(event) => { const next = event.target.value as typeof action; setAction(next); if ((next === "rename" && kind !== "local") || (next === "checkout" && kind === "head")) { const target = references.find((r) => r.kind === "local" && r.current) ?? references.find((r) => r.kind === "local") ?? (next === "checkout" ? choices[0] : undefined); setSource(target ? `${target.kind}:${target.name}` : "local:"); } }}>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
         <label>{t(action === "create" ? "Crea da" : "Riferimento")}<select value={source} onChange={(event) => setSource(event.target.value)}>

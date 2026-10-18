@@ -87,11 +87,22 @@ fn parse_commits(raw: &[u8]) -> Result<Vec<(Commit, i64)>, String> {
         .collect()
 }
 
+#[cfg(test)]
 pub fn read_visible_history(
     path: &Path,
     limit: usize,
     show_tags: bool,
     show_stashes: bool,
+) -> Result<History, String> {
+    read_filtered_history(path, limit, show_tags, show_stashes, &[])
+}
+
+pub fn read_filtered_history(
+    path: &Path,
+    limit: usize,
+    show_tags: bool,
+    show_stashes: bool,
+    hidden_branches: &[String],
 ) -> Result<History, String> {
     let repository = inspect_repository(path)?;
     let path = Path::new(&repository.path);
@@ -169,13 +180,22 @@ pub fn read_visible_history(
         target: stash.id.clone(),
         current: false,
     }));
+    let roots: Vec<_> = refs
+        .iter()
+        .filter(|reference| match reference.kind.as_str() {
+            "local" | "remote" => {
+                !hidden_branches.contains(&format!("{}:{}", reference.kind, reference.name))
+            }
+            "tag" => show_tags,
+            _ => false,
+        })
+        .map(|reference| reference.target.as_str())
+        .collect();
     let mut commits = Vec::new();
-    if repository.head.is_some() || refs.iter().any(|r| r.kind != "tag" || show_tags) {
+    if repository.head.is_some() || !roots.is_empty() || !stashes.is_empty() {
         let count = (limit + 1).to_string();
         let mut args = vec![
             "log",
-            "--branches",
-            "--remotes",
             "--date-order",
             "-z",
             "--no-show-signature",
@@ -183,9 +203,7 @@ pub fn read_visible_history(
             "-n",
             &count,
         ];
-        if show_tags {
-            args.push("--tags");
-        }
+        args.extend(roots);
         // Walk stash bases normally, but never walk their index/untracked parents.
         let bases: Vec<_> = stashes
             .iter()
@@ -406,6 +424,44 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn hidden_branches_remove_only_exclusive_history_and_keep_refs_for_restoring() {
+        let repo = Fixture::new();
+        repo.init();
+        let base = repo.commit("base");
+        repo.run(&["checkout", "-b", "feature"]);
+        let feature = repo.commit("feature only");
+        repo.run(&["update-ref", "refs/remotes/origin/feature", &feature]);
+        repo.run(&["checkout", "main"]);
+        let head = repo.commit("working branch");
+        let hidden = vec!["local:feature".into(), "remote:origin/feature".into()];
+        let history = read_filtered_history(&repo.0, 20, false, false, &hidden).unwrap();
+        assert!(history.commits.iter().any(|commit| commit.id == base));
+        assert!(history.commits.iter().any(|commit| commit.id == head));
+        assert!(!history.commits.iter().any(|commit| commit.id == feature));
+        assert!(
+            history
+                .refs
+                .iter()
+                .any(|reference| reference.name == "feature")
+        );
+        let remote_visible =
+            read_filtered_history(&repo.0, 20, false, false, &hidden[..1]).unwrap();
+        assert!(
+            remote_visible
+                .commits
+                .iter()
+                .any(|commit| commit.id == feature)
+        );
+        let limited = read_filtered_history(&repo.0, 1, false, false, &hidden).unwrap();
+        assert_eq!(limited.commits.len(), 1);
+        assert!(limited.has_more);
+        repo.run(&["merge", "--no-ff", "feature", "-m", "merge feature"]);
+        let merged = read_filtered_history(&repo.0, 20, false, false, &hidden).unwrap();
+        assert!(merged.commits.iter().any(|commit| commit.id == feature));
+        assert_eq!(merged.commits[0].parents.len(), 2);
     }
 
     #[test]

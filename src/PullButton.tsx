@@ -1,5 +1,5 @@
 import { useI18n } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
 import "./PullButton.css";
@@ -32,6 +32,7 @@ export default function PullButton({ repositoryPath, refreshRevision, operation,
   repositoryPath: string; refreshRevision: number; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void; onConflicts: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void;
 }) {
   const { t, message } = useI18n();
+  const menuId = useId();
   const control = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -106,8 +107,8 @@ export default function PullButton({ repositoryPath, refreshRevision, operation,
   const label = t(pullModes.find((item) => item.id === mode)!.label);
   return <div ref={control} className="pull-control">
     {!setupOpen && <><button ref={trigger} className={`pull-trigger${pending ? " pull-pending" : ""}`} aria-label="Pull" aria-busy={pending} title={message(availabilityError) || `${label}${info?.upstreamRemote && info.upstreamBranch ? ` · ${info.upstreamRemote}/${info.upstreamBranch} → ${info.branch}` : t(" · Configura l’upstream")}`} disabled={busy || loading || !info} onClick={() => void pull(mode)}><Icon name={pending ? "refresh-cw" : "arrow-down-to-line"} /><span className="control-label">{pending ? "Pull…" : "Pull"}</span></button>
-    <button className="icon-button pull-options" disabled={busy || loading || !info} aria-label={t("Opzioni pull")} aria-haspopup="menu" aria-expanded={open} aria-controls="pull-menu" title={t("Modalità pull")} onClick={() => setOpen((value) => !value)} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); setOpen(true); } }}><Icon name="chevron-down" size={12} /></button></>}
-    {open && <div ref={menu} className="pull-menu" id="pull-menu" role="menu" aria-label={t("Modalità pull")} onKeyDown={(event) => {
+    <button className="icon-button pull-options" disabled={busy || loading || !info} aria-label={t("Opzioni pull")} aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} title={t("Modalità pull")} onClick={() => setOpen((value) => !value)} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); setOpen(true); } }}><Icon name="chevron-down" size={12} /></button></>}
+    {open && <div ref={menu} className="pull-menu" id={menuId} role="menu" aria-label={t("Modalità pull")} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" || event.key === "Tab") { setOpen(false); if (event.key === "Escape") { event.preventDefault(); trigger.current?.focus(); } return; }
       if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Commit } from "./HistoryGraph";
 import { useI18n } from "./i18n";
@@ -10,6 +10,7 @@ type Request = { kind: CommitOperationKind; commits: Commit[]; head: string; bra
 
 export function CommitOperationDialog({ request, busy, error, onClose, onSubmit }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (mainline: number | null) => void }) {
   const { t, message } = useI18n();
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const reverting = request.kind === "revert";
   const parents = reverting && request.commits[0]?.parents.length > 1 ? request.commits[0].parents : [];
@@ -19,9 +20,9 @@ export function CommitOperationDialog({ request, busy, error, onClose, onSubmit 
     element.showModal(); element.querySelector<HTMLElement>("select, .primary")?.focus();
     return () => { element.close(); previous?.focus(); };
   }, []);
-  return <dialog ref={dialog} className="git-dialog" aria-labelledby="commit-operation-title" onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && (!parents.length || parent)) onSubmit(parents.length ? Number(parent) : null); }}>
-      <h2 id="commit-operation-title">{reverting ? t("Revert su {branch}", { branch: request.branch }) : t("Cherry-pick su {branch}", { branch: request.branch })}</h2>
+      <h2 id={titleId}>{reverting ? t("Revert su {branch}", { branch: request.branch }) : t("Cherry-pick su {branch}", { branch: request.branch })}</h2>
       <p>{reverting ? t("Un nuovo commit annullerà le modifiche del commit selezionato:") : t("I commit saranno copiati sul branch corrente in questo ordine:")}</p>
       <ol className="cherry-pick-commits">{request.commits.map((commit) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}</li>)}</ol>
       <p className="hint">{reverting ? t("La cronologia esistente resta invariata. La directory di lavoro deve essere pulita.") : t("Il branch sorgente resta invariato. La directory di lavoro deve essere pulita.")}</p>

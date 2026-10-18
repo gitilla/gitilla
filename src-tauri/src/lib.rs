@@ -349,13 +349,15 @@ async fn repository_history(
     limit: Option<usize>,
     show_tags: Option<bool>,
     show_stashes: Option<bool>,
+    hidden_branches: Option<Vec<String>>,
 ) -> Result<history::History, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        history::read_visible_history(
+        history::read_filtered_history(
             std::path::Path::new(&path),
             limit.unwrap_or(200),
             show_tags.unwrap_or(true),
             show_stashes.unwrap_or(true),
+            &hidden_branches.unwrap_or_default(),
         )
     })
     .await

@@ -17,3 +17,7 @@
 .theme-preview-code i:nth-child(2) { width: 60%; }.theme-preview-code i:nth-child(3) { width: 95%; }.theme-preview-code i:nth-child(4) { width: 45%; }
 .theme-choice-name { display: block; padding: 10px 22px 3px 3px; font-size: 12px; font-weight: 600; }
 .theme-choice-name small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 400; }
+
+.language-settings { display: flex; align-items: center; gap: 16px; padding: 0 0 20px; margin: 0 0 20px; border: 0; border-bottom: 1px solid var(--divider); }
+.language-settings legend { padding: 0; margin-bottom: 10px; font-size: 15px; font-weight: 600; }
+.language-settings .language-selector { max-width: none; min-width: 150px; padding: 8px 10px; font-size: 13px; }

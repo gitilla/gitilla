@@ -56,11 +56,11 @@ export function graphEdgePath(start: { x: number; y: number }, viaX: number, end
   return `${path} V ${end.y}`;
 }
 
-export type GraphVisibility = { tags: boolean; stashes: boolean };
+export type GraphVisibility = { tags: boolean; stashes: boolean; hiddenBranches?: string[] };
 export function readGraphVisibility(raw: string | null): GraphVisibility {
   try {
     const saved = JSON.parse(raw ?? "null");
-    return { tags: saved?.tags !== false, stashes: saved?.stashes !== false };
+    return { tags: saved?.tags !== false, stashes: saved?.stashes !== false, ...(Array.isArray(saved?.hiddenBranches) ? { hiddenBranches: [...new Set<string>(saved.hiddenBranches.filter((key: unknown) => typeof key === "string" && /^(local|remote):.+/.test(key)))] } : {}) };
   } catch { return { tags: true, stashes: true }; }
 }
 
@@ -80,4 +80,15 @@ export function selectCommits(current: { ids: string[]; anchor: string } | null,
     return { ids: ids.length ? ids : [id], anchor: id };
   }
   return { ids: [id], anchor: id };
+}
+
+export function firstParentIds(nodes: GraphNode[], tip: string | null): Set<string> {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const ids = new Set<string>();
+  let id = tip;
+  while (id && byId.has(id) && !ids.has(id)) {
+    ids.add(id);
+    id = byId.get(id)!.parents[0] ?? null;
+  }
+  return ids;
 }

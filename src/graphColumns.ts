@@ -1,5 +1,6 @@
 export const graphColumns = [
   { id: "graph", label: "Graph", width: 132, min: 70 },
+  { id: "refs", label: "Branch / Tag", width: 200, min: 90 },
   { id: "commit", label: "Commit", width: 360, min: 180 },
   { id: "author", label: "Author", width: 130, min: 70 },
   { id: "sha", label: "SHA", width: 90, min: 65 },
@@ -17,4 +18,30 @@ export function readGraphColumns(raw: string | null): GraphColumns {
     const value = saved?.[column.id];
     return [column.id, { width: typeof value?.width === "number" && Number.isFinite(value.width) ? columnWidth(column.id, value.width) : column.width, visible: column.id === "commit" || value?.visible !== false }];
   })) as GraphColumns;
+}
+
+export function columnMenuItems(columns: GraphColumns, translate: (label: string) => string, onToggle: (id: GraphColumnId) => void, onReset: () => void) {
+  return [
+    ...graphColumns.map((column) => ({
+      id: `column-${column.id}`, text: translate(column.label), checked: columns[column.id].visible, enabled: column.id !== "commit",
+      action: () => { if (column.id !== "commit") onToggle(column.id); },
+    })),
+    { item: "Separator" as const },
+    { id: "reset-columns", text: translate("Ripristina colonne"), action: onReset },
+  ];
+}
+
+export function readGraphColumnOrder(raw: string | null): GraphColumnId[] {
+  let saved: unknown;
+  try { saved = JSON.parse(raw ?? "null"); } catch { /* Use the default column order. */ }
+  const known = graphColumns.map((column) => column.id);
+  const order = Array.isArray(saved) ? saved.filter((id): id is GraphColumnId => known.includes(id)) : [];
+  return [...new Set([...order, ...known])];
+}
+
+export function reorderGraphColumns(order: GraphColumnId[], source: GraphColumnId, target: GraphColumnId, after: boolean): GraphColumnId[] {
+  if (source === target || !order.includes(source) || !order.includes(target)) return order;
+  const next = order.filter((id) => id !== source);
+  next.splice(next.indexOf(target) + (after ? 1 : 0), 0, source);
+  return next;
 }
