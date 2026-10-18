@@ -106,3 +106,6 @@
 }
 .hunk-actions { transition: opacity var(--motion-fast) ease; }
 .diff-navigation .icon-button:hover:enabled { background: var(--hover); }
+
+.conflict-resolve-action { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.conflict-resolve-action button { flex-shrink: 0; padding: 7px 12px; font-size: 12px; }

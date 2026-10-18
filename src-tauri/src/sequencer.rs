@@ -1,0 +1,856 @@
+use crate::{
+    repository::{ensure_idle, git, git_command, inspect_repository},
+    worktree::read_worktree_changes,
+};
+use serde::Serialize;
+use std::{fs, path::Path};
+
+#[derive(Debug, Serialize)]
+pub struct CommitOperationState {
+    pub kind: Option<String>,
+    pub active: bool,
+    pub conflicts: usize,
+    pub detail: String,
+}
+
+fn state_path(root: &Path, name: &str) -> Result<std::path::PathBuf, String> {
+    let output = git(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-path", name],
+    )?;
+    if !output.status.success() {
+        return Err("Impossibile verificare l’operazione Git in corso.".into());
+    }
+    Ok(String::from_utf8(output.stdout)
+        .map_err(|_| "Percorso dello stato Git non UTF-8.")?
+        .trim_end_matches('\n')
+        .into())
+}
+
+fn read_state(root: &Path) -> Result<CommitOperationState, String> {
+    let kind = if state_path(root, "REVERT_HEAD")?.exists() {
+        Some("revert")
+    } else if state_path(root, "CHERRY_PICK_HEAD")?.exists() {
+        Some("cherry-pick")
+    } else {
+        let todo = state_path(root, "sequencer/todo")?;
+        if todo.exists() {
+            let todo = fs::read_to_string(todo).map_err(|e| e.to_string())?;
+            match todo
+                .lines()
+                .find(|line| !line.is_empty() && !line.starts_with('#'))
+            {
+                Some(line) if line.starts_with("revert ") => Some("revert"),
+                Some(line) if line.starts_with("pick ") => Some("cherry-pick"),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    };
+    Ok(CommitOperationState {
+        active: kind.is_some(),
+        kind: kind.map(str::to_owned),
+        conflicts: read_worktree_changes(root)?.conflicts.len(),
+        detail: String::new(),
+    })
+}
+
+pub fn run_operation(
+    path: &Path,
+    kind: &str,
+    mainline: Option<usize>,
+    action: &str,
+    ids: &[String],
+    expected_head: &str,
+    expected_branch: &str,
+) -> Result<CommitOperationState, String> {
+    if !["cherry-pick", "revert"].contains(&kind) {
+        return Err("Operazione Git non valida.".into());
+    }
+    let reverting = kind == "revert";
+    let label = if reverting { "Revert" } else { "Cherry-pick" };
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err("Questa operazione richiede una directory di lavoro.".into());
+    }
+    let root = Path::new(&repository.path);
+    if action == "status" {
+        return read_state(root);
+    }
+    let mut args = vec![kind];
+    let parent_number = mainline.unwrap_or(0).to_string();
+    let revisions: Vec<String> = ids
+        .iter()
+        .map(|id| {
+            if reverting {
+                format!("{id}^!")
+            } else {
+                id.clone()
+            }
+        })
+        .collect();
+    match action {
+        "start" => {
+            ensure_idle(root)?;
+            if repository.head.as_deref() != Some(expected_head)
+                || repository.branch.as_deref() != Some(expected_branch)
+            {
+                return Err(format!(
+                    "Il branch o HEAD è cambiato. Riapri {label} e riprova."
+                ));
+            }
+            let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+            if !status.status.success() || !status.stdout.is_empty() {
+                return Err(format!(
+                    "Salva o metti in stash le modifiche locali prima di {label}."
+                ));
+            }
+            if reverting && ids.len() != 1 {
+                return Err("Seleziona un solo commit per il revert.".into());
+            }
+            if !reverting && mainline.is_some() {
+                return Err("Genitore non valido per questa operazione.".into());
+            }
+            if ids.is_empty() || ids.len() > 2000 {
+                return Err("Seleziona da 1 a 2000 commit per il cherry-pick.".into());
+            }
+            let ignored = git(
+                root,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--directory",
+                    "-z",
+                ],
+            )?;
+            if !ignored.status.success() {
+                return Err("Impossibile verificare i file ignorati locali.".into());
+            }
+            let ignored: Vec<&[u8]> = ignored
+                .stdout
+                .split(|b| *b == 0)
+                .filter(|p| !p.is_empty())
+                .map(|p| p.strip_suffix(b"/").unwrap_or(p))
+                .collect();
+            let mut seen = std::collections::HashSet::new();
+            // Validate the entire selection before Git can create the first commit.
+            for id in ids {
+                if !(id.len() == 40 || id.len() == 64)
+                    || !id.bytes().all(|c| c.is_ascii_hexdigit())
+                    || !seen.insert(id)
+                {
+                    return Err("Selezione di commit non valida.".into());
+                }
+                let output = git(root, &["rev-list", "--parents", "-n", "1", id])?;
+                if !output.status.success() || output.stdout.is_empty() {
+                    return Err(
+                        "Un commit selezionato non esiste più. Aggiorna la cronologia.".into(),
+                    );
+                }
+                let parents: Vec<String> = String::from_utf8_lossy(&output.stdout)
+                    .split_whitespace()
+                    .skip(1)
+                    .map(str::to_owned)
+                    .collect();
+                if parents.len() > 1 && !reverting {
+                    return Err("Il cherry-pick dei merge richiede la scelta di un genitore e non è ancora supportato.".into());
+                }
+                if reverting
+                    && ((parents.len() > 1
+                        && !mainline.is_some_and(|n| n > 0 && n <= parents.len()))
+                        || (parents.len() < 2 && mainline.is_some()))
+                {
+                    return Err("Scegli un genitore valido per il revert del merge.".into());
+                }
+                if !ignored.is_empty() {
+                    let mut diff_args = vec![
+                        "diff-tree",
+                        "--root",
+                        "--no-commit-id",
+                        "--name-only",
+                        "--no-renames",
+                        "-r",
+                        "-z",
+                    ];
+                    if parents.len() > 1 {
+                        diff_args.push(&parents[mainline.unwrap() - 1]);
+                    }
+                    diff_args.extend([id.as_str(), "--"]);
+                    let touched = git(root, &diff_args)?;
+                    if !touched.status.success() {
+                        return Err("Impossibile verificare i file ignorati locali.".into());
+                    }
+                    // Git's merge machinery may overwrite ignored files without warning.
+                    for path in touched.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+                        if ignored.iter().any(|ignored| {
+                            path == *ignored
+                                || path
+                                    .strip_prefix(*ignored)
+                                    .is_some_and(|rest| rest.starts_with(b"/"))
+                                || ignored
+                                    .strip_prefix(path)
+                                    .is_some_and(|rest| rest.starts_with(b"/"))
+                        }) {
+                            return Err(format!(
+                                "{label} toccherebbe file ignorati locali: {}. Spostali prima di continuare.",
+                                String::from_utf8_lossy(path)
+                            ));
+                        }
+                    }
+                }
+            }
+            if reverting {
+                args.push("--no-edit");
+                if mainline.is_some() {
+                    args.extend(["--mainline", &parent_number]);
+                }
+                // A one-commit walk retains sequencer state after empty results or failed hooks.
+                args.push("--do-walk");
+            } else {
+                args.push("--no-walk=unsorted");
+            }
+            args.push("--");
+            args.extend(revisions.iter().map(String::as_str));
+        }
+        "continue" | "skip" | "abort" => {
+            if read_state(root)?.kind.as_deref() != Some(kind) {
+                return Err(format!("Nessuna operazione {label} in corso."));
+            }
+            args.push(match action {
+                "continue" => "--continue",
+                "skip" => "--skip",
+                _ => "--abort",
+            });
+        }
+        _ => return Err("Operazione Git non valida.".into()),
+    }
+    let output = git_command(root)
+        .args(args)
+        .env("GIT_EDITOR", ":")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .output()
+        .map_err(|e| e.to_string())?;
+    let mut state = read_state(root)?;
+    if !output.status.success() {
+        state.detail = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout).trim(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .trim()
+        .into();
+        // Git drops REVERT_HEAD before running commit hooks, so a failed hook needs it for --continue.
+        if reverting
+            && action == "start"
+            && state.kind.as_deref() == Some("revert")
+            && state.conflicts == 0
+            && !state_path(root, "REVERT_HEAD")?.exists()
+            && git(root, &["diff", "--cached", "--quiet"])?.status.code() == Some(1)
+            && inspect_repository(root)?.head.as_deref() == Some(expected_head)
+        {
+            let marker = git(
+                root,
+                &[
+                    "update-ref",
+                    "REVERT_HEAD",
+                    &ids[0],
+                    &"0".repeat(ids[0].len()),
+                ],
+            )?;
+            if !marker.status.success() {
+                state.detail.push_str(&format!(
+                    "\n{}",
+                    String::from_utf8_lossy(&marker.stderr).trim()
+                ));
+            }
+        }
+        if !state.active {
+            return Err(format!("{label} non completato: {}", state.detail));
+        }
+    }
+    Ok(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::Fixture;
+
+    fn revert(
+        f: &Fixture,
+        action: &str,
+        ids: &[String],
+        head: &str,
+    ) -> Result<CommitOperationState, String> {
+        run_operation(&f.0, "revert", None, action, ids, head, "main")
+    }
+
+    #[test]
+    fn revert_preserves_history_and_later_changes_and_can_undo_a_root_commit() {
+        let f = Fixture::new("revert-history");
+        f.write("file", "base\n");
+        let base = f.commit("base");
+        f.write("file", "changed\n");
+        let target = f.commit("change è <script>");
+        f.write("later", "keep\n");
+        let head = f.commit("later");
+        assert!(
+            !revert(&f, "start", &[target.clone()], &head)
+                .unwrap()
+                .active
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD^"]), head);
+        assert_eq!(f.run(&["show", "HEAD:file"]), "base");
+        assert_eq!(f.run(&["show", "HEAD:later"]), "keep");
+        assert_eq!(
+            f.run(&["show", "-s", "--format=%s", "HEAD"]),
+            "Revert \"change è <script>\""
+        );
+        assert!(
+            f.run(&["show", "-s", "--format=%B", "HEAD"])
+                .contains(&target)
+        );
+        assert_eq!(f.run(&["rev-list", "--count", "HEAD"]), "4");
+        let head = f.run(&["rev-parse", "HEAD"]);
+        assert!(!revert(&f, "start", &[base], &head).unwrap().active);
+        assert!(!f.0.join("file").exists());
+        assert!(f.0.join("later").exists());
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn revert_conflicts_resume_via_resolver_skip_or_abort_and_never_as_cherry_pick() {
+        for action in ["continue", "skip", "abort"] {
+            let f = Fixture::new("revert-conflict");
+            f.write("file", "base\n");
+            f.commit("base");
+            f.write("file", "target\n");
+            let target = f.commit("target");
+            f.write("file", "later\n");
+            let head = f.commit("later");
+            let state = revert(&f, "start", &[target.clone()], &head).unwrap();
+            assert!(state.active);
+            assert_eq!(state.kind.as_deref(), Some("revert"));
+            assert_eq!(state.conflicts, 1);
+            assert_eq!(
+                cherry_pick(&f.0, "status", &[], "", "")
+                    .unwrap()
+                    .kind
+                    .as_deref(),
+                Some("revert")
+            );
+            assert!(cherry_pick(&f.0, "abort", &[], "", "").is_err());
+            assert!(revert(&f, "continue", &[], "").unwrap().active);
+            if action == "continue" {
+                let snapshot = crate::conflicts::read_conflict(&f.0, "file").unwrap();
+                crate::conflicts::resolve_conflict(&f.0, &snapshot, "result", "resolved è\n")
+                    .unwrap();
+            }
+            assert!(!revert(&f, action, &[], "").unwrap().active);
+            if action == "continue" {
+                assert_eq!(f.run(&["rev-parse", "HEAD^"]), head);
+                assert_eq!(f.run(&["show", "HEAD:file"]), "resolved è");
+            } else {
+                assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+                assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "later\n");
+            }
+            assert_eq!(f.run(&["status", "--porcelain"]), "");
+            assert!(!f.0.join(".git/REVERT_HEAD").exists());
+            assert!(revert(&f, "abort", &[], "").is_err());
+        }
+    }
+
+    #[test]
+    fn merge_revert_requires_an_explicit_valid_parent_and_preserves_the_chosen_tree() {
+        for parent in [1, 2] {
+            let f = Fixture::new("revert-merge");
+            f.write("base", "base\n");
+            f.commit("base");
+            f.run(&["checkout", "-b", "feature"]);
+            f.write("feature", "feature\n");
+            let feature = f.commit("feature");
+            f.run(&["checkout", "main"]);
+            f.write("main", "main\n");
+            let main = f.commit("main");
+            f.run(&["merge", "--no-ff", "feature", "-m", "merge"]);
+            let head = f.run(&["rev-parse", "HEAD"]);
+            for invalid in [None, Some(0), Some(3)] {
+                assert!(
+                    run_operation(
+                        &f.0,
+                        "revert",
+                        invalid,
+                        "start",
+                        &[head.clone()],
+                        &head,
+                        "main"
+                    )
+                    .is_err()
+                );
+                assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+                assert_eq!(f.run(&["status", "--porcelain"]), "");
+            }
+            assert!(
+                !run_operation(
+                    &f.0,
+                    "revert",
+                    Some(parent),
+                    "start",
+                    &[head.clone()],
+                    &head,
+                    "main"
+                )
+                .unwrap()
+                .active
+            );
+            let expected = if parent == 1 { main } else { feature.clone() };
+            assert_eq!(
+                f.run(&["rev-parse", "HEAD^{tree}"]),
+                f.run(&["rev-parse", &format!("{expected}^{{tree}}")])
+            );
+            assert_eq!(f.run(&["rev-parse", "HEAD^"]), head);
+            assert_eq!(f.run(&["rev-parse", "feature"]), feature);
+        }
+    }
+
+    #[test]
+    fn revert_rejects_invalid_targets_dirty_worktrees_and_stale_previews() {
+        let f = Fixture::new("revert-safe");
+        f.write("file", "base\n");
+        let base = f.commit("base");
+        f.write("file", "target\n");
+        let head = f.commit("target");
+        let index = fs::read(f.0.join(".git/index")).unwrap();
+        for ids in [
+            vec![],
+            vec![base.clone(), head.clone()],
+            vec!["--abort".into()],
+            vec!["a".repeat(40)],
+        ] {
+            assert!(revert(&f, "start", &ids, &head).is_err());
+        }
+        assert!(revert(&f, "start", &[head.clone()], &base).is_err());
+        assert!(
+            run_operation(
+                &f.0,
+                "revert",
+                None,
+                "start",
+                &[head.clone()],
+                &head,
+                "wrong"
+            )
+            .is_err()
+        );
+        assert!(
+            run_operation(
+                &f.0,
+                "revert",
+                Some(1),
+                "start",
+                &[head.clone()],
+                &head,
+                "main"
+            )
+            .is_err()
+        );
+        assert!(
+            run_operation(&f.0, "reset", None, "start", &[head.clone()], &head, "main").is_err()
+        );
+        assert!(revert(&f, "invalid", &[], "").is_err());
+        assert_eq!(fs::read(f.0.join(".git/index")).unwrap(), index);
+        for operation in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "rebase-merge"] {
+            let path = f.0.join(".git").join(operation);
+            f.write(&format!(".git/{operation}"), &head);
+            assert!(revert(&f, "start", &[head.clone()], &head).is_err());
+            fs::remove_file(path).unwrap();
+        }
+        for staged in [false, true] {
+            f.write("file", "keep me\n");
+            if staged {
+                f.run(&["add", "file"]);
+            }
+            assert!(revert(&f, "start", &[head.clone()], &head).is_err());
+            assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "keep me\n");
+        }
+        f.run(&["restore", "--staged", "--worktree", "--", "file"]);
+        f.write("untracked", "keep me");
+        assert!(revert(&f, "start", &[head.clone()], &head).is_err());
+        assert_eq!(
+            fs::read_to_string(f.0.join("untracked")).unwrap(),
+            "keep me"
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+    }
+
+    #[test]
+    fn revert_never_overwrites_ignored_files_when_restoring_deleted_paths() {
+        for directory in [false, true] {
+            let f = Fixture::new("revert-ignored");
+            let path = if directory { "cache/file" } else { "ignored" };
+            if directory {
+                fs::create_dir(f.0.join("cache")).unwrap();
+            }
+            f.write(path, "original\n");
+            f.commit("base");
+            f.run(&["rm", path]);
+            let target = f.commit("remove");
+            f.write(".gitignore", "cache\nignored\nother\n");
+            let head = f.commit("ignore");
+            if directory {
+                fs::create_dir_all(f.0.join("cache")).unwrap();
+            }
+            f.write(path, "local ignored work\n");
+            assert!(
+                revert(&f, "start", &[target.clone()], &head)
+                    .unwrap_err()
+                    .contains("ignorati")
+            );
+            assert_eq!(
+                fs::read_to_string(f.0.join(path)).unwrap(),
+                "local ignored work\n"
+            );
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+            if directory {
+                fs::remove_dir_all(f.0.join("cache")).unwrap();
+            } else {
+                fs::remove_file(f.0.join(path)).unwrap();
+            }
+            f.write("other", "unrelated ignored work");
+            assert!(!revert(&f, "start", &[target], &head).unwrap().active);
+            assert_eq!(fs::read_to_string(f.0.join(path)).unwrap(), "original\n");
+            assert_eq!(
+                fs::read_to_string(f.0.join("other")).unwrap(),
+                "unrelated ignored work"
+            );
+        }
+    }
+
+    #[test]
+    fn revert_empty_changes_can_be_skipped_and_index_locks_preserve_work() {
+        let f = Fixture::new("revert-empty");
+        f.write("file", "base\n");
+        f.commit("base");
+        let head = f.commit("empty");
+        let state = revert(&f, "start", &[head.clone()], &head).unwrap();
+        assert!(state.active);
+        assert_eq!(state.conflicts, 0);
+        assert!(!revert(&f, "skip", &[], "").unwrap().active);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        f.write(".git/index.lock", "owned elsewhere");
+        let locked = revert(&f, "start", &[head.clone()], &head);
+        assert!(
+            locked
+                .as_ref()
+                .map_or(true, |state| state.active && !state.detail.is_empty())
+        );
+        assert_eq!(
+            fs::read_to_string(f.0.join(".git/index.lock")).unwrap(),
+            "owned elsewhere"
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+        fs::remove_file(f.0.join(".git/index.lock")).unwrap();
+        if locked.is_ok() {
+            assert!(!revert(&f, "abort", &[], "").unwrap().active);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn revert_hook_failure_can_be_retried_without_losing_pending_changes() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new("revert-hook");
+        f.write("file", "base\n");
+        f.commit("base");
+        f.write("file", "target\n");
+        let head = f.commit("target");
+        let hook = f.0.join(".git/hooks/prepare-commit-msg");
+        fs::write(&hook, "#!/bin/sh\necho hook-rejected >&2\nexit 1\n").unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let state = revert(&f, "start", &[head.clone()], &head).unwrap();
+        assert!(state.active);
+        assert!(state.detail.contains("hook-rejected"));
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        fs::remove_file(hook).unwrap();
+        assert!(!revert(&f, "continue", &[], "").unwrap().active);
+        assert_eq!(f.run(&["show", "HEAD:file"]), "base");
+        assert_eq!(f.run(&["rev-parse", "HEAD^"]), head);
+    }
+
+    #[test]
+    fn revert_in_linked_worktree_leaves_main_checkout_unchanged_and_rejects_bare() {
+        let f = Fixture::new("revert-worktree");
+        f.write("file", "base\n");
+        f.commit("base");
+        f.write("file", "target\n");
+        let head = f.commit("target");
+        f.run(&["worktree", "add", "-b", "linked", "linked", "main"]);
+        let linked = f.0.join("linked");
+        assert!(
+            !run_operation(
+                &linked,
+                "revert",
+                None,
+                "start",
+                &[head.clone()],
+                &head,
+                "linked"
+            )
+            .unwrap()
+            .active
+        );
+        assert_eq!(fs::read_to_string(linked.join("file")).unwrap(), "base\n");
+        assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "target\n");
+        assert_eq!(f.run(&["rev-parse", "main"]), head);
+        let bare = f.0.join("bare.git");
+        f.run(&["init", "--bare", bare.to_str().unwrap()]);
+        assert!(
+            run_operation(
+                &bare,
+                "revert",
+                None,
+                "start",
+                &[head.clone()],
+                &head,
+                "main"
+            )
+            .is_err()
+        );
+    }
+
+    fn cherry_pick(
+        path: &Path,
+        action: &str,
+        ids: &[String],
+        head: &str,
+        branch: &str,
+    ) -> Result<CommitOperationState, String> {
+        run_operation(path, "cherry-pick", None, action, ids, head, branch)
+    }
+
+    fn source(f: &Fixture) -> (String, String, String) {
+        f.write("file", "base\n");
+        let base = f.commit("base");
+        f.run(&["checkout", "-b", "source"]);
+        f.write("first", "one\n");
+        let one = f.commit("first source");
+        f.write("second", "two\n");
+        let two = f.commit("second source");
+        f.run(&["checkout", "main"]);
+        f.write("destination", "main\n");
+        let head = f.commit("destination");
+        assert_ne!(base, head);
+        (head, one, two)
+    }
+
+    #[test]
+    fn applies_explicit_commits_in_order_preserving_source_and_author() {
+        let f = Fixture::new("cherry-sequence");
+        let (head, one, two) = source(&f);
+        let state = cherry_pick(&f.0, "start", &[one.clone(), two.clone()], &head, "main").unwrap();
+        assert!(!state.active);
+        assert_eq!(
+            f.run(&["log", "--format=%s", "-3"]),
+            "second source\nfirst source\ndestination"
+        );
+        assert_eq!(f.run(&["rev-parse", "source"]), two);
+        assert_eq!(f.run(&["show", "HEAD:first"]), "one");
+        assert_eq!(f.run(&["show", "HEAD:second"]), "two");
+        assert_eq!(
+            f.run(&["show", "-s", "--format=%an <%ae>", "HEAD"]),
+            f.run(&["show", "-s", "--format=%an <%ae>", &one])
+        );
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn validates_whole_selection_and_protects_local_work_and_stale_destination() {
+        let f = Fixture::new("cherry-safe");
+        let (head, one, two) = source(&f);
+        for ids in [
+            vec![],
+            vec![one.clone(), "--abort".into()],
+            vec![one.clone(), "a".repeat(40)],
+            vec![one.clone(), one.clone()],
+        ] {
+            assert!(cherry_pick(&f.0, "start", &ids, &head, "main").is_err());
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        }
+        assert!(cherry_pick(&f.0, "start", &[one.clone()], &two, "main").is_err());
+        assert!(cherry_pick(&f.0, "start", &[one.clone()], &head, "other").is_err());
+        for staged in [false, true] {
+            f.write("file", "keep me\n");
+            if staged {
+                f.run(&["add", "file"]);
+            }
+            assert!(cherry_pick(&f.0, "start", &[one.clone()], &head, "main").is_err());
+            assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "keep me\n");
+        }
+        f.run(&["reset", "--hard", "HEAD"]);
+        f.write("untracked", "keep me");
+        assert!(cherry_pick(&f.0, "start", &[one.clone()], &head, "main").is_err());
+        fs::remove_file(f.0.join("untracked")).unwrap();
+        f.run(&["checkout", "--detach"]);
+        assert!(cherry_pick(&f.0, "start", &[one.clone()], &head, "main").is_err());
+        f.run(&["checkout", "main"]);
+        f.write(".git/MERGE_HEAD", &two);
+        assert!(cherry_pick(&f.0, "start", &[one], &head, "main").is_err());
+    }
+
+    #[test]
+    fn conflicts_can_continue_skip_or_abort_with_sequence_intact() {
+        for action in ["continue", "skip", "abort"] {
+            let f = Fixture::new("cherry-conflict");
+            f.write("file", "base\n");
+            f.commit("base");
+            f.run(&["checkout", "-b", "source"]);
+            f.write("file", "source\n");
+            let one = f.commit("conflicting");
+            f.write("later", "later\n");
+            let two = f.commit("later");
+            f.run(&["checkout", "main"]);
+            f.write("file", "destination\n");
+            let head = f.commit("destination");
+            let state = cherry_pick(&f.0, "start", &[one, two], &head, "main").unwrap();
+            assert!(state.active);
+            assert_eq!(state.conflicts, 1);
+            assert!(cherry_pick(&f.0, "status", &[], "", "").unwrap().active);
+            assert!(cherry_pick(&f.0, "continue", &[], "", "").unwrap().active);
+            if action == "continue" {
+                f.write("file", "resolved\n");
+                f.run(&["add", "file"]);
+            }
+            assert!(!cherry_pick(&f.0, action, &[], "", "").unwrap().active);
+            if action == "abort" {
+                assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+                assert_eq!(
+                    fs::read_to_string(f.0.join("file")).unwrap(),
+                    "destination\n"
+                );
+            } else {
+                assert_eq!(f.run(&["show", "HEAD:later"]), "later");
+                assert_eq!(
+                    f.run(&["show", "HEAD:file"]),
+                    if action == "continue" {
+                        "resolved"
+                    } else {
+                        "destination"
+                    }
+                );
+            }
+            assert!(cherry_pick(&f.0, "abort", &[], "", "").is_err());
+        }
+    }
+
+    #[test]
+    fn already_applied_commit_can_be_skipped_and_merges_are_rejected_before_changes() {
+        let f = Fixture::new("cherry-empty");
+        let (head, one, two) = source(&f);
+        cherry_pick(&f.0, "start", &[one.clone()], &head, "main").unwrap();
+        let head = f.run(&["rev-parse", "HEAD"]);
+        let empty = cherry_pick(&f.0, "start", &[one.clone(), two.clone()], &head, "main").unwrap();
+        assert!(empty.active);
+        assert_eq!(empty.conflicts, 0);
+        assert!(!cherry_pick(&f.0, "skip", &[], "", "").unwrap().active);
+        f.run(&["merge", "--no-ff", "source", "-m", "merge"]);
+        let merge = f.run(&["rev-parse", "HEAD"]);
+        assert!(
+            cherry_pick(&f.0, "start", &[one, merge.clone()], &merge, "main")
+                .unwrap_err()
+                .contains("genitore")
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), merge);
+    }
+    #[test]
+    fn linked_worktree_uses_its_own_index_and_bare_repositories_are_rejected() {
+        let f = Fixture::new("cherry-worktree");
+        let (head, one, _) = source(&f);
+        f.run(&["worktree", "add", "-b", "linked", "linked", "main"]);
+        let linked = f.0.join("linked");
+        assert!(
+            !cherry_pick(&linked, "start", &[one], &head, "linked")
+                .unwrap()
+                .active
+        );
+        assert!(linked.join("first").exists());
+        assert!(!f.0.join("first").exists());
+        assert_eq!(f.run(&["rev-parse", "main"]), head);
+        let bare = f.0.join("bare.git");
+        f.run(&["init", "--bare", bare.to_str().unwrap()]);
+        assert!(cherry_pick(&bare, "start", &[], "", "").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_failure_preserves_pending_state_for_retry_or_abort() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new("cherry-hook");
+        let (head, one, _) = source(&f);
+        let hook = f.0.join(".git/hooks/prepare-commit-msg");
+        fs::write(&hook, "#!/bin/sh\necho hook-rejected >&2\nexit 1\n").unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let result = cherry_pick(&f.0, "start", &[one], &head, "main").unwrap();
+        assert!(result.active);
+        assert!(result.detail.contains("hook-rejected"));
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        assert!(!cherry_pick(&f.0, "abort", &[], "", "").unwrap().active);
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+    }
+    #[test]
+    fn protects_ignored_files_directories_and_file_directory_collisions() {
+        for ignored_path in ["ignored", "cache/keep", "cache"] {
+            let f = Fixture::new("cherry-ignored");
+            f.commit("base");
+            f.run(&["checkout", "-b", "source"]);
+            let tracked_path = if ignored_path == "ignored" {
+                "ignored"
+            } else if ignored_path == "cache/keep" {
+                "cache"
+            } else {
+                "cache/keep"
+            };
+            if tracked_path.contains('/') {
+                fs::create_dir_all(f.0.join("cache")).unwrap();
+            }
+            f.write(tracked_path, "source");
+            let source = f.commit("source");
+            f.run(&["checkout", "main"]);
+            f.write(".gitignore", "ignored\ncache\nother\n");
+            let head = f.commit("ignore");
+            if ignored_path.contains('/') {
+                fs::create_dir_all(f.0.join("cache")).unwrap();
+            }
+            f.write(ignored_path, "keep me");
+            assert!(
+                cherry_pick(&f.0, "start", &[source.clone()], &head, "main")
+                    .unwrap_err()
+                    .contains("ignorati")
+            );
+            assert_eq!(
+                fs::read_to_string(f.0.join(ignored_path)).unwrap(),
+                "keep me"
+            );
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+            if f.0.join("cache").is_dir() {
+                fs::remove_dir_all(f.0.join("cache")).unwrap();
+            } else {
+                fs::remove_file(f.0.join(ignored_path)).unwrap();
+            }
+            f.write("other", "unrelated ignored file");
+            assert!(
+                !cherry_pick(&f.0, "start", &[source], &head, "main")
+                    .unwrap()
+                    .active
+            );
+            assert_eq!(
+                fs::read_to_string(f.0.join("other")).unwrap(),
+                "unrelated ignored file"
+            );
+        }
+    }
+}

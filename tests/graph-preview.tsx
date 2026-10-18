@@ -47,6 +47,10 @@ mockIPC(async (command, args) => {
     const path = `${values.parent}/${values.name}`;
     return { name: values.name, path, gitDir: `${path}/.git`, branch: "main", head: sha(4), bare: false };
   }
+  if (command === "repository_commit_operation") {
+    if (values.action === "status") return { kind: null, active: false, conflicts: 0, detail: "" };
+    throw "Cherry-pick e revert si verificano nell’app nativa su repository reali.";
+  }
   if (command === "repository_branch") {
     const names = fixtureBranches.get(key) ?? ["main", "feature/login"];
     if (values.action === "create" || values.action === "rename") {

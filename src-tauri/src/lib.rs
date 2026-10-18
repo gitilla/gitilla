@@ -1,14 +1,15 @@
 mod branches;
-mod cherry_pick;
 mod clone;
 mod commit;
 mod commit_details;
+mod conflicts;
 mod diff;
 mod history;
 mod hunks;
 mod pull;
 mod push;
 mod repository;
+mod sequencer;
 mod staging;
 mod stash;
 #[cfg(test)]
@@ -19,16 +20,46 @@ use repository::{Repository, inspect_repository};
 use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
-async fn repository_cherry_pick(
+async fn repository_conflict(
     path: String,
+    file_path: String,
+) -> Result<conflicts::ConflictFile, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        conflicts::read_conflict(std::path::Path::new(&path), &file_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_resolve_conflict(
+    path: String,
+    expected: conflicts::ConflictFile,
+    choice: String,
+    content: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        conflicts::resolve_conflict(std::path::Path::new(&path), &expected, &choice, &content)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_commit_operation(
+    path: String,
+    kind: String,
+    mainline: Option<usize>,
     action: String,
     ids: Vec<String>,
     expected_head: String,
     expected_branch: String,
-) -> Result<cherry_pick::CherryPickState, String> {
+) -> Result<sequencer::CommitOperationState, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        cherry_pick::cherry_pick(
+        sequencer::run_operation(
             std::path::Path::new(&path),
+            &kind,
+            mainline,
             &action,
             &ids,
             &expected_head,
@@ -373,7 +404,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_branch,
-            repository_cherry_pick,
+            repository_commit_operation,
+            repository_conflict,
+            repository_resolve_conflict,
             clone_repository,
             select_clone_directory,
             repository_history,

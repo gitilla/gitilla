@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { Commit } from "./HistoryGraph";
+import { useI18n } from "./i18n";
+import "./RepositoryDialogs.css";
+
+export type CommitOperationKind = "cherry-pick" | "revert";
+export type CommitOperationState = { kind: CommitOperationKind | null; active: boolean; conflicts: number; detail: string };
+type Request = { kind: CommitOperationKind; commits: Commit[]; head: string; branch: string };
+
+export function CommitOperationDialog({ request, busy, error, onClose, onSubmit }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (mainline: number | null) => void }) {
+  const { t, message } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const reverting = request.kind === "revert";
+  const parents = reverting && request.commits[0]?.parents.length > 1 ? request.commits[0].parents : [];
+  const [parent, setParent] = useState("");
+  useEffect(() => {
+    const element = dialog.current!, previous = document.activeElement as HTMLElement | null;
+    element.showModal(); element.querySelector<HTMLElement>("select, .primary")?.focus();
+    return () => { element.close(); previous?.focus(); };
+  }, []);
+  return <dialog ref={dialog} className="git-dialog" aria-labelledby="commit-operation-title" onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && (!parents.length || parent)) onSubmit(parents.length ? Number(parent) : null); }}>
+      <h2 id="commit-operation-title">{reverting ? t("Revert su {branch}", { branch: request.branch }) : t("Cherry-pick su {branch}", { branch: request.branch })}</h2>
+      <p>{reverting ? t("Un nuovo commit annullerà le modifiche del commit selezionato:") : t("I commit saranno copiati sul branch corrente in questo ordine:")}</p>
+      <ol className="cherry-pick-commits">{request.commits.map((commit) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}</li>)}</ol>
+      <p className="hint">{reverting ? t("La cronologia esistente resta invariata. La directory di lavoro deve essere pulita.") : t("Il branch sorgente resta invariato. La directory di lavoro deve essere pulita.")}</p>
+      {parents.length > 0 && <fieldset disabled={busy}><label>{t("Genitore di riferimento del merge")}<select required value={parent} onChange={(event) => setParent(event.target.value)}><option value="">{t("Scegli un genitore…")}</option>{parents.map((id, index) => <option key={id} value={index + 1}>{t("Genitore {number}", { number: index + 1 })} · {id.slice(0, 7)}</option>)}</select></label><p>{t("Il revert annulla le modifiche introdotte dal merge rispetto al genitore scelto. Questo influisce anche sui merge futuri.")}</p></fieldset>}
+      {error && <p className="error" role="alert">{message(error)}</p>}
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={parents.length > 0 && !parent}>{busy ? t("Attendi…") : reverting ? t("Revert commit") : t("Cherry-pick")}</button></footer></fieldset>
+    </form>
+  </dialog>;
+}
+
+export function CommitOperationProgress({ state, busy, onAction, onWorktree }: { state: CommitOperationState; busy: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void }) {
+  const { t } = useI18n();
+  const reverting = state.kind === "revert";
+  const title = reverting ? t("Revert in corso") : t("Cherry-pick in corso");
+  return <section className="cherry-pick-progress" aria-label={title}>
+    <strong>{title}</strong>
+    <p>{state.conflicts ? t("Seleziona i file in conflitto e risolvili nell’app. Poi premi Continua.") : t("Controlla lo stage prima di continuare. Se il commit è vuoto o già applicato, premi Salta commit.")}</p>
+    <div><button disabled={busy} onClick={onWorktree}>{t("Mostra modifiche")}</button><button disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("Continua")}</button><button disabled={busy} onClick={() => onAction("skip")}>{t("Salta commit")}</button><button disabled={busy} onClick={() => onAction("abort")}>{reverting ? t("Annulla revert") : t("Annulla cherry-pick")}</button></div>
+    <small>{reverting ? t("Annulla ripristina il branch prima del revert. Salta scarta le modifiche del commit corrente.") : t("Annulla ripristina il branch prima della sequenza. Salta scarta le modifiche del commit corrente.")}</small>
+  </section>;
+}
+
+export default function useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy, onBusyChange, onRefresh, onWorktree }: {
+  repositoryPath: string; refreshRevision: number; bare: boolean; operation: { current: boolean }; busy: boolean;
+  onBusyChange: (value: boolean) => void; onRefresh: () => void; onWorktree: () => void;
+}) {
+  const { t, message } = useI18n();
+  const [state, setState] = useState<CommitOperationState | null>(null);
+  const [request, setRequest] = useState<Request | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [checking, setChecking] = useState(true);
+  useEffect(() => {
+    if (bare) { setChecking(false); return; }
+    let active = true; setChecking(true);
+    invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action: "status", kind: "cherry-pick", mainline: null, ids: [], expectedHead: "", expectedBranch: "" })
+      .then((value) => { if (active) setState(value); })
+      .catch((cause) => { if (active) { setState(null); setError(String(cause)); } })
+      .finally(() => { if (active) setChecking(false); });
+    return () => { active = false; };
+  }, [repositoryPath, refreshRevision, bare]);
+  async function run(action: "start" | "continue" | "skip" | "abort", mainline: number | null = null) {
+    if (operation.current || busy || (action === "start" && !request)) return;
+    const kind = request?.kind ?? state?.kind ?? "cherry-pick";
+    operation.current = true; onBusyChange(true); setError(""); setNotice("");
+    try {
+      const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: request?.commits.map((commit) => commit.id) ?? [], expectedHead: request?.head ?? "", expectedBranch: request?.branch ?? "" });
+      setState(result); setRequest(null); setError(result.detail);
+      if (!result.active) setNotice(kind === "revert"
+        ? action === "abort" ? t("Revert annullato.") : action === "skip" ? t("Revert saltato.") : t("Revert completato.")
+        : action === "abort" ? t("Cherry-pick annullato.") : t("Cherry-pick completato."));
+      onWorktree();
+    } catch (cause) { setError(String(cause)); }
+    finally { operation.current = false; onBusyChange(false); onRefresh(); }
+  }
+  return {
+    active: !!state?.active,
+    disabled: bare || busy || checking || !state || state.active,
+    open(kind: CommitOperationKind, commits: Commit[], head: string | null, branch: string | null) {
+      if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
+      setError(""); setNotice(""); setRequest({ kind, commits, head, branch });
+    },
+    progress: <>
+      {state?.active && <CommitOperationProgress state={state} busy={busy || checking} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
+      {!request && (error || notice) && <div className="cherry-pick-notice" role={error ? "alert" : "status"}><p>{error ? message(error) : notice}</p><button onClick={() => { setError(""); setNotice(""); }}>{t("Chiudi")}</button></div>}
+    </>,
+    dialog: request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline) => void run("start", mainline)} />,
+  };
+}

@@ -7,6 +7,7 @@ import { ignoresShortcuts } from "./keyboard";
 import type { FileSelection } from "./worktree";
 import { highlightDiff, type HighlightedDiff } from "./syntax";
 import "./DiffPanel.css";
+import ConflictResolution from "./ConflictResolution";
 import { Icon } from "./WorkspaceControls";
 
 type HunkAction = "stage" | "unstage" | "discard";
@@ -45,6 +46,7 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
   const { t, message } = useI18n();
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const [resolving, setResolving] = useState(false);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
@@ -137,6 +139,8 @@ export default function DiffPanel({ repositoryPath, selection, commitId, refresh
       <footer><button autoFocus disabled={pending} onClick={closeDiscard}>{t("Annulla")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch); }}>{pending ? t("Operazione in corso…") : t("Discard Hunk")}</button></footer>
     </dialog>
     {diff?.originalPath && <div className="diff-notice">{t("Rinominato:")}{" "}<code>{diff.originalPath}</code> → <code>{diff.path}</code></div>}
+    {!commitId && selection?.group === "conflicts" && <div className="diff-notice conflict-resolve-action"><button className="primary" disabled={externalBusy || pending} onClick={() => { if (!operation.current) setResolving(true); }}>{t("Risolvi conflitto")}</button><span>{t("Scegli righe dalle due versioni o modifica il risultato nell’app.")}</span></div>}
+    {resolving && selection && <ConflictResolution repositoryPath={repositoryPath} filePath={selection.path} operation={operation} onBusyChange={onBusyChange} onClose={() => { setResolving(false); onRefresh(); }} onResolved={() => { setResolving(false); onRefresh(); }} />}
     {diff?.conflict && <div className="diff-notice conflict-notice">{t("Conflitto non risolto: confronto tra la nostra versione e la directory di lavoro, inclusi gli eventuali marcatori di conflitto.")}</div>}
     {selection && !error && hunks.length > 0 && <div className="diff-side-labels">{mode === "split" ? <><span>{commitId ? t("Primo genitore / base vuota") : selection.group === "staged" ? "HEAD" : selection.group === "conflicts" ? t("La nostra versione") : t("Indice")}</span><span>{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span></> : <span>{t("Versione precedente →")}{" "}{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span>}<span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span></div>}
     <div ref={scroll} className="diff-scroll" data-refreshing={busy && !!diff ? "true" : undefined} onScroll={(event) => {
