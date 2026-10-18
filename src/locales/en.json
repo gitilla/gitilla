@@ -1023,5 +1023,7 @@
   "Disattiva «Ignora spazi» per agire sui singoli blocchi": "Turn off “Ignore whitespace” to act on individual hunks",
   "Nessuna differenza ignorando gli spazi.": "No differences when ignoring whitespace.",
   "Impossibile completare il fetch: {error}": "Could not complete fetch: {error}",
-  "Impossibile eseguire il fetch: {error}": "Could not run fetch: {error}"
+  "Impossibile eseguire il fetch: {error}": "Could not run fetch: {error}",
+  "Fast-forward di {branch} a {source}": "Fast-forward {branch} to {source}",
+  "Fast-forward completato.": "Fast-forward completed."
 }

@@ -14,7 +14,7 @@ import GitAccountSelector from "./GitAccountSelector";
 import type { SettingsSection } from "./ThemeSettings";
 import { RepositoryLayoutProvider, LayoutDetails, useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
-import { readGraphVisibility, isHiddenGraphSelection, branchColorIndex, remoteBranchName } from "./graph";
+import { readGraphVisibility, isHiddenGraphSelection, branchColorIndex, remoteBranchName, canFastForward } from "./graph";
 import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { GraphVisibilityButton, Icon, WipButton } from "./WorkspaceControls";
@@ -229,18 +229,28 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   // Cmd/Ctrl-clic seleziona più branch; il menu e Canc agiscono sulla selezione se la riga ne fa parte.
   const branchTargets = (key: BranchKey) => pickedBranches.includes(key) ? pickedBranches : [key];
   const canDelete = (keys: BranchKey[]) => !mutating && !bare && keys.every((key) => key !== `local:${currentBranch}` && !key.endsWith("/HEAD"));
+  // Like reference: when HEAD can fast-forward, the menu offers moving the pointer or an explicit merge commit.
+  const mergeItems = (kind: string, name: string) => {
+    const ref = `refs/${kind === "local" ? "heads" : "remotes"}/${name}`, head = history?.refs.find((r) => r.kind === "head")?.target ?? null;
+    const target = history?.refs.find((r) => r.kind === kind && r.name === name)?.target;
+    const enabled = !mergeDisabled && mergeSources.some((item) => item.ref === ref);
+    return [
+      ...(target && canFastForward(history?.commits ?? [], head, target) ? [{ id: `fast-forward:${ref}`, text: t("Fast-forward di {branch} a {source}", { branch, source: name }), enabled, action: () => commitOperation.merge(ref, "fast-forward", head, currentBranch) }] : []),
+      { id: `merge:${ref}`, text: t("Merge {source} in {branch}", { source: name, branch }), enabled, action: () => commitOperation.merge(ref, "no-ff", head, currentBranch) },
+    ];
+  };
+  const showMergeMenu = (kind: string, name: string, x: number, y: number) => void Menu.new({ items: mergeItems(kind, name) }).then((menu) => menu.popup(new LogicalPosition(x, y))).catch((cause) => showToast({ text: String(cause), error: true }));
   const branchDrag = (kind: "local" | "remote", name: string) => {
     const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
-    return source && !mergeDisabled ? branchDragHandlers(t("Merge {source} in {branch}", { source: name, branch }), () => openMerge(source.ref)) : {};
+    return source && !mergeDisabled ? branchDragHandlers(t("Merge {source} in {branch}", { source: name, branch }), (x, y) => showMergeMenu(kind, name, x, y)) : {};
   };
   const showBranchMenu = (event: MouseEvent, kind: "local" | "remote", name: string) => {
     event.preventDefault();
-    const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
     const targets = branchTargets(`${kind}:${name}`);
     const remote = kind === "remote" ? name.split("/")[0] : null;
     void Menu.new({ items: [
       ...(remote ? [{ id: "fetch-remote", text: t("Fetch {remote}", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }] : []),
-      { id: "merge-branch", text: t("Merge {source} in {branch}", { source: name, branch }), enabled: !!source && !mergeDisabled, action: () => openMerge(source!.ref) },
+      ...mergeItems(kind, name),
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("Non puoi eliminare il branch corrente") : targets.length > 1 ? t("Elimina {count} branch…", { count: targets.length }) : t("Elimina branch…"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
     ] }).then((menu) => menu.popup(new LogicalPosition(event.clientX, event.clientY))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
@@ -349,7 +359,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       </aside>
       <ResizeHandle className="repository-resizer" label={t("Larghezza pannello repository")} orientation="vertical" {...commitPanelInMenu ? { value: detailsSize, min: 20, max: 45, onChange: setDetailsSize } : { value: repositorySize, min: 12, max: 30, onChange: setRepositorySize }} />
       <div className="workspace-center">
-        <div className="workspace-history"><HistoryGraph onCheckoutRef={(reference) => void checkoutReference(reference)} onMerge={(reference) => openMerge(`refs/${reference.kind === "local" ? "heads" : "remotes"}/${reference.name}`)} mergeDisabled={mergeDisabled} active={active} onOpenSearch={closeDiff} onCherryPick={(commits) => commitOperation.open("cherry-pick", commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRevert={(commit) => commitOperation.open("revert", [commit], history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRebase={(onto, interactive) => void commitOperation.openRebase(onto, interactive, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} commitOperationDisabled={commitOperation.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={commitOperation.disabled} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={receiveHistory} compact={compactGraph} onCheckoutCommit={(id) => setBranchRequest({ action: "checkout", kind: "commit", name: id })} onTag={(id) => setBranchRequest({ action: "tag", kind: "commit", name: id })} onReset={(id) => setBranchRequest({ action: "reset", kind: "commit", name: id })} selected={selectedCommit} worktreeSelected={worktreeSelected} onSelect={(id) => { setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
+        <div className="workspace-history"><HistoryGraph onCheckoutRef={(reference) => void checkoutReference(reference)} onMerge={(reference, x, y) => showMergeMenu(reference.kind, reference.name, x, y)} mergeItems={(reference) => mergeItems(reference.kind, reference.name)} mergeDisabled={mergeDisabled} active={active} onOpenSearch={closeDiff} onCherryPick={(commits) => commitOperation.open("cherry-pick", commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRevert={(commit) => commitOperation.open("revert", [commit], history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRebase={(onto, interactive) => void commitOperation.openRebase(onto, interactive, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} commitOperationDisabled={commitOperation.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={commitOperation.disabled} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={receiveHistory} compact={compactGraph} onCheckoutCommit={(id) => setBranchRequest({ action: "checkout", kind: "commit", name: id })} onTag={(id) => setBranchRequest({ action: "tag", kind: "commit", name: id })} onReset={(id) => setBranchRequest({ action: "reset", kind: "commit", name: id })} selected={selectedCommit} worktreeSelected={worktreeSelected} onSelect={(id) => { setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
         {diffSelection && <DiffPanel onHistoryRequestHandled={() => setHistoryRequest(undefined)} historyRequest={historyRequest} onSelectCommit={(id) => { setDiffMaximized(false); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(".graph-scroll")?.focus()); }} active={active} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} maximized={diffMaximized} onToggleMaximize={() => setDiffMaximized((value) => !value)} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} editorPreferences={editorPreferences} />}
       </div>
       {(!commitPanelInMenu || commitPanelOpen) && <><ResizeHandle className="details-resizer" label={t("Larghezza pannello dettagli")} orientation="vertical" value={detailsSize} min={20} max={45} onChange={setDetailsSize} reverse={!commitPanelInMenu} />

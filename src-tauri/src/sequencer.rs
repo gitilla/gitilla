@@ -541,7 +541,8 @@ pub fn run_merge(
     let root = Path::new(&repository.path);
     let message;
     let args = match action {
-        "start" => {
+        // start: fast-forward when possible; fast-forward: only move the pointer; no-ff: always a merge commit.
+        "start" | "fast-forward" | "no-ff" => {
             ensure_idle(root)?;
             if repository.head.as_deref() != Some(expected_head)
                 || repository.branch.as_deref() != Some(expected_branch)
@@ -612,7 +613,11 @@ pub fn run_merge(
             vec![
                 "merge",
                 "--no-edit",
-                "--ff",
+                match action {
+                    "fast-forward" => "--ff-only",
+                    "no-ff" => "--no-ff",
+                    _ => "--ff",
+                },
                 "--no-autostash",
                 "-m",
                 &message,
@@ -1347,5 +1352,40 @@ mod tests {
             "Merge branch 'feature'"
         );
         assert!(merge("abort", "", "").is_err());
+    }
+
+    #[test]
+    fn merge_can_force_a_fast_forward_or_a_merge_commit() {
+        for action in ["fast-forward", "no-ff"] {
+            let f = Fixture::new("merge-mode");
+            f.write("file", "base\n");
+            let base = f.commit("base");
+            f.run(&["checkout", "-b", "feature"]);
+            f.write("feature", "feature\n");
+            let feature = f.commit("feature");
+            f.run(&["checkout", "main"]);
+            assert!(
+                !run_merge(&f.0, action, "refs/heads/feature", &base, "main")
+                    .unwrap()
+                    .active
+            );
+            if action == "fast-forward" {
+                assert_eq!(f.run(&["rev-parse", "HEAD"]), feature);
+            } else {
+                assert_eq!(f.run(&["rev-parse", "HEAD^1"]), base);
+                assert_eq!(f.run(&["rev-parse", "HEAD^2"]), feature);
+            }
+        }
+        let f = Fixture::new("merge-diverged");
+        f.write("file", "base\n");
+        f.commit("base");
+        f.run(&["checkout", "-b", "feature"]);
+        f.write("feature", "feature\n");
+        f.commit("feature");
+        f.run(&["checkout", "main"]);
+        f.write("main", "main\n");
+        let head = f.commit("main");
+        assert!(run_merge(&f.0, "fast-forward", "refs/heads/feature", &head, "main").is_err());
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
     }
 }

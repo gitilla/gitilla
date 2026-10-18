@@ -1023,5 +1023,7 @@
   "Disattiva «Ignora spazi» per agire sui singoli blocchi": "Disattiva «Ignora spazi» per agire sui singoli blocchi",
   "Nessuna differenza ignorando gli spazi.": "Nessuna differenza ignorando gli spazi.",
   "Impossibile completare il fetch: {error}": "Impossibile completare il fetch: {error}",
-  "Impossibile eseguire il fetch: {error}": "Impossibile eseguire il fetch: {error}"
+  "Impossibile eseguire il fetch: {error}": "Impossibile eseguire il fetch: {error}",
+  "Fast-forward di {branch} a {source}": "Fast-forward di {branch} a {source}",
+  "Fast-forward completato.": "Fast-forward completato."
 }

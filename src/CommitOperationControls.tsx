@@ -107,14 +107,16 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [repositoryPath, refreshRevision, bare]);
-  async function run(action: "start" | "continue" | "skip" | "abort", mainline: number | null = null, commits?: Commit[], onto?: string) {
-    if (operation.current || busy || (action === "start" && !request)) return;
-    const kind = request?.kind ?? state?.kind ?? "cherry-pick";
+  async function run(action: "start" | "fast-forward" | "no-ff" | "continue" | "skip" | "abort", mainline: number | null = null, commits?: Commit[], onto?: string, direct?: Request) {
+    const req = direct ?? request;
+    const starting = action === "start" || action === "fast-forward" || action === "no-ff";
+    if (operation.current || busy || (starting && !req)) return;
+    const kind = req?.kind ?? state?.kind ?? "cherry-pick";
     operation.current = true; onBusyChange(true); setError(""); setNotice("");
     try {
-      const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? request?.commits)?.map((commit) => commit.id) ?? [], expectedHead: request?.head ?? "", expectedBranch: request?.branch ?? "", onto: onto ?? request?.onto ?? null, interactive: request?.interactive ?? false });
+      const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? req?.commits)?.map((commit) => commit.id) ?? [], expectedHead: req?.head ?? "", expectedBranch: req?.branch ?? "", onto: onto ?? req?.onto ?? null, interactive: req?.interactive ?? false });
       setState(result); setRequest(null); setError(result.detail);
-      if (!result.active) setNotice(kind === "merge" ? action === "abort" ? t("Merge annullato.") : t("Merge completato.") : kind === "rebase" ? action === "abort" ? t("Rebase annullato.") : t("Rebase completato.") : kind === "revert"
+      if (!result.active) setNotice(kind === "merge" ? action === "abort" ? t("Merge annullato.") : action === "fast-forward" ? t("Fast-forward completato.") : t("Merge completato.") : kind === "rebase" ? action === "abort" ? t("Rebase annullato.") : t("Rebase completato.") : kind === "revert"
         ? action === "abort" ? t("Revert annullato.") : action === "skip" ? t("Revert saltato.") : t("Revert completato.")
         : action === "abort" ? t("Cherry-pick annullato.") : t("Cherry-pick completato."));
       onWorktree();
@@ -131,6 +133,11 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     openMerge(sources: MergeSource[], source: string | null, head: string | null, branch: string | null) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
       setError(""); setNotice(""); setRequest({ kind: "merge", commits: [], head, branch, onto: source ?? undefined, sources });
+    },
+    // Explicit choice from a menu or a drop: runs at once, without the dialog.
+    merge(source: string, mode: "fast-forward" | "no-ff", head: string | null, branch: string | null) {
+      if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
+      void run(mode, null, [], source, { kind: "merge", commits: [], head, branch, onto: source });
     },
     async openRebase(onto: string, interactive: boolean, head: string | null, branch: string | null) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;

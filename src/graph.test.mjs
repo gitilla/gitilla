@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { graphEdgePath, layoutGraph, readGraphVisibility, isHiddenGraphSelection, branchColorIndex, strandNames, remoteBranchName } from './graph.ts';
+import { graphEdgePath, layoutGraph, readGraphVisibility, isHiddenGraphSelection, branchColorIndex, strandNames, remoteBranchName, canFastForward } from './graph.ts';
 
 const node = (id, ...parents) => ({ id, parents });
 
@@ -154,4 +154,12 @@ test('branch colors follow names and strands are named after their first branch 
   const names = strandNames(nodes, graph.rows, new Map([['tip', [{ name: 'origin/feature/x', kind: 'remote' }]]]), ['origin']);
   assert.equal(names.get(graph.rows[0].color), 'feature/x');
   assert.equal(remoteBranchName('upstream/fix/a', ['origin', 'upstream']), 'fix/a');
+});
+
+test('fast-forward is possible only when HEAD is an ancestor of the source tip', () => {
+  const nodes = [node('f2', 'f1'), node('m2', 'm1'), node('f1', 'm1'), node('m1')];
+  assert.equal(canFastForward(nodes, 'm1', 'f2'), true);
+  assert.equal(canFastForward(nodes, 'm2', 'f2'), false);
+  assert.equal(canFastForward(nodes, 'f2', 'f2'), false);
+  assert.equal(canFastForward(nodes, 'f2', 'm1'), false);
 });

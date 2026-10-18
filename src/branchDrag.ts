@@ -1,7 +1,7 @@
 import type { MouseEvent, PointerEvent } from "react";
 
 // Pointer-driven drag of a branch onto any [data-merge-target] (WebView HTML5 drag-and-drop is unreliable).
-let drag: { x: number; y: number; active: boolean; over: boolean; label: string; onDrop: () => void } | null = null;
+let drag: { x: number; y: number; active: boolean; over: boolean; label: string; onDrop: (x: number, y: number) => void } | null = null;
 let ghost: HTMLElement | null = null;
 let suppressClick = false;
 
@@ -25,7 +25,7 @@ function mark(active: boolean, x = NaN, y = NaN) {
   return over;
 }
 
-export function branchDragHandlers(label: string, onDrop: () => void) {
+export function branchDragHandlers(label: string, onDrop: (x: number, y: number) => void) {
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (event.button !== 0) return;
@@ -39,11 +39,11 @@ export function branchDragHandlers(label: string, onDrop: () => void) {
       drag.active = true;
       drag.over = mark(true, event.clientX, event.clientY);
     },
-    onPointerUp() {
+    onPointerUp(event: PointerEvent<HTMLElement>) {
       const current = drag;
       drag = null; mark(false);
       suppressClick = !!current?.active;
-      if (current?.active && current.over) current.onDrop();
+      if (current?.active && current.over) current.onDrop(event.clientX, event.clientY);
     },
     onPointerCancel() { drag = null; mark(false); },
     onClickCapture(event: MouseEvent<HTMLElement>) {
