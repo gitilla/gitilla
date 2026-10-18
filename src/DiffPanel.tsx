@@ -10,6 +10,8 @@ import "./DiffPanel.css";
 import ConflictResolution from "./ConflictResolution";
 import { runFileAction } from "./fileActions";
 import { Icon } from "./WorkspaceControls";
+import FilePreview, { type FileContent } from "./FilePreview";
+import type { EditorPreferences } from "./editorPreferences";
 
 type HunkAction = "stage" | "unstage" | "discard";
 const groupLabels = { staged: "In stage", unstaged: "Non in stage", conflicts: "In conflitto" };
@@ -36,13 +38,13 @@ export function HunkActions({ staged, disabled, onAction }: { staged: boolean; d
   </span>;
 }
 
-function CodeCell({ line, side, syntax }: { line: DiffLine | null; side: "old" | "new"; syntax: HighlightedDiff }) {
-  return <><td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td><td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
+function CodeCell({ line, side, syntax, lineNumbers }: { line: DiffLine | null; side: "old" | "new"; syntax: HighlightedDiff; lineNumbers: boolean }) {
+  return <>{lineNumbers && <td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td>}<td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
 }
 
-export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh }: {
+export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh, editorPreferences = { syntaxHighlighting: true, lineNumbers: true } }: {
   active?: boolean; operation: { current: boolean }; externalBusy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void;
-  repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: DiffMode; onModeChange: (mode: DiffMode) => void; onClose: () => void; maximized: boolean; onToggleMaximize: () => void;
+  repositoryPath: string; selection: FileSelection | null; commitId?: string; refreshRevision: number; mode: DiffMode; onModeChange: (mode: DiffMode) => void; onClose: () => void; maximized: boolean; onToggleMaximize: () => void; editorPreferences?: EditorPreferences;
 }) {
   const { t, message } = useI18n();
   const diffId = useId();
@@ -53,6 +55,8 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [discard, setDiscard] = useState<{ index: number; patch: string } | null>(null);
+  const [view, setView] = useState<"diff" | "code" | "preview">("diff");
+  const [fileSnapshot, setFileSnapshot] = useState<{ identity: string; file: FileContent } | null>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => { if (discard && active) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discard, active]);
@@ -78,8 +82,11 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   currentIdentity.current = identity;
   const [snapshot, setSnapshot] = useState<{ identity: string; diff: FileDiff } | null>(null);
   const diff = snapshot?.identity === identity ? snapshot.diff : null;
+  const fileIdentity = JSON.stringify([identity, refreshRevision]);
+  const fileContent = fileSnapshot?.identity === fileIdentity ? fileSnapshot.file : null;
   const viewport = useRef({ identity: viewportIdentity, mode, top: 0, left: 0 });
   useEffect(() => { setNotice(""); setActionError(""); setDiscard(null); }, [identity]);
+  useEffect(() => { setView("diff"); }, [identity]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 2400);
@@ -98,8 +105,18 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [repositoryPath, selection?.path, selection?.group, commitId, refreshRevision]);
+  useEffect(() => {
+    if (!selection || view === "diff") return;
+    let active = true;
+    setError(""); setBusy(true);
+    invoke<FileContent>("repository_file_content", { path: repositoryPath, filePath: selection.path, group: selection.group, commitId: commitId ?? null })
+      .then((file) => { if (active) setFileSnapshot({ identity: fileIdentity, file }); })
+      .catch((cause) => { if (active) setError(String(cause)); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [repositoryPath, selection?.path, selection?.group, commitId, refreshRevision, view]);
   const hunks = useMemo(() => parsePatch(diff?.patch ?? ""), [diff]);
-  const syntax = useMemo(() => highlightDiff(hunks, selection?.path ?? "", diff?.originalPath), [hunks, selection?.path, diff?.originalPath]);
+  const syntax = useMemo(() => editorPreferences.syntaxHighlighting ? highlightDiff(hunks, selection?.path ?? "", diff?.originalPath) : { old: new Map(), new: new Map() }, [hunks, selection?.path, diff?.originalPath, editorPreferences.syntaxHighlighting]);
   const additions = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "added").length, 0);
   const removals = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "removed").length, 0);
   const blocked = busy || !!error || !!diff?.binary || !!diff?.truncated;
@@ -143,9 +160,9 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     } catch (cause) { setActionError(`${t(action === "copy" ? "Impossibile copiare il percorso" : "Impossibile mostrare il file nel Finder")}: ${String(cause)}`); }
   }
   return <section ref={panel} className="diff-panel" aria-labelledby={`${diffId}-title`} aria-busy={busy || pending}>
-    <div className="diff-toolbar"><span className="diff-active-tab">Diff</span><DiffNavigation current={activeHunk} count={blocked ? 0 : hunks.length} onNavigate={navigate} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button disabled={blocked || !selection} aria-pressed={mode === "hunk"} onClick={() => onModeChange("hunk")} title={t("Vista per hunk")}>Hunk</button><button disabled={blocked || !selection} aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button disabled={blocked || !selection} aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div><button className="diff-maximize icon-button" aria-label={maximized ? t("Restore diff") : t("Maximize diff")} title={maximized ? t("Restore diff") : t("Maximize diff")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button></div>
-    <header className="diff-header"><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span><span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span><button className="icon-button" aria-label={t("Mostra nel Finder")} title={t("Mostra nel Finder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("Copia percorso completo")} title={t("Copia percorso completo")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
-    {busy && selection && <div className="diff-loading" role="status">{t("Lettura differenze…")}</div>}
+    <div className="diff-toolbar"><div className="file-view-tabs" role="group" aria-label={t("Visualizzazione file")}>{([['diff', 'Diff'], ['code', 'Codice'], ['preview', 'Anteprima']] as const).map(([id, label]) => <button key={id} aria-pressed={view === id} disabled={!selection} onClick={() => setView(id)}>{t(label)}</button>)}</div>{view === "diff" && <><DiffNavigation current={activeHunk} count={blocked ? 0 : hunks.length} onNavigate={navigate} /><div className="diff-mode" role="group" aria-label={t("Visualizzazione diff")}><button disabled={blocked || !selection} aria-pressed={mode === "hunk"} onClick={() => onModeChange("hunk")} title={t("Vista per hunk")}>Hunk</button><button disabled={blocked || !selection} aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("Vista affiancata")}>{t("Split")}</button><button disabled={blocked || !selection} aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("Vista inline")}>{t("Unified")}</button></div></>}<button className="diff-maximize icon-button" aria-label={maximized ? t("Restore diff") : t("Maximize diff")} title={maximized ? t("Restore diff") : t("Maximize diff")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button></div>
+    <header className="diff-header"><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span>{view === "diff" && <span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span>}<button className="icon-button" aria-label={t("Mostra nel Finder")} title={t("Mostra nel Finder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("Copia percorso completo")} title={t("Copia percorso completo")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
+    {busy && selection && view === "diff" && <div className="diff-loading" role="status">{t("Lettura differenze…")}</div>}
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
     {notice && active && createPortal(<div className="operation-toast" role="status">{notice}</div>, document.body)}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${diffId}-discard-title`} onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
@@ -154,22 +171,23 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
       <footer><button autoFocus disabled={pending} onClick={closeDiscard}>{t("Annulla")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch); }}>{pending ? t("Operazione in corso…") : t("Discard Hunk")}</button></footer>
     </dialog>
     {diff?.originalPath && <div className="diff-notice">{t("Rinominato:")}{" "}<code>{diff.originalPath}</code> → <code>{diff.path}</code></div>}
-    {!commitId && selection?.group === "conflicts" && <div className="diff-notice conflict-resolve-action"><button className="primary" disabled={externalBusy || pending} onClick={() => { if (!operation.current) setResolving(true); }}>{t("Risolvi conflitto")}</button><span>{t("Scegli righe dalle due versioni o modifica il risultato nell’app.")}</span></div>}
+    {!commitId && selection?.group === "conflicts" && (diff?.binary || diff?.image) && <div className="diff-notice conflict-notice" role="status"><strong>{t(diff.binary ? "Conflitto con file binario" : "Conflitto con immagine")}</strong><span>{t("L’editor di conflitti non può confrontare questo file. Risolvilo con uno strumento esterno e poi aggiorna lo stage.")}</span></div>}
+    {!commitId && selection?.group === "conflicts" && <div className="diff-notice conflict-resolve-action"><button className="primary" disabled={externalBusy || pending || !!(diff?.binary || diff?.image)} onClick={() => { if (!operation.current) setResolving(true); }}>{t("Risolvi conflitto")}</button><span>{t("Scegli righe dalle due versioni o modifica il risultato nell’app.")}</span></div>}
     {resolving && selection && <ConflictResolution repositoryPath={repositoryPath} filePath={selection.path} operation={operation} onBusyChange={onBusyChange} onClose={() => { setResolving(false); onRefresh(); }} onResolved={() => { setResolving(false); onRefresh(); }} />}
     {diff?.conflict && <div className="diff-notice conflict-notice">{t("Conflitto non risolto: confronto tra la nostra versione e la directory di lavoro, inclusi gli eventuali marcatori di conflitto.")}</div>}
-    {selection && !error && hunks.length > 0 && <div className="diff-side-labels">{mode === "split" ? <><span>{commitId ? t("Primo genitore / base vuota") : selection.group === "staged" ? "HEAD" : selection.group === "conflicts" ? t("La nostra versione") : t("Indice")}</span><span>{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span></> : <span>{t("Versione precedente →")}{" "}{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span>}<span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span></div>}
+    {view === "diff" && selection && !error && hunks.length > 0 && <div className="diff-side-labels">{mode === "split" ? <><span>{commitId ? t("Primo genitore / base vuota") : selection.group === "staged" ? "HEAD" : selection.group === "conflicts" ? t("La nostra versione") : t("Indice")}</span><span>{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span></> : <span>{t("Versione precedente →")}{" "}{commitId ? `Commit ${commitId.slice(0, 7)}` : selection.group === "staged" ? t("Indice") : t("Directory di lavoro")}</span>}<span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span></div>}
     <div ref={scroll} className="diff-scroll" data-refreshing={busy && !!diff ? "true" : undefined} onScroll={(event) => {
       const element = event.currentTarget;
       if (diff) viewport.current = { identity: viewportIdentity, mode, top: element.scrollTop, left: element.scrollLeft };
       const positions = Array.from(element.querySelectorAll<HTMLElement>(".diff-hunk")).map((header) => header.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
       setActiveHunk(hunkAtScroll(positions, element.scrollTop, element.scrollHeight - element.clientHeight - element.scrollTop <= 2));
-    }} tabIndex={0} role="region" aria-label={mode === "split" ? t("Diff affiancato") : mode === "hunk" ? t("Diff per hunk") : t("Diff inline")}>
-      {!selection ? <div className="diff-empty"><Icon name="file" size={28} /><p>{t("Seleziona un file per visualizzare le differenze.")}</p><span>{t("Split and unified diff · Syntax highlighting")}</span></div> : error ? <div className="error diff-error" role="alert"><strong>{t("Impossibile leggere il diff")}</strong><p>{message(error)}</p></div> : diff?.binary ? <p className="diff-message">{t("File binario: anteprima testuale non disponibile.")}</p> : diff?.truncated ? <p className="diff-message">{t("Diff troppo grande per l’anteprima. Apri il file nel tuo editor per esaminarlo.")}</p> : busy && !diff ? null : hunks.length === 0 ? <p className="diff-message">{(diff?.message ? message(diff.message) : "") || (diff?.status === "renamed" ? t("Il file è stato rinominato senza modifiche al contenuto.") : t("Nessuna differenza testuale da mostrare."))}</p> : <table className={`diff-table ${mode}`} aria-label={t("Righe modificate")}><colgroup>{mode === "split" ? <><col className="number-column" /><col /><col className="number-column" /><col /></> : <><col className="number-column" /><col className="number-column" /><col /></>}</colgroup>{hunks.map((hunk, index) => <tbody key={index}>
-        <tr className="diff-hunk" tabIndex={-1} aria-current={index === activeHunk ? "true" : undefined}><td colSpan={mode === "split" ? 4 : 3}><span className="hunk-header-content"><span>{hunk.header}</span>{!commitId && selection?.group !== "conflicts" && <HunkActions staged={selection?.group === "staged"} disabled={blocked || pending || externalBusy || ["renamed", "copied", "typechanged"].includes(diff?.status ?? "")} onAction={(action) => {
+    }} tabIndex={0} role="region" aria-label={view === "diff" ? mode === "split" ? t("Diff affiancato") : mode === "hunk" ? t("Diff per hunk") : t("Diff inline") : view === "code" ? t("Contenuto del file") : t("Anteprima file")}>
+      {view !== "diff" ? (busy && !fileContent ? <p className="diff-message" role="status">{t(view === "code" ? "Lettura contenuto file…" : "Preparazione anteprima…")}</p> : error ? <p className="diff-message error" role="alert">{message(error)}</p> : fileContent && selection ? <FilePreview path={selection.path} file={fileContent} syntaxHighlighting={editorPreferences.syntaxHighlighting} lineNumbers={editorPreferences.lineNumbers} codeOnly={view === "code"} /> : null) : !selection ? <div className="diff-empty"><Icon name="file" size={28} /><p>{t("Seleziona un file per visualizzare le differenze.")}</p><span>{t("Split and unified diff · Syntax highlighting")}</span></div> : error ? <div className="error diff-error" role="alert"><strong>{t("Impossibile leggere il diff")}</strong><p>{message(error)}</p></div> : diff?.binary ? <p className="diff-message">{t("File binario: anteprima testuale non disponibile.")}</p> : diff?.truncated ? <p className="diff-message">{t("Diff troppo grande per l’anteprima. Apri il file nel tuo editor per esaminarlo.")}</p> : busy && !diff ? null : hunks.length === 0 ? <p className="diff-message">{(diff?.message ? message(diff.message) : "") || (diff?.status === "renamed" ? t("Il file è stato rinominato senza modifiche al contenuto.") : t("Nessuna differenza testuale da mostrare."))}</p> : <table className={`diff-table ${mode}${editorPreferences.lineNumbers ? " has-line-numbers" : ""}`} aria-label={t("Righe modificate")}><colgroup>{mode === "split" ? editorPreferences.lineNumbers ? <><col className="number-column" /><col /><col className="number-column" /><col /></> : <><col /><col /></> : editorPreferences.lineNumbers ? <><col className="number-column" /><col className="number-column" /><col /></> : <col />}</colgroup>{hunks.map((hunk, index) => <tbody key={index}>
+        <tr className="diff-hunk" tabIndex={-1} aria-current={index === activeHunk ? "true" : undefined}><td colSpan={mode === "split" ? editorPreferences.lineNumbers ? 4 : 2 : editorPreferences.lineNumbers ? 3 : 1}><span className="hunk-header-content"><span>{hunk.header}</span>{!commitId && selection?.group !== "conflicts" && <HunkActions staged={selection?.group === "staged"} disabled={blocked || pending || externalBusy || ["renamed", "copied", "typechanged"].includes(diff?.status ?? "")} onAction={(action) => {
           if (action === "discard") { discardTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setActionError(""); setDiscard({ index, patch: diff!.patch }); }
           else void actHunk(action, index, diff!.patch);
         }} />}</span></td></tr>
-        {mode === "split" ? splitRows(hunk.lines).map((row, rowIndex) => <tr key={rowIndex}><CodeCell line={row.left} side="old" syntax={syntax} /><CodeCell line={row.right} side="new" syntax={syntax} /></tr>) : hunk.lines.map((line, lineIndex) => <tr key={lineIndex} className={line.kind}><td className="diff-number">{line.oldLine}</td><td className="diff-number">{line.newLine}</td><td className={`diff-code ${line.kind}`}><span className="diff-sign" aria-hidden="true">{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span>{line.kind === "note" ? t("Nessun newline finale") : <CodeText line={line} side={line.kind === "removed" ? "old" : "new"} syntax={syntax} />}</td></tr>)}
+        {mode === "split" ? splitRows(hunk.lines).map((row, rowIndex) => <tr key={rowIndex}><CodeCell line={row.left} side="old" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} /><CodeCell line={row.right} side="new" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} /></tr>) : hunk.lines.map((line, lineIndex) => <tr key={lineIndex} className={line.kind}>{editorPreferences.lineNumbers && <><td className="diff-number">{line.oldLine}</td><td className="diff-number">{line.newLine}</td></>}<td className={`diff-code ${line.kind}`}><span className="diff-sign" aria-hidden="true">{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span>{line.kind === "note" ? t("Nessun newline finale") : <CodeText line={line} side={line.kind === "removed" ? "old" : "new"} syntax={syntax} />}</td></tr>)}
       </tbody>)}</table>}
     </div>
   </section>;

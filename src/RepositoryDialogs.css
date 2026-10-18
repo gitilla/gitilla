@@ -13,6 +13,8 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 @media(max-width:760px) { .git-actions > .action-trigger { padding: 7px; } }
 
 .cherry-pick-commits { max-height: 220px; overflow: auto; padding-left: 24px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.cherry-pick-commits li > span { display: inline-flex; gap: 4px; margin-left: 8px; }
+.cherry-pick-commits li > span button { min-width: 24px; padding: 0 5px; }
 .cherry-pick-progress, .cherry-pick-notice { flex-shrink: 0; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px; }
 .cherry-pick-progress p, .cherry-pick-notice p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; }
 .cherry-pick-progress > div { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }

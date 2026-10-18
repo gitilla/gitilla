@@ -4,6 +4,9 @@
 .diff-file-icon { color: var(--orange); }
 .close-diff { margin-left: auto; padding: 0 5px; font-size: 25px; line-height: 25px; border: 0; background: transparent; color: var(--muted); }
 .diff-toolbar { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 18px; flex-shrink: 0; border-top: 1px solid var(--border); background: var(--panel); }
+.file-view-tabs { display: flex; align-items: center; gap: 2px; margin-right: auto; padding: 2px; background: var(--chrome); border-radius: 6px; }
+.file-view-tabs button { border-radius: 4px; padding: 5px 8px; font-size: 12px; font-weight: 500; border-color: transparent; background: transparent; color: var(--muted); }
+.file-view-tabs button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 .diff-toolbar .wip-control button { padding: 0; background: transparent; font-weight: 400; color: var(--muted); }
 .diff-active-tab { color: var(--accent); font-size: 12px; }
 .diff-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 24px; text-align: center; color: var(--muted); font-size: 12px; gap: 10px; }
@@ -36,6 +39,7 @@
 .diff-code.note { color: var(--yellow); font-style: italic; }
 .diff-table.split { table-layout: fixed; min-width: 560px; }.diff-table.split .diff-code { overflow: hidden; text-overflow: clip; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-table.split td:nth-child(3) { border-left: 1px solid var(--muted); }
+.diff-table.split:not(.has-line-numbers) td:nth-child(2) { border-left: 1px solid var(--muted); }
 .diff-hunk td { padding: 7px 12px !important; color: var(--blue); background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; white-space: pre; }
 .diff-message { padding: 20px; margin: 0; font-size: 12px; line-height: 1.7; color: var(--muted); }
 .diff-error { margin: 15px; padding: 12px; font-size: 12px; }
@@ -75,7 +79,7 @@
   .diff-toolbar > .wip-control { display: none; }
   .diff-toolbar { padding: 0 8px; gap: 6px; }
   .diff-navigation > span { display: none; }
-  .diff-mode button { padding: 5px; }
+  .diff-mode button, .file-view-tabs button { padding: 5px; }
 }
 .hunk-header-content { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hunk-header-content > span:first-child { overflow: hidden; text-overflow: ellipsis; }
