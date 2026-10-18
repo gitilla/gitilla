@@ -282,9 +282,15 @@ async fn repository_commit_diff(
     path: String,
     commit_id: String,
     file_path: String,
+    ignore_whitespace: Option<bool>,
 ) -> Result<diff::FileDiff, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        commit_details::read_commit_diff(std::path::Path::new(&path), &commit_id, &file_path)
+        commit_details::read_commit_diff_with_whitespace(
+            std::path::Path::new(&path),
+            &commit_id,
+            &file_path,
+            ignore_whitespace.unwrap_or(false),
+        )
     })
     .await
     .map_err(|error| format!("Impossibile leggere il diff del commit: {error}"))?
@@ -453,9 +459,15 @@ async fn repository_diff(
     path: String,
     file_path: String,
     group: String,
+    ignore_whitespace: Option<bool>,
 ) -> Result<diff::FileDiff, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        diff::read_diff(std::path::Path::new(&path), &file_path, &group)
+        diff::read_diff_with_whitespace(
+            std::path::Path::new(&path),
+            &file_path,
+            &group,
+            ignore_whitespace.unwrap_or(false),
+        )
     })
     .await
     .map_err(|error| format!("Impossibile caricare il diff: {error}"))?

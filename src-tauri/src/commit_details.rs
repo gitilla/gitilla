@@ -128,7 +128,17 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
     })
 }
 
+#[cfg(test)]
 pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result<FileDiff, String> {
+    read_commit_diff_with_whitespace(path, commit_id, file_path, false)
+}
+
+pub fn read_commit_diff_with_whitespace(
+    path: &Path,
+    commit_id: &str,
+    file_path: &str,
+    ignore_whitespace: bool,
+) -> Result<FileDiff, String> {
     let details = read_commit_details(path, commit_id)?;
     let file = details
         .files
@@ -158,6 +168,9 @@ pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result
         "--ignore-submodules=none",
         "--find-renames",
     ];
+    if ignore_whitespace {
+        args.push("--ignore-all-space");
+    }
     let old_blob;
     let new_blob;
     if let (Some(parent), Some(original)) = (details.parents.first(), file.original_path.as_deref())

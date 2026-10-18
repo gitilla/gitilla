@@ -884,5 +884,10 @@
   "Risposta blame non UTF-8.": "Non-UTF-8 blame response.",
   "Risposta blame non valida.": "Invalid blame response.",
   "Ridimensiona elenco revisioni": "Resize revision list",
-  "Blame non disponibile per questo tipo di oggetto Git.": "Blame is unavailable for this Git object type."
+  "Blame non disponibile per questo tipo di oggetto Git.": "Blame is unavailable for this Git object type.",
+  "Ignora whitespace": "Ignore whitespace",
+  "Ignora differenze di spazi e tabulazioni nel confronto": "Ignore differences in spaces and tabs in the comparison",
+  "Spazi e tabulazioni ignorati nel confronto.": "Spaces and tabs are ignored in the comparison.",
+  "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.": "Turn off the filter to stage, unstage or discard individual hunks.",
+  "Nessuna differenza testuale con il filtro whitespace attivo.": "No textual differences with the whitespace filter enabled."
 }

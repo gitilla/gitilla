@@ -884,5 +884,10 @@
   "Risposta blame non UTF-8.": "Risposta blame non UTF-8.",
   "Risposta blame non valida.": "Risposta blame non valida.",
   "Ridimensiona elenco revisioni": "Ridimensiona elenco revisioni",
-  "Blame non disponibile per questo tipo di oggetto Git.": "Blame non disponibile per questo tipo di oggetto Git."
+  "Blame non disponibile per questo tipo di oggetto Git.": "Blame non disponibile per questo tipo di oggetto Git.",
+  "Ignora whitespace": "Ignora whitespace",
+  "Ignora differenze di spazi e tabulazioni nel confronto": "Ignora differenze di spazi e tabulazioni nel confronto",
+  "Spazi e tabulazioni ignorati nel confronto.": "Spazi e tabulazioni ignorati nel confronto.",
+  "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.": "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.",
+  "Nessuna differenza testuale con il filtro whitespace attivo.": "Nessuna differenza testuale con il filtro whitespace attivo."
 }

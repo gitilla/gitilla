@@ -121,6 +121,15 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
 }
 
 pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, String> {
+    read_diff_with_whitespace(path, file_path, group, false)
+}
+
+pub fn read_diff_with_whitespace(
+    path: &Path,
+    file_path: &str,
+    group: &str,
+    ignore_whitespace: bool,
+) -> Result<FileDiff, String> {
     if file_path.is_empty()
         || Path::new(file_path)
             .components()
@@ -170,6 +179,9 @@ pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, 
         "--submodule=short",
         "--ignore-submodules=none",
     ];
+    if ignore_whitespace {
+        args.push("--ignore-all-space");
+    }
     let absolute;
     let old_blob;
     let new_blob;
@@ -286,6 +298,129 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn whitespace_filter_handles_staged_unstaged_historical_and_literal_paths_read_only() {
+        let f = Fixture::new();
+        let name = ":(glob)* spazio è 名.txt";
+        let base = "alpha beta\n\tindented\ntrailing\nlast\n";
+        let spaces = "alphabeta\n    indented\ntrailing \t\nlast\n";
+        f.write(name, base);
+        f.commit();
+        f.write(name, spaces);
+        for group in ["unstaged", "staged"] {
+            if group == "staged" {
+                f.run(&["add", "--", name]);
+            }
+            let index = fs::read(f.0.join(".git/index")).unwrap();
+            let head = git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout;
+            let refs = git(&f.0, &["show-ref"]).unwrap().stdout;
+            assert!(f.diff(name, group).patch.contains("+alphabeta"));
+            let filtered = read_diff_with_whitespace(&f.0, name, group, true).unwrap();
+            assert!(filtered.patch.is_empty());
+            assert_eq!(filtered.status, "modified");
+            assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
+            assert_eq!(head, git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout);
+            assert_eq!(refs, git(&f.0, &["show-ref"]).unwrap().stdout);
+            assert_eq!(spaces, fs::read_to_string(f.0.join(name)).unwrap());
+        }
+        f.commit();
+        let id = String::from_utf8(git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout).unwrap();
+        let historical = crate::commit_details::read_commit_diff_with_whitespace;
+        assert!(
+            historical(&f.0, id.trim(), name, true)
+                .unwrap()
+                .patch
+                .is_empty()
+        );
+        assert!(
+            historical(&f.0, id.trim(), name, false)
+                .unwrap()
+                .patch
+                .contains("+alphabeta")
+        );
+        f.write(name, "unrelated local content\n");
+        assert!(
+            historical(&f.0, id.trim(), name, true)
+                .unwrap()
+                .patch
+                .is_empty()
+        );
+        assert_eq!(
+            fs::read_to_string(f.0.join(name)).unwrap(),
+            "unrelated local content\n"
+        );
+    }
+
+    #[test]
+    fn whitespace_filter_keeps_real_changes_renames_binary_and_line_boundaries() {
+        let f = Fixture::new();
+        let base = (1..=30).map(|n| format!("line {n}\n")).collect::<String>();
+        f.write("old", &base);
+        f.commit();
+        f.run(&["mv", "old", "renamed"]);
+        let changed = base
+            .replace("line 1\n", "  line 1 \t\n")
+            .replace("line 25\n", "real change\n");
+        f.write("renamed", &changed);
+        f.run(&["add", "--", "renamed"]);
+        let filtered = read_diff_with_whitespace(&f.0, "renamed", "staged", true).unwrap();
+        assert_eq!(filtered.original_path.as_deref(), Some("old"));
+        assert!(filtered.patch.contains("+real change"));
+        assert!(!filtered.patch.contains("+  line 1"));
+        f.commit();
+        let id = String::from_utf8(git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout).unwrap();
+        let historical = crate::commit_details::read_commit_diff_with_whitespace(
+            &f.0,
+            id.trim(),
+            "renamed",
+            true,
+        )
+        .unwrap();
+        assert!(historical.patch.contains("+real change"));
+        assert!(!historical.patch.contains("+  line 1"));
+        assert_eq!(historical.original_path.as_deref(), Some("old"));
+        f.write("renamed", &(changed.clone() + "\n"));
+        assert!(
+            read_diff_with_whitespace(&f.0, "renamed", "unstaged", true)
+                .unwrap()
+                .patch
+                .contains("\n+\n")
+        );
+        f.write("renamed", changed.trim_end_matches('\n'));
+        // Git -w also suppresses a missing final newline; the unfiltered diff keeps it visible.
+        assert!(
+            read_diff_with_whitespace(&f.0, "renamed", "unstaged", true)
+                .unwrap()
+                .patch
+                .is_empty()
+        );
+        assert!(
+            f.diff("renamed", "unstaged")
+                .patch
+                .contains("No newline at end of file")
+        );
+        fs::write(f.0.join("binary"), b"a\0b").unwrap();
+        assert!(
+            read_diff_with_whitespace(&f.0, "binary", "unstaged", true)
+                .unwrap()
+                .binary
+        );
+        f.write("added", "  new\tfile\n");
+        assert!(
+            read_diff_with_whitespace(&f.0, "added", "unstaged", true)
+                .unwrap()
+                .patch
+                .contains("+  new\tfile")
+        );
+        fs::remove_file(f.0.join("renamed")).unwrap();
+        assert!(
+            read_diff_with_whitespace(&f.0, "renamed", "unstaged", true)
+                .unwrap()
+                .patch
+                .contains("-real change")
+        );
     }
 
     #[test]
