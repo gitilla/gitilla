@@ -379,7 +379,7 @@ export default function HistoryGraph({ active = true, repositoryPath, refreshRev
     if (!avatars) return;
     let current = true;
     const pending = JSON.parse(emails) as string[];
-    void Promise.all(pending.map(async (email) => [email, await authorAvatar(email, githubRepository).catch(() => null)] as const)).then((entries) => {
+    void Promise.all(pending.map(async (email) => [email, await authorAvatar(email, !!githubRepository).catch(() => null)] as const)).then((entries) => {
       if (current) setAuthorAvatars(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry[1] !== null)));
     });
     return () => { current = false; };

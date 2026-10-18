@@ -17,10 +17,9 @@ test('GitHub photos resolve by commit email without public-repository API access
   const previous = globalThis.fetch;
   globalThis.fetch = () => { throw new Error('Commit API must not be used'); };
   try {
-    const url = await authorAvatar(' Author+Work@Example.COM ', 'owner/private-repository');
+    const url = await authorAvatar(' Author+Work@Example.COM ', true);
     assert.equal(url, 'https://avatars.githubusercontent.com/u/e?email=author%2Bwork%40example.com&s=48');
-    assert.equal(await authorAvatar('author+work@example.com', 'other/repository'), url);
-    assert.equal(await authorAvatar('123+user@users.noreply.github.com', 'owner/repository'), 'https://avatars.githubusercontent.com/u/e?email=123%2Buser%40users.noreply.github.com&s=48');
-    assert.equal(await authorAvatar('bad\nmail@example.com', 'owner/repository'), null);
+    assert.equal(await authorAvatar('123+user@users.noreply.github.com', true), 'https://avatars.githubusercontent.com/u/e?email=123%2Buser%40users.noreply.github.com&s=48');
+    assert.equal(await authorAvatar('bad\nmail@example.com', true), null);
   } finally { globalThis.fetch = previous; }
 });

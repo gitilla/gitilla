@@ -36,7 +36,7 @@
 .sidebar-empty { margin: 5px 12px 8px 31px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .provider-status { padding: 14px 12px 0; margin-top: 12px; border-top: 1px solid var(--border); }
 .provider-status .wip-control button { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
-.workspace-center { display: grid; min-height: 0; min-width: 0; }
+.workspace-center { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .workspace-history { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
 .workspace-status { display: flex; flex-shrink: 0; align-items: center; gap: 16px; height: 28px; padding: 0 16px; background: var(--chrome); color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); }
 .status-branch { display: flex; align-items: center; gap: 8px; color: var(--accent); min-width: 0; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -81,6 +81,13 @@
 .repository-content { transition: grid-template-columns var(--motion-panel) var(--motion-ease); }
 .repository-content[data-resizing="true"] { transition: none; }
 .repository-sidebar { overflow: hidden; transition: opacity var(--motion-fast) ease, padding var(--motion-panel) var(--motion-ease), visibility var(--motion-panel); }
+.diff-open .workspace-history { display: none; }
+.workspace-root.diff-fullscreen { position: fixed; inset: 0; z-index: 50; background: var(--bg); }
+.app-shell:has(.diff-fullscreen) > .app-header, .diff-fullscreen > .git-actions-toolbar, .diff-fullscreen > .workspace-status, .diff-fullscreen > .repository-account-feedback { visibility: hidden; }
+.diff-fullscreen .repository-content { position: absolute; inset: 0; display: block; overflow: visible; }
+.diff-fullscreen .repository-content > :not(.workspace-center) { display: none; }
+.diff-fullscreen .workspace-center { position: absolute; inset: 0; display: block; }
+.diff-fullscreen .diff-panel { position: absolute; inset: 0; }
 .sidebar-row:hover:enabled { background: var(--hover); }
 .reference-section > summary > .icon:first-child { transition: transform var(--motion-fast) var(--motion-ease); }
 .graph-visibility-toggle { opacity: 0; }

@@ -22,8 +22,8 @@ export default function KeyboardHelp() {
     <div><dt>Ctrl + Tab / Ctrl + Shift + Tab</dt><dd>{t("Repository successivo / precedente")}</dd></div>
     <div><dt>Home / End · ⌘+↑ / ↓</dt><dd>{t("Primo / ultimo elemento caricato")}</dd></div>
     <div><dt>→ / L</dt><dd>{t("Apri il primo file del commit selezionato o delle modifiche locali")}</dd></div>
-    <div><dt>← / H · Esc</dt><dd>{t("Chiudi il diff e torna al grafo")}</dd></div>
-    <div><dt>Esc</dt><dd>{t("Ripristina il diff espanso")}</dd></div>
+    <div><dt>← / H</dt><dd>{t("Torna al grafo")}</dd></div>
+    <div><dt>Esc</dt><dd>{t("Chiudi il diff e torna all’elenco file")}</dd></div>
     <div><dt>Tab · ↑ / ↓ / ← / → · Home / End</dt><dd>{t("Seleziona un divisore e ridimensiona i pannelli")}</dd></div>
     <div><dt>⌘ / Ctrl + 1 / 2</dt><dd>{t("Passa al grafo / ai file")}</dd></div>
     <div><dt>Alt + ↑ / ↓</dt><dd>{t("Blocco diff precedente / successivo")}</dd></div>

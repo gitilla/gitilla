@@ -1,7 +1,7 @@
-export async function authorAvatar(email: string, githubRepository?: string | null): Promise<string | null> {
+export async function authorAvatar(email: string, github = false): Promise<string | null> {
   email = email.trim().toLowerCase();
   if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  if (githubRepository && /^[\w.-]+\/[\w.-]+$/.test(githubRepository)) {
+  if (github) {
     const url = new URL("https://avatars.githubusercontent.com/u/e");
     url.searchParams.set("email", email);
     url.searchParams.set("s", "48");

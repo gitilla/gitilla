@@ -8,8 +8,9 @@ import { parsePatch } from "../src/diff";
 import type { ChangedFile, WorktreeChanges } from "../src/worktree";
 
 const sha = (value: number) => value.toString(16).padStart(8, "0").repeat(5);
+const authorEmail = new URLSearchParams(location.search).get("authorEmail") ?? "autore@example.test";
 const commit = (value: number, parents: number[], subject: string): Commit => ({
-  id: sha(value), parents: parents.map(sha), subject, author: value % 2 ? "Giulia Rossi" : "Marco Bianchi", timestamp: 1780000000 - value * 3600,
+  id: sha(value), parents: parents.map(sha), subject, author: value % 2 ? "Giulia Rossi" : "Marco Bianchi", authorEmail, timestamp: 1780000000 - value * 3600,
 });
 const commits = [commit(4, [3, 2], "Unisci feature/login in main"), commit(3, [1], "Correggi validazione del form"), commit(2, [1], "Aggiungi accesso utente"), commit(1, [1000], "Imposta struttura del progetto")];
 for (let index = 1000; index < 1205; index++) commits.push(commit(index, index === 1204 ? [] : [index + 1], `Commit precedente ${index - 999}`));
@@ -41,6 +42,7 @@ Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true }
 mockIPC(async (command, args) => {
   const values = args as { path?: string | null; limit?: number; showTags?: boolean; hiddenBranches?: string[]; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
   const key = values.path ?? "";
+  if (command === "repository_git_account") return { id: null, name: "Autore fixture", email: authorEmail, sshKeyPath: null };
   if (command === "repository_cherry_pick" && values.action === "status") return { active: false, conflicts: 0, detail: "" };
   if (command === "select_clone_directory") return "/fixture";
   if (command === "clone_repository") {
@@ -160,7 +162,7 @@ mockIPC(async (command, args) => {
     // Make an earlier selection deliberately slower to exercise stale-response protection.
     await new Promise((resolve) => setTimeout(resolve, selected.id === sha(4) ? 350 : 30));
     const files = selected.id === sha(1000) ? [] : [file("src/App.tsx", "modified"), file("docs/guida è nuova.txt", "added"), file("nuovo nome.txt", "renamed", " ", " ", "vecchio nome.txt"), file("rimosso.txt", "deleted"), file("immagine.png", "added")];
-    return { ...selected, authorEmail: "autore@example.test", message: `${selected.subject}\n\nDescrizione completa del commit storico.\nContenuto <script>letterale</script> e Unicode: è ✓`, committer: selected.author, committerEmail: "autore@example.test", committerTimestamp: selected.timestamp, files };
+    return { ...selected, message: `${selected.subject}\n\nDescrizione completa del commit storico.\nContenuto <script>letterale</script> e Unicode: è ✓`, committer: selected.author, committerEmail: authorEmail, committerTimestamp: selected.timestamp, files };
   }
   if (command === "repository_commit_diff") {
     if (!values.commitId || !values.filePath) throw "Commit o file non valido.";
@@ -246,6 +248,7 @@ mockIPC(async (command, args) => {
     const changes = changesFor(values.path);
     const limit = values.limit ?? 200;
     const result: History = {
+      githubRepository: "fixture/preview",
       commits: historyCommits.slice(0, limit), hasMore: historyCommits.length > limit,
       refs: empty ? [] : [
         ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main") })),

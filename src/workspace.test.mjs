@@ -35,7 +35,7 @@ test('unavailable actions expose a disabled button and a focusable WIP trigger',
   assert.match(html, /#refresh-cw/);
 });
 
-test('workspace keeps history and an empty diff visible before selecting a file', async () => {
+test('workspace keeps history visible and opens no diff before selecting a file', async () => {
   const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
   const html = renderToStaticMarkup(createElement(RepositoryWorkspace, {
     repositoryPath: '/example/project', repositoryName: 'project', initialBranch: 'main', gitDir: '/example/project/.git', bare: false,
@@ -43,8 +43,8 @@ test('workspace keeps history and an empty diff visible before selecting a file'
   }));
   assert.match(html, /class="workspace-history"/);
   assert.doesNotMatch(html, /class="workspace-history" hidden/);
-  assert.match(html, /class="diff-panel"/);
-  assert.match(html, /Seleziona un file/);
+  assert.doesNotMatch(html, /class="diff-panel"/);
+  assert.doesNotMatch(html, /Seleziona un file per visualizzare le differenze/);
   assert.match(html, /Commit su main/);
   assert.match(html, /class="push-trigger" aria-label="Push"/);
   assert.match(html, /class="pull-trigger" aria-label="Pull"/);
@@ -183,25 +183,27 @@ test('saved language takes precedence and unavailable storage does not prevent r
 });
 
 
-test('diff maximize and restore are real accessible buttons', async () => {
+test('selected-file diff provides close, maximize and restore controls', async () => {
   const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
-  const props = { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {} };
+  const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'src/App.tsx' }, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {}, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {} };
   for (const maximized of [false, true]) {
     const html = renderToStaticMarkup(createElement(DiffPanel, { ...props, maximized }));
-    assert(html.includes(`<button class="diff-maximize icon-button" aria-label="${maximized ? 'Ripristina diff (Esc)' : 'Espandi diff'}"`));
+    assert.match(html, /class="close-diff icon-button" aria-label="Chiudi diff"/);
+    assert(html.includes(`<button class="diff-maximize icon-button" aria-label="${maximized ? 'Ripristina diff' : 'Espandi diff'}"`));
     assert.match(html, new RegExp(`aria-pressed="${maximized}"[^>]*><svg[^>]*><use href="[^"]*#${maximized ? 'minimize-2' : 'maximize-2'}"`));
-    assert.doesNotMatch(html, /wip-control[^>]*aria-label="(?:Espandi|Ripristina) diff/);
   }
 });
 
-test('workspace exposes three keyboard resize handles and bounds resizing', async () => {
+test('workspace exposes sidebar resize handles and removes the graph-diff divider', async () => {
   const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
   const { resizedValue } = await server.ssrLoadModule('/src/ResizeHandle.tsx');
   const html = renderToStaticMarkup(createElement(RepositoryWorkspace, {
     repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false,
     refreshRevision: 0, onRefresh() {}, onOpen() {},
   }));
-  for (const label of ['Larghezza pannello repository', 'Larghezza pannello dettagli', 'Altezza grafo e diff']) {
+  assert.doesNotMatch(html, /class="diff-panel"/);
+  assert.doesNotMatch(html, /Altezza grafo e diff/);
+  for (const label of ['Larghezza pannello repository', 'Larghezza pannello dettagli']) {
     assert.match(html, new RegExp(`role="separator" aria-label="${label}"[^>]*tabindex="0"`));
   }
   assert.equal(resizedValue(52, 10, 20, 80), 62);
@@ -423,7 +425,7 @@ test('repository sidebar restores visibility and keeps a labelled reopen control
       const sidebarId = html.match(/<aside id="([^"]+)" class="repository-sidebar"/)[1];
       assert(html.includes(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="${sidebarId}"`));
       assert(html.includes(`id="${sidebarId}" class="repository-sidebar"${open ? "" : ' inert=""'}`));
-      assert.match(html, /class="diff-panel"/);
+      assert.doesNotMatch(html, /class="diff-panel"/);
       assert.match(html, /class="workspace-history"/);
     }
   } finally {
@@ -581,11 +583,11 @@ test('workspace restores each repository layout independently including collapse
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.layout:/one' ? saved : null; } } });
     const render = path => renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: path, repositoryName: path, initialBranch: 'main', gitDir: path + '/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} }));
     const restored = render('/one');
-    assert.match(restored, /aria-valuenow="66"/); assert.match(restored, /--repository-size:24%/); assert.match(restored, /--details-size:36%/); assert.match(restored, /aria-valuenow="55"/);
+    assert.match(restored, /--repository-size:24%/); assert.match(restored, /--details-size:36%/); assert.match(restored, /aria-valuenow="55"/);
     assert.doesNotMatch(restored.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
     assert.doesNotMatch(restored.match(/<details[^>]*data-layout-section="refs:stashes"[^>]*>/)[0], / open=/);
     const other = render('/two');
-    assert.match(other, /aria-valuenow="52"/); assert.match(other, /--repository-size:18%/);
+    assert.match(other, /--repository-size:18%/);
     assert.match(other.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage;
@@ -763,7 +765,7 @@ test('multiple mounted repository workspaces have distinct control IDs and assoc
   const labels = [...html.matchAll(/for="([^"]+)"/g)].map(match => match[1]);
   for (const label of labels) assert(ids.includes(label), `Missing label target ${label}`);
   assert.equal((html.match(/class="commit-form"/g) ?? []).length, 2);
-  assert.equal((html.match(/class="diff-panel"/g) ?? []).length, 2);
+  assert.equal((html.match(/class="diff-panel"/g) ?? []).length, 0);
 });
 
 test('repository tabs expose independent panels, selected state and guarded close controls', async () => {
