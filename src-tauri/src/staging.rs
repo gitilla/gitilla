@@ -105,6 +105,7 @@ impl IndexTransaction {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        let activity = crate::activity::Capture::start(root, &mut command);
         let mut child = command
             .spawn()
             .map_err(|error| format!("Impossibile eseguire Git: {error}"))?;
@@ -112,6 +113,7 @@ impl IndexTransaction {
         let output = child
             .wait_with_output()
             .map_err(|error| format!("Impossibile attendere Git: {error}"))?;
+        if let Some(activity) = activity { activity.finish(&output); }
         if output.status.success() {
             written.map_err(|error| format!("Impossibile inviare i percorsi a Git: {error}"))?;
         }

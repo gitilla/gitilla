@@ -155,6 +155,121 @@ pub fn update_branch(
     inspect_repository(root)
 }
 
+/// Elimina branch locali (`local:nome`) e remoti (`remote:remote/nome`) in un’unica operazione.
+pub fn delete_branches(
+    path: &Path,
+    branches: &[String],
+    force: bool,
+    confirmed: bool,
+) -> Result<Repository, String> {
+    if !confirmed {
+        return Err("Conferma l’eliminazione dei branch.".into());
+    }
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err("Questa operazione richiede una directory di lavoro.".into());
+    }
+    let root = Path::new(&repository.path);
+    ensure_idle(root)?;
+    let remotes = String::from_utf8_lossy(&git(root, &["remote"])?.stdout).into_owned();
+    let mut locals = Vec::new();
+    let mut remote_branches: Vec<(&str, &str)> = Vec::new();
+    for entry in branches {
+        let (kind, name) = entry.split_once(':').ok_or("Riferimento Git non valido.")?;
+        let prefix = match kind {
+            "local" => "heads",
+            "remote" => "remotes",
+            _ => return Err("Si possono eliminare solo branch.".into()),
+        };
+        let reference = format!("refs/{prefix}/{name}");
+        if name.starts_with('-')
+            || !git(root, &["check-ref-format", &reference])?
+                .status
+                .success()
+            || !git(root, &["show-ref", "--verify", "--quiet", &reference])?
+                .status
+                .success()
+        {
+            return Err("Il riferimento non esiste più. Aggiorna il repository.".into());
+        }
+        if kind == "local" {
+            if repository.branch.as_deref() == Some(name) {
+                return Err(format!("Non puoi eliminare il branch corrente: {name}"));
+            }
+            locals.push(name);
+            continue;
+        }
+        let remote = remotes
+            .lines()
+            .filter(|remote| {
+                name.len() > remote.len() + 1 && name.starts_with(&format!("{remote}/"))
+            })
+            .max_by_key(|remote| remote.len())
+            .ok_or_else(|| format!("Remote non configurato per {name}"))?;
+        let branch = &name[remote.len() + 1..];
+        if branch == "HEAD" || branch.starts_with('-') {
+            return Err("Riferimento remoto non valido.".into());
+        }
+        remote_branches.push((remote, branch));
+    }
+    if !force {
+        let mut unmerged = Vec::new();
+        for name in &locals {
+            let tip = format!("refs/heads/{name}");
+            if !git(root, &["merge-base", "--is-ancestor", &tip, "HEAD"])?
+                .status
+                .success()
+            {
+                unmerged.push(*name);
+            }
+        }
+        if !unmerged.is_empty() {
+            return Err(format!(
+                "Branch non uniti nel branch corrente: {}",
+                unmerged.join(", ")
+            ));
+        }
+    }
+    if !locals.is_empty() {
+        // L’unione è già stata verificata rispetto a HEAD: -D evita il controllo di git sull’upstream.
+        let mut args = vec!["branch", "-D", "--"];
+        args.extend(&locals);
+        run(root, &args)?;
+    }
+    let mut failures = Vec::new();
+    for remote in remote_branches
+        .iter()
+        .map(|(remote, _)| *remote)
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let mut command = crate::repository::git_command(root);
+        command.args(["push", "--porcelain", "--delete", remote]);
+        command.args(
+            remote_branches
+                .iter()
+                .filter(|(r, _)| *r == remote)
+                .map(|(_, branch)| *branch),
+        );
+        let output = crate::activity::output(root, crate::push::non_interactive(root, &mut command)?)
+            .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
+        if !output.status.success() {
+            let mut details = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            let urls = git(root, &["remote", "get-url", "--push", "--all", remote])?;
+            for url in String::from_utf8_lossy(&urls.stdout).lines() {
+                details = details.replace(url, remote);
+            }
+            failures.push(format!("{remote}: {details}"));
+        }
+    }
+    if !failures.is_empty() {
+        return Err(format!(
+            "Eliminazione remota non riuscita.\n{}",
+            failures.join("\n")
+        ));
+    }
+    inspect_repository(root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,5 +396,67 @@ mod tests {
         assert!(update_branch(&f.0, "checkout", "commit", "--force", "").is_err());
         f.write(".git/MERGE_HEAD", "pending");
         assert!(update_branch(&f.0, "checkout", "local", "main", "").is_err());
+    }
+
+    #[test]
+    fn deletes_local_and_remote_branches_and_protects_current_and_unmerged() {
+        let f = Fixture::new("branches-delete");
+        f.commit("base");
+        for name in ["merged", "other", "gone"] {
+            f.run(&["branch", name]);
+        }
+        f.run(&["checkout", "-q", "-b", "unmerged"]);
+        f.commit("extra");
+        f.run(&["checkout", "-q", "main"]);
+        // Remote bare locale, creato dopo i commit perché `add --all` non lo includa.
+        let remote = f.0.join("remote.git");
+        f.run(&["init", "-q", "--bare", remote.to_str().unwrap()]);
+        f.run(&["remote", "add", "origin", remote.to_str().unwrap()]);
+        f.run(&["push", "-q", "origin", "main", "other", "gone"]);
+        f.run(&["fetch", "-q", "origin"]);
+        let all = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert!(delete_branches(&f.0, &all(&["local:merged"]), false, false).is_err());
+        assert!(delete_branches(&f.0, &all(&["local:main"]), true, true).is_err());
+        assert!(delete_branches(&f.0, &all(&["remote:origin/HEAD"]), true, true).is_err());
+        assert!(delete_branches(&f.0, &all(&["tag:merged"]), true, true).is_err());
+        let error = delete_branches(&f.0, &all(&["local:merged", "local:unmerged"]), false, true)
+            .unwrap_err();
+        assert_eq!(error, "Branch non uniti nel branch corrente: unmerged");
+        assert!(!f.run(&["branch", "--list", "merged"]).is_empty());
+        delete_branches(
+            &f.0,
+            &all(&[
+                "local:merged",
+                "local:unmerged",
+                "remote:origin/other",
+                "remote:origin/gone",
+            ]),
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            f.run(&["branch", "--format=%(refname:short)"]),
+            "gone\nmain\nother"
+        );
+        // Recent Git versions also create origin/HEAD when fetching the remote.
+        assert_eq!(
+            f.run(&["branch", "-r", "--format=%(refname)"])
+                .lines()
+                .filter(|reference| *reference != "refs/remotes/origin/HEAD")
+                .collect::<Vec<_>>(),
+            vec!["refs/remotes/origin/main"]
+        );
+        assert_eq!(
+            git(&remote, &["branch", "--format=%(refname:short)"])
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+                .unwrap(),
+            "main"
+        );
     }
 }

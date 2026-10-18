@@ -1,6 +1,9 @@
 // Fixture solo per il dev server: l'entrypoint di produzione non importa questo file.
 import { createRoot } from "react-dom/client";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
+import capabilities from "../src-tauri/capabilities/default.json";
+import type { Channel } from "@tauri-apps/api/core";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import App from "../src/App";
 import { I18nProvider } from "../src/i18n";
 import type { Commit, History } from "../src/HistoryGraph";
@@ -38,8 +41,38 @@ const branchNames = new Map<string, string>();
 const fixtureBranches = new Map<string, string[]>();
 const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
+mockWindows("main");
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
+const terminals = new Map<number, Channel<unknown>>();
+let nextTerminal = 1;
 mockIPC(async (command, args) => {
+  if (command === "plugin:window|destroy") {
+    if (!capabilities.permissions.includes("core:window:allow-destroy")) throw "Window destruction permission missing";
+    appRoot.render(<p>Finestra chiusa (simulazione)</p>); return;
+  }
+  if (command === "repository_activity") return [
+    { id: 3, operation: "git commit", startedAt: Date.now() - 3000, durationMs: 184, status: "error", exitCode: 1, output: "pre-commit: controlli non superati\nControlla la formattazione prima di riprovare.", hooksAvailable: true, truncated: false, hooks: [{ name: "pre-commit", exitCode: 1, durationMs: 132 }] },
+    { id: 2, operation: "git checkout", startedAt: Date.now() - 60000, durationMs: 65, status: "success", exitCode: 0, output: "", hooksAvailable: true, truncated: false, hooks: [{ name: "post-checkout", exitCode: 0, durationMs: 24 }] },
+    { id: 1, operation: "git add", startedAt: Date.now() - 65000, durationMs: 12, status: "success", exitCode: 0, output: "", hooksAvailable: true, truncated: false, hooks: [] },
+  ];
+  if (command === "terminal_open") {
+    const { output, path } = args as { output: Channel<unknown>; path: string };
+    const id = nextTerminal++;
+    terminals.set(id, output);
+    output.onmessage({ kind: "data", data: [...new TextEncoder().encode(`Terminal fixture ${id} · ${path}\r\n$ `)] });
+    return id;
+  }
+  if (command === "terminal_write") {
+    const { id, data } = args as { id: number; data: string };
+    terminals.get(id)?.onmessage({ kind: "data", data: [...new TextEncoder().encode(data.replaceAll("\r", "\r\n$ "))] });
+    return;
+  }
+  if (command === "terminal_resize") return;
+  if (command === "terminal_close") {
+    const { id, confirmed } = args as { id: number; confirmed: boolean };
+    if (!confirmed) throw "Conferma la terminazione del terminale.";
+    terminals.get(id)?.onmessage({ kind: "exit" }); terminals.delete(id); return;
+  }
   const values = args as { path?: string | null; limit?: number; showTags?: boolean; hiddenBranches?: string[]; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
   const key = values.path ?? "";
   if (command === "repository_git_account") return { id: null, name: "Autore fixture", email: authorEmail, sshKeyPath: null };
@@ -275,6 +308,7 @@ mockIPC(async (command, args) => {
     return result;
   }
   throw new Error(`Comando inatteso nella fixture: ${command}`);
-});
+}, { shouldMockEvents: true });
 
-createRoot(document.getElementById("root")!).render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}>VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /fixture/push-failure, /fixture/push-no-remote, /fixture/push-no-upstream, /fixture/push-detached, /invalid, /cancel.</div><I18nProvider><App /></I18nProvider></>);
+const appRoot = createRoot(document.getElementById("root")!);
+appRoot.render(<><div style={{ background: "#514321", padding: 12, fontSize: 12 }}><button type="button" onClick={() => void emit("tauri://close-requested")}>Simula chiusura finestra</button> VERIFICA UI · IPC simulato, dati sintetici. Percorsi: /fixture/merge, /fixture/commit-failure, /fixture/stage-failure, /fixture/diff-cases, /fixture/conflicts, /fixture/many-files, /fixture/refresh-failure, /fixture/empty, /fixture/clean, /fixture/bare, /fixture/failure, /fixture/push-failure, /fixture/push-no-remote, /fixture/push-no-upstream, /fixture/push-detached, /invalid, /cancel.</div><I18nProvider><App /></I18nProvider></>);

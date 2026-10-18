@@ -1,11 +1,11 @@
 export type RepositoryLayout = {
-  historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
+  fileHistorySize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
   sidebarOpen: boolean; commitPanelOpen: boolean; tree: boolean; descending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
   sections: Record<string, boolean>;
 };
 
 export const defaultRepositoryLayout: RepositoryLayout = {
-  historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
+  fileHistorySize: 30, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
   sidebarOpen: true, commitPanelOpen: true, tree: false, descending: false, authorPhotos: true, diffMode: "split", sections: {},
 };
 
@@ -14,6 +14,8 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
   try { const value = JSON.parse(raw ?? "null"); if (value && typeof value === "object" && !Array.isArray(value)) saved = value; } catch { /* Restore defaults for invalid saved preferences. */ }
   const size = (value: unknown, fallback: number, min: number, max: number) => typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
   return {
+    fileHistorySize: size(saved.fileHistorySize, 30, 20, 45),
+    terminalSize: size(saved.terminalSize, 35, 20, 80),
     historySize: size(saved.historySize, 52, 20, 80), repositorySize: size(saved.repositorySize, 18, 12, 30), detailsSize: size(saved.detailsSize, 28, 20, 45),
     composerSize: size(saved.composerSize, 42, 20, 70), split: size(saved.split, 50, 20, 80),
     sidebarOpen: typeof saved.sidebarOpen === "boolean" ? saved.sidebarOpen : legacySidebar === "hidden" ? false : legacySidebar === "visible" ? true : sidebarDefault,

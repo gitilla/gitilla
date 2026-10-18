@@ -125,3 +125,17 @@ export function firstParentIds(nodes: GraphNode[], tip: string | null): Set<stri
   }
   return ids;
 }
+
+// A merge can fast-forward when the current HEAD is an ancestor of the source tip (within the loaded history).
+export function canFastForward(nodes: GraphNode[], head: string | null | undefined, source: string): boolean {
+  if (!head || head === source) return false;
+  const parents = new Map(nodes.map((node) => [node.id, node.parents]));
+  const seen = new Set<string>(), stack = [source];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (id === head) return true;
+    if (seen.has(id)) continue;
+    seen.add(id); stack.push(...(parents.get(id) ?? []));
+  }
+  return false;
+}

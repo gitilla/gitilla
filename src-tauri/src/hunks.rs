@@ -223,7 +223,7 @@ mod tests {
                 f.run(&["add", "file"]);
             }
             let index = f.index();
-            let patch = crate::diff::read_diff_with_whitespace(&f.0, "file", group, true)
+            let patch = crate::diff::read_diff_with(&f.0, "file", group, true)
                 .unwrap()
                 .patch;
             assert!(patch.contains("+real change") && !patch.contains("+  line 1"));

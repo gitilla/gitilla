@@ -136,6 +136,7 @@ fn commit(
     ] {
         command.env_remove(key);
     }
+    let activity = crate::activity::Capture::start(root, &mut command);
     let mut child = command
         .spawn()
         .map_err(|error| format!("Impossibile eseguire il commit: {error}"))?;
@@ -143,6 +144,7 @@ fn commit(
     let output = child
         .wait_with_output()
         .map_err(|error| format!("Impossibile attendere il commit: {error}"))?;
+    if let Some(activity) = activity { activity.finish(&output); }
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);

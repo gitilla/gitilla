@@ -121,10 +121,11 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
 }
 
 pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, String> {
-    read_diff_with_whitespace(path, file_path, group, false)
+    read_diff_with(path, file_path, group, false)
 }
 
-pub fn read_diff_with_whitespace(
+/// `ignore_whitespace` is for reading only: hunk staging always works on the exact diff.
+pub fn read_diff_with(
     path: &Path,
     file_path: &str,
     group: &str,
@@ -216,7 +217,22 @@ pub fn read_diff_with_whitespace(
         args.extend(["--find-renames", "--", file_path]);
     }
     let (bytes, truncated) = bounded_diff(root, &args)?;
-    Ok(finish_diff(result, bytes, truncated))
+    Ok(whitespace_notice(
+        finish_diff(result, bytes, truncated),
+        ignore_whitespace,
+    ))
+}
+
+pub(crate) fn whitespace_notice(mut result: FileDiff, ignore_whitespace: bool) -> FileDiff {
+    let hunks = result.patch.starts_with("@@") || result.patch.contains("\n@@");
+    if ignore_whitespace
+        && result.message.is_none()
+        && !hunks
+        && !matches!(result.status.as_str(), "renamed" | "copied")
+    {
+        result.message = Some("Nessuna differenza ignorando gli spazi.".into());
+    }
+    result
 }
 
 pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool) -> FileDiff {
@@ -317,7 +333,7 @@ mod tests {
             let head = git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout;
             let refs = git(&f.0, &["show-ref"]).unwrap().stdout;
             assert!(f.diff(name, group).patch.contains("+alphabeta"));
-            let filtered = read_diff_with_whitespace(&f.0, name, group, true).unwrap();
+            let filtered = read_diff_with(&f.0, name, group, true).unwrap();
             assert!(filtered.patch.is_empty());
             assert_eq!(filtered.status, "modified");
             assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
@@ -327,7 +343,7 @@ mod tests {
         }
         f.commit();
         let id = String::from_utf8(git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout).unwrap();
-        let historical = crate::commit_details::read_commit_diff_with_whitespace;
+        let historical = crate::commit_details::read_commit_diff_with;
         assert!(
             historical(&f.0, id.trim(), name, true)
                 .unwrap()
@@ -365,25 +381,20 @@ mod tests {
             .replace("line 25\n", "real change\n");
         f.write("renamed", &changed);
         f.run(&["add", "--", "renamed"]);
-        let filtered = read_diff_with_whitespace(&f.0, "renamed", "staged", true).unwrap();
+        let filtered = read_diff_with(&f.0, "renamed", "staged", true).unwrap();
         assert_eq!(filtered.original_path.as_deref(), Some("old"));
         assert!(filtered.patch.contains("+real change"));
         assert!(!filtered.patch.contains("+  line 1"));
         f.commit();
         let id = String::from_utf8(git(&f.0, &["rev-parse", "HEAD"]).unwrap().stdout).unwrap();
-        let historical = crate::commit_details::read_commit_diff_with_whitespace(
-            &f.0,
-            id.trim(),
-            "renamed",
-            true,
-        )
-        .unwrap();
+        let historical =
+            crate::commit_details::read_commit_diff_with(&f.0, id.trim(), "renamed", true).unwrap();
         assert!(historical.patch.contains("+real change"));
         assert!(!historical.patch.contains("+  line 1"));
         assert_eq!(historical.original_path.as_deref(), Some("old"));
         f.write("renamed", &(changed.clone() + "\n"));
         assert!(
-            read_diff_with_whitespace(&f.0, "renamed", "unstaged", true)
+            read_diff_with(&f.0, "renamed", "unstaged", true)
                 .unwrap()
                 .patch
                 .contains("\n+\n")
@@ -391,7 +402,7 @@ mod tests {
         f.write("renamed", changed.trim_end_matches('\n'));
         // Git -w also suppresses a missing final newline; the unfiltered diff keeps it visible.
         assert!(
-            read_diff_with_whitespace(&f.0, "renamed", "unstaged", true)
+            read_diff_with(&f.0, "renamed", "unstaged", true)
                 .unwrap()
                 .patch
                 .is_empty()
@@ -403,20 +414,20 @@ mod tests {
         );
         fs::write(f.0.join("binary"), b"a\0b").unwrap();
         assert!(
-            read_diff_with_whitespace(&f.0, "binary", "unstaged", true)
+            read_diff_with(&f.0, "binary", "unstaged", true)
                 .unwrap()
                 .binary
         );
         f.write("added", "  new\tfile\n");
         assert!(
-            read_diff_with_whitespace(&f.0, "added", "unstaged", true)
+            read_diff_with(&f.0, "added", "unstaged", true)
                 .unwrap()
                 .patch
                 .contains("+  new\tfile")
         );
         fs::remove_file(f.0.join("renamed")).unwrap();
         assert!(
-            read_diff_with_whitespace(&f.0, "renamed", "unstaged", true)
+            read_diff_with(&f.0, "renamed", "unstaged", true)
                 .unwrap()
                 .patch
                 .contains("-real change")
@@ -455,6 +466,37 @@ mod tests {
             assert!(read_diff(&f.0, path, "unstaged").is_err());
         }
         assert!(read_diff(&f.0, "dual", "wrong").is_err());
+    }
+
+    #[test]
+    fn ignoring_whitespace_hides_space_only_changes_but_keeps_real_ones() {
+        let f = Fixture::new();
+        f.write("spaces", "a b\nkeep\n");
+        f.write("mixed", "one\ntwo\n");
+        f.commit();
+        f.write("spaces", "a    b\n\tkeep  \n");
+        f.write("mixed", "  one\nchanged\n");
+        f.write("new", "  added\n");
+        let exact = f.diff("spaces", "unstaged");
+        assert!(exact.patch.contains("+a    b") && exact.message.is_none());
+        let spaces = read_diff_with(&f.0, "spaces", "unstaged", true).unwrap();
+        assert!(!spaces.patch.contains("@@"));
+        assert_eq!(
+            spaces.message.as_deref(),
+            Some("Nessuna differenza ignorando gli spazi.")
+        );
+        let mixed = read_diff_with(&f.0, "mixed", "unstaged", true).unwrap();
+        assert!(mixed.patch.contains("+changed") && !mixed.patch.contains("+  one"));
+        assert!(mixed.message.is_none());
+        assert!(
+            read_diff_with(&f.0, "new", "unstaged", true)
+                .unwrap()
+                .patch
+                .contains("+  added")
+        );
+        f.run(&["add", "spaces"]);
+        let staged = read_diff_with(&f.0, "spaces", "staged", true).unwrap();
+        assert!(staged.message.is_some());
     }
 
     #[test]

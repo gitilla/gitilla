@@ -130,10 +130,10 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
 
 #[cfg(test)]
 pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result<FileDiff, String> {
-    read_commit_diff_with_whitespace(path, commit_id, file_path, false)
+    read_commit_diff_with(path, commit_id, file_path, false)
 }
 
-pub fn read_commit_diff_with_whitespace(
+pub fn read_commit_diff_with(
     path: &Path,
     commit_id: &str,
     file_path: &str,
@@ -208,7 +208,10 @@ pub fn read_commit_diff_with_whitespace(
         patch: String::new(),
         message: None,
     };
-    Ok(finish_diff(result, bytes, truncated))
+    Ok(crate::diff::whitespace_notice(
+        finish_diff(result, bytes, truncated),
+        ignore_whitespace,
+    ))
 }
 
 #[cfg(test)]
@@ -306,6 +309,12 @@ mod tests {
         assert_eq!(renamed.original_path.as_deref(), Some("old è\nname"));
         let diff = read_commit_diff(&f.0, &next, "new è\nname").unwrap();
         assert!(diff.patch.contains("+extra historical"));
+        assert!(
+            read_commit_diff_with(&f.0, &next, "new è\nname", true)
+                .unwrap()
+                .patch
+                .contains("+extra historical")
+        );
         assert!(!diff.patch.contains("working content"));
         assert_eq!(diff.group, "commit");
         assert!(read_commit_diff(&f.0, &next, "binary").unwrap().binary);

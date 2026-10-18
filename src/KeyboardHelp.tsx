@@ -17,7 +17,7 @@ export default function KeyboardHelp() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, []);
-  return <><button ref={trigger} className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("Scorciatoie da tastiera")} title={t("Scorciatoie da tastiera (?)")}><Icon name="keyboard" size={20} /></button><dialog className="keyboard-help" ref={dialog} aria-labelledby={titleId}><header><h2 id={titleId}>{t("Scorciatoie da tastiera")}</h2><form method="dialog"><button aria-label={t("Chiudi scorciatoie")}>×</button></form></header><p>{t("I comandi si applicano al pannello attivo. Nei campi di testo puoi scrivere normalmente.")}</p><dl>
+  return <><button ref={trigger} className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("Scorciatoie da tastiera")} title={t("Scorciatoie da tastiera (?)")}><Icon name="keyboard" size={20} /></button><dialog className="keyboard-help" ref={dialog} aria-labelledby={titleId}><header><h2 id={titleId}>{t("Scorciatoie da tastiera")}</h2><form method="dialog"><button aria-label={t("Chiudi scorciatoie")} title={t("Chiudi scorciatoie")}><Icon name="x" size={14} /></button></form></header><p>{t("I comandi si applicano al pannello attivo. Nei campi di testo puoi scrivere normalmente.")}</p><dl>
     <div><dt>{t("↑ / ↓ oppure K / J")}</dt><dd>{t("File o commit precedente / successivo")}</dd></div>
     <div><dt>⌘ / Ctrl + F</dt><dd>{t("Cerca commit")}</dd></div>
     <div><dt>Ctrl + Tab / Ctrl + Shift + Tab</dt><dd>{t("Repository successivo / precedente")}</dd></div>
@@ -36,6 +36,7 @@ export default function KeyboardHelp() {
     <div><dt>{t("⌘ / Ctrl + Invio")}</dt><dd>{t("Crea un commit con i file in stage")}</dd></div>
     <div><dt>⌘ / Ctrl + Shift + M</dt><dd>{t("Vai al riepilogo del commit")}</dd></div>
     <div><dt>{t("Tab / Shift + Tab · Invio / Spazio")}</dt><dd>{t("Sposta il focus · attiva il controllo")}</dd></div>
+    <div><dt>Ctrl + `</dt><dd>{t("Mostra / nascondi terminale")}</dd></div>
     <div><dt>⌘ / Ctrl + P</dt><dd>{t("Apri la palette dei comandi")}</dd></div>
     <div><dt>?</dt><dd>{t("Mostra questa guida")}</dd></div>
   </dl><p>{t("Stage e unstage modificano l’indice Git. I conflitti richiedono una risoluzione esplicita e vengono esclusi.")}</p></dialog></>;

@@ -1,8 +1,8 @@
-.conflict-dialog { width: min(1240px, calc(100vw - 32px)); height: min(900px, calc(100dvh - 32px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel); color: var(--text); overflow: auto; }
+.conflict-dialog { width: min(1240px, calc(100vw - 32px)); height: min(900px, calc(100dvh - 32px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); overflow: auto; }
 .conflict-dialog[open] { display: flex; flex-direction: column; }
-.conflict-dialog::backdrop { background: #080c16bb; }
+.conflict-dialog::backdrop { background: var(--backdrop); }
 .conflict-dialog > header, .conflict-dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--chrome); flex-shrink: 0; }
-.conflict-dialog h2 { margin: 0 0 4px; font-size: 16px; }
+.conflict-dialog h2 { margin: 0 0 4px; font-size: 13px; }
 .conflict-dialog header code { display: block; max-width: 75vw; overflow-wrap: anywhere; font-size: 12px; }
 .conflict-dialog button { padding: 7px 10px; font-size: 12px; }
 .conflict-dialog > .error { flex-shrink: 0; margin: 8px 16px; max-height: 130px; overflow: auto; }
@@ -11,19 +11,19 @@
 .conflict-whole button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
 .conflict-inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--border); flex: 1 1 45%; min-height: 140px; overflow: auto; margin: 0 16px; border: 1px solid var(--border); }
 .conflict-side { background: var(--bg); padding: 8px; min-width: 0; }
-.conflict-side h3 { margin: 0 0 8px; font-size: 12px; color: var(--blue); }
-.conflict-side.theirs h3 { color: var(--yellow); }
-.conflict-side pre, .conflict-line code { font: 12px/1.6 "JetBrains Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.conflict-side h3 { margin: 0 0 8px; font-size: 12px; color: var(--text); }
+.conflict-side.theirs h3 { color: var(--text); }
+.conflict-side pre, .conflict-line code { font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .conflict-context { color: var(--muted); }
 .conflict-block { padding: 6px; margin: 4px 0; border: 1px solid var(--accent-border); background: var(--selected); min-width: 0; }
-.conflict-block legend { font-size: 10px; color: var(--muted); }
+.conflict-block legend { font-size: 11px; color: var(--muted); }
 .conflict-side.theirs .conflict-block { background: var(--yellow-bg); border-color: var(--border); }
 .conflict-line { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0; padding: 3px; cursor: pointer; }
 .conflict-line input { flex: 0 0 auto; width: 14px; min-width: 14px; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
 .conflict-omit { margin-top: 6px; opacity: .8; }
 .conflict-output { display: flex; flex-direction: column; min-height: 130px; flex: 1 1 35%; padding: 10px 16px 0; }
 .conflict-output label { font-size: 12px; font-weight: 600; margin: 0 0 6px; }
-.conflict-output textarea { flex: 1; min-height: 100px; resize: vertical; width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 8px; font: 12px/1.6 "JetBrains Mono", monospace; tab-size: 4; }
+.conflict-output textarea { flex: 1; min-height: 100px; resize: vertical; width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 8px; font: 12px/1.6 var(--mono); tab-size: 4; }
 .conflict-close { padding: 24px; line-height: 1.6; }
 .conflict-close button { margin-right: 10px; }
 @media(max-width:650px) { .conflict-dialog { width: calc(100vw - 12px); height: calc(100dvh - 12px); } .conflict-inputs { grid-template-columns: 1fr; min-height: 180px; } .conflict-whole { grid-template-columns: 1fr; } }

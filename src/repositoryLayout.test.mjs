@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readRepositoryLayout, defaultRepositoryLayout } from './repositoryLayout.ts';
 
 test('layout restores panel sizes, views and open sections through a storage round trip', () => {
-  const saved = { ...defaultRepositoryLayout, historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, split: 64, sidebarOpen: false, tree: true, descending: true, authorPhotos: false, diffMode: 'inline', sections: { 'refs:local': false, 'files:staged': false, 'folders:unstaged/src': true } };
+  const saved = { ...defaultRepositoryLayout, fileHistorySize: 38, terminalSize: 55, historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, split: 64, sidebarOpen: false, tree: true, descending: true, authorPhotos: false, diffMode: 'inline', sections: { 'refs:local': false, 'files:staged': false, 'folders:unstaged/src': true } };
   assert.deepEqual(readRepositoryLayout(JSON.stringify(saved)), saved);
   assert.deepEqual(readRepositoryLayout(null), defaultRepositoryLayout);
 });
@@ -16,4 +16,17 @@ test('invalid layout values are bounded and older sidebar preferences migrate wi
   assert.equal(readRepositoryLayout(null, 'hidden').sidebarOpen, false);
   assert.equal(readRepositoryLayout(null, null, false).sidebarOpen, false);
   assert.equal(readRepositoryLayout('{"sidebarOpen":true}', 'hidden').sidebarOpen, true);
+});
+
+test('terminal height restores safely and stays within usable panel bounds', () => {
+  assert.equal(readRepositoryLayout('{"terminalSize":95}').terminalSize, 80);
+  assert.equal(readRepositoryLayout('{"terminalSize":-1}').terminalSize, 20);
+  assert.equal(readRepositoryLayout('{"terminalSize":"bad"}').terminalSize, 35);
+});
+
+
+test('file history width restores safely within usable panel bounds', () => {
+  assert.equal(readRepositoryLayout('{"fileHistorySize":95}').fileHistorySize, 45);
+  assert.equal(readRepositoryLayout('{"fileHistorySize":-1}').fileHistorySize, 20);
+  assert.equal(readRepositoryLayout('{"fileHistorySize":"bad"}').fileHistorySize, 30);
 });

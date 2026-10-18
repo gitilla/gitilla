@@ -73,7 +73,7 @@ test('commit panel becomes a menu entry only when the layout preference asks for
 
 test('pull menu exposes localized actions and distinct default controls', async () => {
   const { PullMenu, readPullMode, pullModes } = await server.ssrLoadModule('/src/PullButton.tsx');
-  assert.deepEqual(pullModes.map(mode => mode.id), ['merge', 'ff-only', 'rebase']);
+  assert.deepEqual(pullModes.map(mode => mode.id), ['fetch-all', 'merge', 'ff-only', 'rebase']);
   for (const mode of pullModes) assert.equal(readPullMode(mode.id), mode.id);
   for (const value of [null, '', 'invalid', 'fetch']) assert.equal(readPullMode(value), 'merge');
   const actions = [], defaults = [];
@@ -83,11 +83,16 @@ test('pull menu exposes localized actions and distinct default controls', async 
   assert.match(html, /Pull \(solo fast-forward\)/);
   assert.match(html, /Pull \(rebase\)/);
   assert.match(html, /Imposta Pull \(solo fast-forward\) come predefinito \(attuale\)/);
-  assert.match(html, /disabled="" title="In sviluppo · GK-083"/);
-  assert.equal((html.match(/class="pull-default"/g) ?? []).length, 3);
+  assert.match(html, /Fetch di tutti i remote/);
+  assert.doesNotMatch(html, /disabled=""/);
+  assert.equal((html.match(/class="pull-default"/g) ?? []).length, 4);
   assert.equal((html.match(/class="pull-default-dot checked"/g) ?? []).length, 1);
   const disabled = renderToStaticMarkup(createElement(PullMenu, { ...props, disabled: true }));
-  assert.equal((disabled.match(/disabled=""/g) ?? []).length, 7);
+  assert.equal((disabled.match(/disabled=""/g) ?? []).length, 8);
+  // Without a pullable branch only Fetch All stays usable.
+  const detached = renderToStaticMarkup(createElement(PullMenu, { ...props, pullDisabled: true }));
+  assert.equal((detached.match(/disabled=""/g) ?? []).length, 6);
+  assert.match(detached, /role="menuitem" title="Aggiorna i branch remoti[^"]*"><span>Fetch di tutti i remote/);
 });
 
 test('direct push requires a configured destination on the selected remote', async () => {
@@ -392,6 +397,8 @@ test('diff navigation exposes hunk count, boundary controls and the Hunk view', 
   }
   const html = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
   assert.match(html, /aria-pressed="true" title="Vista per hunk">Hunk/);
+  // Whitespace stays visible unless the user opts in.
+  assert.match(html, /class="diff-whitespace"[^>]*aria-pressed="false"[^>]*disabled=""[^>]*>Ignora spazi/);
   assert.match(html, /aria-label="Diff per hunk"/);
 });
 
@@ -431,6 +438,8 @@ test('hunk actions offer Stage and Discard for unstaged changes and Unstage for 
   assert.doesNotMatch(staged, /Discard Hunk/);
   const blocked = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, onAction() {} }));
   assert.equal((blocked.match(/disabled=""/g) ?? []).length, 2);
+  const whitespace = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, disabledReason: 'Disattiva «Ignora spazi» per agire sui singoli blocchi', onAction() {} }));
+  assert.equal((whitespace.match(/title="Disattiva «Ignora spazi»/g) ?? []).length, 2);
 });
 
 test('repository sidebar restores visibility and keeps a labelled reopen control', async () => {
@@ -509,10 +518,12 @@ test('revert preview identifies the commit and requires explicit mainline choice
   assert.match(html, /class="primary">Revert commit/);
   assert.doesNotMatch(html, /<select/);
   const merge = render({ ...props, request: { ...request, commits: [{ ...request.commits[0], parents: ['b'.repeat(40), 'c'.repeat(40)] }] } });
-  assert.match(merge, /<select required=""/);
-  assert.match(merge, /value="" selected="">Scegli un genitore/);
-  assert.match(merge, /Genitore 1 · bbbbbbb/);
-  assert.match(merge, /Genitore 2 · ccccccc/);
+  assert.doesNotMatch(merge, /<select/);
+  assert.match(merge, /role="radiogroup" aria-label="Genitore di riferimento del merge"/);
+  assert.equal((merge.match(/type="radio"/g) ?? []).length, 2);
+  assert.doesNotMatch(merge, /checked=""/);
+  assert.match(merge, /Genitore 1 · <code>bbbbbbb/);
+  assert.match(merge, /Genitore 2 · <code>ccccccc/);
   assert.match(merge, /class="primary" disabled="">Revert commit/);
   assert.match(render(props, 'en'), /A new commit will undo/);
   const progress = renderToStaticMarkup(createElement(CommitOperationProgress, { state: { kind: 'revert', active: true, conflicts: 1, detail: '' }, busy: false, onAction() {}, onWorktree() {} }));
@@ -680,11 +691,11 @@ test('merge symbols identify two-parent and octopus commits while multi-parent s
   };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: 'merge', onSelect() {}, onCreateBranch() {} }));
   assert.equal((html.match(/class="graph-merge-node"/g) ?? []).length, 2);
-  assert.equal((html.match(/#git-merge"/g) ?? []).length, 0);
+  assert.equal((html.match(/#git-merge"/g) ?? []).length, 2);
   assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
   assert.match(html, /<circle[^>]*r="6"[^>]*stroke-dasharray="3 2"/);
-  assert.equal((html.match(/<circle[^>]*r="3.5"/g) ?? []).length, 2);
-  assert.equal((html.match(/<path[^>]*stroke-width="1.5" fill="none"/g) ?? []).length, 8);
+  assert.equal((html.match(/class="graph-merge-node"[\s\S]*?<circle r="7"/g) ?? []).length, 2);
+
 });
 
 test('column order restores valid preferences and reorders without losing hidden columns', async () => {
@@ -921,12 +932,14 @@ test('author photos replace commit nodes while preserving HEAD, stash and workin
     ], refs: [{ kind: 'local', name: 'main', target: 'merge', current: true }, { kind: 'stash', name: 'stash@{0}', target: 'stash', current: false }],
     wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false,
   };
-  const props = { history, selected: 'merge', onSelect() {}, avatars: true, authorAvatars: { 'ada@example.com': 'https://avatars.githubusercontent.com/u/123?s=48' } };
+  const props = { history, selected: 'merge', onSelect() {}, avatars: true, authorAvatars: { 'ada@example.com': 'https://avatars.githubusercontent.com/u/123?s=48', 'grace@example.com': 'https://avatars.githubusercontent.com/u/456?s=48' } };
   const html = renderToStaticMarkup(createElement(CommitGraph, props));
-  assert.equal((html.match(/class="graph-avatar-node"/g) ?? []).length, 2);
-  assert.match(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/123\?s=48"/);
+  assert.equal((html.match(/class="graph-avatar-node"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/123\?s=48"/);
+  assert.match(html, /class="graph-merge-node"/);
+  assert.match(html, /#git-merge"/);
   assert.match(html, /clip-path="url\(#avatar-/);
-  assert.match(html, />GH<\/text>/);
+  assert.match(html, /<image href="https:\/\/avatars.githubusercontent.com\/u\/456\?s=48"/);
   assert.match(html, /class="graph-head-ring"/);
   assert.match(html, /class="graph-stash-node"/);
   assert.match(html, /r="6"[^>]*stroke-dasharray="3 2"/);
@@ -957,6 +970,59 @@ test('commit description starts collapsed and restores the repository disclosure
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else delete globalThis.localStorage;
   }
+});
+
+test('terminal action is available from repository navigation without a WIP placeholder', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, {
+    repositoryPath: '/example/project', repositoryName: 'project', initialBranch: 'main', gitDir: '/example/project/.git', bare: false,
+    refreshRevision: 0, onRefresh() {}, onOpen() {},
+  }));
+  assert.match(html, /aria-label="Mostra terminale"/);
+  assert.doesNotMatch(html, /class="wip-control[^>]*aria-label="(?:Open terminal|Mostra terminale)"/);
+});
+
+test('catalog terminal cards are done and completion counter matches every card', () => {
+  const html = readFileSync(new URL('../reference-funzionalita.html', import.meta.url), 'utf8');
+  const cards = html.match(/<article\b[\s\S]*?<\/article>/g);
+  for (const id of ['232', '233', '234', '242']) assert.match(cards.find(card => card.includes('GK-' + id + ' ·')), /data-status="done"/);
+  const done = cards.filter(card => card.includes('data-status="done"')).length;
+  assert.ok(html.includes('id="completion-count">' + done + '/' + cards.length + '</strong>'));
+});
+
+test('new unavailable tool commands stay visible with a reason and confirmation uses native dialog semantics', async () => {
+  const { default: CommandPalette } = await server.ssrLoadModule('/src/CommandPalette.tsx');
+  const palette = renderToStaticMarkup(createElement(CommandPalette, { commands: [{ id: 'terminal:close', label: 'Termina terminale', disabled: true, disabledReason: 'Nessun terminale aperto.', run() {} }], context: { repository: 'project', branch: 'main', color: 'var(--lane-0)' } }));
+  assert.match(palette, /aria-disabled="true" title="Nessun terminale aperto\."/);
+  const { default: ConfirmDialog } = await server.ssrLoadModule('/src/ConfirmDialog.tsx');
+  const html = renderToStaticMarkup(createElement(ConfirmDialog, { title: 'Termina', description: 'Output perso.', confirm: 'Termina', busy: false, onConfirm() {}, onClose() {} }));
+  assert.match(html, /<dialog[^>]*aria-labelledby=/);
+  assert.match(html, /aria-describedby=/);
+  assert.match(html, /class="terminal-danger"/);
+});
+
+test('native window close can complete after cancellation and requires the destroy capability', async () => {
+  const before = globalThis.window;
+  globalThis.window = { crypto: globalThis.crypto };
+  const { mockIPC, mockWindows, clearMocks } = await server.ssrLoadModule('@tauri-apps/api/mocks');
+  const { getCurrentWindow } = await server.ssrLoadModule('@tauri-apps/api/window');
+  const { emit } = await server.ssrLoadModule('@tauri-apps/api/event');
+  let destroyed = 0, cancel = true;
+  try {
+    mockWindows('main');
+    mockIPC((command) => { if (command === 'plugin:window|destroy') destroyed++; }, { shouldMockEvents: true });
+    const stop = await getCurrentWindow().onCloseRequested(event => { if (cancel) event.preventDefault(); });
+    await emit('tauri://close-requested');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(destroyed, 0);
+    cancel = false;
+    await emit('tauri://close-requested');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(destroyed, 1);
+    stop();
+    const capabilities = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8'));
+    assert.ok(capabilities.permissions.includes('core:window:allow-destroy'));
+  } finally { clearMocks(); if (before === undefined) delete globalThis.window; else globalThis.window = before; }
 });
 
 test('file history entries and blame expose revision context and escaped commit links in both languages', async () => {
@@ -1000,4 +1066,94 @@ test('whitespace toggle exposes its state and localized read-only explanation in
     assert.match(render(false, undefined, { externalBusy: true }), /class="diff-whitespace"[^>]*disabled=""/);
     assert.match(render(false, undefined, { selection: null }), /class="diff-whitespace"[^>]*disabled=""/);
   }
+});
+test('graph branch labels expose checkout without making Git tags or HEAD aliases actionable', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Main', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Feature', author: 'Test', timestamp: 1780000001 }], refs: [
+    { kind: 'local', name: 'main', target: 'a'.repeat(40), current: false },
+    { kind: 'local', name: 'feature', target: 'b'.repeat(40), current: true },
+    { kind: 'tag', name: 'v1', target: 'a'.repeat(40), current: false },
+    { kind: 'remote', name: 'origin/HEAD', target: 'a'.repeat(40), current: false },
+  ], wip: null, hasMore: false };
+  const render = (branchDisabled) => renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onCheckoutRef() {}, onMerge() {}, branchDisabled }));
+  const badges = render(false).match(/<span\b[^>]*class="ref-badge[^>]*>/g);
+  const main = badges.find(badge => badge.includes('title="Branch: main'));
+  assert.match(main, /role="button"/); assert.match(main, /tabindex="0"/); assert.match(main, /aria-disabled="false"/);
+  assert.match(main, /ref-draggable/);
+  assert.match(badges.find(badge => badge.includes('title="Branch: feature')), /aria-disabled="true"/);
+  for (const badge of badges.filter(badge => badge.includes('ref-tag') || badge.includes('origin/HEAD'))) assert.doesNotMatch(badge, /role="button"/);
+  const busy = render(true).match(/<span\b[^>]*class="ref-badge[^>]*>/g).find(badge => badge.includes('title="Branch: main'));
+  assert.match(busy, /aria-disabled="true"/); assert.doesNotMatch(busy, /tabindex="0"/);
+});
+
+
+test('disabled legacy commands remain visible and explained in both languages', async () => {
+  const { default: CommandPalette } = await server.ssrLoadModule('/src/CommandPalette.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CommandPalette, { active: true, commands: [{ id: 'locked', label: 'Unavailable action', disabled: true, run() {} }] })));
+    assert.match(html, /role="option" aria-disabled="true"/);
+    assert.match(html, /Unavailable action/);
+    assert.match(html, language === 'it' ? /title="Comando non disponibile nello stato attuale del repository\."/ : /title="Command unavailable in the current repository state\."/);
+  }
+});
+
+test('merge picker keeps local and remote references distinct, searchable and escaped', async () => {
+  const { MergeDialog } = await server.ssrLoadModule('/src/CommitOperationControls.tsx');
+  const html = renderToStaticMarkup(createElement(MergeDialog, { request: { kind: 'merge', branch: 'main', head: 'a'.repeat(40), commits: [], sources: [{ ref: 'refs/heads/feature', name: 'feature<&>', remote: false }, { ref: 'refs/remotes/origin/feature', name: 'origin/feature', remote: true }] }, busy: false, error: '', onClose() {}, onSubmit() {} }));
+  assert.doesNotMatch(html, /<select/);
+  assert.match(html, /role="combobox" aria-label="Branch da unire"/);
+  assert.match(html, /role="listbox"/);
+  assert.match(html, /role="group" aria-label="Locali"/);
+  assert.match(html, /role="group" aria-label="Remoti"/);
+  assert.match(html, /feature&lt;&amp;&gt;/);
+  assert.equal((html.match(/role="option" aria-selected="true"/g) ?? []).length, 1);
+});
+
+
+test('dialog backdrops preserve inside drags and respect cancellation guards', async () => {
+  const beforeDocument = globalThis.document, beforeDialog = globalThis.HTMLDialogElement;
+  const handlers = {};
+  class Dialog {
+    open = true;
+    blocked = false;
+    getBoundingClientRect() { return { left: 10, right: 100, top: 10, bottom: 100 }; }
+    dispatchEvent(event) { assert.equal(event.type, 'cancel'); return !this.blocked; }
+    close() { this.open = false; }
+  }
+  try {
+    globalThis.document = { addEventListener(name, handler) { handlers[name] = handler; } };
+    globalThis.HTMLDialogElement = Dialog;
+    await server.ssrLoadModule('/src/dialogBackdrop.ts');
+    const dialog = new Dialog();
+    const inside = { target: dialog, clientX: 50, clientY: 50 };
+    const outside = { target: dialog, clientX: 200, clientY: 200 };
+    handlers.mousedown(inside); handlers.click(outside);
+    assert.equal(dialog.open, true, 'drag beginning on dialog padding must stay open');
+    handlers.mousedown(outside); handlers.click(inside);
+    assert.equal(dialog.open, true, 'drag ending inside must stay open');
+    dialog.blocked = true;
+    handlers.mousedown(outside); handlers.click(outside);
+    assert.equal(dialog.open, true, 'busy dialog cancellation guard must win');
+    dialog.blocked = false;
+    handlers.mousedown(outside); handlers.click(outside);
+    assert.equal(dialog.open, false, 'ordinary backdrop click must close');
+  } finally {
+    if (beforeDocument === undefined) delete globalThis.document; else globalThis.document = beforeDocument;
+    if (beforeDialog === undefined) delete globalThis.HTMLDialogElement; else globalThis.HTMLDialogElement = beforeDialog;
+  }
+});
+
+test('invalid saved graph aids keep defaults while explicit false stays disabled', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const id = 'a'.repeat(40);
+  const history = { commits: [{ id, parents: [], subject: 'Test', author: 'Test', timestamp: 1780000000 }], refs: [{ kind: 'local', name: 'main', target: id, current: true }, { kind: 'remote', name: 'origin/main', target: id, current: false }], wip: null, hasMore: false };
+  try {
+    for (const [saved, fused] of [['{"hover":0,"fuseRemotes":null,"refLinks":"false"}', true], ['null', true], ['[]', true], ['{"fuseRemotes":false}', false]]) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.graphAids' ? saved : null; } } });
+      const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {} }));
+      assert.equal(html.includes('class="ref-synced"'), fused, saved);
+    }
+  } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; }
 });

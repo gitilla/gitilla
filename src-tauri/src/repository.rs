@@ -32,7 +32,7 @@ pub(crate) fn git_command(path: &Path) -> Command {
 }
 
 pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
-    git_command(path).args(args).output().map_err(|error| {
+    crate::activity::output(path, git_command(path).args(args)).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             "Git non è disponibile. Installa Git e riavvia Gitilla.".into()
         } else {

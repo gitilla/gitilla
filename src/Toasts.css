@@ -2,7 +2,7 @@
 .toast-list { display: flex; flex-direction: column; gap: 8px; }
 .toast-list:empty { display: none; }
 .toast-stack > :not(.toast-list) { position: static; pointer-events: auto; }
-.toast { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; color: var(--text); background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); font-size: 12px; overflow-wrap: anywhere; pointer-events: auto; animation: toast-in 180ms ease-out; }
+.toast { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; color: var(--text); background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); font-size: 12px; overflow-wrap: anywhere; pointer-events: auto; animation: toast-in var(--motion-fast) var(--motion-ease); }
 .toast > .icon { flex: none; color: var(--green); }
 .toast-error > .icon { color: var(--red); }
 .toast > span { flex: 1; min-width: 0; }

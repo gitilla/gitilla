@@ -1,0 +1,177 @@
+# Gitilla design guidelines
+
+Rules for anyone (human or agent) changing Gitilla's interface. They come from the owner's decisions during the October 2026 redesign and match the code as of commit `8084601`. When a rule and the code disagree, follow the code that exists and flag the mismatch; don't silently "fix" either.
+
+## 1. Principles
+
+1. **The commit graph comes first.** Gitilla is read mostly through the graph. Any change that costs graph clarity (lanes, colors, labels, row height, horizontal space) needs a strong reason.
+2. **Behave like VS Code.** When in doubt about a pattern (command palette, activity bar with switchable side views, context menus, settings layout, shortcuts), do what VS Code does. Users already know it.
+3. **Native, quiet, graphite.** The app should feel like a macOS tool, not a web page: system font, neutral greys, color only where it means something.
+4. **Anything that might be unwelcome is a setting.** If a new behavior could annoy someone, ship it behind a toggle (see §8). Things that are the foundation of readability stay fixed.
+5. **Minimal changes.** Reuse existing components, tokens and helpers. Smallest diff that fully solves the task. No new dependency for a few lines. Don't refactor neighbors.
+6. **Show, don't hide.** Unavailable actions stay visible and disabled, with a tooltip saying why.
+
+## 2. Color
+
+### Tokens
+All colors are CSS custom properties. Never hard-code a hex value in a component stylesheet.
+
+- Base tokens per theme are set from `src/themes.ts`: `--bg`, `--panel`, `--raised`, `--border`, `--text`, `--muted`, `--accent`, `--purple`, `--blue`, `--red`, `--green`, `--yellow`, `--cyan`, `--orange`, plus `--on-accent`.
+- Derived tokens live in `src/themes.css` and are computed with `color-mix`: `--chrome`, `--selected`, `--hover`, `--accent-hover`, `--accent-border`, `--red-bg`, `--red-border`, `--green-bg`, `--yellow-bg`, `--purple-bg`, `--blue-bg`, `--danger`, `--divider` (in `App.css`). If you need a new tint, add one derived token there; don't mix colors inline.
+- A new theme only adds an entry to `themes` in `themes.ts`. Every derived token must keep working from the base ones. The theme test checks text contrast ≥ 4.5:1; keep it passing.
+
+### The Gitilla theme
+- Graphite neutrals (`#1c1c1e` / `#232325` / `#2c2c2f`), no blue-black, no mint.
+- `--accent` follows the macOS system accent (`systemAccent: true` → `-apple-system-control-accent`, then `AccentColor`), with `#0a84ff` as fallback. Never assume the accent is blue.
+- "Automatic" theme follows the OS: Gitilla in dark mode, GitHub Light in light mode.
+
+### Where color is allowed
+Color must carry meaning. Allowed uses:
+
+| Meaning | Token |
+|---|---|
+| Selection, focus ring, primary button, active tab marker, caret | `--accent` (and `--selected`, `--accent-border`) |
+| Branch identity in the graph and its labels | `--lane-*` |
+| Added / ahead / success | `--green` |
+| Removed / destructive / error | `--red`, `--danger`, `--red-bg`, `--red-border` |
+| Warning / diverged / over-length | `--yellow` |
+| Pull/Push side with pending commits | `--accent` (blue by default), yellow when diverged |
+
+Everything else is neutral (`--text`, `--muted`, `--border`). No tinted pills for every state, no decorative gradients, no colored section headers.
+
+## 3. Commit graph
+
+These are fixed rules, not settings:
+
+- **HEAD's branch is always in the first lane** (leftmost). `layoutGraph` must not let a newer branch push it to lane 2.
+- **Branch color comes from the branch name** (`branchColorIndex` in `src/graph.ts`): `main`/`master`/`trunk` get `--lane-0`, other names hash into `--lane-1…6`. A branch keeps its color across reloads, filters and panels. Never assign colors by discovery order.
+- **Unnamed strands are grey** (`--lane-muted`): merged history with no ref on it.
+- In the Gitilla theme the lane palette is separate from the accent (`--lane-0` amber, then teal, violet, coral, olive, sky, pink) so selection never looks like a branch.
+- **Branch labels take their lane's color**; only the current branch's label is filled, others are outlined.
+- **Narrow lanes**: 16 px without avatars, 28 px with author photos. Row height 30 px, 26 px compact.
+- **Merge commits always show the `git-merge` glyph** on a filled lane-colored node, also when author photos are on, so merges are easy to spot.
+- **Automatic merges are quiet** (smaller/dimmer merge nodes) and **off-screen branch tips** are listed at the top of the graph with their name (or tag, or short SHA if unnamed). Both always on.
+- The **Branch / Tag column stays**. Labels are connected to their node with a short line in the lane color, inside that column.
+- The graph is virtualized (only visible rows ±20 are rendered). Any new per-row feature must work with spacer rows and must not measure off-screen rows.
+
+Optional graph aids live in the **right-click menu on the graph header** (native Tauri `Menu`), all on by default and persisted: time separators (`gitilla.graphTimeSeparators`), hover-highlight of a branch, label-to-node links, merged local+remote labels (`gitilla.graphAids`), author photos in nodes. New graph toggles go in that same menu, not in Settings.
+
+## 4. Typography
+
+- UI text: system font, `var(--sans)` (`-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui`). Don't add Inter or any web UI font.
+- Data: `var(--mono)` (JetBrains Mono, bundled at weight 400 only) for SHAs, branch and tag names, file paths, dates in the graph, the status bar, diffs and code.
+- Sizes: 12 px is the default UI size; 11 px for secondary/metadata; 13 px for primary content and inputs; larger sizes only for page headings in Settings and the start screen. Avoid new in-between sizes.
+- Weights: 400 and 600 (500 only where it already exists). Bold marks the active tab and headings, not random emphasis.
+- No uppercase "eyebrow" labels or marketing copy.
+
+## 5. Shape, elevation, motion
+
+- **Two radii**: `--radius-s` (4 px) for controls, rows, inputs, menus items, kbd; `--radius-l` (8 px) for dialogs, popovers and panels. `50%` only for avatars and dots. Don't introduce other values.
+- **One shadow**: `--shadow-pop` for anything that floats (dialogs, menus, palette, toasts). Inset box-shadows are fine for selection bars and dividers; no other drop shadows.
+- Borders are 1 px `--border` or `--divider`.
+- Motion: `--motion-fast` (140 ms) for hover/state, `--motion-panel` (200 ms) for panels, easing `--motion-ease`. Every animation must stop under `prefers-reduced-motion: reduce`.
+- Scrollbars are thin. Focus is always visible: `outline: 2px solid var(--accent)` with offset, via `:focus-visible` (never show hover-only affordances on mouse focus; use `:has(:focus-visible)` instead of `:focus-within` for those).
+
+## 6. Icons
+
+- Use the sprite: `<Icon name="…" size={…} />` from `WorkspaceControls.tsx`, backed by `src/assets/icons.svg`. Add new symbols to that sprite in the same stroke style (thin line, round caps). No emoji or Unicode glyphs (⌨ ▱ ⑂) as icons.
+- Stage/unstage in file lists: arrow down to stage, arrow up to unstage, shown on row hover and keyboard focus.
+- Icon-only buttons need `aria-label` and a tooltip.
+
+## 7. Layout and chrome
+
+- Default layout: activity bar on the left, repository panel, graph in the center, commit/changes panel on the right.
+- Optional "Commit panel as a menu entry" (Settings › Appearance): Repository and Commit become activity-bar entries sharing **one** side slot of the same width, one at a time, like Explorer/Search in VS Code. Clicking the active entry collapses it. Selecting Working directory never switches view by itself.
+- Window header: by default tabs and actions on a single row next to the macOS traffic lights (title bar hidden, the row drags the window). Setting "Tabs and actions on one row" off puts search, Pull/Push, Stash and avatar on a second row, with the search **centered on the window**.
+- Tabs must read as real tabs: icon, name, close button; the active one has a filled background, bold name and the branch switcher attached (`repo / branch ▾`). Inactive tabs are grey.
+- Pull and Push are one group with ahead/behind counts; only the side with work is colored. No upstream → "Publish branch".
+- The author is shown as an avatar only; name and email in tooltip and menu.
+- Don't repeat information already visible elsewhere (e.g. no "Current branch: main" in the graph header).
+- Panel widths are resizable and persisted per repository (`gitilla.layout:<path>`).
+
+## 8. Settings
+
+- Settings dialog sections: **General** (language only), **Appearance** (theme, compact graph, tabs on one row, commit panel as menu entry), **Editor and diff**, **Accounts**. Visual/layout preferences belong in Appearance.
+- Graph-only toggles go in the graph header context menu (§3), not in Settings.
+- Defaults keep the current look. A new opt-in behavior defaults to off unless the owner said otherwise; a new graph aid defaults to on.
+- Persist in `localStorage` under a `gitilla.*` key, always inside `try/catch`, and the UI must work when storage throws. App-wide panel options go in `gitilla.panelPreferences` (`src/panelPreferences.ts`); validate each field when reading.
+- If you change a default for existing users, rename the key rather than writing a migration.
+- Changes apply immediately, no restart.
+
+## 9. Interaction patterns
+
+### Popups and dialogs
+- Centered popups are native `<dialog>` opened with `showModal()`.
+- **Clicking outside closes them** (`src/dialogBackdrop.ts`, global): it fires `cancel` like Escape, so each dialog's `onCancel` guard still applies (busy operations, unsaved conflict choices). A drag that starts inside never closes it.
+- Esc closes, focus returns to the control that opened it.
+
+### Dialog style (`.git-dialog`, `src/RepositoryDialogs.css`)
+Reference: `BranchDialog.tsx` (Checkout / Create / Rename / Tag / Reset).
+- **Shell**: 440px wide, `--radius-l`, `--shadow-pop`, `::backdrop` `var(--backdrop)`, 16px padding. Same density as the rest of the app, not a web form.
+- **Header**: 26px glyph tile (`.dialog-glyph`, icon on `--raised`) + title 13px/600 + one muted 11px line of context (`Sei su main`, `Da feature/x`, `al commit a1b2c3d4`). Branch names in the header use their lane color (`--lane`).
+- **Sizes**: labels 11px muted, inputs 30px high at 13px, footer buttons 28px high at 12px. No 18px titles, no 11×20 buttons inside dialogs.
+- **Pick from a list, not a `<select>`**: references, branches and tags go in a filterable list (`.ref-picker`): search field with fuzzy highlight, groups (Locali / Remoti / Tag) with small uppercase headings, 28px rows with lane dot, mono name and a muted right-side detail (`corrente`, `crea locale`, `HEAD separato`). ↑↓ moves, Enter confirms, double-click confirms. A sensible row is preselected (e.g. not the current branch).
+- **Related operations are segments**, not a select: `.dialog-segments` with `aria-pressed` buttons (Checkout | Crea branch | Rinomina).
+- **Modes are radios with a one-line explanation** (`.reset-modes`), the risky one marked `.is-danger`.
+- **Notes by severity** (`.dialog-note`): neutral info on `--raised`, `.is-warning` yellow (e.g. detached HEAD), `.is-danger` red (data loss). One short sentence, with the info icon.
+- **Footer**: bar with top divider; optional keyboard hint on the left (`.dialog-hint`, `<kbd>`), Annulla then the primary action on the right. **The primary button names the action only** (`Checkout`, `Crea branch`, `Merge`), never a generic "OK"/"Conferma" and never the target: the target lives in the header or the fields (Angelo found names inside the button confusing).
+- **Danger**: when the chosen option loses data, the primary becomes red (`.dialog-danger`) with an explicit label (`Reset hard`) and a `.is-danger` note says what is lost and that it can't be undone.
+
+### Command palette (⌘P / Ctrl+P)
+- Every user-facing action should also be a palette command, registered in `RepositoryWorkspace.tsx` with `id`, `label`, `group`, `icon`, optional `shortcut`, `disabled`, `danger`.
+- Fuzzy matching with highlighted letters (`src/fuzzy.ts`); results ordered by usage count (`gitilla.commandUsage`), then base order.
+- `@` searches branches, `#` searches commits. The current repo / branch context is shown next to the input.
+- Groups with icons, shortcut shown on the right, list height grows with results up to the window.
+
+Branch labels in the graph switch branches on double-click; Enter/Space provide the keyboard equivalent. Single-click selection and merge dragging keep their existing behavior. Checkout uses the shared backend protections and is disabled during Git operations; the current branch is a no-op.
+
+### Context menus
+- Graph rows and graph header: native Tauri `Menu` (`showMenu` in `HistoryGraph.tsx`). File lists: the in-app `role="menu"` popover pattern (`file-stash-menu`) with keyboard support (Shift+F10, arrows, Esc).
+- **Merge choices (like reference):** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
+- Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).
+- **Unimplemented or unavailable items are shown disabled, never hidden**, with a tooltip/title explaining why (e.g. "Open on GitHub" without a GitHub remote, "Restore file" on a deleted file). Existing "WIP" buttons stay as they are.
+
+### Destructive actions
+- Red (`danger: true` in the palette, `--danger`/`--red` buttons), and always behind a confirmation dialog that says what will be lost and that it can't be undone (e.g. Discard all changes, hard reset, drop stash, restore file over local changes).
+- Disable them during conflicts, merges/rebases, running operations, or when there is nothing to act on.
+- The backend must refuse the destructive path without the explicit confirmation flag.
+
+### Text selection
+- The app is not selectable by default (`body { user-select: none }`), so Cmd/Ctrl+A or a stray drag never highlights the UI. Selection is re-enabled only for inputs, textareas, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable) and the terminal; ask Angelo before opening it up elsewhere.
+
+### Feedback
+- Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
+- Loading states use `Skeleton` rows, not spinners over the graph.
+- Commit message: length bar turns yellow past 50 chars, red past 72.
+
+## 10. Copy and i18n
+
+- Every visible string goes through `t()` from `src/i18n.tsx`. Keys are the Italian text; add the key to **both** `src/locales/it.json` and `src/locales/en.json` in the same change.
+- Tone: short, plain, sentence case, no exclamation marks, no marketing. Buttons say the action ("Discard all changes", "Restore file from this commit"), mirroring reference/VS Code wording where an equivalent exists.
+- Paths, Git output and repository content are never translated.
+- Dates in the graph are relative ("2 hours ago"), then absolute with the year only when it differs.
+
+## 11. Accessibility
+
+- Keyboard reachable everything; visible focus; `aria-label` on icon buttons; menus use `role="menu"`/`menuitem`; dialogs use `aria-labelledby`.
+- Don't rely on color alone: pair it with an icon, label, count or tooltip (ahead/behind numbers, "Coauthor" label, danger text).
+- Keep text contrast ≥ 4.5:1 in every theme.
+
+## 12. Before you hand off
+
+- `npx tsc --noEmit`, `npm test`, and for Rust changes `cargo test` in `src-tauri`.
+- For visual changes, attach a screenshot (the `tests/graph-preview.html` harness renders the graph with sample data).
+- Update or add tests when you change graph layout, colors, row sizes or parsing.
+- Don't commit unless asked. Commits never include `Co-Authored-By` or Claude/session attribution lines.
+- If you add a pattern not covered here, add it to this file in the same change.
+
+## 13. Repository tools and activity
+
+- Terminal and Activity Log share the bottom tools panel, with the existing horizontal resize handle and height saved per repository. Opening the Activity Log does not start a shell. Hiding either view preserves terminal sessions. Nothing opens automatically on startup.
+- Terminal colors and ANSI palette follow the selected theme, and the terminal font follows `--mono`. New/select/terminate/terminate-all/expand actions are available in the command palette. New unavailable actions include `disabledReason`, so they remain visible with an explanation.
+- Explicit terminal termination, closing a repository with live terminals, and closing its window require a confirmation describing interruption and lost output. The native termination command requires `confirmed`. Automatic cleanup after a confirmed close, failed initialization, or forced application shutdown still releases the processes.
+- The close-request listener cancels closure while confirmation is pending; after confirmation, close with `Window.destroy()`. Tauri’s listener also uses `destroy()` for an allowed ordinary close, so the main window capability must include `core:window:allow-destroy`.
+- Activity Log keeps the latest 500 app-started Git operations in memory for the current app session, separated by repository. It shows status, timing, hook outcomes from Git Trace2, and bounded stderr diagnostics. It does not record terminal keystrokes, stdin, Git configuration values, diffs, or argument lists. Temporary traces live in private temporary directories and are removed after the operation.
+- Hook data is refreshed only while the Activity Log is visible. Lack of Trace2 data is reported as unavailable, never as proof that no hook ran. The activity viewer does not change hooks or repository configuration.
+
+Unavailable palette commands stay visible. Use `disabledReason` for a specific explanation; the palette supplies a localized repository-state explanation for older commands without one.
