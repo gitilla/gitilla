@@ -85,9 +85,9 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
     finally { operation.current = false; onBusyChange(false); if (id === request.current) { setLoading(false); onRefresh(); } }
   }
 
-  return <div className="push-control">
+  return <div className={`push-control${info && !info.upstreamRemote ? " push-publish" : ""}`}>
     {!setupOpen && <>
-      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? t("Push verso {remote}/{branch}", { remote: destination.remote, branch: destination.branch }) : t("Scegli la destinazione del push")} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : "Push"}</span>{!pending && !!count && <span className="sync-count" aria-label={t("{count} commit da inviare", { count })}>{count}</span>}</button>
+      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label="Push" aria-busy={pending} title={destination ? t("Push verso {remote}/{branch}", { remote: destination.remote, branch: destination.branch }) : t("Scegli la destinazione del push")} disabled={loading || pending || busy} onClick={() => void start(false)}><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} /><span className="control-label">{pending ? "Push…" : info && !info.upstreamRemote ? t("Pubblica branch") : "Push"}</span>{!pending && count !== undefined && <span className="sync-count" aria-label={t("{count} commit da inviare", { count })}>{count}</span>}</button>
       <button type="button" className="icon-button push-options" aria-label={t("Destinazione push")} title={t("Scegli remote e branch")} disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls={`${pushId}-setup`} onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     </>}
     {pending && <span className="sr-only" role="status">{t("Push in corso…")}</span>}

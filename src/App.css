@@ -132,3 +132,17 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .recent-repository small { font-family: var(--mono); font-size: 11px; }
 .repository-tab > .icon { color: var(--muted); }
 .repository-heading, .success-dot { color: var(--text); }
+
+/* One header row: brand, tabs, then the active repository's actions. On macOS it sits beside the traffic lights. */
+.app-shell { grid-template-rows: 44px minmax(0, 1fr); }
+.app-header { height: 44px; gap: 4px; border-bottom: 1px solid var(--divider); }
+.mac-title-bar .app-header { padding-left: 78px; }
+.mac-title-bar .app-brand { width: 32px; }
+.header-toolbar-slot { display: flex; flex: 1; align-self: stretch; min-width: 0; }
+.repository-tabs { max-width: 50%; }
+.repository-tab-item { height: 30px; min-width: 0; }
+.repository-tab-item[data-active="true"] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--divider); }
+.repository-tab-item[data-active="true"] .repository-tab { color: var(--text); font-weight: 600; }
+.repository-tab-item[data-active="true"] .repository-tab > .icon { color: var(--accent); }
+.repository-tab-item:not([data-active="true"]):hover { background: var(--hover); }
+.repository-tab-item .repository-tab { color: var(--muted); padding-right: 4px; }

@@ -174,18 +174,20 @@ function App() {
   }, [desktop, showOpen]);
 
   const paletteCommands: Command[] = [
-    ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
-    ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("Passa a {name}", { name: tab.repository.name }), disabled: busy, run: () => activate(tab.repository.path) })),
+    ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
+    ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("Passa a {name}", { name: tab.repository.name }), group: t("Vai a"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
   ];
 
+  // On macOS the window has no title bar: tabs and actions share one row beside the traffic lights.
+  const macTitleBar = desktop && typeof navigator !== "undefined" && /Mac/.test(navigator.platform || navigator.userAgent);
   return (
-    <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
+    <div className={`app-shell ${repository ? "workspace-shell" : ""}${macTitleBar ? " mac-title-bar" : ""}`}>
       <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} />
-      <header className="app-header">
+      <header className="app-header" data-tauri-drag-region>
         <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
         {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong className="app-wordmark">gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
-        <div className="header-spacer" />
+        {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>
@@ -215,7 +217,7 @@ function App() {
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
+          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
         {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("Nessun repository aperto")}</h2><p>{t("Apri una cartella Git o clonane una da URL per vedere qui branch, commit e modifiche.")}</p></aside>}
       </main>

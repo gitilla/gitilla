@@ -1,30 +1,78 @@
 import { useI18n } from "./i18n";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { nextItemIndex } from "./keyboard";
+import { fuzzyMatch, type FuzzyMatch } from "./fuzzy";
+import { Icon } from "./WorkspaceControls";
 import "./CommandPalette.css";
 
-export type Command = { id: string; label: string; run: () => void; disabled?: boolean };
+export type Command = {
+  id: string; label: string; run: () => void; disabled?: boolean;
+  group?: string; icon?: string; shortcut?: string[]; danger?: boolean;
+  // Branches and commits are searched with @ and #; plain commands with > or no prefix.
+  kind?: "command" | "branch" | "commit"; detail?: string; color?: string; search?: string;
+};
+export type PaletteContext = { repository: string; branch: string; color?: string };
+type Mode = "" | ">" | "@" | "#";
+const modes: Mode[] = ["", ">", "@", "#"];
+export const paletteEvent = "gitilla:command-palette";
+export const modifierKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
 
-export default function CommandPalette({ active, commands }: { active: boolean; commands: Command[] }) {
+function highlight(text: string, marks: number[]) {
+  if (!marks.length) return text;
+  return [...text].map((char, index) => marks.includes(index) ? <mark key={index}>{char}</mark> : <Fragment key={index}>{char}</Fragment>);
+}
+
+export default function CommandPalette({ active, commands, context }: { active: boolean; commands: Command[]; context?: PaletteContext }) {
   const { t } = useI18n();
   const titleId = useId();
   const listId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [usage, setUsage] = useState<Record<string, number>>(() => {
     try { return JSON.parse(localStorage.getItem("gitilla.commandUsage") ?? "{}") ?? {}; } catch { return {}; }
   });
   useEffect(() => {
+    const open = (prefix = "") => { setQuery(prefix); setIndex(0); dialog.current?.showModal(); requestAnimationFrame(() => input.current?.focus()); };
     const keys = (event: KeyboardEvent) => {
       if (!active || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "p" || document.querySelector("dialog[open]")) return;
-      event.preventDefault(); event.stopPropagation();
-      setQuery(""); setIndex(0); dialog.current?.showModal();
+      event.preventDefault(); event.stopPropagation(); open();
     };
+    const request = (event: Event) => { if (active && !document.querySelector("dialog[open]")) open((event as CustomEvent<string | undefined>).detail ?? ""); };
     window.addEventListener("keydown", keys, true);
-    return () => window.removeEventListener("keydown", keys, true);
+    window.addEventListener(paletteEvent, request);
+    return () => { window.removeEventListener("keydown", keys, true); window.removeEventListener(paletteEvent, request); };
   }, [active]);
-  const matches = commands.filter((command) => !command.disabled && command.label.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0));
+
+  const mode = (modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
+  const text = query.slice(mode.length).trim();
+  const available = commands.filter((command) => !command.disabled);
+  const kindOf = (command: Command) => command.kind ?? "command";
+  const scored = (kind: Command["kind"]) => available.filter((command) => kindOf(command) === kind).flatMap((command) => {
+    const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) ? { score: 1, marks: [] } : null);
+    return match ? [{ command, match }] : [];
+  }).sort((a, b) => text ? b.match.score - a.match.score : 0);
+  type Section = { title: string; items: { command: Command; match: FuzzyMatch }[] };
+  const sections: Section[] = [];
+  if (mode === "@") sections.push({ title: t("Branch e tag"), items: scored("branch") });
+  else if (mode === "#") sections.push({ title: t("Commit"), items: scored("commit").slice(0, 50) });
+  else if (text) {
+    sections.push({ title: t("Comandi"), items: scored("command") });
+    if (!mode) sections.push({ title: t("Branch e tag"), items: scored("branch").slice(0, 6) }, { title: t("Commit"), items: scored("commit").slice(0, 6) });
+  } else {
+    // Without a query: most used commands first, then every command in its group.
+    const recent = scored("command").filter(({ command }) => (usage[command.id] ?? 0) > 0).sort((a, b) => (usage[b.command.id] ?? 0) - (usage[a.command.id] ?? 0)).slice(0, 3);
+    if (recent.length) sections.push({ title: t("Recenti"), items: recent });
+    for (const item of scored("command")) {
+      if (recent.some((entry) => entry.command.id === item.command.id)) continue;
+      const title = item.command.group ?? t("Altro");
+      const section = sections.find((entry, position) => entry.title === title && !(recent.length && position === 0));
+      if (section) section.items.push(item); else sections.push({ title, items: [item] });
+    }
+  }
+  const visible = sections.filter((section) => section.items.length);
+  const matches = visible.flatMap((section) => section.items.map((item) => item.command));
   useEffect(() => { document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" }); }, [listId, index]);
   const run = (command?: Command) => {
     if (!command) return;
@@ -33,13 +81,36 @@ export default function CommandPalette({ active, commands }: { active: boolean; 
     try { localStorage.setItem("gitilla.commandUsage", JSON.stringify(next)); } catch { /* Ordering by usage lasts for this session. */ }
     dialog.current?.close(); command.run();
   };
-  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId}>
+  const setMode = (next: Mode) => { setQuery(next + query.slice(mode.length)); setIndex(0); input.current?.focus(); };
+  let position = -1;
+  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
     <h2 id={titleId} className="sr-only">{t("Palette dei comandi")}</h2>
-    <input role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("Palette dei comandi")} placeholder={t("Cerca un comando…")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((current) => nextItemIndex(current, matches.length, event.key === "ArrowUp")); }
-      else if (event.key === "Enter") { event.preventDefault(); run(matches[index]); }
-    }} />
-    <ul id={listId} role="listbox" aria-label={t("Palette dei comandi")}>{matches.map((command, item) => <li id={`${listId}-${item}`} key={command.id} role="option" aria-selected={item === index} onPointerMove={() => setIndex(item)} onClick={() => run(command)}>{command.label}</li>)}</ul>
-    {!matches.length && <p>{t("Nessun comando trovato")}</p>}
+    <div className="palette-input">
+      <Icon name="search" size={15} />
+      <input ref={input} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("Palette dei comandi")} placeholder={t("Cerca un comando, un branch o un commit…")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((current) => nextItemIndex(current, matches.length, event.key === "ArrowUp")); }
+        else if (event.key === "Enter") { event.preventDefault(); run(matches[index]); }
+        else if (event.key === "Backspace" && query.length === 1 && mode) { event.preventDefault(); setMode(""); }
+      }} />
+      {context && <span className="palette-context" title={t("I comandi agiscono su {repository}, branch {branch}", context)} style={{ "--lane": context.color } as CSSProperties}><i />{context.repository}<b>{context.branch}</b></span>}
+    </div>
+    <div className="palette-modes" role="group" aria-label={t("Cosa cercare")}>
+      {([["", t("tutto")], [">", t("comandi")], ["@", t("branch")], ["#", t("commit")]] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value && <kbd>{value}</kbd>}{label}</button>)}
+    </div>
+    <div id={listId} role="listbox" aria-label={t("Palette dei comandi")} className="palette-list">
+      {visible.map((section) => <div role="group" aria-label={section.title} key={section.title}>
+        <div className="palette-group" aria-hidden="true">{section.title}</div>
+        {section.items.map(({ command, match }) => {
+          const item = ++position;
+          return <div id={`${listId}-${item}`} key={command.id} role="option" aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
+            <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>
+            <span className="palette-label">{command.kind === "commit" && command.detail && <code>{command.detail}</code>}{highlight(command.label, match.marks)}{command.kind !== "commit" && command.detail && <small>{command.detail}</small>}</span>
+            {command.shortcut && <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span>}
+          </div>;
+        })}
+      </div>)}
+    </div>
+    {!matches.length && <p className="palette-empty">{text ? t("Nessun risultato per “{query}”", { query: text }) : t("Nessun comando trovato")}</p>}
+    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("scegli")}</span><span><kbd>↵</kbd>{t("esegui")}</span><span><kbd>@</kbd><kbd>#</kbd>{t("branch e commit")}</span><span className="palette-footer-end"><kbd>esc</kbd>{t("chiudi")}</span></footer>
   </dialog>;
 }

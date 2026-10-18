@@ -777,7 +777,7 @@ test('compact workspace keeps primary actions visible and secondary actions in t
 test('compact application chrome keeps language in settings and removes inactive global controls', async () => {
   const { default: App } = await server.ssrLoadModule('/src/App.tsx');
   const html = renderToStaticMarkup(createElement(App));
-  const header = html.match(/<header class="app-header">(.*?)<\/header>/)[1];
+  const header = html.match(/<header class="app-header"[^>]*>(.*?)<\/header>/)[1];
   assert.match(header, /class="app-brand"/);
   assert.match(header, /class="icon-button open-repository"/);
   assert.doesNotMatch(header, /language-selector|global-search|wip-control|⌘ K/);

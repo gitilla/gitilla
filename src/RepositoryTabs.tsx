@@ -19,6 +19,7 @@ export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyP
         const path = tabs[target].repository.path;
         onSelect(path); buttons.current.get(path)?.focus({ preventScroll: true });
       }}><Icon name="folder-git-2" /><span>{repository.name}</span></button>
+      {repository.path === activePath && !showOpen && <span id="workspace-branch-slot" className="tab-branch-slot" />}
       <button className="icon-button close-repository-tab" tabIndex={repository.path === activePath ? 0 : -1} disabled={busy || busyPaths.has(repository.path)} aria-label={t("Chiudi repository {name}", { name: repository.name })} title={busyPaths.has(repository.path) ? t("Attendi il completamento dell’operazione") : t("Chiudi repository {name}", { name: repository.name })} onClick={() => {
         const next = repository.path === activePath ? tabs[index + 1]?.repository.path ?? tabs[index - 1]?.repository.path : activePath;
         onClose(repository.path);
