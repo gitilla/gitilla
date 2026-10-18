@@ -114,3 +114,5 @@
 .search-filters-reset { grid-column: 1 / -1; justify-self: end; padding: 0; border: 0; background: transparent; color: var(--blue); font-size: 11px; font-weight: 500; }
 .search-filters-reset:hover:enabled { background: transparent; text-decoration: underline; }
 @container (max-width: 560px) { .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.commit-table tr.graph-spacer td { padding: 0; }
+.commit-table tr.graph-spacer:not(.selected-commit):hover td:not(.graph-cell) { background: transparent; }

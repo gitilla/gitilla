@@ -700,6 +700,17 @@ test('column order restores valid preferences and reorders without losing hidden
   assert.deepEqual(source, defaults);
 });
 
+test('long histories render only the rows near the viewport plus spacer rows', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const commits = Array.from({ length: 500 }, (_, index) => ({ id: `c${index}`, parents: index < 499 ? [`c${index + 1}`] : [], subject: `Commit ${index}`, author: 'Author', timestamp: 1780000000 - index }));
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history: { commits, refs: [], wip: null, hasMore: false }, selected: null, onSelect() {} }));
+  assert.equal((html.match(/data-node="/g) ?? []).length, 80);
+  assert.match(html, /class="graph-cell" rowSpan="80"/i);
+  assert.match(html, /class="graph-spacer" aria-hidden="true"><td colSpan="\d+" style="height:14280px"/i);
+  assert.equal((html.match(/<circle /g) ?? []).length, 80);
+  assert.match(html, /Commit 79</); assert.doesNotMatch(html, /Commit 80</);
+});
+
 test('saved column order aligns headers and body cells with the spanning graph moved to the end', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const history = { commits: [
