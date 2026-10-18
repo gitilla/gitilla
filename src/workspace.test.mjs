@@ -15,7 +15,7 @@ test('commit graph exposes branch menus on commits, leaving working directory an
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onCreateBranch() {} }));
   assert.match(html, /class="commit-subject commit-select"[^>]*aria-haspopup="menu"/);
   assert.doesNotMatch(html, /class="commit-subject commit-select wip-select"[^>]*aria-haspopup/);
-  assert.equal((html.match(/aria-haspopup="menu"/g) ?? []).length, 1);
+  assert.equal((html.match(/class="commit-subject commit-select"[^>]*aria-haspopup="menu"/g) ?? []).length, 1);
 });
 
 test('clone destination name handles HTTPS, SSH, local paths and suffixes', async () => {
@@ -259,7 +259,7 @@ test('stash graph nodes use a dotted square and tray with a dotted parent link',
   assert.match(html, /<g[^>]*class="graph-stash-node"[^>]*><title>Stash<\/title><rect[^>]*width="22"[^>]*stroke-dasharray="1 3"/);
   assert.match(html, /<path[^>]*stroke-dasharray="1 3" stroke-linecap="round"/);
   // Ordinary commit stays circular; the working directory retains its dotted circle.
-  assert.equal((html.match(/<circle/g) ?? []).length, 2);
+  assert.equal((html.match(/<circle opacity=/g) ?? []).length, 2);
   assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
   assert.match(html, /<circle[^>]*r="5"/);
 });
@@ -284,8 +284,8 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
     const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, repositoryPath: '/example' }));
     assert.match(html, /Visible message/);
     assert.doesNotMatch(html, /graph-cell|commit-author-column|commit-date-column|Hidden author/);
-    assert.equal((html.match(/<col style=/g) ?? []).length, 2);
-    assert.equal((html.match(/role="separator"/g) ?? []).length, 2);
+    assert.equal((html.match(/<col style=/g) ?? []).length, 3);
+    assert.equal((html.match(/role="separator"/g) ?? []).length, 3);
     assert.match(html, /aria-label="Ridimensiona colonna Commit"/);
     assert.match(html, /data-column="sha"/);
   } finally {
@@ -395,8 +395,9 @@ test('repository sidebar restores visibility and keeps a labelled reopen control
       Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.repositorySidebar' ? saved : null; } } });
       const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
       assert.match(html, new RegExp(`class="repository-content ${open ? 'sidebar-open' : 'sidebar-collapsed'}"`));
-      assert.match(html, new RegExp(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="repository-sidebar"`));
-      assert.match(html, new RegExp(`id="repository-sidebar" class="repository-sidebar"${open ? "" : ' inert=""'}`));
+      const sidebarId = html.match(/<aside id="([^"]+)" class="repository-sidebar"/)[1];
+      assert(html.includes(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="${sidebarId}"`));
+      assert(html.includes(`id="${sidebarId}" class="repository-sidebar"${open ? "" : ' inert=""'}`));
       assert.match(html, /class="diff-panel"/);
       assert.match(html, /class="workspace-history"/);
     }
@@ -409,6 +410,7 @@ test('merged graph retains search, column controls, stash markers and copy SHA t
   const { default: HistoryGraph, CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const toolbar = renderToStaticMarkup(createElement(HistoryGraph, { repositoryPath: '/example', refreshRevision: 0, onRefresh() {}, onHistory() {}, selected: null, onSelect() {}, onWorktree() {}, visibility: { tags: true, stashes: true }, onVisibilityChange() {} }));
   assert.match(toolbar, /aria-label="Cerca commit"/);
+  assert.match(toolbar, /aria-keyshortcuts="Meta\+f Control\+f"/);
   assert.match(toolbar, /class="graph-options"/);
   const id = 'a'.repeat(40);
   const graph = renderToStaticMarkup(createElement(CommitGraph, { history: { commits: [{ id, parents: [], subject: 'Saved work', author: 'Author', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: id, current: false }], wip: null, hasMore: false }, selected: id, onSelect() {} }));
@@ -481,7 +483,8 @@ test('revert alone exposes commit menus without adding them to WIP or stashes', 
   const id = 'a'.repeat(40), stash = 'b'.repeat(40);
   const history = { commits: [{ id, parents: [], subject: 'Commit', author: 'Test', timestamp: 1780000000 }, { id: stash, parents: [id], subject: 'Stash', author: 'Test', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onRevert() {} }));
-  assert.equal((html.match(/aria-haspopup="menu"/g) ?? []).length, 1);
+  const commitButtons = html.match(/<button class="commit-subject commit-select[^>]*>/g) ?? [];
+  assert.equal(commitButtons.filter(button => button.includes('aria-haspopup="menu"')).length, 1);
   assert.doesNotMatch(html, /wip-select[^>]*aria-haspopup/);
 });
 
@@ -509,8 +512,8 @@ test('commit guidance explains the next step in both languages without relying o
   ]) {
     for (const [overrides, expected] of cases) {
       const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CommitForm, { branch: 'main', staged: 0, conflicts: 0, pending: false, loading: false, onCommit: async () => {}, ...overrides })));
-      assert(html.includes(`id="commit-ready-hint" class="commit-ready-hint">${expected}</p>`));
-      assert.match(html, /aria-describedby="commit-summary-count commit-ready-hint"/);
+      assert(html.includes(`class="commit-ready-hint">${expected}</p>`));
+      assert.match(html, /aria-describedby="([^"]+)-commit-summary-count \1-commit-ready-hint"/);
     }
   }
 });
@@ -521,4 +524,272 @@ test('hunk tooltips distinguish staging from deletion and explain that unstage k
   assert.match(render(false), /title="Aggiungi solo questo blocco al prossimo commit"/);
   assert.match(render(false), /title="Elimina le modifiche di questo blocco dalla directory di lavoro"/);
   assert.match(render(true), /title="Rimuovi questo blocco dallo stage, mantenendo le modifiche nel file"/);
+});
+
+test('branch and tag badges have a dedicated hideable column, including with older saved preferences', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const id = 'a'.repeat(40);
+  const history = { commits: [{ id, parents: [], subject: 'Commit message only', author: 'Author', timestamp: 1780000000 }], refs: [
+    { kind: 'local', name: 'feature/column', target: id, current: true },
+    { kind: 'remote', name: 'origin/feature/column', target: id, current: false },
+    { kind: 'tag', name: 'v1.0-test', target: id, current: false },
+  ], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    const render = saved => {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { return JSON.stringify(saved); } } });
+      return renderToStaticMarkup(createElement(CommitGraph, { history, selected: id, onSelect() {}, onWorktree() {} }));
+    };
+    const html = render({ author: { visible: false } });
+    assert.match(html, /data-column="refs"[^>]*aria-haspopup="menu"/);
+    assert.match(html, /aria-label="Ridimensiona colonna Branch \/ Tag"/);
+    assert.match(html, /class="commit-refs"[^>]*>.*feature\/column.*origin\/feature\/column.*v1\.0-test<\/span><\/div>/);
+    assert.doesNotMatch(html.match(/<button class="commit-subject commit-select".*?<\/button>/)?.[0] ?? '', /ref-badge/);
+    const hidden = render({ refs: { visible: false } });
+    assert.doesNotMatch(hidden, /data-column="refs"|commit-refs-column|feature\/column|v1\.0-test/);
+    assert.match(hidden, /Commit message only/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('native column menu exposes checked states, preserves Commit and resets preferences', async () => {
+  const { graphColumns, readGraphColumns, columnMenuItems } = await server.ssrLoadModule('/src/graphColumns.ts');
+  const columns = readGraphColumns('{"refs":{"visible":false}}');
+  const toggled = []; let reset = 0;
+  const items = columnMenuItems(columns, label => `translated:${label}`, id => toggled.push(id), () => reset++);
+  assert.equal(items.length, graphColumns.length + 2);
+  const refs = items.find(item => item.id === 'column-refs');
+  assert.equal(refs.text, 'translated:Branch / Tag');
+  assert.equal(refs.checked, false);
+  assert.equal(refs.enabled, true);
+  refs.action();
+  const commit = items.find(item => item.id === 'column-commit');
+  assert.equal(commit.checked, true);
+  assert.equal(commit.enabled, false);
+  commit.action();
+  assert.deepEqual(toggled, ['refs']);
+  assert.equal(items[items.length - 2].item, 'Separator');
+  items[items.length - 1].action();
+  assert.equal(reset, 1);
+});
+
+test('merge symbols identify two-parent and octopus commits while multi-parent stashes retain their marker', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const commit = (id, parents) => ({ id, parents, subject: id, author: 'Test', timestamp: 1780000000 });
+  const history = {
+    commits: [commit('stash', ['merge', 'base']), commit('octopus', ['merge', 'base', 'other']), commit('merge', ['base', 'other']), commit('base', []), commit('other', [])],
+    refs: [{ kind: 'stash', name: 'stash@{0}', target: 'stash', current: false }],
+    wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false,
+  };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: 'merge', onSelect() {}, onCreateBranch() {} }));
+  assert.equal((html.match(/class="graph-merge-node"/g) ?? []).length, 2);
+  assert.equal((html.match(/#git-merge"/g) ?? []).length, 2);
+  assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
+  assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
+  assert.equal((html.match(/<circle[^>]*r="5"/g) ?? []).length, 2);
+  assert.equal((html.match(/<path[^>]*stroke-width="2" fill="none"/g) ?? []).length, 8);
+});
+
+test('column order restores valid preferences and reorders without losing hidden columns', async () => {
+  const { readGraphColumnOrder, reorderGraphColumns } = await server.ssrLoadModule('/src/graphColumns.ts');
+  const defaults = ['graph', 'refs', 'commit', 'author', 'sha', 'date'];
+  for (const raw of [null, '{broken', '{}', 'null', '42', '"refs"']) assert.deepEqual(readGraphColumnOrder(raw), defaults);
+  assert.deepEqual(readGraphColumnOrder('["refs","missing","refs","date",{},null]'), ['refs', 'date', 'graph', 'commit', 'author', 'sha']);
+  const source = [...defaults];
+  assert.deepEqual(reorderGraphColumns(source, 'refs', 'date', true), ['graph', 'commit', 'author', 'sha', 'date', 'refs']);
+  assert.deepEqual(reorderGraphColumns(source, 'date', 'graph', false), ['date', 'graph', 'refs', 'commit', 'author', 'sha']);
+  assert.deepEqual(reorderGraphColumns(source, 'refs', 'sha', false), ['graph', 'commit', 'author', 'refs', 'sha', 'date']);
+  assert.deepEqual(reorderGraphColumns(source, 'graph', 'refs', true), ['refs', 'graph', 'commit', 'author', 'sha', 'date']);
+  assert.deepEqual(reorderGraphColumns(source, 'refs', 'refs', true), source);
+  assert.deepEqual(source, defaults);
+});
+
+test('saved column order aligns headers and body cells with the spanning graph moved to the end', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [
+    { id: 'a', parents: ['b'], subject: 'First', author: 'Author', timestamp: 1780000000 },
+    { id: 'b', parents: [], subject: 'Second', author: 'Author', timestamp: 1780000000 },
+  ], refs: [{ kind: 'local', name: 'main', target: 'a', current: true }], wip: null, hasMore: false };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) {
+      return key.startsWith('gitilla.graphColumnOrder:') ? '["sha","date","refs","author","commit","graph"]' : '{"author":{"visible":false}}';
+    } } });
+    const html = renderToStaticMarkup(createElement(CommitGraph, { repositoryPath: '/example', history, selected: null, onSelect() {} }));
+    const columns = text => [...text.matchAll(/data-column="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(columns(html.match(/<thead.*?<\/thead>/)[0]), ['sha', 'date', 'refs', 'commit', 'graph']);
+    const rows = html.match(/<tbody>(.*?)<\/tbody>/)[1].match(/<tr.*?<\/tr>/g);
+    assert.deepEqual(columns(rows[0]), ['sha', 'date', 'refs', 'commit', 'graph']);
+    assert.deepEqual(columns(rows[1]), ['sha', 'date', 'refs', 'commit']);
+    assert.equal((html.match(/class="graph-cell" rowSpan="2"/gi) ?? []).length, 1);
+    assert.match(html, /aria-keyshortcuts="Alt\+ArrowLeft Alt\+ArrowRight"/);
+    assert.match(html, /First/); assert.match(html, /Second/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('graph emphasis preserves mainline, selected commits and stash markers while dimming side branches', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const commit = (id, parents) => ({ id, parents, subject: `Message ${id}`, author: 'Author', timestamp: 1780000000 });
+  const history = { commits: [commit('head', ['base', 'side']), commit('stash', ['base']), commit('side', ['base']), commit('base', [])], refs: [
+    { kind: 'local', name: 'working-branch', target: 'head', current: true },
+    { kind: 'head', name: 'HEAD', target: 'head', current: false },
+    { kind: 'stash', name: 'stash@{0}', target: 'stash', current: false },
+  ], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const render = selected => renderToStaticMarkup(createElement(CommitGraph, { history, selected, onSelect() {} }));
+  const normal = render(null);
+  const edges = html => [...html.matchAll(/<path[^>]*stroke-width="2" fill="none" opacity="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(edges(normal), ['1', '1', '0.55', '0.55', '0.55']);
+  assert.match(normal, /class="graph-merge-node" opacity="1"/);
+  assert.match(normal, /class="graph-stash-node" opacity="0.75"/);
+  const circles = html => [...html.matchAll(/<circle opacity="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(circles(normal), ['1', '0.55', '1']);
+  const selected = render('side');
+  assert.deepEqual(circles(selected), ['1', '1', '1']);
+  assert.deepEqual(edges(selected), edges(normal));
+  assert.match(selected, /Message side/);
+  const unavailable = renderToStaticMarkup(createElement(CommitGraph, { history: { ...history, refs: [{ kind: 'head', name: 'HEAD', target: 'off-page', current: false }] }, selected: null, onSelect() {} }));
+  assert(edges(unavailable).every(opacity => opacity === '1'));
+});
+
+test('compact workspace keeps primary actions visible and secondary actions in the repository menu', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} }));
+  const toolbar = html.slice(html.indexOf('git-actions-toolbar'), html.indexOf('repository-content'));
+  assert.match(toolbar, /aria-label="Branch corrente: main"/);
+  assert.doesNotMatch(toolbar, /class="repository-switch"/);
+  const primary = toolbar.slice(0, toolbar.indexOf('class="repo-metadata"'));
+  for (const label of ['class="pull-trigger"', 'class="push-trigger"', 'class="stash-toolbar"']) assert(primary.includes(label));
+  assert.doesNotMatch(primary, /class="action-trigger"|>Fetch<|>Merge</);
+  assert.match(toolbar, /aria-label="Altre azioni repository"/);
+  assert.match(toolbar, /class="action-trigger"/);
+  assert.match(toolbar, /Crea branch/);
+});
+
+test('compact application chrome keeps language in settings and removes inactive global controls', async () => {
+  const { default: App } = await server.ssrLoadModule('/src/App.tsx');
+  const html = renderToStaticMarkup(createElement(App));
+  const header = html.match(/<header class="app-header">(.*?)<\/header>/)[1];
+  assert.match(header, /class="app-brand"/);
+  assert.match(header, /class="icon-button open-repository"/);
+  assert.doesNotMatch(header, /language-selector|global-search|wip-control|⌘ K/);
+  assert.match(html, /class="language-settings"/);
+  assert.match(html, /Lingua dell’app/);
+  assert.match(html, /class="language-selector"/);
+});
+
+test('multiple mounted repository workspaces have distinct control IDs and associated labels', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const workspace = path => createElement(RepositoryWorkspace, { key: path, repositoryPath: path, repositoryName: path, initialBranch: 'main', gitDir: `${path}/.git`, bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {}, active: path === '/one' });
+  const html = renderToStaticMarkup(createElement('div', null, workspace('/one'), workspace('/two')));
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  const labels = [...html.matchAll(/for="([^"]+)"/g)].map(match => match[1]);
+  for (const label of labels) assert(ids.includes(label), `Missing label target ${label}`);
+  assert.equal((html.match(/class="commit-form"/g) ?? []).length, 2);
+  assert.equal((html.match(/class="diff-panel"/g) ?? []).length, 2);
+});
+
+test('repository tabs expose independent panels, selected state and guarded close controls', async () => {
+  const { default: RepositoryTabs } = await server.ssrLoadModule('/src/RepositoryTabs.tsx');
+  const tabs = ['/one', '/two'].map(path => ({ repository: { path, name: path.slice(1), gitDir: `${path}/.git`, branch: 'main', head: null, bare: false }, revision: 0 }));
+  const html = renderToStaticMarkup(createElement(RepositoryTabs, { tabs, activePath: '/two', showOpen: false, busy: false, busyPaths: new Set(['/one']), onSelect() {}, onClose() {} }));
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 2);
+  assert.match(html, /id="repository-tab-0"[^>]*aria-selected="false" aria-controls="repository-panel-0" tabindex="-1"/);
+  assert.match(html, /id="repository-tab-1"[^>]*aria-selected="true" aria-controls="repository-panel-1" tabindex="0"/);
+  assert.match(html, /class="icon-button close-repository-tab"[^>]*disabled="" aria-label="Chiudi repository one"/);
+  assert.match(html, /class="icon-button close-repository-tab" tabindex="0" aria-label="Chiudi repository two"/);
+});
+
+test('the opening screen shows saved recent repositories and allows removing unavailable entries', async () => {
+  const { default: App } = await server.ssrLoadModule('/src/App.tsx');
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) {
+      return key === 'gitilla.repositorySession' ? '{"paths":[],"activePath":null}' : key === 'gitilla.recentRepositories' ? '[{"name":"project","path":"/work/project"}]' : null;
+    } } });
+    const html = renderToStaticMarkup(createElement(App));
+    assert.match(html, /Repository recenti/);
+    assert.match(html, /class="recent-repository"/);
+    assert.match(html, /\/work\/project/);
+    assert.match(html, /Rimuovi project dai recenti/);
+    assert.doesNotMatch(html, /class="empty-state"/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+
+test('current branch has an explicit badge and head marker while hidden branch badges disappear', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [{ id: 'head', parents: [], subject: 'Shared commit', author: 'Test', timestamp: 1780000000 }], refs: [
+    { name: 'feature', kind: 'local', target: 'head', current: false },
+    { name: 'main', kind: 'local', target: 'head', current: true },
+    { name: 'origin/feature', kind: 'remote', target: 'head', current: false },
+  ], wip: null, hasMore: false };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, hiddenBranches: ['local:feature'] }));
+  assert.match(html, /ref-current-label[^>]*>corrente/);
+  assert.match(html, /graph-head-ring/);
+  assert.doesNotMatch(html, /current-head-row/);
+  assert.doesNotMatch(html, /Branch: feature/);
+  assert.match(html, /origin\/feature/);
+  assert.match(html, /Shared commit/);
+  assert(html.indexOf('Branch: main') < html.indexOf('Remoto: origin/feature'));
+});
+
+
+test('working directory does not paint a permanent graph selection, while selected commits still do', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const history = { commits: [{ id: 'head', parents: [], subject: 'Saved work', author: 'Test', timestamp: 1780000000 }], refs: [{ name: 'main', kind: 'local', target: 'head', current: true }], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const render = (selected, worktreeSelected = false) => renderToStaticMarkup(createElement(CommitGraph, { history, selected, worktreeSelected, onSelect() {}, onWorktree() {} }));
+  assert.match(render(null), /wip-select"[^>]*aria-pressed="false"/);
+  assert.match(render(null, true), /wip-select"[^>]*aria-pressed="true"/);
+  assert.match(render(null, true), /class="selected-commit wip-row"/);
+  assert.match(render(null, true), /<rect[^>]*y="0"[^>]*fill="var\(--selected\)"/);
+  assert.match(render('head', true), /wip-select"[^>]*aria-pressed="false"/);
+  assert.doesNotMatch(render(null), /<rect[^>]*fill="var\(--selected\)"/);
+  assert.match(render('head'), /<rect[^>]*y="34"[^>]*fill="var\(--selected\)"/);
+  assert.match(render(null), /graph-head-ring/);
+});
+
+
+test('local and remote branch sections expose independent global visibility controls', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} }));
+  assert.match(html, /aria-label="Nascondi tutti i branch locali"[^>]*aria-pressed="true"/);
+  assert.match(html, /aria-label="Nascondi tutti i branch remoti"[^>]*aria-pressed="true"/);
+});
+
+
+test('file actions copy complete paths and reveal the selected files without shell interpolation', async () => {
+  const { runFileAction } = await server.ssrLoadModule('/src/fileActions.ts');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const calls = [], copied = [];
+  const paths = ['src/guida è nuova.txt', 'docs/$draft`notes`.md'];
+  try {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { __TAURI_INTERNALS__: { invoke: async (command, args) => {
+      calls.push([command, args]);
+      if (command === 'plugin:path|join') return args.paths.join('/');
+      if (command === 'plugin:opener|reveal_item_in_dir') {
+        if (args.paths.some(path => path.endsWith('deleted.txt'))) throw new Error('File not found');
+        return;
+      }
+      throw new Error(command);
+    } } } });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async value => copied.push(value) } } });
+    await runFileAction('/repo con spazi', paths, 'copy');
+    assert.deepEqual(copied, ['/repo con spazi/src/guida è nuova.txt\n/repo con spazi/docs/$draft`notes`.md']);
+    assert(!calls.some(([command]) => command.startsWith('plugin:opener')));
+    await runFileAction('/repo con spazi', paths, 'reveal');
+    assert.deepEqual(calls.at(-1), ['plugin:opener|reveal_item_in_dir', { paths: paths.map(path => '/repo con spazi/' + path) }]);
+    await assert.rejects(runFileAction('/repo', ['deleted.txt'], 'reveal'), /File not found/);
+    navigator.clipboard.writeText = async () => { throw new Error('Clipboard unavailable'); };
+    await assert.rejects(runFileAction('/repo', ['file.txt'], 'copy'), /Clipboard unavailable/);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow); else delete globalThis.window;
+    if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator); else delete globalThis.navigator;
+  }
 });

@@ -116,3 +116,19 @@ test('commit selection toggles, selects ranges and replaces the selection on a p
   assert.deepEqual(selectCommits(selection, 'middle', order, false, false).ids, ['middle']);
   assert.deepEqual(selectCommits({ ids: ['newest'], anchor: 'newest' }, 'newest', order, true, false).ids, ['newest']);
 });
+
+test('current branch emphasis follows first parents through merges without including merged side branches', async () => {
+  const { firstParentIds } = await import('./graph.ts');
+  const nodes = [{ id: 'head', parents: ['base', 'side'] }, { id: 'side', parents: ['base'] }, { id: 'base', parents: ['outside-page'] }];
+  assert.deepEqual([...firstParentIds(nodes, 'head')], ['head', 'base']);
+  assert.deepEqual([...firstParentIds(nodes, 'side')], ['side', 'base']);
+  assert.equal(firstParentIds(nodes, null).size, 0);
+  assert.equal(firstParentIds(nodes, 'unloaded-tip').size, 0);
+  assert.deepEqual([...firstParentIds([{ id: 'cycle', parents: ['cycle'] }], 'cycle')], ['cycle']);
+});
+
+
+test('saved hidden branches validate keys, distinguish remotes and remove duplicates', () => {
+  assert.deepEqual(readGraphVisibility('{"hiddenBranches":["local:main","remote:origin/main","local:main",42,null,"tag:v1","local:"]}'), { tags: true, stashes: true, hiddenBranches: ['local:main', 'remote:origin/main'] });
+  assert.deepEqual(readGraphVisibility('{"hiddenBranches":"invalid"}'), { tags: true, stashes: true });
+});

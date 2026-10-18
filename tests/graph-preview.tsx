@@ -39,8 +39,9 @@ const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 mockIPC(async (command, args) => {
-  const values = args as { path?: string | null; limit?: number; showTags?: boolean; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
+  const values = args as { path?: string | null; limit?: number; showTags?: boolean; hiddenBranches?: string[]; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
   const key = values.path ?? "";
+  if (command === "repository_cherry_pick" && values.action === "status") return { active: false, conflicts: 0, detail: "" };
   if (command === "select_clone_directory") return "/fixture";
   if (command === "clone_repository") {
     if (values.url?.includes("fail")) throw "Clonazione non riuscita.";
@@ -255,6 +256,18 @@ mockIPC(async (command, args) => {
       ],
       wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, parent: empty ? null : head },
     };
+    const byId = new Map(historyCommits.map((commit) => [commit.id, commit]));
+    const reachable = new Set<string>();
+    const pending = result.refs.filter((ref) => ref.kind === "head" || (ref.kind === "tag" ? values.showTags !== false : ref.kind === "stash" ? values.showStashes !== false : !values.hiddenBranches?.includes(`${ref.kind}:${ref.name}`))).map((ref) => ref.target);
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (reachable.has(id)) continue;
+      reachable.add(id);
+      pending.push(...(byId.get(id)?.parents ?? []));
+    }
+    const visible = historyCommits.filter((commit) => reachable.has(commit.id));
+    result.commits = visible.slice(0, limit);
+    result.hasMore = visible.length > limit;
     return result;
   }
   throw new Error(`Comando inatteso nella fixture: ${command}`);

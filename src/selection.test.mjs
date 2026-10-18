@@ -37,10 +37,24 @@ test('refresh prunes missing paths and completed actions can follow files to the
   assert.equal(reconcileSelection(null,changes),null);
 });
 
-test('keyboard navigation starts at the correct edge and wraps',()=>{
+test('keyboard navigation starts at the first row and stops at list boundaries',()=>{
   assert.equal(nextItemIndex(-1,3,false),0);
-  assert.equal(nextItemIndex(-1,3,true),2);
-  assert.equal(nextItemIndex(2,3,false),0);
-  assert.equal(nextItemIndex(0,3,true),2);
+  assert.equal(nextItemIndex(-1,3,true),0);
+  assert.equal(nextItemIndex(2,3,false),2);
+  assert.equal(nextItemIndex(0,3,true),0);
   assert.equal(nextItemIndex(0,1,true),0);
+  assert.equal(nextItemIndex(1,3,true),0);
+  assert.equal(nextItemIndex(1,3,false),2);
+  assert.equal(nextItemIndex(-1,0,false),-1);
+});
+
+
+test('graph navigation traverses the working directory and commits without wrapping', () => {
+  const nodes = ['work-in-progress', 'first-commit', 'last-commit'];
+  assert.equal(nodes[nextItemIndex(nodes.indexOf('first-commit'), nodes.length, true)], 'work-in-progress');
+  assert.equal(nodes[nextItemIndex(0, nodes.length, true)], 'work-in-progress');
+  assert.equal(nodes[nextItemIndex(0, nodes.length, false)], 'first-commit');
+  assert.equal(nodes[nextItemIndex(2, nodes.length, false)], 'last-commit');
+  assert.equal(nextItemIndex(0, 1, true), 0);
+  assert.equal(nextItemIndex(0, 1, false), 0);
 });
