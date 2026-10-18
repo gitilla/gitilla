@@ -1,5 +1,5 @@
 export const themes = [
-  { id: "gitilla", name: "Gitilla", mode: "dark", bg: "#10131b", panel: "#171c27", raised: "#202735", border: "#2b3444", text: "#e5ebf5", muted: "#9aa8bc", accent: "#56d8ba", purple: "#b09aff", blue: "#74adff", red: "#ff8797", green: "#83c898", yellow: "#f3c178", cyan: "#7ed4ed", orange: "#f5b780" },
+  { id: "gitilla", name: "Gitilla", mode: "dark", bg: "#1c1c1e", panel: "#232325", raised: "#2c2c2f", border: "#38383b", text: "#ececec", muted: "#98989d", accent: "#0a84ff", systemAccent: true, purple: "#b28cf0", blue: "#5aa9e6", red: "#ff6961", green: "#63c97b", yellow: "#ffb340", cyan: "#5ac8d8", orange: "#ff9f55" },
   { id: "github-dark", name: "GitHub Dark", mode: "dark", bg: "#0d1117", panel: "#161b22", raised: "#21262d", border: "#30363d", text: "#e6edf3", muted: "#9198a1", accent: "#58a6ff", purple: "#d2a8ff", blue: "#79c0ff", red: "#ff7b72", green: "#7ee787", yellow: "#e3b341", cyan: "#76e3ea", orange: "#ffa657" },
   { id: "github-light", name: "GitHub Light", mode: "light", bg: "#ffffff", panel: "#f6f8fa", raised: "#eaeef2", border: "#d0d7de", text: "#1f2328", muted: "#59636e", accent: "#0969da", purple: "#8250df", blue: "#0550ae", red: "#cf222e", green: "#116329", yellow: "#7d4e00", cyan: "#1b7c83", orange: "#953800" },
   { id: "dracula", name: "Dracula", mode: "dark", bg: "#282a36", panel: "#21222c", raised: "#343746", border: "#44475a", text: "#f8f8f2", muted: "#a6accd", accent: "#bd93f9", purple: "#bd93f9", blue: "#8be9fd", red: "#ff5555", green: "#50fa7b", yellow: "#f1fa8c", cyan: "#8be9fd", orange: "#ffb86c" },
@@ -25,7 +25,12 @@ export function applyTheme(preference: ThemePreference) {
   document.documentElement.dataset.theme = theme.id;
   document.documentElement.style.colorScheme = theme.mode;
   for (const [key, value] of Object.entries(theme)) {
-    if (!["id", "name", "mode"].includes(key)) document.documentElement.style.setProperty(`--${key}`, value);
+    if (!["id", "name", "mode", "systemAccent"].includes(key)) document.documentElement.style.setProperty(`--${key}`, key === "accent" && "systemAccent" in theme ? systemAccent(String(value)) : String(value));
   }
   document.documentElement.style.setProperty("--on-accent", theme.mode === "light" ? "#ffffff" : theme.bg);
+}
+/** The accent picked in the OS settings (macOS WebKit, then CSS Color 4), else the theme's own fallback. */
+function systemAccent(fallback: string) {
+  if (typeof CSS === "undefined" || typeof CSS.supports !== "function") return fallback;
+  return ["-apple-system-control-accent", "AccentColor"].find((color) => CSS.supports("color", color)) ?? fallback;
 }

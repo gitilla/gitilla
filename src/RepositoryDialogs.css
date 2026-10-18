@@ -1,9 +1,9 @@
-.git-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); color: var(--text); padding: 24px; box-shadow: 0 16px 60px #0008; }
+.git-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); color: var(--text); padding: 24px; box-shadow: var(--shadow-pop); }
 .git-dialog::backdrop { background: #080c16aa; }
 .git-dialog h2 { margin: 0 0 20px; font-size: 18px; }
 .git-dialog fieldset { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .git-dialog label { display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
-.git-dialog input, .git-dialog select { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; }
+.git-dialog input, .git-dialog select { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--text); font: inherit; }
 .git-dialog footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 .git-dialog p { line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12px; }
 .git-actions > .action-trigger { display: flex; flex-direction: column; gap: 5px; align-items: center; border: 0; padding: 8px 12px; background: transparent; font-size: 10px; font-weight: 400; }

@@ -255,7 +255,7 @@ test('graph visibility controls hide badges without altering branch merge links'
   assert.doesNotMatch(render(false, false), /release-label|ref-stash/);
   assert.match(render(false, false), /main/);
   assert.match(render(false, false), /merge-label/);
-  assert.equal((render(false, false).match(/<path[^>]*stroke-width="2" fill="none"/g) ?? []).length, 2);
+  assert.equal((render(false, false).match(/<path[^>]*stroke-width="1.5" fill="none"/g) ?? []).length, 2);
   const options = renderToStaticMarkup(createElement(GraphOptions, { visibility: { tags: true, stashes: false }, onChange() {} }));
   assert.equal((options.match(/type="checkbox"/g) ?? []).length, 2);
   assert.equal((options.match(/checked=""/g) ?? []).length, 1);
@@ -279,7 +279,7 @@ test('stash graph nodes use a dotted square and tray with a dotted parent link',
   // Ordinary commit stays circular; the working directory retains its dotted circle.
   assert.equal((html.match(/<circle opacity=/g) ?? []).length, 2);
   assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
-  assert.match(html, /<circle[^>]*r="5"/);
+  assert.match(html, /<circle[^>]*r="4"/);
 });
 
 test('graph column preferences clamp widths, retain Commit and control actual table cells', async () => {
@@ -682,8 +682,8 @@ test('merge symbols identify two-parent and octopus commits while multi-parent s
   assert.equal((html.match(/#git-merge"/g) ?? []).length, 2);
   assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
   assert.match(html, /<circle[^>]*r="7"[^>]*stroke-dasharray="3 2"/);
-  assert.equal((html.match(/<circle[^>]*r="5"/g) ?? []).length, 2);
-  assert.equal((html.match(/<path[^>]*stroke-width="2" fill="none"/g) ?? []).length, 8);
+  assert.equal((html.match(/<circle[^>]*r="4"/g) ?? []).length, 2);
+  assert.equal((html.match(/<path[^>]*stroke-width="1.5" fill="none"/g) ?? []).length, 8);
 });
 
 test('column order restores valid preferences and reorders without losing hidden columns', async () => {
@@ -746,7 +746,7 @@ test('graph emphasis preserves mainline, selected commits and stash markers whil
   ], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
   const render = selected => renderToStaticMarkup(createElement(CommitGraph, { history, selected, onSelect() {} }));
   const normal = render(null);
-  const edges = html => [...html.matchAll(/<path[^>]*stroke-width="2" fill="none" opacity="([^"]+)"/g)].map(match => match[1]);
+  const edges = html => [...html.matchAll(/<path[^>]*stroke-width="1.5" fill="none" opacity="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(edges(normal), ['1', '1', '0.55', '0.55', '0.55']);
   assert.match(normal, /class="graph-merge-node" opacity="1"/);
   assert.match(normal, /class="graph-stash-node" opacity="0.75"/);

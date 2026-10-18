@@ -29,6 +29,10 @@ export function StatusIcon({ status }: { status: string }) {
   return <svg className={`file-status status-${status}`} aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[status] ?? paths.modified} /></svg>;
 }
 
+function StageIcon({ staged }: { staged: boolean }) {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={staged ? "M8 12.5v-7M5 8.5l3-3 3 3M3 2.5h10" : "M8 2.5v7M5 6.5l3 3 3-3M3 12.5h10"} /></svg>;
+}
+
 function FileRow({ file, tree, selected, onSelect, group, disabled, onAction }: { file: ChangedFile; tree: boolean; selected: boolean; onSelect: (event: MouseEvent<HTMLButtonElement>) => void; group: Group; disabled: boolean; onAction: (paths: string[] | null, group: Group) => void }) {
   const { t } = useI18n();
   const slash = file.path.lastIndexOf("/");
@@ -40,7 +44,7 @@ function FileRow({ file, tree, selected, onSelect, group, disabled, onAction }: 
     title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${status}`}>
     <StatusIcon status={file.status} /><span className="file-path">{!tree && directory && <span className="file-directory">{directory}</span>}<span>{name}</span></span>
     {file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}
-  </button>{group !== "conflicts" && <button className={`file-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled} onClick={() => onAction([file.path], group)} aria-label={`${group === "staged" ? "Unstage" : "Stage"}: ${file.path}`} title={group === "staged" ? t("Unstage file (U)") : t("Stage file (S)")}>{group === "staged" ? "−" : "+"}</button>}</li>;
+  </button>{group !== "conflicts" && <button className={`file-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled} onClick={() => onAction([file.path], group)} aria-label={`${group === "staged" ? "Unstage" : "Stage"}: ${file.path}`} title={group === "staged" ? t("Unstage file (U)") : t("Stage file (S)")}><StageIcon staged={group === "staged"} /></button>}</li>;
 }
 
 function FolderRows({ node, descending, renderFile, path }: { node: FileTree; descending: boolean; renderFile: (file: ChangedFile) => React.ReactNode; path: string }) {

@@ -1,5 +1,5 @@
 :root {
-  --green: #83c898; --yellow: #f3c178; --orange: #f5b780; --cyan: #7ed4ed; --on-accent: #10131b;
+  --green: #63c97b; --yellow: #ffb340; --orange: #ff9f55; --cyan: #5ac8d8; --on-accent: #1c1c1e;
   --chrome: color-mix(in srgb, var(--bg) 70%, var(--panel));
   --selected: color-mix(in srgb, var(--accent) 18%, var(--bg));
   --hover: color-mix(in srgb, var(--text) 9%, var(--raised));
@@ -18,3 +18,15 @@
 .primary:hover:enabled, .create-commit:hover:enabled { background: var(--accent-hover); }
 input, textarea, select { color: var(--text); background-color: var(--bg); border-color: var(--border); }
 .stash-danger { color: #fff; }
+
+/* Shape, branch lanes and small details shared by every theme. */
+:root {
+  --radius-s: 4px; --radius-l: 8px; --shadow-pop: 0 8px 24px rgb(0 0 0 / .32);
+  --lane-0: var(--accent); --lane-1: var(--purple); --lane-2: var(--blue); --lane-3: var(--yellow); --lane-4: var(--red); --lane-5: var(--cyan); --lane-6: var(--green);
+}
+/* Gitilla keeps the accent for selection and focus; branches get their own palette. */
+:root[data-theme="gitilla"] { --lane-0: #e9a23b; --lane-1: #57c3a4; --lane-2: #b28cf0; --lane-3: #ec6e6a; --lane-4: #8db84a; --lane-5: #5aa9e6; --lane-6: #d97bb5; }
+::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+input, textarea { caret-color: var(--accent); }
+* { scrollbar-width: thin; }
+kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 11px/1 var(--sans); }

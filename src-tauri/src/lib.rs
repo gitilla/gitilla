@@ -11,6 +11,7 @@ mod hunks;
 mod pull;
 mod push;
 mod repository;
+mod restore;
 mod sequencer;
 mod staging;
 mod stash;
@@ -365,6 +366,20 @@ async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChange
 }
 
 #[tauri::command]
+async fn repository_restore_files(
+    path: String,
+    commit_id: String,
+    paths: Vec<String>,
+    overwrite: bool,
+) -> Result<worktree::WorktreeChanges, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        restore::restore_files(std::path::Path::new(&path), &commit_id, &paths, overwrite)
+    })
+    .await
+    .map_err(|error| format!("Impossibile ripristinare i file: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_stage(
     path: String,
     paths: Option<Vec<String>>,
@@ -543,6 +558,7 @@ pub fn run() {
             repository_file_content,
             repository_stage,
             repository_discard_all,
+            repository_restore_files,
             repository_hunk,
             repository_commit,
             repository_pull_info,

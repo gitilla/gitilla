@@ -1,5 +1,5 @@
 .git-account-selector { position: relative; flex-shrink: 1; min-width: 0; margin-left: 8px; }
-.git-account-selector > summary { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; cursor: pointer; list-style: none; }
+.git-account-selector > summary { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--radius-s); cursor: pointer; list-style: none; }
 .git-account-selector > summary::-webkit-details-marker { display: none; }
 .git-account-selector > summary:hover, .git-account-selector[open] > summary { background: var(--hover); }
 .git-account-selector > summary[aria-disabled="true"] { opacity: .5; cursor: default; }
@@ -7,9 +7,9 @@
 .git-account-selector strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-account-selector small { color: var(--muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-account-selector .icon { flex-shrink: 0; }
-.git-account-menu { position: absolute; top: calc(100% + 7px); left: 0; z-index: 30; min-width: 280px; max-width: min(380px, calc(100vw - 32px)); padding: 6px; background: var(--raised); border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 8px 24px #0005; }
+.git-account-menu { position: absolute; top: calc(100% + 7px); left: 0; z-index: 30; min-width: 280px; max-width: min(380px, calc(100vw - 32px)); padding: 6px; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); }
 .git-account-menu > p { padding: 5px 8px; margin: 0; font-size: 11px; color: var(--muted); }
-.git-account-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 4px; background: transparent; text-align: left; color: var(--text); }
+.git-account-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-s); background: transparent; text-align: left; color: var(--text); }
 .git-account-menu > button:hover:enabled { background: var(--hover); }
 .git-account-menu > button[aria-pressed="true"] { background: var(--selected); }
 .git-account-menu .account-menu-identity { display: grid; flex: 1; gap: 4px; min-width: 0; }

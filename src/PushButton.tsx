@@ -2,6 +2,7 @@ import { useI18n } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
+import { ToastSlot } from "./Toasts";
 import "./PushButton.css";
 
 type PushInfo = { branch: string; remotes: string[]; defaultRemote: string | null; upstreamRemote: string | null; upstreamBranch: string | null };
@@ -90,8 +91,8 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
       <button type="button" className="icon-button push-options" aria-label={t("Destinazione push")} title={t("Scegli remote e branch")} disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls={`${pushId}-setup`} onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     </>}
     {pending && <span className="sr-only" role="status">{t("Push in corso…")}</span>}
-    {message && <div className="push-feedback" role="status"><Icon name="circle-check" /><span>{localizeMessage(message)}</span><button className="icon-button" aria-label={t("Chiudi notifica push")} onClick={() => setMessage("")}><Icon name="x" size={14} /></button></div>}
-    {error && <div className="push-feedback push-failure" role="alert"><div><strong>{t("Push non completato")}</strong><p>{localizeMessage(error)}</p></div><button className="icon-button" aria-label={t("Chiudi errore push")} onClick={() => setError("")}><Icon name="x" size={14} /></button></div>}
+    {message && <ToastSlot><div className="push-feedback" role="status"><Icon name="circle-check" /><span>{localizeMessage(message)}</span><button className="icon-button" aria-label={t("Chiudi notifica push")} onClick={() => setMessage("")}><Icon name="x" size={14} /></button></div></ToastSlot>}
+    {error && <ToastSlot><div className="push-feedback push-failure" role="alert"><div><strong>{t("Push non completato")}</strong><p>{localizeMessage(error)}</p></div><button className="icon-button" aria-label={t("Chiudi errore push")} onClick={() => setError("")}><Icon name="x" size={14} /></button></div></ToastSlot>}
     {setupOpen && info && <form ref={setup} id={`${pushId}-setup`} className="push-setup" aria-label={t("Destinazione push")} aria-busy={pending} tabIndex={-1} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); }

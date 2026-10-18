@@ -24,17 +24,17 @@ export type SearchFilters = { author: string; message: string; path: string; cod
 const emptyFilters: SearchFilters = { author: "", message: "", path: "", code: "", since: "", until: "", branch: "" };
 export type History = { commits: Commit[]; refs: GitRef[]; wip: WorkInProgress | null; hasMore: boolean; githubRepository?: string | null };
 
-const colors = ["var(--accent)", "var(--purple)", "var(--blue)", "var(--yellow)", "var(--red)", "var(--cyan)", "var(--green)"];
+const colors = ["var(--lane-0)", "var(--lane-1)", "var(--lane-2)", "var(--lane-3)", "var(--lane-4)", "var(--lane-5)", "var(--lane-6)"];
 const rowHeights = { regular: 34, compact: 28 };
 const maxCommits = 20000;
 const overscanRows = 20, initialRows = 60;
 const x = (lane: number) => 24 + lane * 28;
 
 
-function RefBadge({ reference }: { reference: GitRef }) {
+function RefBadge({ reference, lane }: { reference: GitRef; lane?: string }) {
   const { t } = useI18n();
   const label = reference.kind === "tag" ? "Tag" : reference.kind === "stash" ? "Stash" : reference.kind === "remote" ? t("Remoto") : reference.kind === "head" ? "HEAD" : "Branch";
-  return <span className={`ref-badge ref-${reference.kind} ${reference.current ? "ref-current" : ""}`} title={`${label}: ${reference.name}${reference.current ? t(" · corrente") : ""}`}>
+  return <span className={`ref-badge ref-${reference.kind} ${reference.current ? "ref-current" : ""}`} style={lane ? { "--lane": lane } as CSSProperties : undefined} title={`${label}: ${reference.name}${reference.current ? t(" · corrente") : ""}`}>
     <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "stash" ? "archive" : reference.kind === "remote" ? "cloud" : "git-branch"} size={11} />
     <span className="sr-only">{label}: </span>{reference.name}{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("corrente")}</span>}
   </span>;
@@ -173,9 +173,9 @@ export function CommitGraph({ active = true, history, selected, worktreeSelected
       if (!inView(index, endRow ?? nodes.length)) return null;
       const endY = endRow === undefined ? nodes.length * rowHeight : endRow * rowHeight + rowHeight / 2;
       const path = graphEdgePath({ x: startX, y: startY }, x(parent.via), { x: endX, y: endY }, rowHeight / 2);
-      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={colors[parent.color % colors.length]} strokeWidth="2" fill="none" opacity={!focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : .55} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
+      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={colors[parent.color % colors.length]} strokeWidth="1.5" fill="none" opacity={!focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : .55} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
     }))}
-    {head && positions.has(head) && <circle className="graph-head-ring" cx={x(layout.rows[positions.get(head)!].lane)} cy={positions.get(head)! * rowHeight + rowHeight / 2} r={rowHeight / 2 - 3} fill="none" stroke="var(--accent)" strokeWidth="2"><title>{t("Sei qui")}</title></circle>}
+    {head && positions.has(head) && <circle className="graph-head-ring" cx={x(layout.rows[positions.get(head)!].lane)} cy={positions.get(head)! * rowHeight + rowHeight / 2} r={Math.min(9, rowHeight / 2 - 4)} fill="none" stroke={colors[layout.rows[positions.get(head)!].color % colors.length]} strokeWidth="1.5"><title>{t("Sei qui")}</title></circle>}
     {nodes.map((node, index) => {
       if (index < start || index >= end) return null;
       const row = layout.rows[index];
@@ -199,10 +199,10 @@ export function CommitGraph({ active = true, history, selected, worktreeSelected
       }
       if (!isWip && node.parents.length > 1) return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: colors[row.color % colors.length] }} onClick={(event) => selectCommit(node.id, event)} onContextMenu={onContextMenu}>
         <title>Merge</title>
-        <circle r="11" fill="var(--bg)" stroke="currentColor" strokeWidth="2" />
-        <g transform="translate(-7 -7)"><Icon name="git-merge" size={14} /></g>
+        <circle r="9" fill="var(--bg)" stroke="currentColor" strokeWidth="1.5" />
+        <g transform="translate(-6 -6)"><Icon name="git-merge" size={12} /></g>
       </g>;
-      return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 5} stroke={colors[row.color % colors.length]} strokeWidth="2" fill={isWip ? "var(--bg)" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={(event) => isWip ? onWorktree?.() : selectCommit(node.id, event)} onContextMenu={onContextMenu} />;
+      return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 7 : 4} stroke={colors[row.color % colors.length]} strokeWidth={isWip ? 1.5 : 2} fill={isWip ? "var(--bg)" : colors[row.color % colors.length]} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={(event) => isWip ? onWorktree?.() : selectCommit(node.id, event)} onContextMenu={onContextMenu} />;
     })}
   </svg>;
 
@@ -367,7 +367,7 @@ export function CommitGraph({ active = true, history, selected, worktreeSelected
             {visible.map((column) => {
               switch (column.id) {
                 case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start}>{graphSvg}</td> : null;
-                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><div className="commit-refs" title={(refsByTarget.get(node.id) ?? []).map((reference) => reference.name).join(" · ")}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} />)}</div></td>;
+                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><div className="commit-refs" title={(refsByTarget.get(node.id) ?? []).map((reference) => reference.name).join(" · ")}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} lane={colors[layout.rows[index].color % colors.length]} />)}</div></td>;
                 case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();

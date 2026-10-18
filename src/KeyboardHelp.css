@@ -1,5 +1,5 @@
 .keyboard-help-trigger { display: inline-flex; padding: 6px 8px; border: 0; background: transparent; color: var(--muted); }
-.keyboard-help { max-width: 660px; width: calc(100vw - 40px); max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid var(--muted); background: var(--panel); color: var(--text); border-radius: 5px; font-size: 12px; }
+.keyboard-help { max-width: 660px; width: calc(100vw - 40px); max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid var(--muted); background: var(--panel); color: var(--text); border-radius: var(--radius-s); font-size: 12px; }
 .keyboard-help::backdrop { background: #0c1019b8; }
 .keyboard-help header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
 .keyboard-help h2 { margin: 0; font-size: 17px; font-weight: 500; }.keyboard-help form button { border: 0; background: transparent; padding: 0 5px; font-size: 24px; }

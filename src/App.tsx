@@ -6,9 +6,10 @@ import "./themes.css";
 import ThemeSettings, { type SettingsSection } from "./ThemeSettings";
 import { applyTheme, savedTheme, systemDarkQuery } from "./themes";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import Toasts from "./Toasts";
+import Toasts, { ToastSlot } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
 import RepositoryWorkspace from "./RepositoryWorkspace";
+import BrandMark from "./BrandMark";
 import CloneForm from "./CloneForm";
 import { Icon } from "./WorkspaceControls";
 import type { Command } from "./CommandPalette";
@@ -181,16 +182,15 @@ function App() {
     <div className={`app-shell ${repository ? "workspace-shell" : ""}`}>
       <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} />
       <header className="app-header">
-        <span className="app-brand" title="Gitilla"><Icon name="git-fork" /><span className="sr-only">Gitilla</span></span>
-        {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong>Gitilla</strong>}
+        <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
+        {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong className="app-wordmark">gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         <div className="header-spacer" />
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>
-        {restoreFailures.length > 0 && <aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside>}
+        {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
         {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
-          <div className="eyebrow">{t("IL TUO CODICE, DA QUI")}</div>
           <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={!cloning} onClick={() => setCloning(false)}>{t("Apri")}</button><button disabled={busy} aria-pressed={cloning} onClick={() => setCloning(true)}>{t("Clona da URL")}</button></div>
           <h1 id="open-title">{t(cloning ? "Clona da URL" : "Apri un repository locale")}</h1>
           {restoring ? <p className="intro" role="status">{t("Ripristino dei repository aperti…")}</p> : cloning ? <CloneForm desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
@@ -217,7 +217,7 @@ function App() {
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
           <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
-        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><Icon name="git-fork" size={35} /><h2>{t("Un punto di partenza per il tuo progetto")}</h2><p>{t("Quando apri un repository, qui trovi il percorso, il branch e il commit corrente.")}</p></aside>}
+        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("Nessun repository aperto")}</h2><p>{t("Apri una cartella Git o clonane una da URL per vedere qui branch, commit e modifiche.")}</p></aside>}
       </main>
       <Toasts />
     </div>

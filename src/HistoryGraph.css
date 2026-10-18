@@ -2,7 +2,7 @@
 .history-panel > :not(.graph-scroll):not(.commit-detail) { flex-shrink: 0; }
 .history-toolbar { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 18px; }
 .history-toolbar h2 { margin: 0; white-space: nowrap; font-size: 15px; font-weight: 600; }
-.all-branches-badge { padding: 3px 7px; border-radius: 4px; background: var(--raised); color: var(--muted); white-space: nowrap; font-size: 12px; font-weight: 600; }
+.all-branches-badge { padding: 3px 7px; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); white-space: nowrap; font-size: 12px; font-weight: 600; }
 .history-toolbar .wip-control button { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
 .graph-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* WebKit draws its UA focus ring when Escape moves focus here; panel overflow clips it to two stray bars. Row rings already show keyboard position. */
@@ -18,7 +18,7 @@
 .commit-table .graph-cell { padding: 0 0 0 16px; vertical-align: top; }
 .graph-cell svg { display: block; }
 .commit-table .selected-commit td:not(.graph-cell) { background: var(--selected); }
-.ref-badge { display: inline-flex; flex: 0 1 auto; max-width: 160px; gap: 4px; align-items: center; padding: 3px 7px; border-radius: 4px; background: var(--purple-bg); color: var(--purple); font-size: 12px; line-height: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-badge { display: inline-flex; flex: 0 1 auto; max-width: 160px; gap: 4px; align-items: center; padding: 3px 7px; border-radius: var(--radius-s); background: var(--purple-bg); color: var(--purple); font-size: 12px; line-height: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-badge .icon { flex-shrink: 0; }
 .ref-tag { color: var(--yellow); background: var(--yellow-bg); }
 .ref-remote { color: var(--blue); background: var(--blue-bg); }
@@ -29,7 +29,7 @@
 .commit-select:focus-visible { outline-offset: -2px; }
 .commit-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .merge-label { margin-left: auto; font-size: 9px; color: var(--muted); }
-.wip-badge { font-size: 12px; border-radius: 4px; padding: 3px 7px; color: var(--accent); background: var(--selected); }
+.wip-badge { font-size: 12px; border-radius: var(--radius-s); padding: 3px 7px; color: var(--accent); background: var(--selected); }
 .commit-author { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .commit-date { white-space: nowrap; color: var(--muted); font-size: 12px; }
 .commit-sha { color: var(--muted); font-size: 12px; }
@@ -48,10 +48,10 @@
 @media (max-width: 1250px) { .commit-table .commit-author-column { width: 80px; } }
 @media (max-width: 900px) { .all-branches-badge { display: none; } .history-toolbar { gap: 8px; padding: 0 12px; } .commit-table .graph-column { width: 88px; } .history-footer > span:last-child { display: none; } }
 .graph-options { position: relative; }
-.graph-options > summary { display: flex; align-items: center; padding: 5px; list-style: none; cursor: pointer; color: var(--muted); border-radius: 4px; }
+.graph-options > summary { display: flex; align-items: center; padding: 5px; list-style: none; cursor: pointer; color: var(--muted); border-radius: var(--radius-s); }
 .graph-options > summary::-webkit-details-marker { display: none; }
 .graph-options[open] > summary { background: var(--selected); color: var(--accent); }
-.graph-options fieldset { position: absolute; right: 0; top: calc(100% + 8px); z-index: 15; width: 225px; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); box-shadow: 0 8px 20px #0006; }
+.graph-options fieldset { position: absolute; right: 0; top: calc(100% + 8px); z-index: 15; width: 225px; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); box-shadow: var(--shadow-pop); }
 .graph-options:not([open]) > fieldset { display: none; }
 .graph-options legend { padding: 0 5px; color: var(--muted); font-size: 12px; background: var(--raised); }
 .graph-options label { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; font-size: 12px; }
@@ -89,7 +89,7 @@
 .commit-table th.column-drop-before { box-shadow: inset 3px 0 var(--accent); }
 .commit-table th.column-drop-after { box-shadow: inset -3px 0 var(--accent); }
 
-.current-branch-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 500; }
+.current-branch-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-s); background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 500; }
 .graph-cell svg > path, .graph-cell svg > circle, .graph-cell svg > g { transition: opacity var(--motion-panel) ease; }
 
 .current-branch-badge > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -105,9 +105,9 @@
 .search-advanced-toggle { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; color: var(--muted); font-size: 12px; cursor: pointer; }
 .search-advanced-toggle:has(input:checked) { color: var(--text); }
 .search-advanced-toggle input { flex: none; margin: 0; accent-color: var(--accent); }
-.search-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.search-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); }
 .search-filters label { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: var(--muted); font-size: 11px; }
-.search-filters input, .search-filters select { flex: none; width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 12px; }
+.search-filters input, .search-filters select { flex: none; width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--text); font-size: 12px; }
 .search-filters input[type=date] { color-scheme: inherit; }
 .search-filter-dates { display: contents; }
 .search-filters > label:has(select) { grid-column: span 2; }
@@ -116,3 +116,20 @@
 @container (max-width: 560px) { .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .commit-table tr.graph-spacer td { padding: 0; }
 .commit-table tr.graph-spacer:not(.selected-commit):hover td:not(.graph-cell) { background: transparent; }
+
+/* Labels read as text tied to their lane, not as tinted pills; only the current branch is filled. */
+.ref-badge { gap: 5px; padding: 2px 5px; border-radius: var(--radius-s); background: transparent; color: var(--text); font: 11.5px/14px var(--mono); }
+.ref-badge .icon { color: var(--lane, var(--muted)); }
+.ref-remote { color: var(--muted); background: transparent; }
+.ref-remote .icon, .ref-tag .icon, .ref-stash .icon { color: var(--muted); }
+.ref-tag, .ref-stash { color: var(--text); background: var(--raised); border: 0; }
+.ref-head, .ref-current { color: var(--text); background: transparent; }
+.ref-current { color: var(--bg); background: var(--lane, var(--accent)); font-weight: 400; }
+.ref-current .icon { color: inherit; }
+.ref-current-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.all-branches-badge, .current-branch-badge { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
+.current-branch-badge .icon { color: var(--lane-0); }
+.wip-badge { padding: 0; background: transparent; color: var(--muted); font: 11.5px var(--mono); }
+.commit-sha, .commit-date { font: 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.commit-table th { font-size: 11px; font-weight: 400; }
+.history-toolbar h2 { font-size: 15px; font-weight: 600; }

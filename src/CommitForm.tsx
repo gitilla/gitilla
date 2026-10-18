@@ -25,7 +25,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const submitting = useRef(false);
   const length = Array.from(summary).length;
   const remaining = 72 - length;
-  const reason = pending ? t("Creazione commit…") : loading || loadingMessage ? t("Attendi l’aggiornamento") : amendHead && amendHead !== head ? t("Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.") : conflicts ? t("Risolvi i conflitti prima del commit") : !staged && !amendHead ? t("Aggiungi file allo stage") : !summary.trim() ? t("Scrivi un riepilogo") : "";
+  const reason = pending ? t("Creazione commit…") : loading || loadingMessage ? t("Attendi l’aggiornamento") : amendHead && amendHead !== head ? t("Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.") : conflicts ? t("Risolvi i conflitti prima del commit") : !staged && !amendHead ? (unstaged ? t("Nessun file in stage: ⌘/Ctrl+Invio mette in stage tutto e crea il commit") : t("Aggiungi file allo stage")) : !summary.trim() ? t("Scrivi un riepilogo") : "";
   const canStageAll = !staged && unstaged > 0 && !amendHead && !conflicts && !pending && !loading && !loadingMessage && !!summary.trim();
   useEffect(() => () => { ++request.current; }, []);
   async function submit(stageAll: boolean) {
@@ -80,7 +80,6 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
       {error && <div className="commit-error" role="alert"><strong>{t("Commit non creato")}</strong><p>{message(error)}</p></div>}
       <p id={`${formId}-commit-ready-hint`} className="commit-ready-hint">{reason || t("Pronto per il commit")}</p>
       <button className="create-commit" type="submit" disabled={!!reason} title={reason || t("Crea commit (⌘/Ctrl+Invio)")}><Icon name="check" />{pending ? t("Creazione commit…") : amendHead ? t("Amend ultimo commit") : t(staged === 1 ? "Commit {count} staged file" : "Commit {count} staged files", { count: staged })}</button>
-      {!staged && unstaged > 0 && !amendHead && <button className="stage-all-commit" type="button" disabled={!canStageAll} title={t("Mette in stage tutte le modifiche e crea il commit (⌘/Ctrl+Invio)")} onClick={() => void submit(true)}><Icon name="check" />{t("Stage di {count} file e commit", { count: unstaged })}</button>}
     </fieldset>
     <div className="commit-author-settings"><WipButton label={t("Signed commit")} icon="shield-check" /></div>
   </form>;

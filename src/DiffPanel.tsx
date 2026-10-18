@@ -1,6 +1,5 @@
 import { useI18n } from "./i18n";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll, diffScrollPosition, type DiffMode, type FileDiff, type DiffLine } from "./diff";
 import { ignoresShortcuts } from "./keyboard";
@@ -10,6 +9,7 @@ import "./DiffPanel.css";
 import ConflictResolution from "./ConflictResolution";
 import { runFileAction } from "./fileActions";
 import { Icon } from "./WorkspaceControls";
+import { ToastSlot } from "./Toasts";
 import FilePreview, { type FileContent } from "./FilePreview";
 import type { EditorPreferences } from "./editorPreferences";
 
@@ -164,7 +164,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     <header className="diff-header"><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("File diff preview")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span>{view === "diff" && <span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span>}<button className="icon-button" aria-label={t("Mostra nel Finder")} title={t("Mostra nel Finder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("Copia percorso completo")} title={t("Copia percorso completo")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("Chiudi diff")} title={t("Chiudi diff")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>
     {busy && selection && view === "diff" && <div className="diff-loading" role="status">{t("Lettura differenze…")}</div>}
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
-    {notice && active && createPortal(<div className="operation-toast" role="status">{notice}</div>, document.body)}
+    {notice && active && <ToastSlot><div className="operation-toast" role="status">{notice}</div></ToastSlot>}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${diffId}-discard-title`} onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
       <h2 id={`${diffId}-discard-title`}>{t("Scartare questo blocco?")}</h2><p>{diff?.status === "untracked" ? t("Questo blocco contiene tutto il nuovo file: scartandolo, il file verrà eliminato. Lo stage resta invariato.") : t("Le modifiche del blocco saranno eliminate dalla directory di lavoro. Lo stage resta invariato.")}</p><code>{selection?.path}</code>
       {actionError && <p role="alert">{message(actionError)}</p>}
