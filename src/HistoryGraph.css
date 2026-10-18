@@ -7,7 +7,7 @@
 .graph-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* WebKit draws its UA focus ring when Escape moves focus here; panel overflow clips it to two stray bars. Row rings already show keyboard position. */
 .graph-scroll:focus, .graph-scroll:focus-visible { outline: none; }
-.commit-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 12px; text-align: left; }
+.commit-table { user-select: none; -webkit-user-select: none; border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 12px; text-align: left; }
 .commit-table thead { position: sticky; top: 0; z-index: 1; background: var(--chrome); }
 .commit-table th { height: 30px; padding: 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; white-space: nowrap; }
 .commit-table .graph-column { width: 116px; padding-left: 16px; }
@@ -152,3 +152,10 @@
 .graph-offscreen > div { display: flex; gap: 6px; height: 24px; align-items: center; background: color-mix(in srgb, var(--bg) 92%, transparent); box-shadow: inset 0 -1px var(--divider); }
 .graph-offscreen button { padding: 1px 6px; border: 1px solid var(--lane); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 10.5px var(--mono); white-space: nowrap; }
 .graph-offscreen button:hover:enabled { background: var(--hover); }
+.ref-draggable { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.branch-drag-ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11.5px/14px var(--mono); white-space: nowrap; box-shadow: var(--shadow-pop); }
+.branch-drag-ghost.merge-drop-over { border-color: var(--accent-border); color: var(--text); }
+.branch-dragging, .branch-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.branch-dragging .commit-table tr[data-merge-target] > td, .branch-dragging .reference-row[data-merge-target] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.branch-dragging .graph-offscreen button[data-merge-target] { outline: 1px dashed var(--accent-border); }
+.commit-table tr.merge-drop-over > td, .reference-row.merge-drop-over, .graph-offscreen button.merge-drop-over { background: var(--selected) !important; box-shadow: inset 0 1px 0 var(--accent-border), inset 0 -1px 0 var(--accent-border); }

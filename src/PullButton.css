@@ -6,6 +6,7 @@
 @keyframes pull-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pull-pending .icon { animation: none; } }
 .pull-menu { position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: min(250px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); box-shadow: var(--shadow-pop); }
+.pull-menu:focus { outline: none; }
 .pull-menu > button, .pull-menu-row > button { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 0; background: transparent; text-align: left; font-size: 12px; font-weight: 400; }
 .pull-menu > button { width: 100%; }
 .pull-menu button:hover:enabled, .pull-menu button:focus-visible { background: var(--selected); }

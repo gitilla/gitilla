@@ -180,7 +180,11 @@ button.status-path { font: inherit; }
 .tab-branch-slot .branch-switch > .icon:last-child { color: var(--muted); }
 .tab-branch-slot .branch-switch:hover:enabled { background: var(--hover); }
 
-.sync-group { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--divider); border-radius: var(--radius-s); overflow: hidden; }
+/* No overflow clipping here: the pull mode menu opens below the group. Inner corners are rounded per side instead. */
+.sync-group { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--divider); border-radius: var(--radius-s); }
+.sync-group > .pull-control { border-radius: var(--radius-s) 0 0 var(--radius-s); }
+.sync-group > .push-control { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.git-actions-toolbar .sync-group .pull-menu { left: auto; right: 0; }
 .sync-group > .pull-control + .push-control { border-left: 1px solid var(--divider); }
 .git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 4px 0 9px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); font: 500 12px var(--mono); }
 .git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-height: 26px; padding: 0 6px 0 2px; border-radius: 0; color: var(--muted); }
@@ -189,8 +193,8 @@ button.status-path { font: inherit; }
 .sync-group .sync-count { margin: 0; padding: 0; background: none; color: inherit; font-size: 12px; }
 .sync-group .icon { color: inherit; }
 .sync-behind .pull-control, .sync-ahead .push-control { background: var(--accent); }
-.git-actions-toolbar .sync-behind .pull-control button, .git-actions-toolbar .sync-ahead .push-control button { color: var(--on-accent); }
-.git-actions-toolbar .sync-diverged button { color: var(--yellow); }
+.git-actions-toolbar .sync-behind .pull-control > button, .git-actions-toolbar .sync-ahead .push-control > button { color: var(--on-accent); }
+.git-actions-toolbar .sync-diverged .pull-control > button, .git-actions-toolbar .sync-diverged .push-control > button { color: var(--yellow); }
 .sync-diverged { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); }
 .git-actions-toolbar .git-account-selector { margin-left: 2px; }
 .git-actions-toolbar .git-account-selector > summary { padding: 2px; border-radius: 50%; }
@@ -204,3 +208,4 @@ button.status-path { font: inherit; }
 .workspace-root > .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(0, 1fr); }
 .workspace-root > .git-actions-toolbar > .palette-trigger { grid-column: 2; width: 100%; margin: 0; }
 .workspace-root > .git-actions-toolbar > .git-actions { grid-column: 3; justify-self: end; }
+.reference-row.branch-picked { background: var(--selected); }

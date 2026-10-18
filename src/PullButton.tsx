@@ -43,6 +43,8 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
+  // Opened with the mouse, focus stays on the menu itself so no row shows a focus ring; the keyboard focuses the first row.
+  const openedByKeyboard = useRef(false);
   const [availabilityError, setAvailabilityError] = useState("");
   const [remote, setRemote] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
@@ -65,7 +67,8 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   useEffect(() => { if (setupOpen) remoteSelect.current?.focus(); }, [setupOpen]);
   useEffect(() => {
     if (!open) return;
-    menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    if (openedByKeyboard.current) menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    else menu.current?.focus();
     const dismiss = (event: PointerEvent) => { if (event.target instanceof Node && !control.current?.contains(event.target)) setOpen(false); };
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
@@ -108,8 +111,8 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   const label = t(pullModes.find((item) => item.id === mode)!.label);
   return <div ref={control} className="pull-control">
     {!setupOpen && <><button ref={trigger} className={`pull-trigger${pending ? " pull-pending" : ""}`} aria-label="Pull" aria-busy={pending} title={message(availabilityError) || `${label}${info?.upstreamRemote && info.upstreamBranch ? ` · ${info.upstreamRemote}/${info.upstreamBranch} → ${info.branch}` : t(" · Configura l’upstream")}`} disabled={busy || loading || !info} onClick={() => void pull(mode)}><Icon name={pending ? "refresh-cw" : "arrow-down-to-line"} /><span className="control-label">{pending ? "Pull…" : "Pull"}</span>{!pending && count !== undefined && <span className="sync-count" aria-label={t("{count} commit da ricevere", { count })}>{count}</span>}</button>
-    <button className="icon-button pull-options" disabled={busy || loading || !info} aria-label={t("Opzioni pull")} aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} title={t("Modalità pull")} onClick={() => setOpen((value) => !value)} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); setOpen(true); } }}><Icon name="chevron-down" size={12} /></button></>}
-    {open && <div ref={menu} className="pull-menu" id={menuId} role="menu" aria-label={t("Modalità pull")} onKeyDown={(event) => {
+    <button className="icon-button pull-options" disabled={busy || loading || !info} aria-label={t("Opzioni pull")} aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} title={t("Modalità pull")} onClick={(event) => { openedByKeyboard.current = event.detail === 0; setOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); openedByKeyboard.current = true; setOpen(true); } }}><Icon name="chevron-down" size={12} /></button></>}
+    {open && <div ref={menu} className="pull-menu" id={menuId} role="menu" tabIndex={-1} aria-label={t("Modalità pull")} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" || event.key === "Tab") { setOpen(false); if (event.key === "Escape") { event.preventDefault(); trigger.current?.focus(); } return; }
       if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;

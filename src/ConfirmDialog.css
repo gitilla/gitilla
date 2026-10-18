@@ -1,0 +1,4 @@
+.confirm-dialog { border-radius: var(--radius-l); box-shadow: var(--shadow-pop); }
+.confirm-dialog::backdrop { background: var(--backdrop); }
+.confirm-dialog h2 { font: 600 13px var(--sans); }
+.confirm-dialog .terminal-danger { color: var(--danger); border-color: var(--red-border); background: var(--red-bg); }

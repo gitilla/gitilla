@@ -7,7 +7,7 @@ import "./CommandPalette.css";
 
 export type Command = {
   id: string; label: string; run: () => void; disabled?: boolean;
-  group?: string; icon?: string; shortcut?: string[]; danger?: boolean;
+  group?: string; icon?: string; shortcut?: string[]; danger?: boolean; disabledReason?: string;
   // Branches and commits are searched with @ and #; plain commands with > or no prefix.
   kind?: "command" | "branch" | "commit"; detail?: string; color?: string; search?: string;
 };
@@ -47,7 +47,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
 
   const mode = (modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
   const text = query.slice(mode.length).trim();
-  const available = commands.filter((command) => !command.disabled);
+  const available = commands.filter((command) => !command.disabled || command.disabledReason);
   const kindOf = (command: Command) => command.kind ?? "command";
   const scored = (kind: Command["kind"]) => available.filter((command) => kindOf(command) === kind).flatMap((command) => {
     const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) ? { score: 1, marks: [] } : null);
@@ -75,7 +75,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
   const matches = visible.flatMap((section) => section.items.map((item) => item.command));
   useEffect(() => { document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" }); }, [listId, index]);
   const run = (command?: Command) => {
-    if (!command) return;
+    if (!command || command.disabled) return;
     const next = { ...usage, [command.id]: (usage[command.id] ?? 0) + 1 };
     setUsage(next);
     try { localStorage.setItem("gitilla.commandUsage", JSON.stringify(next)); } catch { /* Ordering by usage lasts for this session. */ }
@@ -102,7 +102,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
         <div className="palette-group" aria-hidden="true">{section.title}</div>
         {section.items.map(({ command, match }) => {
           const item = ++position;
-          return <div id={`${listId}-${item}`} key={command.id} role="option" aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
+          return <div id={`${listId}-${item}`} key={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
             <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>
             <span className="palette-label">{command.kind === "commit" && command.detail && <code>{command.detail}</code>}{highlight(command.label, match.marks)}{command.kind !== "commit" && command.detail && <small>{command.detail}</small>}</span>
             {command.shortcut && <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span>}

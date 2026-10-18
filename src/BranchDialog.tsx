@@ -1,10 +1,21 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { GitRef } from "./HistoryGraph";
 import { useI18n } from "./i18n";
+import { Icon } from "./WorkspaceControls";
+import { branchColorIndex, remoteBranchName } from "./graph";
+import { fuzzyMatch } from "./fuzzy";
 import "./RepositoryDialogs.css";
 
 export type BranchRequest = { action: "create" | "checkout" | "rename" | "tag" | "reset"; kind: string; name: string };
+type Action = BranchRequest["action"];
+type Choice = { kind: string; name: string; current?: boolean };
+
+const labels: Record<Action, string> = { create: "Crea branch", checkout: "Checkout", rename: "Rinomina branch", tag: "Crea tag", reset: "Reset al commit" };
+const icons: Record<Action, string> = { create: "plus", checkout: "git-branch", rename: "square-pen", tag: "tag", reset: "undo-2" };
+const resetModes = { soft: ["Soft", "Mantiene stage e file"], mixed: ["Mixed", "Mantiene i file, svuota lo stage"], hard: ["Hard", "Scarta tutte le modifiche locali"] } as const;
+const keyOf = (choice: Choice) => `${choice.kind}:${choice.name}`;
+const laneOf = (choice: Choice) => choice.kind === "local" ? `var(--lane-${branchColorIndex(choice.name)})` : choice.kind === "remote" ? `var(--lane-${branchColorIndex(remoteBranchName(choice.name))})` : "var(--lane-muted)";
 
 export default function BranchDialog({ request, references, repositoryPath, busy, operation, onBusyChange, onClose, onRefresh, onCheckout }: {
   request: BranchRequest; references: GitRef[]; repositoryPath: string; busy: boolean; operation: { current: boolean };
@@ -12,20 +23,43 @@ export default function BranchDialog({ request, references, repositoryPath, busy
 }) {
   const { t, message } = useI18n();
   const titleId = useId();
+  const listId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [action, setAction] = useState(request.action);
-  const [source, setSource] = useState(`${request.kind}:${request.name}`);
+  const filterInput = useRef<HTMLInputElement>(null);
+  const currentBranch = references.find((ref) => ref.kind === "local" && ref.current);
+  const choices: Choice[] = references.filter((ref) => ["local", "remote", "tag"].includes(ref.kind) && !(ref.kind === "remote" && ref.name.endsWith("/HEAD")));
+  if (request.kind === "commit") choices.push({ kind: "commit", name: request.name });
+  const [action, setAction] = useState<Action>(request.action);
+  // Opening checkout on the current branch preselects the next one, so Enter does something useful.
+  const [source, setSource] = useState(() => request.action === "checkout" && request.kind === "local" && request.name === currentBranch?.name ? keyOf(choices.find((ref) => !(ref.kind === "local" && ref.current)) ?? request) : `${request.kind}:${request.name}`);
   const [name, setName] = useState(request.action === "reset" ? "mixed" : "");
-  const commitOnly = action === "tag" || action === "reset";
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
-  const choices = references.filter((ref) => ["local", "remote", "tag"].includes(ref.kind) && !(ref.kind === "remote" && ref.name.endsWith("/HEAD")));
-  if (request.kind === "commit") choices.push({ kind: "commit", name: request.name, target: request.name, current: false });
+  const commitOnly = action === "tag" || action === "reset";
   const [kind, ...parts] = source.split(":");
   const reference = parts.join(":");
-  const labels = { create: "Crea branch", checkout: "Checkout", rename: "Rinomina branch", tag: "Crea tag", reset: "Reset al commit" };
-  const resetModes = { soft: "Soft · mantiene stage e file", mixed: "Mixed · mantiene i file, svuota lo stage", hard: "Hard · scarta tutte le modifiche locali" };
+  const options: Choice[] = [...(action === "create" ? [{ kind: "head", name: "HEAD" }] : []), ...choices.filter((ref) => action !== "rename" || ref.kind === "local")];
+  const visible = options.flatMap((choice) => { const match = fuzzyMatch(choice.name, filter); return match ? [{ choice, match }] : []; }).sort((a, b) => filter ? b.match.score - a.match.score : 0);
+  const groups = [["local", t("Locali")], ["remote", t("Remoti")], ["tag", t("Tag")], ["head", "HEAD"], ["commit", t("Commit")]] as const;
   useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLInputElement>("input")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
-  return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
+  useEffect(() => { document.getElementById(`${listId}-${source}`)?.scrollIntoView({ block: "nearest" }); }, [listId, source]);
+  const switchAction = (next: Action) => {
+    setAction(next); setError("");
+    if ((next === "rename" && kind !== "local") || (next === "checkout" && kind === "head")) {
+      const target = currentBranch ?? references.find((r) => r.kind === "local") ?? (next === "checkout" ? choices[0] : undefined);
+      setSource(target ? keyOf(target) : "local:");
+    }
+  };
+  const move = (step: number) => {
+    if (!visible.length) return;
+    const index = visible.findIndex(({ choice }) => keyOf(choice) === source);
+    setSource(keyOf(visible[(index + step + visible.length) % visible.length].choice));
+  };
+  const detail = (choice: Choice) => choice.current ? t("corrente") : action !== "checkout" ? null : choice.kind === "remote" ? t("crea locale") : choice.kind === "tag" || choice.kind === "commit" ? t("HEAD separato") : null;
+  const subject = action === "create" && reference === "HEAD" ? currentBranch?.name ?? "HEAD" : reference;
+  const danger = action === "reset" && name === "hard";
+  const target = action === "create" || action === "rename" || action === "tag" ? name.trim() : action === "reset" ? "" : reference;
+  return <dialog ref={dialog} className="git-dialog branch-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <form aria-busy={busy} onSubmit={async (event) => {
       event.preventDefault(); if (operation.current || busy) return;
       operation.current = true; onBusyChange(true); setError("");
@@ -36,21 +70,34 @@ export default function BranchDialog({ request, references, repositoryPath, busy
       } catch (cause) { setError(String(cause)); }
       finally { operation.current = false; onBusyChange(false); onRefresh(); }
     }}>
-      <h2 id={titleId}>{t(labels[action])}</h2>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name={icons[action]} size={14} /></span><div>
+        <h2 id={titleId}>{action === "reset" && currentBranch ? t("Reset di {name}", { name: currentBranch.name }) : t(labels[action])}</h2>
+        <p>{commitOnly ? <>{t("al commit")} <code>{request.name.slice(0, 8)}</code></> : action === "create" ? <>{t("Da")} <code style={{ "--lane": laneOf({ kind, name: subject }) } as CSSProperties}>{subject}</code></> : currentBranch ? <>{t("Sei su")} <code style={{ "--lane": laneOf(currentBranch) } as CSSProperties}>{currentBranch.name}</code></> : t("HEAD separato")}</p>
+      </div></header>
       <fieldset disabled={busy}>
-        {commitOnly ? <p className="hint">{t("Commit")} <code>{request.name.slice(0, 8)}</code></p> : <><label>{t("Operazione")}<select value={action} onChange={(event) => { const next = event.target.value as typeof action; setAction(next); if ((next === "rename" && kind !== "local") || (next === "checkout" && kind === "head")) { const target = references.find((r) => r.kind === "local" && r.current) ?? references.find((r) => r.kind === "local") ?? (next === "checkout" ? choices[0] : undefined); setSource(target ? `${target.kind}:${target.name}` : "local:"); } }}>{Object.entries(labels).filter(([value]) => value !== "tag" && value !== "reset").map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>
-        <label>{t(action === "create" ? "Crea da" : "Riferimento")}<select value={source} onChange={(event) => setSource(event.target.value)}>
-          {action === "create" && <option value="head:HEAD">HEAD</option>}
-          {choices.filter((ref) => action !== "rename" || ref.kind === "local").map((ref) => <option key={`${ref.kind}:${ref.name}`} value={`${ref.kind}:${ref.name}`}>{ref.kind} / {ref.name}</option>)}
-        </select></label></>}
-        {action === "reset" && <label>{t("Modalità")}<select value={name} onChange={(event) => setName(event.target.value)}>{Object.entries(resetModes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label>}
-        {action === "reset" && name === "hard" && <p className="notice">{t("Le modifiche non salvate in un commit andranno perse.")}</p>}
-        {action === "tag" && <label>{t("Nome tag")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="v1.0.0" /></label>}
-        {!commitOnly && action !== "checkout" && <label>{t("Nome branch")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="feature/…" /></label>}
-        {action === "checkout" && (kind === "tag" || kind === "commit") && <p className="notice">{t("Il checkout di un commit o tag separa HEAD. Crea un branch per salvare nuovi commit.")}</p>}
-        {action === "checkout" && kind === "remote" && <p className="hint">{t("Verrà creato un branch locale che segue il branch remoto.")}</p>}
+        {!commitOnly && <div className="dialog-segments" role="group" aria-label={t("Operazione")}>{(["checkout", "create", "rename"] as const).map((value) => <button type="button" key={value} aria-pressed={action === value} onClick={() => switchAction(value)}>{t(value === "rename" ? "Rinomina" : labels[value])}</button>)}</div>}
+        {!commitOnly && <div className="ref-picker">
+          <label className="ref-filter"><Icon name="search" size={14} /><span className="sr-only">{t(action === "create" ? "Crea da" : "Riferimento")}</span><input ref={filterInput} value={filter} placeholder={t(action === "create" ? "Crea da…" : "Cerca branch o tag…")} autoComplete="off" spellCheck={false} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={`${listId}-${source}`} onChange={(event) => { setFilter(event.target.value); const first = options.find((choice) => fuzzyMatch(choice.name, event.target.value)); if (first) setSource(keyOf(first)); }} onKeyDown={(event) => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); move(event.key === "ArrowUp" ? -1 : 1); } }} /></label>
+          <div className="ref-list" id={listId} role="listbox" aria-label={t(action === "create" ? "Crea da" : "Riferimento")}>
+            {groups.map(([group, title]) => { const items = visible.filter(({ choice }) => choice.kind === group); return items.length > 0 && <div role="group" aria-label={title} key={group}>
+              {group !== "head" && group !== "commit" && <div className="ref-group" aria-hidden="true">{title}</div>}
+              {items.map(({ choice, match }) => <div id={`${listId}-${keyOf(choice)}`} key={keyOf(choice)} role="option" aria-selected={keyOf(choice) === source} className={`ref-option${choice.current ? " is-current" : ""}`} onClick={() => setSource(keyOf(choice))} onDoubleClick={(event) => { setSource(keyOf(choice)); event.currentTarget.closest("form")?.requestSubmit(); }}>
+                <span className="ref-dot" style={{ "--lane": laneOf(choice) } as CSSProperties} />
+                <span className="ref-name">{[...choice.name].map((char, index) => match.marks.includes(index) ? <mark key={index}>{char}</mark> : char)}</span>
+                {detail(choice) && <small>{detail(choice)}</small>}
+              </div>)}
+            </div>; })}
+            {!visible.length && <p className="ref-empty">{t("Nessun risultato per “{query}”", { query: filter })}</p>}
+          </div>
+        </div>}
+        {action === "reset" && <div className="reset-modes" role="radiogroup" aria-label={t("Modalità")}>{Object.entries(resetModes).map(([value, [label, hint]]) => <label key={value} className={`reset-mode${value === "hard" ? " is-danger" : ""}`}><input type="radio" name="reset-mode" value={value} checked={name === value} onChange={() => setName(value)} /><span><strong>{label}</strong><small>{t(hint)}</small></span></label>)}</div>}
+        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} />{t("Le modifiche non salvate in un commit andranno perse. Non si può annullare.")}</p>}
+        {action === "tag" && <label className="dialog-field">{t("Nome tag")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="v1.0.0" /></label>}
+        {(action === "create" || action === "rename") && <label className="dialog-field">{t(action === "rename" ? "Nuovo nome" : "Nome branch")}<input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="feature/…" /></label>}
+        {action === "checkout" && (kind === "tag" || kind === "commit") && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("Il checkout di un commit o tag separa HEAD. Crea un branch per salvare nuovi commit.")}</p>}
+        {action === "checkout" && kind === "remote" && <p className="dialog-note"><Icon name="info" size={14} />{t("Verrà creato un branch locale che segue il branch remoto.")}</p>}
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={(action !== "checkout" && !name.trim()) || !reference}>{busy ? t("Attendi…") : t(labels[action])}</button></footer>
+        <footer>{!commitOnly && <span className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd>{t("scegli")}</span>}<span className="dialog-spacer" /><button type="button" onClick={onClose}>{t("Annulla")}</button><button className={danger ? "dialog-danger" : "primary"} disabled={(action !== "checkout" && action !== "reset" && !name.trim()) || !reference}>{busy ? t("Attendi…") : danger ? t("Reset hard") : <>{t(labels[action])}{target && <code>{target}</code>}</>}</button></footer>
       </fieldset>
     </form>
   </dialog>;

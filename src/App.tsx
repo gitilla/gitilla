@@ -6,7 +6,9 @@ import "./themes.css";
 import ThemeSettings, { type SettingsSection } from "./ThemeSettings";
 import { applyTheme, savedTheme, systemDarkQuery } from "./themes";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import Toasts, { ToastSlot } from "./Toasts";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import ConfirmDialog from "./ConfirmDialog";
+import Toasts, { ToastSlot, showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import BrandMark from "./BrandMark";
@@ -73,6 +75,9 @@ function App() {
   const [dropping, setDropping] = useState(false);
   const [error, setError] = useState("");
   const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
+  const terminalCounts = useRef(new Map<string, number>());
+  const reportTerminals = useCallback((path: string, count: number) => { if (count) terminalCounts.current.set(path, count); else terminalCounts.current.delete(path); }, []);
+  const [pendingClose, setPendingClose] = useState<{ path?: string } | null>(null);
   const operations = useRef(new Set<string>());
   const opening = useRef(false);
   const busy = openingBusy || restoring;
@@ -123,8 +128,10 @@ function App() {
     const result = session.tabs.find((tab) => tab.repository.path === path)?.repository;
     if (result) { setPath(path); setRecent((current) => rememberRepository(current, result)); }
   }
-  function closeTab(path: string) {
+  function closeTab(path: string, confirmed = false) {
     if (busy || operations.current.has(path)) return;
+    if (!confirmed && terminalCounts.current.has(path)) { setPendingClose({ path }); return; }
+    setPendingClose(null);
     const next = closeRepositoryTab(session, path);
     setSession(next);
     if (!next.tabs.length) setShowOpen(true);
@@ -150,6 +157,21 @@ function App() {
     window.addEventListener("keydown", keys, true);
     return () => window.removeEventListener("keydown", keys, true);
   }, [busy, session]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true, stop: (() => void) | undefined;
+    void getCurrentWindow().onCloseRequested((event) => {
+      if (terminalCounts.current.size) { event.preventDefault(); setPendingClose({}); }
+    }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch((error) => showToast({ text: String(error), error: true }));
+    return () => { active = false; stop?.(); };
+  }, [desktop]);
+  async function confirmClose() {
+    if (!pendingClose || busy || (pendingClose.path ? operations.current.has(pendingClose.path) : operations.current.size > 0)) return;
+    if (pendingClose.path) { closeTab(pendingClose.path, true); return; }
+    try { await getCurrentWindow().destroy(); }
+    catch (error) { showToast({ text: String(error), error: true }); }
+  }
 
   async function openRepository(browse: boolean, requestedPath = path) {
     if (opening.current || busy || !desktop) return;
@@ -217,10 +239,11 @@ function App() {
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
+          <RepositoryWorkspace onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
         {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("Nessun repository aperto")}</h2><p>{t("Apri una cartella Git o clonane una da URL per vedere qui branch, commit e modifiche.")}</p></aside>}
       </main>
+      {pendingClose && <ConfirmDialog title={t("Terminare i terminali e chiudere?")} description={t("I processi dei terminali verranno interrotti e l’output delle sessioni chiuse verrà perso. L’operazione non può essere annullata.")} confirm={t("Termina e chiudi")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
       <Toasts />
     </div>
   );

@@ -957,3 +957,56 @@ test('commit description starts collapsed and restores the repository disclosure
     else delete globalThis.localStorage;
   }
 });
+
+test('terminal action is available from repository navigation without a WIP placeholder', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, {
+    repositoryPath: '/example/project', repositoryName: 'project', initialBranch: 'main', gitDir: '/example/project/.git', bare: false,
+    refreshRevision: 0, onRefresh() {}, onOpen() {},
+  }));
+  assert.match(html, /aria-label="Mostra terminale"/);
+  assert.doesNotMatch(html, /class="wip-control[^>]*aria-label="(?:Open terminal|Mostra terminale)"/);
+});
+
+test('catalog terminal cards are done and completion counter matches every card', () => {
+  const html = readFileSync(new URL('../reference-funzionalita.html', import.meta.url), 'utf8');
+  const cards = html.match(/<article\b[\s\S]*?<\/article>/g);
+  for (const id of ['232', '233', '234', '242']) assert.match(cards.find(card => card.includes('GK-' + id + ' ·')), /data-status="done"/);
+  const done = cards.filter(card => card.includes('data-status="done"')).length;
+  assert.ok(html.includes('id="completion-count">' + done + '/' + cards.length + '</strong>'));
+});
+
+test('new unavailable tool commands stay visible with a reason and confirmation uses native dialog semantics', async () => {
+  const { default: CommandPalette } = await server.ssrLoadModule('/src/CommandPalette.tsx');
+  const palette = renderToStaticMarkup(createElement(CommandPalette, { commands: [{ id: 'terminal:close', label: 'Termina terminale', disabled: true, disabledReason: 'Nessun terminale aperto.', run() {} }], context: { repository: 'project', branch: 'main', color: 'var(--lane-0)' } }));
+  assert.match(palette, /aria-disabled="true" title="Nessun terminale aperto\."/);
+  const { default: ConfirmDialog } = await server.ssrLoadModule('/src/ConfirmDialog.tsx');
+  const html = renderToStaticMarkup(createElement(ConfirmDialog, { title: 'Termina', description: 'Output perso.', confirm: 'Termina', busy: false, onConfirm() {}, onClose() {} }));
+  assert.match(html, /<dialog[^>]*aria-labelledby=/);
+  assert.match(html, /aria-describedby=/);
+  assert.match(html, /class="terminal-danger"/);
+});
+
+test('native window close can complete after cancellation and requires the destroy capability', async () => {
+  const before = globalThis.window;
+  globalThis.window = { crypto: globalThis.crypto };
+  const { mockIPC, mockWindows, clearMocks } = await server.ssrLoadModule('@tauri-apps/api/mocks');
+  const { getCurrentWindow } = await server.ssrLoadModule('@tauri-apps/api/window');
+  const { emit } = await server.ssrLoadModule('@tauri-apps/api/event');
+  let destroyed = 0, cancel = true;
+  try {
+    mockWindows('main');
+    mockIPC((command) => { if (command === 'plugin:window|destroy') destroyed++; }, { shouldMockEvents: true });
+    const stop = await getCurrentWindow().onCloseRequested(event => { if (cancel) event.preventDefault(); });
+    await emit('tauri://close-requested');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(destroyed, 0);
+    cancel = false;
+    await emit('tauri://close-requested');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(destroyed, 1);
+    stop();
+    const capabilities = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8'));
+    assert.ok(capabilities.permissions.includes('core:window:allow-destroy'));
+  } finally { clearMocks(); if (before === undefined) delete globalThis.window; else globalThis.window = before; }
+});

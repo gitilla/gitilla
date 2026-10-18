@@ -1,8 +1,10 @@
 import { useI18n } from "./i18n";
 import Skeleton from "./Skeleton";
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
+import { Menu } from "@tauri-apps/api/menu";
+import { LogicalPosition } from "@tauri-apps/api/dpi";
 import HistoryGraph, { type History } from "./HistoryGraph";
 import WorktreePanel from "./WorktreePanel";
 import DiffPanel from "./DiffPanel";
@@ -22,17 +24,21 @@ import PushButton from "./PushButton";
 import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest } from "./BranchDialog";
+import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import CopyButton from "./CopyButton";
 import useStashes from "./StashControls";
 import useCommitOperation from "./CommitOperationControls";
 import { showToast } from "./Toasts";
+import { branchDragHandlers } from "./branchDrag";
 import "./RepositoryWorkspace.css";
+
+const TerminalPanel = lazy(() => import("./TerminalPanel"));
 
 export default function RepositoryWorkspace(props: ComponentProps<typeof RepositoryWorkspaceContent>) {
   return <RepositoryLayoutProvider key={props.repositoryPath} repositoryPath={props.repositoryPath}><RepositoryWorkspaceContent {...props} /></RepositoryLayoutProvider>;
 }
 
-function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings, editorPreferences, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, onOperationChange, onAccountStateChange }: { active?: boolean; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
+function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings, editorPreferences, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, onOperationChange, onAccountStateChange, onTerminalStateChange }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
   const { t, message, locale } = useI18n();
   const [gitAccount, setGitAccount] = useState<RepositoryGitAccount | null>(null);
   const [accountFeedback, setAccountFeedback] = useState<{ error: boolean; text: string } | null>(null);
@@ -42,6 +48,22 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     const timer = window.setTimeout(() => setAccountFeedback(null), 5000);
     return () => window.clearTimeout(timer);
   }, [accountFeedback]);
+  const [toolView, setToolView] = useState<"terminal" | "activity">("terminal");
+  const [toolCommands, setToolCommands] = useState<Command[]>([]);
+  const showToolView = useCallback((view: "terminal" | "activity") => { setToolView(view); setTerminalCreated(true); setTerminalOpen(true); }, []);
+  const reportTerminals = useCallback((count: number) => onTerminalStateChange?.(repositoryPath, count), [repositoryPath, onTerminalStateChange]);
+  const terminalTrigger = useRef<HTMLButtonElement>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalCreated, setTerminalCreated] = useState(false);
+  function toggleTerminal() { if (toolView !== "terminal") { showToolView("terminal"); return; } setTerminalCreated(true); setTerminalOpen((value) => !value); if (terminalOpen) { onRefresh(); terminalTrigger.current?.focus(); } }
+  useEffect(() => {
+    const toggle = (event: KeyboardEvent) => {
+      if (!active || event.defaultPrevented || event.repeat || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !(event.code === "Backquote" || event.key === "`") || document.querySelector("dialog[open]")) return;
+      event.preventDefault(); event.stopPropagation(); toggleTerminal();
+    };
+    window.addEventListener("keydown", toggle, true);
+    return () => window.removeEventListener("keydown", toggle, true);
+  }, [active, terminalOpen, onRefresh]);
   const sidebarId = useId();
   const [visibility, setVisibility] = useState(() => {
     try { return readGraphVisibility(localStorage.getItem(`gitilla.graphVisibility:${repositoryPath}`)); }
@@ -106,6 +128,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
+  const [pickedBranches, setPickedBranches] = useState<BranchKey[]>([]);
+  const [deleteBranches, setDeleteBranches] = useState<BranchKey[] | null>(null);
+  useEffect(() => { setPickedBranches((picked) => picked.filter((key) => history?.refs.some((ref) => `${ref.kind}:${ref.name}` === key))); }, [history]);
   const commitOperation = useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy: mutating, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
   const stash = useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? t("Detached HEAD") : initialBranch ?? t("No branch"));
@@ -178,15 +203,40 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const click = (selector: string) => () => workspace.current?.querySelector<HTMLButtonElement>(selector)?.click();
   const go = t("Vai a"), changesGroup = t("Modifiche"), branchGroup = t("Branch"), stashGroup = t("Stash"), viewGroup = t("Vista"), appGroup = t("Repository");
   const laneOf = (name: string) => `var(--lane-${branchColorIndex(name)})`;
+  const currentBranch = history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null;
+  const mergeSources = (history?.refs ?? []).filter((ref) => (ref.kind === "local" && !ref.current) || (ref.kind === "remote" && !ref.name.endsWith("/HEAD"))).map((ref) => ({ ref: `refs/${ref.kind === "local" ? "heads" : "remotes"}/${ref.name}`, name: ref.name, remote: ref.kind === "remote" }));
+  const mergeDisabled = commitOperation.disabled || !currentBranch || !mergeSources.length;
+  const openMerge = (source: string | null) => commitOperation.openMerge(mergeSources, source, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, currentBranch);
+  // Cmd/Ctrl-clic seleziona più branch; il menu e Canc agiscono sulla selezione se la riga ne fa parte.
+  const branchTargets = (key: BranchKey) => pickedBranches.includes(key) ? pickedBranches : [key];
+  const canDelete = (keys: BranchKey[]) => !mutating && !bare && keys.every((key) => key !== `local:${currentBranch}` && !key.endsWith("/HEAD"));
+  const branchDrag = (kind: "local" | "remote", name: string) => {
+    const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
+    return source && !mergeDisabled ? branchDragHandlers(t("Merge {source} in {branch}", { source: name, branch }), () => openMerge(source.ref)) : {};
+  };
+  const showBranchMenu = (event: MouseEvent, kind: "local" | "remote", name: string) => {
+    event.preventDefault();
+    const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
+    const targets = branchTargets(`${kind}:${name}`);
+    void Menu.new({ items: [
+      { id: "merge-branch", text: t("Merge {source} in {branch}", { source: name, branch }), enabled: !!source && !mergeDisabled, action: () => openMerge(source!.ref) },
+      { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("Non puoi eliminare il branch corrente") : targets.length > 1 ? t("Elimina {count} branch…", { count: targets.length }) : t("Elimina branch…"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
+    ] }).then((menu) => menu.popup(new LogicalPosition(event.clientX, event.clientY))).catch((cause) => showToast({ text: String(cause), error: true }));
+  };
   const commands: Command[] = [
     { id: "graph", label: t("Commit graph"), group: go, icon: "git-fork", shortcut: [modifierKey, "1"], run: focusGraph },
     { id: "worktree", label: t("Working directory"), group: go, icon: "square-pen", shortcut: [modifierKey, "2"], run: showWorktree },
     { id: "pull", label: "Pull", group: branchGroup, icon: "arrow-down-to-line", detail: sync?.behind ? t("{count} da ricevere", { count: sync.behind }) : undefined, run: click(".pull-trigger") },
     { id: "push", label: "Push", group: branchGroup, icon: "arrow-up-from-line", detail: sync?.ahead ? t("{count} da inviare", { count: sync.ahead }) : undefined, run: click(".push-trigger") },
     { id: "branch", label: t("Crea branch"), group: branchGroup, icon: "git-branch", disabled: mutating || bare, run: () => setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" }) },
+    { id: "delete-branches", label: t("Elimina i branch selezionati"), group: branchGroup, icon: "trash-2", danger: true, detail: pickedBranches.length ? String(pickedBranches.length) : undefined, disabled: !pickedBranches.length || !canDelete(pickedBranches), run: () => setDeleteBranches(pickedBranches) },
+    { id: "merge", label: t("Merge di un branch in {branch}…", { branch }), group: branchGroup, icon: "git-merge", disabled: mergeDisabled, run: () => openMerge(null) },
     { id: "discard-all", label: t("Scarta tutte le modifiche"), group: changesGroup, icon: "trash-2", danger: true, disabled: mutating || bare || !total, run: () => { showWorktree(); if (commitPanelInMenu) setCommitPanelOpen(true); requestAnimationFrame(click(".discard-all-trigger")); } },
     { id: "stash", label: t("Salva tutte le modifiche in uno stash"), group: stashGroup, icon: "archive", run: () => stash.create(null) },
     { id: "pop", label: t("Applica e rimuovi lo stash più recente"), group: stashGroup, icon: "archive-restore", run: click(".stash-trigger + .stash-trigger") },
+    { id: "activity", label: t(terminalOpen && toolView === "activity" ? "Nascondi registro attività" : "Mostra registro attività"), group: viewGroup, icon: "list-filter", run: () => { if (terminalOpen && toolView === "activity") setTerminalOpen(false); else showToolView("activity"); } },
+    ...toolCommands.map((command) => ({ group: t("Strumenti repository"), ...command, run: () => { setTerminalOpen(true); command.run(); } })),
+    { id: "terminal", label: t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale"), group: viewGroup, icon: "terminal", shortcut: ["Ctrl", "`"], run: toggleTerminal },
     { id: "sidebar", label: sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository"), group: viewGroup, icon: "folders", run: toggleSidebar },
     { id: "tags", label: visibility.tags ? t("Nascondi tutti i tag") : t("Mostra tutti i tag"), group: viewGroup, icon: visibility.tags ? "eye-off" : "eye", run: () => setVisibility((value) => ({ ...value, tags: !value.tags })) },
     { id: "stashes", label: visibility.stashes ? t("Nascondi tutti gli stash") : t("Mostra tutti gli stash"), group: viewGroup, icon: visibility.stashes ? "eye-off" : "eye", run: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })) },
@@ -195,6 +245,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     { id: "settings", label: t("Settings"), group: appGroup, icon: "settings-2", run: () => onSettings?.() },
     { id: "help", label: t("Scorciatoie da tastiera"), group: appGroup, icon: "keyboard", shortcut: ["?"], run: click(".keyboard-help-trigger") },
     ...(history?.refs ?? []).filter((ref) => ["local", "remote", "tag"].includes(ref.kind) && !ref.current && !ref.name.endsWith("/HEAD")).map((ref): Command => ({ id: `checkout:${ref.kind}:${ref.name}`, kind: "branch", label: ref.name, detail: ref.kind === "tag" ? t("tag") : ref.kind === "remote" ? t("remoto") : t("checkout"), icon: ref.kind === "tag" ? "tag" : undefined, color: ref.kind === "tag" ? undefined : laneOf(ref.kind === "remote" ? remoteBranchName(ref.name) : ref.name), disabled: mutating || bare, run: () => setBranchRequest({ action: "checkout", kind: ref.kind, name: ref.name }) })),
+    ...mergeSources.map((source): Command => ({ id: `merge:${source.ref}`, kind: "branch", label: t("Merge {source} in {branch}", { source: source.name, branch }), detail: "merge", icon: "git-merge", color: laneOf(source.remote ? remoteBranchName(source.name) : source.name), disabled: mergeDisabled, run: () => openMerge(source.ref) })),
     ...(history?.commits ?? []).map((commit): Command => ({ id: `commit:${commit.id}`, kind: "commit", label: commit.subject || t("(senza messaggio)"), detail: commit.id.slice(0, 7), search: commit.id, run: () => { setWorktreeSelected(false); setSelectedCommit(commit.id); setCommitFile(null); focusGraph(); } })),
   ];
   const [slots, setSlots] = useState<{ branch: HTMLElement | null; toolbar: HTMLElement | null }>({ branch: null, toolbar: null });
@@ -217,7 +268,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         }}><summary aria-label={t("Altre azioni repository")} title={t("Altre azioni repository")}><Icon name="ellipsis" /></summary><div>
           <button className="action-trigger" disabled={mutating || bare} onClick={() => { repositoryMenu.current!.open = false; repositoryMenu.current?.querySelector<HTMLElement>("summary")?.focus(); setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" }); }}><Icon name="git-branch" /><span className="control-label">{t("Crea branch")}</span></button>
           <button className="action-trigger" disabled={mutating} onClick={() => { repositoryMenu.current!.open = false; onOpen(); }}><Icon name="folder-git-2" /><span>{t("Apri repository")}</span></button>
-          <WipButton label="Fetch" icon="refresh-cw" /><WipButton label="Merge" icon="git-merge" /><WipButton label={t("Open terminal")} icon="terminal" />
+          <WipButton label="Fetch" icon="refresh-cw" /><button className="action-trigger" disabled={mergeDisabled} onClick={() => { repositoryMenu.current!.open = false; openMerge(null); }}><Icon name="git-merge" /><span>Merge</span></button><button className="action-trigger" onClick={() => { repositoryMenu.current!.open = false; toggleTerminal(); }}><Icon name="terminal" /><span>{t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")}</span></button>
+          <button className="action-trigger" onClick={() => { repositoryMenu.current!.open = false; showToolView("activity"); }}><Icon name="list-filter" /><span>{t("Mostra registro attività")}</span></button>
           <section className="repository-menu-info" aria-label={t("Informazioni sul repository")}><strong>{repositoryName}</strong><p>{bare ? t("Repository bare") : t("Directory di lavoro")}</p><p>{repositoryPath}</p><p>{t("Directory Git:")}{" "}<code>{gitDir}</code></p></section>
         </div></details>
       </div>
@@ -232,6 +284,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         <button className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-expanded={sidebarOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>
       {commitPanelInMenu && <button className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-expanded={commitPanelOpen}><Icon name="git-commit-horizontal" size={20} /></button>}
         <WipButton label={t("Pull requests")} icon="git-pull-request" className="icon-only" /><WipButton label={t("Workflows")} icon="workflow" className="icon-only" />
+        <button ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} title={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>
         <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={() => onSettings?.()} aria-label={t("Settings")} title={t("Settings")}><Icon name="settings-2" /></button>
       </nav>
       <aside id={sidebarId} className="repository-sidebar" inert={!sidebarOpen} aria-label={t("Riferimenti repository")}>
@@ -248,7 +301,11 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               const allHidden = references.length > 0 && references.every((reference) => hidden.includes(`${kind}:${reference.name}`));
               return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`)) : [...new Set([...hidden, ...references.map((reference) => `${kind}:${reference.name}`)])] };
             })} /></summary>
-            {references.map((reference) => <div data-graph-hidden={visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) || undefined} className={`reference-row ${reference.current ? "sidebar-selected" : ""}`} style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(reference.name) : reference.name)})` } as CSSProperties} key={reference.name}><button className="sidebar-row" disabled={mutating || bare || (kind === "remote" && reference.name.endsWith("/HEAD"))} onClick={() => setBranchRequest({ action: "checkout", kind, name: reference.name })}><Icon name={icon} /><span>{reference.name}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "Mostra branch {name}" : "Nascondi branch {name}", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] }; })} /><CopyButton value={reference.name} label={t("Copia nome riferimento")} />{kind === "local" && <button className="icon-button" disabled={mutating || bare} aria-label={t("Rinomina branch") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>)}
+            {references.map((reference) => <div onContextMenu={(event) => showBranchMenu(event, kind, reference.name)} data-merge-target={kind === "local" && reference.current ? "" : undefined} data-graph-hidden={visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) || undefined} className={`reference-row ${reference.current ? "sidebar-selected" : ""}${pickedBranches.includes(`${kind}:${reference.name}`) ? " branch-picked" : ""}`} style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(reference.name) : reference.name)})` } as CSSProperties} key={reference.name}><button {...branchDrag(kind, reference.name)} className={`sidebar-row${mergeDisabled || reference.current ? "" : " ref-draggable"}`} disabled={mutating || bare || (kind === "remote" && reference.name.endsWith("/HEAD"))} title={t("{modifier}-clic per selezionare più branch", { modifier: modifierKey })} onClick={(event) => {
+              const key: BranchKey = `${kind}:${reference.name}`;
+              if (event.metaKey || event.ctrlKey) setPickedBranches((picked) => picked.includes(key) ? picked.filter((entry) => entry !== key) : [...picked, key]);
+              else { setPickedBranches([]); setBranchRequest({ action: "checkout", kind, name: reference.name }); }
+            }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span>{reference.name}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "Mostra branch {name}" : "Nascondi branch {name}", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] }; })} /><CopyButton value={reference.name} label={t("Copia nome riferimento")} />{kind === "local" && <button className="icon-button" disabled={mutating || bare} aria-label={t("Rinomina branch") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>)}
             {!history && <Skeleton rows={3} label={t("Lettura riferimenti…")} />}
             {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? t("Nessun branch locale") : t("Nessun riferimento remoto")}</p>}
           </LayoutDetails>;
@@ -261,14 +318,16 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       </aside>
       <ResizeHandle className="repository-resizer" label={t("Larghezza pannello repository")} orientation="vertical" {...commitPanelInMenu ? { value: detailsSize, min: 20, max: 45, onChange: setDetailsSize } : { value: repositorySize, min: 12, max: 30, onChange: setRepositorySize }} />
       <div className="workspace-center">
-        <div className="workspace-history"><HistoryGraph active={active} onOpenSearch={closeDiff} onCherryPick={(commits) => commitOperation.open("cherry-pick", commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRevert={(commit) => commitOperation.open("revert", [commit], history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRebase={(onto, interactive) => void commitOperation.openRebase(onto, interactive, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} commitOperationDisabled={commitOperation.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={mutating || bare} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={receiveHistory} compact={compactGraph} onCheckoutCommit={(id) => setBranchRequest({ action: "checkout", kind: "commit", name: id })} onTag={(id) => setBranchRequest({ action: "tag", kind: "commit", name: id })} onReset={(id) => setBranchRequest({ action: "reset", kind: "commit", name: id })} selected={selectedCommit} worktreeSelected={worktreeSelected} onSelect={(id) => { setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
+        <div className="workspace-history"><HistoryGraph onMerge={(reference) => openMerge(`refs/${reference.kind === "local" ? "heads" : "remotes"}/${reference.name}`)} mergeDisabled={mergeDisabled} active={active} onOpenSearch={closeDiff} onCherryPick={(commits) => commitOperation.open("cherry-pick", commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRevert={(commit) => commitOperation.open("revert", [commit], history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRebase={(onto, interactive) => void commitOperation.openRebase(onto, interactive, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} commitOperationDisabled={commitOperation.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={mutating || bare} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={receiveHistory} compact={compactGraph} onCheckoutCommit={(id) => setBranchRequest({ action: "checkout", kind: "commit", name: id })} onTag={(id) => setBranchRequest({ action: "tag", kind: "commit", name: id })} onReset={(id) => setBranchRequest({ action: "reset", kind: "commit", name: id })} selected={selectedCommit} worktreeSelected={worktreeSelected} onSelect={(id) => { setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} onWorktree={showWorktree} /></div>
         {diffSelection && <DiffPanel active={active} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} maximized={diffMaximized} onToggleMaximize={() => setDiffMaximized((value) => !value)} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? undefined} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} editorPreferences={editorPreferences} />}
       </div>
       {(!commitPanelInMenu || commitPanelOpen) && <><ResizeHandle className="details-resizer" label={t("Larghezza pannello dettagli")} orientation="vertical" value={detailsSize} min={20} max={45} onChange={setDetailsSize} reverse={!commitPanelInMenu} />
       <div className="workspace-worktree" hidden={selectedCommit !== null}><WorktreePanel onStash={stash.create} head={history?.refs.find((r) => r.kind === "head")?.target ?? null} repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} /></div>
       {selectedCommit && <CommitDetailsPanel key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} githubRepository={history?.githubRepository} onCheckout={() => setBranchRequest({ action: "checkout", kind: "commit", name: selectedCommit })} changes={changes} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} />}</>}
     </div>
+    {terminalCreated && <Suspense fallback={<div role="status">{t("Caricamento…")}</div>}><TerminalPanel path={repositoryPath} view={toolView} onViewChange={showToolView} busy={mutating || commitOperation.active || !!changes?.conflicts.length} onCommandsChange={setToolCommands} onLiveCount={reportTerminals} refreshRevision={refreshRevision} visible={terminalOpen} active={active} onHide={() => { setTerminalOpen(false); onRefresh(); terminalTrigger.current?.focus(); }} onRefresh={onRefresh} /></Suspense>}
     {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} />}
+    {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
     {stash.dialogs}
     {commitOperation.dialog}
     <CommandPalette active={active} commands={commands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} />

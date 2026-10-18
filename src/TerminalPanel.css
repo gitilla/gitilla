@@ -1,0 +1,26 @@
+.workspace-root { position: relative; }
+.terminal-panel { display: flex; flex-direction: column; flex: 0 0 35%; min-height: 140px; max-height: 80%; min-width: 0; background: var(--bg); border-top: 1px solid var(--divider); }
+.terminal-panel[hidden], .terminal-session[hidden] { display: none; }
+.terminal-panel.terminal-expanded { position: absolute; inset: 0; z-index: 55; max-height: none; }
+.terminal-header { display: flex; align-items: center; flex-shrink: 0; gap: 8px; min-height: 38px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--divider); }
+.terminal-header strong { font-size: 12px; }
+.terminal-header > button { flex-shrink: 0; }
+.terminal-tabs { display: flex; flex: 1; min-width: 0; gap: 4px; overflow: auto; }
+.terminal-tabs button { white-space: nowrap; font-size: 12px; }
+.terminal-tabs button[aria-pressed="true"] { font-weight: 600; background: var(--selected); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.terminal-session { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.terminal-screen { flex: 1; min-height: 0; padding: 6px 8px; overflow: hidden; }
+.terminal-screen .xterm { height: 100%; }
+.terminal-empty { display: grid; place-items: center; flex: 1; }
+
+.terminal-resizer { flex: 0 0 6px; }
+.terminal-resizer[hidden] { display: none; }
+
+.terminal-header button { font: 12px var(--sans); border-radius: var(--radius-s); }
+.terminal-tabs[hidden] { display: none; }
+.tool-views { display: flex; gap: 4px; }
+.tool-views button { display: flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); border: 0; }
+.tool-views button[aria-pressed="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.terminal-toolbar-spacer { flex: 1; }
+.terminal-header .terminal-danger { color: var(--danger); }
+.terminal-starting { position: absolute; inset: 0; background: var(--bg); }
