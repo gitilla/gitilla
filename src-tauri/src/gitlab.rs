@@ -779,12 +779,22 @@ fn list_pipelines(
 }
 fn pipeline_detail(api: &ProjectApi, pipeline_id: u64) -> Result<Detail> {
     let id = pipeline_id.to_string();
-    let pipeline = decode(api.request("GET", &["pipelines", &id], &[], None)?)?;
-    let jobs = all_jobs(api, &id, "jobs")?;
-    let triggers = match all_jobs(api, &id, "trigger_jobs") {
-        Err(e) if e.code == "not_found" => all_jobs(api, &id, "bridges")?,
-        result => result?,
-    };
+    // Each request starts a glab process; running the three together costs one round trip, not three.
+    let (pipeline, jobs, triggers) = thread::scope(|scope| {
+        let pipeline = scope.spawn(|| decode(api.request("GET", &["pipelines", &id], &[], None)?));
+        let jobs = scope.spawn(|| all_jobs(api, &id, "jobs"));
+        let triggers = match all_jobs(api, &id, "trigger_jobs") {
+            Err(e) if e.code == "not_found" => all_jobs(api, &id, "bridges"),
+            result => result,
+        };
+        let join = |_: Box<dyn std::any::Any + Send>| ApiError::new("internal");
+        (
+            pipeline.join().map_err(join).and_then(|r| r),
+            jobs.join().map_err(join).and_then(|r| r),
+            triggers,
+        )
+    });
+    let (pipeline, jobs, triggers) = (pipeline?, jobs?, triggers?);
     Ok(Detail {
         pipeline,
         jobs,
@@ -1219,6 +1229,45 @@ exit "$(cat "$root/exit-$n")"
         assert_eq!(std::fs::read_to_string(fixture.0.join("count")).unwrap(), "1");
     }
     #[cfg(unix)]
+    fn mock_routes(
+        routes: Vec<(&str, u16, &str, String)>,
+    ) -> (crate::test_support::Fixture, GitLab) {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let fixture = crate::test_support::Fixture::new("glab");
+        for (index, (pattern, status, headers, body)) in routes.into_iter().enumerate() {
+            fixture.write(&format!("pattern-{index}"), pattern);
+            fixture.write(
+                &format!("response-{index}"),
+                &format!("HTTP/2.0 {status} Mock\r\n{headers}\r\n{body}"),
+            );
+            fixture.write(
+                &format!("exit-{index}"),
+                if status < 400 { "0" } else { "1" },
+            );
+        }
+        fixture.write(
+            "glab",
+            r#"#!/bin/sh
+root="${0%/*}"
+args="$* "
+for file in "$root"/pattern-*; do
+  n="${file##*-}"
+  case "$args" in *"$(cat "$file")"*) cat "$root/response-$n"; exit "$(cat "$root/exit-$n")";; esac
+done
+exit 2
+"#,
+        );
+        let executable = fixture.0.join("glab");
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        (
+            fixture,
+            GitLab {
+                executable: Some(executable),
+                ..GitLab::default()
+            },
+        )
+    }
+    #[cfg(unix)]
     fn api(state: &GitLab) -> ProjectApi<'_> {
         ProjectApi {
             state,
@@ -1302,16 +1351,23 @@ exit "$(cat "$root/exit-$n")"
     fn cli_details_include_paginated_jobs_and_legacy_bridges() {
         let mut trigger = job(3, "deploy");
         trigger["downstream_pipeline"] = serde_json::json!({"id":99,"status":"running","web_url":"https://gitlab.example/downstream/99"});
-        let (_fixture, state) = mock_cli(vec![
-            (200, "", pipeline().to_string()),
+        // The three detail requests run concurrently, so responses are matched by URL.
+        let (_fixture, state) = mock_routes(vec![
+            ("/pipelines/42 ", 200, "", pipeline().to_string()),
             (
+                "/jobs?per_page=100&page=1 ",
                 200,
                 "X-Next-Page: 2\r\n",
                 serde_json::json!([job(1, "build")]).to_string(),
             ),
-            (200, "", serde_json::json!([job(2, "test")]).to_string()),
-            (404, "", "{}".into()),
-            (200, "", serde_json::json!([trigger]).to_string()),
+            (
+                "/jobs?per_page=100&page=2 ",
+                200,
+                "",
+                serde_json::json!([job(2, "test")]).to_string(),
+            ),
+            ("/trigger_jobs?", 404, "", "{}".into()),
+            ("/bridges?", 200, "", serde_json::json!([trigger]).to_string()),
         ]);
         // Keep the fixture alive until the subprocesses finish.
         let detail = pipeline_detail(&api(&state), 42).unwrap();

@@ -147,17 +147,20 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
     const forced = force.current;
     force.current = false;
     void queue.current.run(async (current) => {
-      if (project?.key !== targetKey) {
-        const value = await invoke<GitLabProject>("gitlab_project", { target });
-        if (!current()) return null;
-        setProject({ key: targetKey, value });
-      }
       let listed = lastList.current;
-      if (forced || listed?.key !== listKey || listed.tick !== tick || Date.now() - listed.updated.getTime() >= pollDelay(listed.page.items.some((p) => activeStatus(p.status)))) {
-        const page = await invoke<PipelinePage>("gitlab_pipelines", { target, pageNumber, reference, status });
-        if (!current()) return null;
-        listed = lastList.current = { key: listKey, tick, page, updated: new Date() };
+      const listDue = forced || listed?.key !== listKey || listed.tick !== tick || Date.now() - listed.updated.getTime() >= pollDelay(listed.page.items.some((p) => activeStatus(p.status)));
+      // Each call starts a glab process: independent ones run together, and the list shows before the jobs arrive.
+      const [projectValue, page] = await Promise.all([
+        project?.key !== targetKey ? invoke<GitLabProject>("gitlab_project", { target }) : null,
+        listDue ? invoke<PipelinePage>("gitlab_pipelines", { target, pageNumber, reference, status }) : null,
+      ]);
+      if (!current()) return null;
+      if (projectValue) setProject({ key: targetKey, value: projectValue });
+      if (page) {
+        const fresh = listed = lastList.current = { key: listKey, tick, page, updated: new Date() };
+        setLoaded((old) => ({ list: fresh, detail: old?.detail ?? null, log: old?.log ?? null }));
       }
+      if (!listed) return null;
       // The newest pipeline is shown right away, with its jobs, unless one was picked.
       const id = chosen ?? listed.page.items[0]?.id ?? null;
       let detailResult: Loaded["detail"] = null;
@@ -254,7 +257,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
       if (mounted.current) { setWriteBusy(false); force.current = true; setTick((value) => value + 1); }
     }
   }
-  const pipeline = detail?.pipeline;
+  const pipeline = detail?.pipeline ?? list?.page.items.find((p) => p.id === selected);
   const displayedError = actionError ?? error;
   const supported = (remotes ?? []).filter((r) => r.instance || saved?.bindings[r.name]);
   const stages = new Map<string, { job: PipelineJob; trigger: boolean }[]>();
@@ -315,7 +318,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
           <header className="pipeline-summary">
             <div>
               <h3>{t("Pipeline #{id}", { id: pipeline.iid ?? pipeline.id })} <Status status={pipeline.status} /></h3>
-              <p><Icon name="git-branch" size={12} /><code>{pipeline.ref}</code> · <code>{pipeline.sha.slice(0, 8)}</code>{pipeline.user ? ` · ${pipeline.user.name}` : ""}{pipeline.duration !== null ? ` · ${formatDuration(pipeline.duration)}` : ""} · <time dateTime={pipeline.created_at}>{formatRelativeTime(Date.parse(pipeline.created_at), locale)}</time></p>
+              <p><Icon name="git-branch" size={12} /><code>{pipeline.ref}</code> · <code>{pipeline.sha.slice(0, 8)}</code>{pipeline.user ? ` · ${pipeline.user.name}` : ""}{pipeline.duration != null ? ` · ${formatDuration(pipeline.duration)}` : ""} · <time dateTime={pipeline.created_at}>{formatRelativeTime(Date.parse(pipeline.created_at), locale)}</time></p>
             </div>
             <div className="pipeline-actions">
               <button type="button" disabled={busy || rateLimited || !canCancelPipeline(pipeline.status)} title={!canCancelPipeline(pipeline.status) ? t("La pipeline non è attiva.") : undefined} onClick={() => setCancel(pipeline)}><Icon name="x" size={12} />{t("Annulla pipeline")}</button>
@@ -323,7 +326,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
               <GitLabLink instance={instance!} url={pipeline.web_url}>{t("Apri in GitLab")}</GitLabLink>
             </div>
           </header>
-          <div className="pipeline-stages">
+          {!detail ? <Skeleton rows={3} label={t("Caricamento dettaglio…")} /> : <><div className="pipeline-stages">
             {[...stages].map(([stage, jobs], index) => <section className="pipeline-stage" key={stage} aria-label={stage}>
               {index > 0 && <span className="pipeline-stage-link" aria-hidden="true" />}
               <h4>{stage}</h4>
@@ -337,6 +340,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
           </div>
           {logJob ? <GitLabJobLog key={logJob.id} name={logJob.name} status={<Status status={detail?.jobs.find((j) => j.id === logJob.id)?.status ?? logJob.status} compact />} jobLink={<GitLabLink instance={instance!} url={logJob.web_url}>{t("Apri job su GitLab")}</GitLabLink>} log={log?.value ?? null} error={log?.error ?? null} busy={busy} onRefresh={refreshNow} onClose={() => setLogSelection(null)} />
             : stages.size > 0 && <p className="pipeline-job-hint">{t("Seleziona un job per leggerne il log.")}</p>}
+          </>}
         </>}
       </div>
     </div>}
