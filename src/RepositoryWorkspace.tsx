@@ -448,8 +448,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       <aside id={sidebarId} className="repository-sidebar" inert={pipelinesOpen || !sidebarOpen} aria-label={showGroup ? t("Gruppo di repository") : t("Riferimenti repository")}>
         {showGroup ? groupView : <div className="sidebar-scroll">
           <div className="sidebar-heading">{t("Repository")}<div className="sidebar-heading-actions"><WipButton label={t("Repository options")} icon="ellipsis" className="icon-only" /><button className="icon-button collapse-sidebar" onClick={toggleSidebar} title={t("Nascondi pannello repository")} aria-label={t("Nascondi pannello repository")}><Icon name="chevron-down" size={14} /></button></div></div>
-          <button className="sidebar-row" onClick={showWorktree}><Icon name="square-pen" /><span>{t("Working directory")}</span><span className="sidebar-count">{total ?? "…"}</span></button>
-          <button className="sidebar-row sidebar-selected" onClick={focusGraph}><Icon name="git-fork" /><span>{t("Commit graph")}</span></button>
           <WipButton label={t("Pull requests")} icon="git-pull-request" className="sidebar-row" />
           {([['local', t("LOCAL BRANCHES"), 'git-branch'], ['remote', t("REMOTES"), 'cloud']] as const).map(([kind, title, icon]) => {
             const references = history?.refs.filter((reference) => reference.kind === kind) ?? [];
