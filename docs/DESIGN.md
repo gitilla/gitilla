@@ -93,6 +93,7 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 - The author is shown as an avatar only; name and email in tooltip and menu.
 - Don't repeat information already visible elsewhere (e.g. no "Current branch: main" in the graph header).
 - Panel widths are resizable and persisted per repository (`gitilla.layout:<path>`).
+- **Changes panel** (`WorktreePanel.tsx`, `CommitForm.tsx`): one 36px title row ("Modifiche" + count) with icon-only actions (create, stash selection, discard all, sort, list/tree), muted and red only on hover for discard. Unstaged / Staged are flat sections, not boxes: 28px header with chevron, name, count pill and a neutral stage/unstage-all arrow; 26px rows with the file name then its folder in muted 11px. The S/U hint lives only in the empty Staged list. The composer has no heading (branch is in the tab): summary field with the counter only while typing and the generate button inside, Amend and Signed on one row, and a primary button that names the action (`Commit`, `Stage di tutto e commit` when nothing is staged, `Amend ultimo commit`) with ⌘↵ inside. Disabled primary is grey, not faded accent. The bottom status line appears only for conflicts, errors or bare repositories.
 
 ## 8. Settings
 

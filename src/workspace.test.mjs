@@ -189,8 +189,8 @@ test('Italian and English catalogs cover UI keys with matching placeholders', as
       assert(Object.hasOwn(catalogs.it, key), `${file}: missing translation: ${key}`);
     }
   }
-  assert.equal(translate('en', 'Commit {count} staged files', { count: 3 }), 'Commit 3 staged files');
-  assert.equal(translate('it', 'Commit {count} staged files', { count: 3 }), 'Commit di 3 file in stage');
+  assert.equal(translate('en', 'Stash {count} file selezionati', { count: 3 }), 'Stash 3 selected files');
+  assert.equal(translate('it', 'Stash {count} file selezionati', { count: 3 }), 'Stash 3 file selezionati');
   assert.equal(translate('en', 'unknown message'), 'unknown message');
   assert.equal(translate('en', '__proto__'), '__proto__');
   assert.equal(resolveLanguage('it', 'en-US'), 'it');
@@ -618,6 +618,16 @@ test('conflict resolver exposes current and incoming line choices and a whole-fi
   const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
   const panel = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: { group: 'conflicts', path: 'file' }, refreshRevision: 0, mode: 'split', operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
   assert.match(panel, /Risolvi conflitto/);
+});
+
+test('with nothing staged the commit button says it stages everything', async () => {
+  const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const html = renderToStaticMarkup(createElement(CommitForm, { branch: 'main', staged: 0, unstaged: 2, conflicts: 0, pending: false, loading: false, onCommit: async () => {} }));
+  assert.match(html, /class="create-commit"[^>]*disabled=""[^>]*>.*Stage di tutto e commit/);
+  assert(html.includes('class="commit-ready-hint">Scrivi un riepilogo</p>'));
+  const ready = renderToStaticMarkup(createElement(CommitForm, { branch: 'main', staged: 2, unstaged: 0, conflicts: 0, pending: false, loading: false, onCommit: async () => {} }));
+  assert.match(ready, /<\/svg>Commit<kbd aria-hidden="true">/);
+  assert.doesNotMatch(ready, /staged file/);
 });
 
 test('commit guidance explains the next step in both languages without relying on hover', async () => {
