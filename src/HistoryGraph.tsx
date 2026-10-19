@@ -277,9 +277,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const start = Math.max(0, Math.min(Math.floor(viewport.top / rowHeight), nodes.length) - overscanRows);
   const end = Math.min(nodes.length, (viewport.height ? Math.ceil((viewport.top + viewport.height) / rowHeight) : initialRows) + overscanRows);
   const inView = (from: number, to: number) => Math.max(from, to) >= start && Math.min(from, to) < end;
+  // The graph cell spans every rendered row, so selected rows are painted here across its full width, padding included, to join the other cells.
+  const highlightedRows = [...pickedIds.filter((id) => positions.has(id)).map((id) => positions.get(id)!), ...(dirty && wipSelected ? [0] : [])].filter((row) => inView(row, row));
+  const graphHighlights = [...new Set(highlightedRows)].map((row) => <span key={row} className="graph-row-highlight" style={{ top: (row - start) * rowHeight, height: rowHeight }} />);
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={(end - start) * rowHeight} viewBox={`0 ${start * rowHeight} ${graphWidth} ${(end - start) * rowHeight}`}>
-    {pickedIds.filter((id) => positions.has(id) && inView(positions.get(id)!, positions.get(id)!)).map((id) => <rect key={id} x="0" y={positions.get(id)! * rowHeight} width={graphWidth} height={rowHeight} fill="var(--selected)" />)}
-    {dirty && wipSelected && <rect x="0" y="0" width={graphWidth} height={rowHeight} fill="var(--selected)" />}
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
       const startX = x(layout.rows[index].lane);
       const endX = x(parent.lane);
@@ -498,7 +499,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           }}>
             {visible.map((column) => {
               switch (column.id) {
-                case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start}>{graphSvg}</td> : null;
+                case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start}>{graphHighlights}{graphSvg}</td> : null;
                 case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} /></td>;
                 case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;

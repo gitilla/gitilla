@@ -16,7 +16,9 @@
 .commit-table .commit-date-column { width: 66px; }
 .commit-table td { padding: 0 6px; height: var(--graph-row, 36px); }
 .commit-table .graph-cell { padding: 0 0 0 16px; vertical-align: top; }
-.graph-cell svg { display: block; }
+.graph-cell svg { position: relative; display: block; }
+.commit-table .graph-cell { position: relative; }
+.graph-row-highlight { position: absolute; left: 0; right: 0; background: var(--selected); pointer-events: none; }
 .commit-table .selected-commit td:not(.graph-cell) { background: var(--selected); }
 .ref-badge { display: inline-flex; flex: 0 1 auto; max-width: 160px; gap: 4px; align-items: center; padding: 3px 7px; border-radius: var(--radius-s); background: var(--purple-bg); color: var(--purple); font-size: 12px; line-height: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-badge .icon { flex-shrink: 0; }
