@@ -9,6 +9,7 @@ mod file_history;
 mod file_view;
 mod files;
 mod git_identity;
+mod gitlab;
 mod groups;
 mod history;
 mod hunks;
@@ -840,6 +841,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminals::default())
+        .manage(gitlab::GitLab::default())
         .manage(undo::Journal::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
@@ -849,6 +851,13 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            gitlab::gitlab_connection,
+            gitlab::gitlab_remotes,
+            gitlab::gitlab_project,
+            gitlab::gitlab_pipelines,
+            gitlab::gitlab_pipeline_detail,
+            gitlab::gitlab_job_log,
+            gitlab::gitlab_pipeline_action,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

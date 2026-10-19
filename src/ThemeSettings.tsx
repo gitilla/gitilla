@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
+import GitLabSettings from "./GitLabSettings";
 import { useI18n, type Language } from "./i18n";
 import { themes, type ThemePreference } from "./themes";
 import { defaultEditorPreferences, type EditorPreferences } from "./editorPreferences";
@@ -13,13 +14,14 @@ import { matchesSearch, searchRanges } from "./settingsSearch";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
 
-export type SettingsSection = "general" | "layout" | "graph" | "editor" | "accounts";
+export type SettingsSection = "general" | "layout" | "graph" | "editor" | "accounts" | "gitlab";
 // Sections go from the whole app, to the repository window from top to bottom, to Git.
 const settingsSections: { id: SettingsSection; group: string; label: string; description: string; icon: string }[] = [
   { id: "general", group: "Tutta l’app", label: "Interfaccia", description: "Lingua, colori e dimensione di tutta l’app.", icon: "palette" },
   { id: "layout", group: "Repository", label: "Layout", description: "Barre e pannelli della finestra del repository.", icon: "panels-top-left" },
   { id: "graph", group: "Repository", label: "Grafo", description: "Aiuti alla lettura del grafo dei commit. Si cambiano anche col tasto destro sull’intestazione del grafo.", icon: "git-fork" },
   { id: "editor", group: "Repository", label: "Editor e diff", description: "Lettura del codice e delle modifiche.", icon: "square-pen" },
+  { id: "gitlab", group: "Git", label: "GitLab", description: "Connessioni GitLab per le pipeline del progetto.", icon: "workflow" },
   { id: "accounts", group: "Git", label: "Account Git", description: "Identità e chiavi SSH usate per i commit.", icon: "user-round" },
 ];
 
@@ -78,6 +80,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const graph = useGraphPreferences();
   const graphRow = (key: keyof GraphPreferences, title: string, description: string, keywords: string): SettingRow => ({ id: `graph-${key}`, section: "graph", title, description, keywords, modified: graph[key] !== defaultGraphPreferences[key], onReset: () => setGraphPreferences({ [key]: defaultGraphPreferences[key] }), control: checkbox(graph[key], (value) => setGraphPreferences({ [key]: value }), title) });
   const rows: SettingRow[] = [
+    { id: "gitlab", section: "gitlab", title: "GitLab", description: "Connessioni GitLab per le pipeline del progetto.", keywords: "Pipeline CI CD glab accesso istanza", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("Impostazioni GitLab")}</button> },
     { id: "language", section: "general", title: "Lingua", description: "Lingua dei menu, dei messaggi e dei dialoghi.", keywords: "Italiano English", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("Lingua")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
     { id: "theme", section: "general", title: "Tema", description: "Si applica subito e viene ricordato su questo dispositivo.", keywords: `Chiaro Scuro Automatico ${themes.map((theme) => theme.name).join(" ")}`, wide: true, control: <ThemeChoices selected={selected} onChange={onChange} /> },
     { id: "zoom", section: "general", title: "Zoom", description: t("Ingrandisce o riduce tutta l’interfaccia. Anche con {modifier} + e {modifier} -, {modifier} 0 torna al 100%.", { modifier: modifierKey }), keywords: "Ingrandisci riduci dimensione testo", modified: zoom !== defaultZoom, onReset: () => onZoomChange(defaultZoom), control: <div className="zoom-control" role="group" aria-label={t("Zoom")}><button type="button" className="icon-button" disabled={zoom <= zoomLevels[0]} onClick={() => onZoomChange(stepZoom(zoom, -1))} aria-label={t("Riduci zoom")} title={t("Riduci zoom")}><Icon name="minus" size={14} /></button><output aria-live="polite">{Math.round(zoom * 100)}%</output><button type="button" className="icon-button" disabled={zoom >= zoomLevels[zoomLevels.length - 1]} onClick={() => onZoomChange(stepZoom(zoom, 1))} aria-label={t("Aumenta zoom")} title={t("Aumenta zoom")}><Icon name="plus" size={14} /></button></div> },
@@ -126,6 +129,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
           <h3 className="settings-result-heading"><Icon name={item.icon} size={13} />{t(item.label)}</h3>
           <div className="settings-group">{matches.filter((row) => row.section === item.id).map(renderRow)}</div>
         </Fragment>) : <p className="settings-empty" role="status">{t("Nessuna impostazione corrisponde a «{query}».", { query: query.trim() })}</p>
+        : section === "gitlab" ? open ? <GitLabSettings /> : null
         : section === "accounts" ? <GitAccountSettings accounts={gitAccounts} onChange={onGitAccountsChange} current={currentGitAccount} />
         : <><div className="settings-page-heading"><h3>{t(current.label)}</h3><p>{t(current.description)}</p></div><div className="settings-group">{rows.filter((row) => row.section === section).map(renderRow)}</div></>}
       </section>

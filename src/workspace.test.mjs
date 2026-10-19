@@ -657,9 +657,9 @@ test('settings show one section at a time with a selected navigation tab', async
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true }, onEditorPreferencesChange() {} };
   const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers'] };
   const all = Object.values(rows).flat();
-  for (const section of [...Object.keys(rows), 'accounts']) {
+  for (const section of [...Object.keys(rows), 'accounts', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
-    assert.equal((html.match(/role="tab"/g) ?? []).length, 5);
+    assert.equal((html.match(/role="tab"/g) ?? []).length, 6);
     assert.deepEqual([...html.matchAll(/class="settings-nav-group"[^>]*>([^<]+)</g)].map(match => match[1]), ['Tutta l’app', 'Repository', 'Git']);
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
     assert.match(html, new RegExp(`id="settings-tab-${section}"[^>]*aria-selected="true"`));
@@ -1268,4 +1268,30 @@ test('a merge blocked by local changes explains why and offers stash and merge',
   assert.match(html, /<code[^>]*>feature&lt;&amp;&gt;<\/code>/);
   assert.match(html, />Mostra modifiche<\/button>/);
   assert.match(html, /class="primary">Stash e merge<\/button>/);
+});
+
+
+test('GitLab settings reuse glab login without requesting or submitting credentials', async () => {
+  const { default: GitLabSettings } = await server.ssrLoadModule('/src/GitLabSettings.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(GitLabSettings)));
+    assert.match(html, /glab auth login --hostname/);
+    assert.match(html, /--web/);
+    assert.doesNotMatch(html, /type="password"/);
+    assert.match(html, language === 'it' ? /Verifica e collega glab/ : /Verify and connect glab/);
+  }
+  const source = readFileSync(new URL('./GitLabSettings.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /gitlab_connect["']|token:|disconnect:|gitlab_connection.*token/);
+});
+
+
+test('job logs render as escaped text with refresh, follow and truncation controls', async () => {
+  const { default: JobLog } = await server.ssrLoadModule('/src/GitLabJobLog.tsx');
+  const html = renderToStaticMarkup(createElement(JobLog, { name: 'compile', log: { text: '<script>alert(1)</script>', truncated: true }, error: null, busy: false, onRefresh() {}, onClose() {} }));
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /ultimi 2 MiB/);
+  assert.match(html, /Segui output/);
+  assert.match(html, /Aggiorna log/);
 });

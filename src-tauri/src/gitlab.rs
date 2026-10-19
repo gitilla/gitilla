@@ -1,0 +1,1520 @@
+use crate::repository::git;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    collections::{HashMap, VecDeque},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::Mutex,
+    thread,
+    time::{Duration, SystemTime},
+};
+use url::Url;
+
+// Shared by all repository tabs so an instance's rate limit also pauses other tabs.
+#[derive(Default)]
+pub struct GitLab {
+    cooldowns: Mutex<HashMap<String, SystemTime>>,
+    executable: Option<PathBuf>,
+    auth_errors: Mutex<HashMap<String, ApiError>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiError {
+    code: String,
+    retry_after: Option<u64>,
+    reason: Option<String>,
+}
+impl ApiError {
+    fn new(code: &str) -> Self {
+        Self {
+            code: code.into(),
+            retry_after: None,
+            reason: None,
+        }
+    }
+}
+type Result<T> = std::result::Result<T, ApiError>;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Target {
+    pub path: String,
+    pub remote: String,
+    pub instance: String,
+}
+#[derive(Debug, Serialize)]
+pub struct Remote {
+    name: String,
+    host: String,
+    project: String,
+    instance: Option<String>,
+    #[serde(skip_serializing)]
+    origin: Option<String>,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct User {
+    pub name: String,
+    pub username: String,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Project {
+    id: u64,
+    name: String,
+    path_with_namespace: String,
+    web_url: String,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Pipeline {
+    id: u64,
+    iid: Option<u64>,
+    name: Option<String>,
+    status: String,
+    #[serde(rename = "ref")]
+    reference: String,
+    sha: String,
+    source: Option<String>,
+    created_at: String,
+    web_url: String,
+    duration: Option<f64>,
+    user: Option<User>,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Downstream {
+    id: u64,
+    status: String,
+    web_url: String,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Job {
+    id: u64,
+    name: String,
+    stage: String,
+    status: String,
+    web_url: Option<String>,
+    duration: Option<f64>,
+    #[serde(default)]
+    allow_failure: bool,
+    downstream_pipeline: Option<Downstream>,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page<T> {
+    items: Vec<T>,
+    next_page: Option<u32>,
+}
+#[derive(Debug, Serialize)]
+pub struct Detail {
+    pipeline: Pipeline,
+    jobs: Vec<Job>,
+    triggers: Vec<Job>,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Variable {
+    key: String,
+    value: String,
+}
+
+fn instance_url(raw: &str) -> Result<Url> {
+    let mut url = Url::parse(raw.trim()).map_err(|_| ApiError::new("invalid_instance"))?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url
+            .path()
+            .split('/')
+            .any(|s| s == "." || s == ".." || s.contains('%'))
+    {
+        return Err(ApiError::new("invalid_instance"));
+    }
+    url.set_path(&format!("{}/", url.path().trim_end_matches('/')));
+    Ok(url)
+}
+#[derive(Debug)]
+struct Response {
+    status: u16,
+    headers: HashMap<String, String>,
+    body: Vec<u8>,
+    truncated: bool,
+}
+
+const LOG_LIMIT: usize = 2 * 1024 * 1024;
+#[derive(Debug)]
+struct CliOutput {
+    output: std::process::Output,
+    truncated: bool,
+}
+fn read_cli_stdout(mut reader: impl Read) -> std::io::Result<(Vec<u8>, bool)> {
+    // Keep HTTP headers plus the tail of large traces without retaining the whole download.
+    let mut prefix = Vec::new();
+    let mut tail: VecDeque<u8> = VecDeque::new();
+    let mut total = 0;
+    let mut buffer = [0; 16384];
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        total += count;
+        let head = count.min(65536usize.saturating_sub(prefix.len()));
+        prefix.extend_from_slice(&buffer[..head]);
+        tail.extend(&buffer[head..count]);
+        if tail.len() > LOG_LIMIT {
+            tail.drain(..tail.len() - LOG_LIMIT);
+        }
+    }
+    let truncated = total > prefix.len() + tail.len();
+    prefix.extend(tail);
+    Ok((prefix, truncated))
+}
+#[derive(Debug, Serialize)]
+pub struct JobLog {
+    text: String,
+    truncated: bool,
+}
+fn glab_executable() -> PathBuf {
+    let filename = if cfg!(windows) { "glab.exe" } else { "glab" };
+    let mut dirs: Vec<PathBuf> =
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    if cfg!(target_os = "macos") {
+        dirs.extend([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ]);
+    }
+    dirs.into_iter()
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(filename))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from(filename))
+}
+fn cli_command(
+    executable: &Path,
+    instance: &Url,
+    url: &Url,
+    method: &str,
+    has_body: bool,
+) -> Command {
+    let mut command = Command::new(executable);
+    command
+        .args([
+            "api",
+            url.as_str(),
+            "--hostname",
+            instance.host_str().expect("validated instance host"),
+            "--method",
+            method,
+            "--include",
+        ])
+        .current_dir(std::env::temp_dir())
+        .env("NO_COLOR", "1")
+        .env("GLAB_CHECK_UPDATE", "false")
+        .env_remove("GLAB_DEBUG_HTTP")
+        .env_remove("DEBUG");
+    if has_body {
+        command.args(["--input", "-"]);
+    }
+    command
+}
+fn run_cli(
+    command: &mut Command,
+    body: Option<&serde_json::Value>,
+    timeout: Duration,
+) -> Result<CliOutput> {
+    let input = body
+        .map(serde_json::to_vec)
+        .transpose()
+        .map_err(|_| ApiError::new("invalid_request"))?;
+    command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|e| {
+        ApiError::new(if e.kind() == std::io::ErrorKind::NotFound {
+            "glab_missing"
+        } else {
+            "glab_failed"
+        })
+    })?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| ApiError::new("internal"))?;
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| ApiError::new("internal"))?;
+    let output_reader = thread::spawn(move || read_cli_stdout(&mut stdout));
+    let error_reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stderr.read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let input_writer = input.map(|bytes| {
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        thread::spawn(move || stdin.write_all(&bytes))
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < timeout => thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(ApiError::new("glab_timeout"));
+            }
+        }
+    };
+    // A failed CLI may exit before reading stdin. Its HTTP response still explains the failure.
+    if let Some(writer) = input_writer {
+        let _ = writer.join();
+    }
+    let (stdout, truncated) = output_reader
+        .join()
+        .map_err(|_| ApiError::new("internal"))?
+        .map_err(|_| ApiError::new("glab_failed"))?;
+    let stderr = error_reader
+        .join()
+        .map_err(|_| ApiError::new("internal"))?
+        .map_err(|_| ApiError::new("glab_failed"))?;
+    Ok(CliOutput {
+        output: std::process::Output {
+            status,
+            stdout,
+            stderr,
+        },
+        truncated,
+    })
+}
+fn parse_cli_response(captured: CliOutput) -> Result<Response> {
+    let output = captured.output;
+    let raw = String::from_utf8_lossy(&output.stdout);
+    if let Some((headers, body)) = raw
+        .split_once("\r\n\r\n")
+        .or_else(|| raw.split_once("\n\n"))
+    {
+        let status = headers
+            .lines()
+            .next()
+            .filter(|line| line.starts_with("HTTP/"))
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|s| s.parse::<u16>().ok());
+        if let Some(status) = status {
+            let headers = headers
+                .lines()
+                .skip(1)
+                .filter_map(|line| {
+                    line.split_once(':')
+                        .map(|(key, value)| (key.to_ascii_lowercase(), value.trim().to_owned()))
+                })
+                .collect();
+            return Ok(Response {
+                status,
+                headers,
+                body: if captured.truncated {
+                    output.stdout[output.stdout.len().saturating_sub(LOG_LIMIT)..].to_vec()
+                } else {
+                    body.as_bytes().to_vec()
+                },
+                truncated: captured.truncated,
+            });
+        }
+    }
+    let diagnostic = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
+    let code = if [
+        "auth login",
+        "not logged",
+        "authenticate",
+        "authentication",
+        "keyring",
+        "keychain",
+        "credential",
+        "authorization",
+    ]
+    .iter()
+    .any(|s| diagnostic.contains(s))
+    {
+        "glab_auth"
+    } else if output.status.success() {
+        "invalid_response"
+    } else {
+        "glab_failed"
+    };
+    // Never expose CLI diagnostics, which can contain credentials or submitted variables.
+    Err(ApiError::new(code))
+}
+fn endpoint(instance: &Url, segments: &[&str]) -> Url {
+    let mut url = instance.clone();
+    url.path_segments_mut()
+        .expect("HTTPS base URL")
+        .pop_if_empty()
+        .extend(["api", "v4"])
+        .extend(segments.iter().copied());
+    url
+}
+fn retry_seconds(value: Option<&str>, now: SystemTime) -> u64 {
+    value
+        .and_then(|s| {
+            s.parse::<u64>().ok().or_else(|| {
+                httpdate::parse_http_date(s).ok().map(|date| {
+                    date.duration_since(now)
+                        .unwrap_or_default()
+                        .as_secs()
+                        .saturating_add(1)
+                })
+            })
+        })
+        .unwrap_or(60)
+        .max(1)
+}
+fn validation_reason(body: &[u8], submitted: Option<&serde_json::Value>) -> Option<String> {
+    fn messages(value: &serde_json::Value, output: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(s) => output.push(s.clone()),
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    messages(item, output);
+                }
+            }
+            serde_json::Value::Object(fields) => {
+                for (key, value) in fields {
+                    if !matches!(key.as_str(), "variables" | "token" | "password") {
+                        messages(value, output);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let message = value.get("message").or_else(|| value.get("error"))?;
+    let mut lines = Vec::new();
+    messages(message, &mut lines);
+    let mut reason = lines.join("\n");
+    if let Some(variables) = submitted
+        .and_then(|b| b.get("variables"))
+        .and_then(|v| v.as_array())
+    {
+        let mut values: Vec<_> = variables
+            .iter()
+            .filter_map(|v| v.get("value").and_then(|s| s.as_str()))
+            .filter(|s| !s.is_empty())
+            .collect();
+        values.sort_by_key(|s| std::cmp::Reverse(s.len()));
+        for value in values {
+            reason = reason.replace(value, "[redacted]");
+        }
+    }
+    // Structured API validation only; no stderr, header values or arbitrary response fields.
+    let reason: String = reason
+        .chars()
+        .filter(|c| !c.is_control() || *c == '\n')
+        .take(2000)
+        .collect();
+    (!reason.is_empty()).then_some(reason)
+}
+fn check_response(
+    response: Response,
+    state: &GitLab,
+    instance: &Url,
+    submitted: Option<&serde_json::Value>,
+) -> Result<Response> {
+    if (200..300).contains(&response.status) {
+        return Ok(response);
+    }
+    let code = match response.status {
+        401 => "unauthorized",
+        403 => "forbidden",
+        404 => "not_found",
+        409 => "conflict",
+        400 | 422 => "invalid_request",
+        429 => "rate_limit",
+        300..=399 => "redirect",
+        _ => "server",
+    };
+    let mut error = ApiError::new(code);
+    if code == "rate_limit" {
+        let now = SystemTime::now();
+        let seconds = retry_seconds(response.headers.get("retry-after").map(String::as_str), now);
+        error.retry_after = Some(seconds);
+        let until = now
+            .checked_add(Duration::from_secs(seconds))
+            .unwrap_or(now + Duration::from_secs(86400));
+        state
+            .cooldowns
+            .lock()
+            .map_err(|_| ApiError::new("internal"))?
+            .insert(instance.to_string(), until);
+    }
+    if code == "invalid_request" {
+        error.reason = validation_reason(&response.body, submitted);
+        if error.reason.as_deref().is_some_and(filtered_by_rules) {
+            error.code = "workflow_rules".into();
+        }
+    }
+    Err(error)
+}
+// GitLab answers 400 when workflow:rules (or every job's rules) exclude the API source.
+fn filtered_by_rules(reason: &str) -> bool {
+    let reason = reason.to_lowercase();
+    reason.contains("workflow")
+        || reason.contains("filtered out")
+        || reason.contains("rules configuration prevented")
+}
+fn request(
+    state: &GitLab,
+    instance: &Url,
+    method: &str,
+    segments: &[&str],
+    query: &[(&str, String)],
+    body: Option<&serde_json::Value>,
+) -> Result<Response> {
+    let mut url = endpoint(instance, segments);
+    if !query.is_empty() {
+        url.query_pairs_mut()
+            .extend_pairs(query.iter().map(|(key, value)| (*key, value.as_str())));
+    }
+    send(state, instance, method, &url, body)
+}
+fn send(
+    state: &GitLab,
+    instance: &Url,
+    method: &str,
+    url: &Url,
+    body: Option<&serde_json::Value>,
+) -> Result<Response> {
+    if let Some(error) = state
+        .auth_errors
+        .lock()
+        .map_err(|_| ApiError::new("internal"))?
+        .get(instance.as_str())
+    {
+        return Err(error.clone());
+    }
+    if let Some(until) = state
+        .cooldowns
+        .lock()
+        .map_err(|_| ApiError::new("internal"))?
+        .get(instance.as_str())
+    {
+        if let Ok(left) = until.duration_since(SystemTime::now()) {
+            return Err(ApiError {
+                code: "rate_limit".into(),
+                retry_after: Some(left.as_secs() + 1),
+                reason: None,
+            });
+        }
+    }
+    let executable = state.executable.clone().unwrap_or_else(glab_executable);
+    let result = run_cli(
+        &mut cli_command(&executable, instance, url, method, body.is_some()),
+        body,
+        Duration::from_secs(30),
+    )
+    .and_then(parse_cli_response)
+    .and_then(|response| check_response(response, state, instance, body));
+    if let Err(error) = &result {
+        if matches!(
+            error.code.as_str(),
+            "glab_missing" | "glab_auth" | "glab_timeout" | "unauthorized"
+        ) {
+            // A denied CLI keychain request must never be repeated by background polling.
+            state
+                .auth_errors
+                .lock()
+                .map_err(|_| ApiError::new("internal"))?
+                .insert(instance.to_string(), error.clone());
+        }
+    }
+    result
+}
+fn decode<T: DeserializeOwned>(response: Response) -> Result<T> {
+    if response.truncated {
+        return Err(ApiError::new("invalid_response"));
+    }
+    serde_json::from_slice(&response.body).map_err(|_| ApiError::new("invalid_response"))
+}
+struct ProjectApi<'a> {
+    state: &'a GitLab,
+    instance: Url,
+    project: String,
+}
+impl<'a> ProjectApi<'a> {
+    fn new(state: &'a GitLab, target: &Target) -> Result<Self> {
+        let instance = instance_url(&target.instance)?;
+        let remote = read_remotes(&target.path)?
+            .into_iter()
+            .find(|r| r.name == target.remote)
+            .ok_or_else(|| ApiError::new("remote_missing"))?;
+        let project = project_for_instance(&remote, &instance)?;
+        Ok(Self {
+            state,
+            instance,
+            project,
+        })
+    }
+    fn request(
+        &self,
+        method: &str,
+        tail: &[&str],
+        query: &[(&str, String)],
+        body: Option<&serde_json::Value>,
+    ) -> Result<Response> {
+        let mut segments = vec!["projects", self.project.as_str()];
+        segments.extend_from_slice(tail);
+        request(self.state, &self.instance, method, &segments, query, body)
+    }
+    fn send(&self, method: &str, url: &Url, body: &serde_json::Value) -> Result<Response> {
+        send(self.state, &self.instance, method, url, Some(body))
+    }
+}
+fn project_for_instance(remote: &Remote, instance: &Url) -> Result<String> {
+    let mut project = remote.project.as_str();
+    // A GitLab installation can live below a URL prefix; SSH paths need not contain it.
+    let prefix = instance.path().trim_matches('/');
+    if remote.origin.is_some() && !prefix.is_empty() {
+        project = project
+            .strip_prefix(&format!("{prefix}/"))
+            .ok_or_else(|| ApiError::new("invalid_remote"))?;
+    }
+    if !valid_project(project) {
+        return Err(ApiError::new("invalid_remote"));
+    }
+    Ok(project.to_owned())
+}
+fn valid_project(project: &str) -> bool {
+    project.contains('/')
+        && project.split('/').all(|s| {
+            !s.is_empty()
+                && s != "."
+                && s != ".."
+                && s.chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        })
+}
+fn parse_remote(raw: &str) -> Option<(String, String)> {
+    let (host, path) = if raw.contains("://") {
+        let url = Url::parse(raw).ok()?;
+        if !matches!(url.scheme(), "https" | "ssh")
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return None;
+        }
+        (
+            url.host_str()?.to_lowercase(),
+            url.path().trim_start_matches('/').to_owned(),
+        )
+    } else {
+        let (authority, path) = raw.split_once(':')?;
+        if authority.contains('/') {
+            return None;
+        }
+        let host = authority.rsplit('@').next()?;
+        if host.is_empty()
+            || !host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
+        {
+            return None;
+        }
+        (host.to_lowercase(), path.to_owned())
+    };
+    let project = path
+        .trim_end_matches('/')
+        .strip_suffix(".git")
+        .unwrap_or(path.trim_end_matches('/'))
+        .to_owned();
+    valid_project(&project).then_some((host, project))
+}
+fn read_remotes(path: &str) -> Result<Vec<Remote>> {
+    let output = git(
+        Path::new(path),
+        &["config", "--get-regexp", "^remote\\..*\\.url$"],
+    )
+    .map_err(|_| ApiError::new("repository"))?;
+    if !output.status.success() && output.status.code() != Some(1) {
+        return Err(ApiError::new("repository"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (key, raw) = line.split_once(char::is_whitespace)?;
+            let name = key.strip_prefix("remote.")?.strip_suffix(".url")?;
+            if !seen.insert(name.to_owned()) {
+                return None;
+            }
+            let (host, project) = parse_remote(raw.trim())?;
+            let origin = Url::parse(raw.trim())
+                .ok()
+                .filter(|u| u.scheme() == "https")
+                .map(|u| u.origin().ascii_serialization());
+            Some(Remote {
+                name: name.into(),
+                host,
+                project,
+                instance: None,
+                origin,
+            })
+        })
+        .collect())
+}
+fn page<T: DeserializeOwned>(response: Response) -> Result<Page<T>> {
+    let next_page = response
+        .headers
+        .get("x-next-page")
+        .and_then(|s| s.parse().ok());
+    Ok(Page {
+        items: decode(response)?,
+        next_page,
+    })
+}
+fn all_jobs(api: &ProjectApi, pipeline: &str, kind: &str) -> Result<Vec<Job>> {
+    let mut jobs = Vec::new();
+    let mut current = 1;
+    loop {
+        let result: Page<Job> = page(api.request(
+            "GET",
+            &["pipelines", pipeline, kind],
+            &[("per_page", "100".into()), ("page", current.to_string())],
+            None,
+        )?)?;
+        jobs.extend(result.items);
+        match result.next_page {
+            Some(next) if next > current => current = next,
+            _ => return Ok(jobs),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn gitlab_connection(app: tauri::AppHandle, instance: String) -> Result<User> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        let instance = instance_url(&instance)?;
+        state
+            .auth_errors
+            .lock()
+            .map_err(|_| ApiError::new("internal"))?
+            .remove(instance.as_str());
+        decode(request(&state, &instance, "GET", &["user"], &[], None)?)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_remotes(path: String, instances: Vec<String>) -> Result<Vec<Remote>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut remotes = read_remotes(&path)?;
+        let mut instances: Vec<Url> = instances
+            .iter()
+            .map(|s| instance_url(s))
+            .collect::<Result<_>>()?;
+        if !instances
+            .iter()
+            .any(|u| u.as_str() == "https://gitlab.com/")
+        {
+            instances.push(instance_url("https://gitlab.com")?);
+        }
+        for remote in &mut remotes {
+            let matches: Vec<_> = instances
+                .iter()
+                .filter(|u| {
+                    remote.origin.as_ref().map_or_else(
+                        || u.host_str() == Some(remote.host.as_str()),
+                        |origin| &u.origin().ascii_serialization() == origin,
+                    )
+                })
+                .collect();
+            if matches.len() == 1 {
+                remote.instance = Some(matches[0].to_string());
+            }
+        }
+        Ok(remotes)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_project(app: tauri::AppHandle, target: Target) -> Result<Project> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        decode(ProjectApi::new(&state, &target)?.request("GET", &[], &[], None)?)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+fn list_pipelines(
+    api: &ProjectApi,
+    page_number: u32,
+    reference: String,
+    status: String,
+) -> Result<Page<Pipeline>> {
+    if page_number == 0 {
+        return Err(ApiError::new("invalid_request"));
+    }
+    let mut query = vec![
+        ("per_page", "30".into()),
+        ("page", page_number.to_string()),
+        ("order_by", "id".into()),
+        ("sort", "desc".into()),
+    ];
+    if !reference.is_empty() {
+        query.push(("ref", reference));
+    }
+    if !status.is_empty() {
+        query.push(("status", status));
+    }
+    page(api.request("GET", &["pipelines"], &query, None)?)
+}
+fn pipeline_detail(api: &ProjectApi, pipeline_id: u64) -> Result<Detail> {
+    let id = pipeline_id.to_string();
+    let pipeline = decode(api.request("GET", &["pipelines", &id], &[], None)?)?;
+    let jobs = all_jobs(api, &id, "jobs")?;
+    let triggers = match all_jobs(api, &id, "trigger_jobs") {
+        Err(e) if e.code == "not_found" => all_jobs(api, &id, "bridges")?,
+        result => result?,
+    };
+    Ok(Detail {
+        pipeline,
+        jobs,
+        triggers,
+    })
+}
+fn pipeline_action(
+    api: &ProjectApi,
+    action: String,
+    pipeline_id: Option<u64>,
+    reference: Option<String>,
+    variables: Vec<Variable>,
+) -> Result<Pipeline> {
+    let creating = action == "create";
+    let (tail, body);
+    if creating {
+        let reference = reference
+            .filter(|r| !r.trim().is_empty() && !r.chars().any(char::is_control))
+            .ok_or_else(|| ApiError::new("invalid_request"))?;
+        let mut keys = std::collections::HashSet::new();
+        if variables.iter().any(|v| {
+            v.key.is_empty()
+                || !v
+                    .key
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                || !keys.insert(&v.key)
+        }) {
+            return Err(ApiError::new("invalid_variables"));
+        }
+        tail = vec!["pipeline".to_string()];
+        let mut payload = serde_json::json!({ "ref": reference });
+        if !variables.is_empty() {
+            payload["variables"] = serde_json::json!(variables);
+        }
+        body = Some(payload);
+    } else if matches!(action.as_str(), "cancel" | "retry") {
+        tail = vec![
+            "pipelines".into(),
+            pipeline_id
+                .filter(|id| *id > 0)
+                .ok_or_else(|| ApiError::new("invalid_request"))?
+                .to_string(),
+            action,
+        ];
+        body = None;
+    } else {
+        return Err(ApiError::new("invalid_request"));
+    }
+    if creating {
+        let reference = body.as_ref().and_then(|b| b["ref"].as_str()).unwrap_or_default();
+        if let Some(pipeline) = create_as_web(api, reference, &variables)? {
+            return Ok(pipeline);
+        }
+    }
+    let tail: Vec<_> = tail.iter().map(String::as_str).collect();
+    decode(api.request("POST", &tail, &[], body.as_ref())?)
+}
+// The website's Run pipeline form sends this operation name, and GitLab records those pipelines
+// with the `web` source, so CI rules written for the website accept Gitilla too. Ok(None) means
+// the instance has no such mutation and nothing was created: the caller uses REST (`api` source).
+const WEB_CREATE: &str = "mutation internalPipelineCreate($input: PipelineCreateInput!) { pipelineCreate(input: $input) { pipeline { id } errors } }";
+fn create_as_web(
+    api: &ProjectApi,
+    reference: &str,
+    variables: &[Variable],
+) -> Result<Option<Pipeline>> {
+    let body = serde_json::json!({
+        "operationName": "internalPipelineCreate",
+        "query": WEB_CREATE,
+        "variables": { "input": { "projectPath": api.project, "ref": reference, "variables": variables } },
+    });
+    let mut url = api.instance.clone();
+    url.path_segments_mut()
+        .expect("HTTPS base URL")
+        .pop_if_empty()
+        .extend(["api", "graphql"]);
+    let response = match api.send("POST", &url, &body) {
+        Err(error) if error.code == "not_found" => return Ok(None),
+        response => response?,
+    };
+    let value: serde_json::Value = decode(response)?;
+    let result = &value["data"]["pipelineCreate"];
+    if result.is_null() {
+        return if value.get("errors").is_some() {
+            Ok(None)
+        } else {
+            Err(ApiError::new("invalid_response"))
+        };
+    }
+    if let Some(errors) = result["errors"].as_array().filter(|e| !e.is_empty()) {
+        let message = serde_json::to_vec(&serde_json::json!({ "message": errors }))
+            .map_err(|_| ApiError::new("internal"))?;
+        let mut error = ApiError::new("invalid_request");
+        error.reason = validation_reason(&message, Some(&body["variables"]["input"]));
+        if error.reason.as_deref().is_some_and(filtered_by_rules) {
+            error.code = "workflow_rules".into();
+        }
+        return Err(error);
+    }
+    let id = result["pipeline"]["id"]
+        .as_str()
+        .and_then(|gid| gid.rsplit('/').next())
+        .and_then(|id| id.parse::<u64>().ok())
+        .ok_or_else(|| ApiError::new("invalid_response"))?;
+    decode(api.request("GET", &["pipelines", &id.to_string()], &[], None)?).map(Some)
+}
+// shortcut: open traces are downloaded again on refresh; use incremental reads for large running-job logs.
+fn job_log(api: &ProjectApi, job_id: u64) -> Result<JobLog> {
+    if job_id == 0 {
+        return Err(ApiError::new("invalid_request"));
+    }
+    let response = api
+        .request("GET", &["jobs", &job_id.to_string(), "trace"], &[], None)
+        .map_err(|error| {
+            if error.code == "not_found" {
+                ApiError::new("log_unavailable")
+            } else {
+                error
+            }
+        })?;
+    let start = response.body.len().saturating_sub(LOG_LIMIT);
+    Ok(JobLog {
+        text: String::from_utf8_lossy(&response.body[start..]).into_owned(),
+        truncated: response.truncated || start > 0,
+    })
+}
+#[tauri::command]
+pub async fn gitlab_job_log(app: tauri::AppHandle, target: Target, job_id: u64) -> Result<JobLog> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        job_log(&ProjectApi::new(&state, &target)?, job_id)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_pipelines(
+    app: tauri::AppHandle,
+    target: Target,
+    page_number: u32,
+    reference: String,
+    status: String,
+) -> Result<Page<Pipeline>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        list_pipelines(
+            &ProjectApi::new(&state, &target)?,
+            page_number,
+            reference,
+            status,
+        )
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_pipeline_detail(
+    app: tauri::AppHandle,
+    target: Target,
+    pipeline_id: u64,
+) -> Result<Detail> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        pipeline_detail(&ProjectApi::new(&state, &target)?, pipeline_id)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_pipeline_action(
+    app: tauri::AppHandle,
+    target: Target,
+    action: String,
+    pipeline_id: Option<u64>,
+    reference: Option<String>,
+    variables: Vec<Variable>,
+) -> Result<Pipeline> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        pipeline_action(
+            &ProjectApi::new(&state, &target)?,
+            action,
+            pipeline_id,
+            reference,
+            variables,
+        )
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pipeline() -> serde_json::Value {
+        serde_json::json!({"id":42,"iid":7,"status":"running","ref":"feature/test","sha":"abcd1234","source":"push","created_at":"2026-10-19T10:00:00Z","web_url":"https://gitlab.example/team/project/-/pipelines/42"})
+    }
+    fn job(id: u64, stage: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"name":format!("job-{id}"),"stage":stage,"status":"success","web_url":"https://gitlab.example/jobs/1","duration":2.5})
+    }
+    #[test]
+    fn remote_paths_and_instance_isolation() {
+        for raw in [
+            "https://gitlab.com/team/sub/project.git",
+            "git@gitlab.com:team/sub/project.git",
+            "ssh://git@company-alias:2222/team/sub/project.git/",
+            "git@company_alias:team/sub/project.git",
+        ] {
+            assert_eq!(parse_remote(raw).unwrap().1, "team/sub/project");
+        }
+        for raw in [
+            "/tmp/repo",
+            "file:///tmp/repo",
+            "ext::danger",
+            "git@host:../secret",
+            "https://host/team/repo?token=secret",
+            "git@host:team/repo%2Fsecret",
+            "git@host:team//repo",
+        ] {
+            assert!(parse_remote(raw).is_none(), "{raw}");
+        }
+        assert_eq!(
+            instance_url("https://GITLAB.com").unwrap().as_str(),
+            "https://gitlab.com/"
+        );
+        for raw in [
+            "http://gitlab.com",
+            "https://token@gitlab.com",
+            "https://gitlab.com/?token=secret",
+            "https://gitlab.com/#fragment",
+        ] {
+            assert!(instance_url(raw).is_err());
+        }
+        let a = instance_url("https://gitlab.com").unwrap();
+        let b = instance_url("https://gitlab.com.evil.test").unwrap();
+        assert_ne!(a.as_str(), b.as_str());
+        assert_eq!(
+            endpoint(&a, &["projects", "team/sub/project", "pipelines"]).as_str(),
+            "https://gitlab.com/api/v4/projects/team%2Fsub%2Fproject/pipelines"
+        );
+        let prefix = instance_url("https://company.test/gitlab").unwrap();
+        let mut remote = Remote {
+            name: "origin".into(),
+            host: "company.test".into(),
+            project: "gitlab/team/repo".into(),
+            instance: None,
+            origin: Some("https://company.test".into()),
+        };
+        assert_eq!(project_for_instance(&remote, &prefix).unwrap(), "team/repo");
+        remote.origin = None;
+        assert_eq!(
+            project_for_instance(&remote, &prefix).unwrap(),
+            "gitlab/team/repo"
+        );
+    }
+    #[test]
+    fn reads_repository_remotes_without_exposing_embedded_credentials() {
+        let f = crate::test_support::Fixture::new("gitlab-remotes");
+        f.run(&[
+            "remote",
+            "add",
+            "origin",
+            "https://secret@gitlab.com/team/sub/repo.git",
+        ]);
+        f.run(&[
+            "remote",
+            "add",
+            "company",
+            "git@company-alias:team/project.git",
+        ]);
+        let remotes = read_remotes(f.0.to_str().unwrap()).unwrap();
+        assert_eq!(remotes.len(), 2);
+        assert!(!serde_json::to_string(&remotes).unwrap().contains("secret"));
+        assert!(remotes.iter().any(|r| r.host == "company-alias"));
+    }
+    #[test]
+    fn rejects_invalid_action_and_variable_names_before_network() {
+        let state = GitLab::default();
+        let api = ProjectApi {
+            state: &state,
+            instance: instance_url("https://gitlab.example").unwrap(),
+            project: "team/project".into(),
+        };
+        assert_eq!(
+            pipeline_action(&api, "delete".into(), Some(42), None, vec![])
+                .unwrap_err()
+                .code,
+            "invalid_request"
+        );
+        assert_eq!(
+            pipeline_action(
+                &api,
+                "create".into(),
+                None,
+                Some("main".into()),
+                vec![Variable {
+                    key: "A-B".into(),
+                    value: "secret".into()
+                }]
+            )
+            .unwrap_err()
+            .code,
+            "invalid_variables"
+        );
+        assert_eq!(
+            pipeline_action(
+                &api,
+                "create".into(),
+                None,
+                Some("main".into()),
+                vec![
+                    Variable {
+                        key: "A".into(),
+                        value: "1".into()
+                    },
+                    Variable {
+                        key: "A".into(),
+                        value: "2".into()
+                    }
+                ]
+            )
+            .unwrap_err()
+            .code,
+            "invalid_variables"
+        );
+    }
+    #[cfg(unix)]
+    fn mock_cli(responses: Vec<(u16, &str, String)>) -> (crate::test_support::Fixture, GitLab) {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let fixture = crate::test_support::Fixture::new("glab");
+        fixture.write("count", "0");
+        for (index, (status, headers, body)) in responses.into_iter().enumerate() {
+            fixture.write(
+                &format!("response-{}", index + 1),
+                &format!("HTTP/2.0 {status} Mock\r\n{headers}\r\n{body}"),
+            );
+            fixture.write(
+                &format!("exit-{}", index + 1),
+                if status < 400 { "0" } else { "1" },
+            );
+        }
+        fixture.write(
+            "glab",
+            r#"#!/bin/sh
+root="${0%/*}"
+n=$(cat "$root/count")
+n=$((n + 1))
+printf '%s' "$n" > "$root/count"
+printf '%s\n' "$@" > "$root/args-$n"
+cat > "$root/input-$n"
+cat "$root/response-$n"
+printf '%s' 'secret-cli-diagnostic' >&2
+exit "$(cat "$root/exit-$n")"
+"#,
+        );
+        let executable = fixture.0.join("glab");
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        (
+            fixture,
+            GitLab {
+                executable: Some(executable),
+                ..GitLab::default()
+            },
+        )
+    }
+    fn without_web_create() -> String {
+        serde_json::json!({"errors":[{"message":"Field 'pipelineCreate' doesn't exist on type 'Mutation'"}]}).to_string()
+    }
+    #[cfg(unix)]
+    #[test]
+    fn creates_through_the_website_operation_so_gitlab_records_a_web_pipeline() {
+        let created = serde_json::json!({"data":{"pipelineCreate":{"pipeline":{"id":"gid://gitlab/Ci::Pipeline/42"},"errors":[]}}});
+        let (fixture, state) = mock_cli(vec![
+            (200, "", created.to_string()),
+            (200, "", pipeline().to_string()),
+        ]);
+        let result = pipeline_action(
+            &api(&state),
+            "create".into(),
+            None,
+            Some("feature/test".into()),
+            vec![Variable {
+                key: "ENV".into(),
+                value: "secret-value".into(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(result.id, 42);
+        let args = std::fs::read_to_string(fixture.0.join("args-1")).unwrap();
+        assert!(args.contains("https://gitlab.example/api/graphql\n"));
+        assert!(args.contains("--method\nPOST"));
+        assert!(!args.contains("secret-value"));
+        let body: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(fixture.0.join("input-1")).unwrap()).unwrap();
+        assert_eq!(body["operationName"], "internalPipelineCreate");
+        assert!(body["query"].as_str().unwrap().starts_with("mutation internalPipelineCreate("));
+        let input = &body["variables"]["input"];
+        assert_eq!(input["projectPath"], "team/sub/project");
+        assert_eq!(input["ref"], "feature/test");
+        assert_eq!(input["variables"][0]["value"], "secret-value");
+        let args = std::fs::read_to_string(fixture.0.join("args-2")).unwrap();
+        assert!(args.contains("/pipelines/42\n"));
+        assert!(args.contains("--method\nGET"));
+        assert_eq!(std::fs::read_to_string(fixture.0.join("count")).unwrap(), "2");
+    }
+    #[cfg(unix)]
+    #[test]
+    fn web_creation_rejected_by_rules_is_not_retried_through_rest() {
+        let rejected = serde_json::json!({"data":{"pipelineCreate":{"pipeline":null,"errors":["Pipeline filtered out by workflow rules; secret-value"]}}});
+        let (fixture, state) = mock_cli(vec![(200, "", rejected.to_string())]);
+        let error = pipeline_action(
+            &api(&state),
+            "create".into(),
+            None,
+            Some("main".into()),
+            vec![Variable {
+                key: "ENV".into(),
+                value: "secret-value".into(),
+            }],
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "workflow_rules");
+        let reason = error.reason.unwrap();
+        assert!(reason.contains("workflow rules"));
+        assert!(!reason.contains("secret-value"));
+        assert_eq!(std::fs::read_to_string(fixture.0.join("count")).unwrap(), "1");
+    }
+    #[cfg(unix)]
+    fn api(state: &GitLab) -> ProjectApi<'_> {
+        ProjectApi {
+            state,
+            instance: instance_url("https://gitlab.example").unwrap(),
+            project: "team/sub/project".into(),
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_preserves_filters_and_pagination() {
+        let (fixture, state) = mock_cli(vec![(
+            200,
+            "X-Next-Page: 3\r\n",
+            serde_json::json!([pipeline()]).to_string(),
+        )]);
+        let result =
+            list_pipelines(&api(&state), 2, "feature/test".into(), "running".into()).unwrap();
+        assert_eq!(result.next_page, Some(3));
+        assert_eq!(result.items[0].id, 42);
+        let args = std::fs::read_to_string(fixture.0.join("args-1")).unwrap();
+        assert!(
+            args.contains("https://gitlab.example/api/v4/projects/team%2Fsub%2Fproject/pipelines?")
+        );
+        for value in [
+            "per_page=30",
+            "page=2",
+            "ref=feature%2Ftest",
+            "status=running",
+            "sort=desc",
+            "--hostname\ngitlab.example",
+            "--method\nGET",
+            "--include",
+        ] {
+            assert!(args.contains(value), "{value}");
+        }
+        assert!(!args.contains("--input"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_creates_using_stdin_and_cancels_and_retries_once() {
+        let (fixture, state) = mock_cli(vec![
+            (200, "", without_web_create()),
+            (201, "", pipeline().to_string()),
+            (200, "", pipeline().to_string()),
+            (200, "", pipeline().to_string()),
+        ]);
+        pipeline_action(
+            &api(&state),
+            "create".into(),
+            None,
+            Some("feature/test".into()),
+            vec![Variable {
+                key: "ENV".into(),
+                value: "secret-value".into(),
+            }],
+        )
+        .unwrap();
+        for action in ["cancel", "retry"] {
+            pipeline_action(&api(&state), action.into(), Some(42), None, vec![]).unwrap();
+        }
+        let args = std::fs::read_to_string(fixture.0.join("args-2")).unwrap();
+        assert!(args.contains("/pipeline\n"));
+        assert!(args.contains("--input\n-"));
+        assert!(!args.contains("secret-value"));
+        let body: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(fixture.0.join("input-2")).unwrap()).unwrap();
+        assert_eq!(body["variables"][0]["value"], "secret-value");
+        assert_eq!(body["ref"], "feature/test");
+        for (index, action) in [(3, "cancel"), (4, "retry")] {
+            let args = std::fs::read_to_string(fixture.0.join(format!("args-{index}"))).unwrap();
+            assert!(args.contains(&format!("/pipelines/42/{action}\n")));
+            assert!(!args.contains("secret-value"));
+        }
+        assert_eq!(
+            std::fs::read_to_string(fixture.0.join("count")).unwrap(),
+            "4"
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_details_include_paginated_jobs_and_legacy_bridges() {
+        let mut trigger = job(3, "deploy");
+        trigger["downstream_pipeline"] = serde_json::json!({"id":99,"status":"running","web_url":"https://gitlab.example/downstream/99"});
+        let (_fixture, state) = mock_cli(vec![
+            (200, "", pipeline().to_string()),
+            (
+                200,
+                "X-Next-Page: 2\r\n",
+                serde_json::json!([job(1, "build")]).to_string(),
+            ),
+            (200, "", serde_json::json!([job(2, "test")]).to_string()),
+            (404, "", "{}".into()),
+            (200, "", serde_json::json!([trigger]).to_string()),
+        ]);
+        // Keep the fixture alive until the subprocesses finish.
+        let detail = pipeline_detail(&api(&state), 42).unwrap();
+        assert_eq!(detail.jobs.len(), 2);
+        assert_eq!(
+            detail.triggers[0].downstream_pipeline.as_ref().unwrap().id,
+            99
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_errors_redact_output_and_hold_rate_limits() {
+        for (status, code) in [
+            (401, "unauthorized"),
+            (403, "forbidden"),
+            (404, "not_found"),
+            (409, "conflict"),
+            (422, "invalid_request"),
+            (500, "server"),
+        ] {
+            let (_fixture, state) =
+                mock_cli(vec![(status, "", "secret-value secret-token".into())]);
+            let error =
+                pipeline_action(&api(&state), "retry".into(), Some(42), None, vec![]).unwrap_err();
+            assert_eq!(error.code, code);
+            assert!(!serde_json::to_string(&error).unwrap().contains("secret"));
+        }
+        let (fixture, state) = mock_cli(vec![(429, "Retry-After: 120\r\n", "{}".into())]);
+        let error = list_pipelines(&api(&state), 1, "".into(), "".into()).unwrap_err();
+        assert_eq!(error.retry_after, Some(120));
+        assert_eq!(
+            pipeline_action(&api(&state), "retry".into(), Some(42), None, vec![])
+                .unwrap_err()
+                .code,
+            "rate_limit"
+        );
+        assert_eq!(
+            std::fs::read_to_string(fixture.0.join("count")).unwrap(),
+            "1"
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_auth_failures_do_not_prompt_again_during_polling() {
+        let (fixture, state) = mock_cli(vec![
+            (401, "", "{}".into()),
+            (200, "", pipeline().to_string()),
+        ]);
+        for _ in 0..3 {
+            assert_eq!(
+                list_pipelines(&api(&state), 1, "".into(), "".into())
+                    .unwrap_err()
+                    .code,
+                "unauthorized"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(fixture.0.join("count")).unwrap(),
+            "1"
+        );
+        state.auth_errors.lock().unwrap().clear();
+        assert_eq!(
+            pipeline_action(&api(&state), "retry".into(), Some(42), None, vec![])
+                .unwrap()
+                .id,
+            42
+        );
+        assert_eq!(
+            std::fs::read_to_string(fixture.0.join("count")).unwrap(),
+            "2"
+        );
+        use std::os::unix::process::ExitStatusExt;
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(256),
+            stdout: vec![],
+            stderr: b"failed to retrieve credential from keyring: secret".to_vec(),
+        };
+        let error = parse_cli_response(CliOutput {
+            output,
+            truncated: false,
+        })
+        .unwrap_err();
+        assert_eq!(error.code, "glab_auth");
+        assert!(!serde_json::to_string(&error).unwrap().contains("secret"));
+    }
+    #[test]
+    fn missing_cli_is_actionable_and_command_has_no_secret_arguments() {
+        let instance = instance_url("https://gitlab.example:8443/gitlab").unwrap();
+        let endpoint = endpoint(&instance, &["user"]);
+        let mut command = cli_command(
+            Path::new("/nonexistent/gitilla/glab"),
+            &instance,
+            &endpoint,
+            "GET",
+            false,
+        );
+        assert_eq!(
+            run_cli(&mut command, None, Duration::from_secs(30))
+                .unwrap_err()
+                .code,
+            "glab_missing"
+        );
+        let args: Vec<_> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(args.contains(&"gitlab.example".to_string()));
+        assert!(
+            !args
+                .iter()
+                .any(|a| a.contains("PRIVATE-TOKEN") || a.contains("Authorization"))
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_timeout_kills_the_child_and_returns_an_actionable_error() {
+        let mut command = Command::new("/bin/sleep");
+        command.arg("5");
+        let started = std::time::Instant::now();
+        assert_eq!(
+            run_cli(&mut command, None, Duration::from_millis(10))
+                .unwrap_err()
+                .code,
+            "glab_timeout"
+        );
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+    #[test]
+    fn validation_errors_explain_workflow_rules_without_echoing_variables() {
+        let submitted =
+            serde_json::json!({"variables":[{"key":"SECRET","value":"sensitive-value"}]});
+        let reason=validation_reason(br#"{"message":{"base":["Pipeline filtered out by workflow rules; sensitive-value rejected"]},"token":"do-not-return"}"#,Some(&submitted)).unwrap();
+        assert!(reason.contains("workflow rules"));
+        assert!(reason.contains("[redacted]"));
+        assert!(!reason.contains("sensitive-value"));
+        assert!(!reason.contains("do-not-return"));
+        assert!(validation_reason(b"<html>secret</html>", None).is_none());
+    }
+    #[test]
+    fn workflow_rule_rejections_get_their_own_code() {
+        assert!(filtered_by_rules(
+            "The pipeline did not run. Review the workflow:rules configuration for the pipeline."
+        ));
+        assert!(filtered_by_rules("Pipeline filtered out by workflow rules."));
+        assert!(filtered_by_rules("Pipeline will not run for the selected trigger. The rules configuration prevented any jobs from being added to the pipeline."));
+        assert!(!filtered_by_rules("Reference not found"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_returns_job_trace_as_text_and_maps_missing_logs() {
+        let (_fixture, state) = mock_cli(vec![
+            (200, "", "\u{1b}[32mbuild ok\u{1b}[0m\n".into()),
+            (404, "", "{}".into()),
+        ]);
+        let log = job_log(&api(&state), 123).unwrap();
+        assert!(log.text.contains("build ok"));
+        assert!(!log.truncated);
+        assert_eq!(
+            job_log(&api(&state), 124).unwrap_err().code,
+            "log_unavailable"
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn large_cli_traces_are_bounded_and_keep_the_tail() {
+        use std::os::unix::process::ExitStatusExt;
+        let mut raw = b"HTTP/2.0 200 OK\r\nContent-Type: text/plain\r\n\r\n".to_vec();
+        raw.extend(vec![b'x'; LOG_LIMIT * 3]);
+        raw.extend_from_slice(b"\nlast failure\n");
+        let (stdout, truncated) = read_cli_stdout(raw.as_slice()).unwrap();
+        assert!(truncated);
+        assert!(stdout.len() <= LOG_LIMIT + 65536);
+        let response = parse_cli_response(CliOutput {
+            output: std::process::Output {
+                status: std::process::ExitStatus::from_raw(0),
+                stdout,
+                stderr: vec![],
+            },
+            truncated,
+        })
+        .unwrap();
+        assert!(response.truncated);
+        assert_eq!(response.body.len(), LOG_LIMIT);
+        assert!(response.body.ends_with(b"last failure\n"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn create_without_variables_omits_the_override_parameter() {
+        let (fixture, state) = mock_cli(vec![
+            (200, "", without_web_create()),
+            (201, "", pipeline().to_string()),
+        ]);
+        pipeline_action(
+            &api(&state),
+            "create".into(),
+            None,
+            Some("main".into()),
+            vec![],
+        )
+        .unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(fixture.0.join("input-2")).unwrap()).unwrap();
+        assert_eq!(body["ref"], "main");
+        assert!(body.get("variables").is_none());
+    }
+}
