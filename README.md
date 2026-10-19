@@ -21,6 +21,16 @@ Sono gestiti repository senza commit, HEAD separato, worktree e repository bare.
 
 La ricostruzione del comportamento reference e i relativi limiti sono descritti in [docs/GK-001.md](docs/GK-001.md).
 
+## Pipeline GitLab
+
+Installa [GitLab CLI (glab)](https://docs.gitlab.com/cli/) (su macOS: `brew install glab`) e completa una volta `glab auth login --hostname gitlab.com --web`, sostituendo l’host per l’istanza aziendale. In **Impostazioni → GitLab**, inserisci l’URL HTTPS e premi **Verifica e collega glab**. Il comando di accesso per l’istanza si può copiare dalla stessa schermata. Gitilla esegue le richieste tramite `glab api`: non legge, salva o richiede token e non accede direttamente al portachiavi. Credenziali, eventuali richieste del portachiavi e rinnovo dell’accesso sono gestiti da glab secondo la sua configurazione. Scollegare un’istanza da Gitilla rimuove solo l’associazione locale, senza eseguire il logout della CLI. Dopo un errore di autenticazione, i tentativi automatici restano sospesi fino a **Verifica**.
+
+Apri **Pipeline GitLab** dalla barra laterale o dalla palette. Il progetto viene riconosciuto dal remote: si preferisce `origin`, oppure l’unico remote GitLab; in presenza di più alternative puoi scegliere. Per alias SSH o host particolari usa **Associa remote a un’istanza GitLab**. Le istanze aziendali vengono riconosciute dopo il collegamento.
+
+La vista mostra pipeline paginate, filtri per branch/tag e stato, dettaglio stage/job e collegamenti downstream. Puoi avviare una pipeline sul branch/tag remoto con variabili facoltative, annullarla dopo conferma o riprovare i job falliti/annullati. L’avvio usa il codice già su GitLab; non esegue push. Le variabili vengono inviate a glab tramite standard input, mai negli argomenti o nei log. Il pulsante **Log** su ciascun job mostra l’output dentro Gitilla, aggiornato ogni 15 secondi quando la vista è attiva, con scorrimento automatico disattivabile. Vengono mantenuti in memoria gli ultimi 2 MiB; il log completo resta accessibile su GitLab. Job manuali e artifact si aprono su GitLab. Le risposte di validazione all’avvio mostrano il motivo restituito da GitLab, con i valori delle variabili oscurati; un avvio web riuscito non garantisce che le regole CI accettino la sorgente `api`.
+
+La vista si aggiorna ogni 15 secondi quando visibile nel progetto attivo; **Aggiorna** forza la lettura. I limiti API sospendono le richieste per il tempo indicato da GitLab. Le azioni non vengono ritentate automaticamente; dopo un avvio dall’esito incerto occorre una lettura riuscita dell’elenco prima di riprovare. Tornare al grafo conserva diff e bozze aperte. Sono richiesti certificati HTTPS validi e permessi GitLab adeguati.
+
 ## Inizializzare un repository locale (GK-002)
 
 Nella schermata di apertura scegli **Inizializza**, indica cartella di destinazione, nome del nuovo progetto e branch iniziale (predefinito `main`), poi premi **Crea repository**. Puoi scegliere la destinazione con il selettore nativo. Al successo il repository viene aperto in una scheda e aggiunto ai recenti.
