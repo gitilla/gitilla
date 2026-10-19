@@ -96,13 +96,13 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 Reference: `ThemeSettings.tsx`. Angelo found the old dialog confusing and arbitrary (General held only the language, Appearance mixed themes with layout toggles and hid zoom at the bottom), so it follows VS Code's settings layout.
 
 - **Layout**: left sidebar with **Cerca impostazioni** on top (focused on open, ⌘/Ctrl+F refocuses it, Esc clears it before closing) and the sections below; the page on the right shows one section: heading 17px/600, one muted line, then a `.settings-group` (bordered `--radius-l` box on `--bg`) of rows.
-- **Sections and what goes where**:
-  - **General**: language, zoom (app-wide, not visual taste).
-  - **Appearance**: theme.
-  - **Layout**: where panels and actions sit (tabs and actions on one row, commit panel as a menu entry).
-  - **Graph**: compact graph and the graph aids (also in the graph header menu, §3).
-  - **Editor and diff**: syntax highlighting, line numbers.
-  - **Git accounts**: `GitAccountSettings`.
+- **Sections and what goes where**, grouped in the sidebar under muted 11px headings and ordered from the whole app, to the repository window (top to bottom), to Git:
+  - *Tutta l’app* › **Interfaccia**: language, theme, zoom.
+  - *Repository* › **Layout**: bars and panels of the window (tabs and actions on one row, commit panel as a menu entry).
+  - *Repository* › **Grafo**: compact graph and the graph aids (also in the graph header menu, §3).
+  - *Repository* › **Editor e diff**: syntax highlighting, line numbers.
+  - *Git* › **Account Git**: `GitAccountSettings`.
+  Rows inside a section go from the broadest effect to the most specific (graph: row height, then time separators, hover, label links, merged labels). Angelo rejected an order that "looked random", so a new section or row must fit this order, not be appended at the end.
   A new preference goes in the section that answers "what does it change", never in a new catch-all.
 - **Setting rows** (`.setting-row`): title 13px/500 and one muted 12px sentence on the left, the control right-aligned. Every row is declared once in the `rows` list in `ThemeSettings.tsx` (`id`, `section`, `title`, `description`, `keywords`, `control`, optional `modified` / `onReset`), so section pages and search results always show the same row. `wide` rows (theme) put the control under the text.
 - **Controls by kind**: on/off → native checkbox (accent); a few exclusive values → `.dialog-segments` (language); numeric steps → stepper (zoom); visual choices → preview cards (themes); lists of things → their own manager (accounts). No `<select>` for two or three options.

@@ -752,8 +752,6 @@
   "Nuovo account": "New account",
   "Salva account": "Save account",
   "Seleziona di nuovo l’account nella barra principale per applicare le modifiche.": "Select the account again in the main toolbar to apply your changes.",
-  "Generali": "General",
-  "Aspetto": "Appearance",
   "Sezioni impostazioni": "Settings sections",
   "Distingue gli elementi del codice con colori diversi.": "Use different colors to distinguish code elements.",
   "Mostra i riferimenti alle righe nel codice e nei diff.": "Show line references in code and diffs.",
@@ -1186,9 +1184,7 @@
   "Salva": "Save",
   "Salva o chiudi l’editor prima di eseguire altre operazioni sui file.": "Save or close the editor before running other file operations.",
   "Cerca impostazioni": "Search settings",
-  "Lingua e dimensione dell’interfaccia.": "Interface language and size.",
   "Layout": "Layout",
-  "Posizione di pannelli e azioni nella finestra.": "Where panels and actions sit in the window.",
   "Lettura del codice e delle modifiche.": "How code and changes are shown.",
   "Identità e chiavi SSH usate per i commit.": "Identities and SSH keys used for commits.",
   "Lingua": "Language",
@@ -1208,7 +1204,6 @@
   "Righe": "Lines gutter",
   "Autore nome email chiave SSH": "Author name email key SSH identity",
   "Grafo": "Graph",
-  "Colori dell’interfaccia.": "Interface colors.",
   "Aiuti alla lettura del grafo dei commit. Si cambiano anche col tasto destro sull’intestazione del grafo.": "Aids for reading the commit graph. Also available by right-clicking the graph header.",
   "Col mouse su un commit, il suo branch resta in evidenza e il resto del grafo si attenua.": "With the mouse over a commit, its branch stays highlighted and the rest of the graph fades.",
   "Hover mouse attenua": "Hover mouse fade dim",
@@ -1217,5 +1212,10 @@
   "Una linea nel colore del branch unisce l’etichetta al suo commit.": "A line in the branch color joins the label to its commit.",
   "Branch tag colonna": "Branch tag column",
   "Un’unica etichetta quando il branch locale e quello remoto puntano allo stesso commit.": "A single label when the local and remote branch point to the same commit.",
-  "Origin remote sincronizzato": "Origin remote synced"
+  "Origin remote sincronizzato": "Origin remote synced",
+  "Interfaccia": "Interface",
+  "Lingua, colori e dimensione di tutta l’app.": "Language, colors and size of the whole app.",
+  "Barre e pannelli della finestra del repository.": "Bars and panels of the repository window.",
+  "Tutta l’app": "Whole app",
+  "Git": "Git"
 }

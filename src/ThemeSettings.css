@@ -32,6 +32,8 @@
 .settings-navigation button[aria-selected="true"] { background: var(--selected); color: var(--text); font-weight: 600; box-shadow: inset 2px 0 var(--accent); }
 .settings-navigation button[aria-selected="true"] .icon { color: var(--accent); }
 .settings-navigation .settings-tab-empty { opacity: 0.5; }
+.settings-nav-group { padding: 12px 10px 4px; color: var(--muted); font-size: 11px; }
+.settings-nav-group:first-child { padding-top: 2px; }
 .settings-tab-count { min-width: 18px; padding: 0 5px; border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
 .settings-content { min-width: 0; overflow: auto; padding: 22px 26px; outline-offset: -3px; }
 .settings-page-heading { margin-bottom: 16px; }.settings-page-heading h3 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }.settings-page-heading p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }

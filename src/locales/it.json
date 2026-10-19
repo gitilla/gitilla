@@ -752,8 +752,6 @@
   "Nuovo account": "Nuovo account",
   "Salva account": "Salva account",
   "Seleziona di nuovo l’account nella barra principale per applicare le modifiche.": "Seleziona di nuovo l’account nella barra principale per applicare le modifiche.",
-  "Generali": "Generali",
-  "Aspetto": "Aspetto",
   "Sezioni impostazioni": "Sezioni impostazioni",
   "Distingue gli elementi del codice con colori diversi.": "Distingue gli elementi del codice con colori diversi.",
   "Mostra i riferimenti alle righe nel codice e nei diff.": "Mostra i riferimenti alle righe nel codice e nei diff.",
@@ -1186,9 +1184,7 @@
   "Salva": "Salva",
   "Salva o chiudi l’editor prima di eseguire altre operazioni sui file.": "Salva o chiudi l’editor prima di eseguire altre operazioni sui file.",
   "Cerca impostazioni": "Cerca impostazioni",
-  "Lingua e dimensione dell’interfaccia.": "Lingua e dimensione dell’interfaccia.",
   "Layout": "Layout",
-  "Posizione di pannelli e azioni nella finestra.": "Posizione di pannelli e azioni nella finestra.",
   "Lettura del codice e delle modifiche.": "Lettura del codice e delle modifiche.",
   "Identità e chiavi SSH usate per i commit.": "Identità e chiavi SSH usate per i commit.",
   "Lingua": "Lingua",
@@ -1208,7 +1204,6 @@
   "Righe": "Righe",
   "Autore nome email chiave SSH": "Autore nome email chiave SSH",
   "Grafo": "Grafo",
-  "Colori dell’interfaccia.": "Colori dell’interfaccia.",
   "Aiuti alla lettura del grafo dei commit. Si cambiano anche col tasto destro sull’intestazione del grafo.": "Aiuti alla lettura del grafo dei commit. Si cambiano anche col tasto destro sull’intestazione del grafo.",
   "Col mouse su un commit, il suo branch resta in evidenza e il resto del grafo si attenua.": "Col mouse su un commit, il suo branch resta in evidenza e il resto del grafo si attenua.",
   "Hover mouse attenua": "Hover mouse attenua",
@@ -1217,5 +1212,10 @@
   "Una linea nel colore del branch unisce l’etichetta al suo commit.": "Una linea nel colore del branch unisce l’etichetta al suo commit.",
   "Branch tag colonna": "Branch tag colonna",
   "Un’unica etichetta quando il branch locale e quello remoto puntano allo stesso commit.": "Un’unica etichetta quando il branch locale e quello remoto puntano allo stesso commit.",
-  "Origin remote sincronizzato": "Origin remote sincronizzato"
+  "Origin remote sincronizzato": "Origin remote sincronizzato",
+  "Interfaccia": "Interfaccia",
+  "Lingua, colori e dimensione di tutta l’app.": "Lingua, colori e dimensione di tutta l’app.",
+  "Barre e pannelli della finestra del repository.": "Barre e pannelli della finestra del repository.",
+  "Tutta l’app": "Tutta l’app",
+  "Git": "Git"
 }
