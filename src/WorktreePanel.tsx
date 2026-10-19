@@ -8,6 +8,7 @@ import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import CommitForm from "./CommitForm";
 import ResizeHandle from "./ResizeHandle";
 import { Icon } from "./WorkspaceControls";
+import { requestUndo } from "./UndoControls";
 import { runFileAction } from "./fileActions";
 import useFileMotion from "./useFileMotion";
 import "./WorktreePanel.css";
@@ -158,16 +159,6 @@ export default function WorktreePanel({ onFileHistory, repositoryPath, refreshRe
     finally { operation.current = false; onBusyChange(false); setMutating(false); setDiscardOpen(false); onRefresh(); }
   }
 
-  async function undoCommit(id: string) {
-    if (operation.current) { showToast({ text: t("Attendi la fine dell’operazione in corso e riprova."), error: true }); return; }
-    operation.current = true; onBusyChange(true); ++request.current;
-    try {
-      await invoke("repository_branch", { path: repositoryPath, action: "undo-commit", kind: "commit", name: id, newName: "" });
-      showToast({ text: t("Commit annullato: le modifiche sono di nuovo in stage") });
-    } catch (cause) { showToast({ text: String(cause), error: true }); }
-    finally { operation.current = false; onBusyChange(false); onRefresh(); }
-  }
-
   async function createCommit(summary: string, description: string, amendHead: string | null, stageAll = false) {
     if (operation.current || busy || error || !changes) throw new Error("Attendi l’aggiornamento del repository e riprova.");
     operation.current = true;
@@ -178,7 +169,7 @@ export default function WorktreePanel({ onFileHistory, repositoryPath, refreshRe
       if (stageAll) await invoke<WorktreeChanges>("repository_stage", { path: repositoryPath, paths: null, action: "stage" });
       const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description, amendHead });
       setSelection(null);
-      showToast({ text: t("Commit creato · {id}", { id: result.id.slice(0, 8) }), action: amendHead ? undefined : { label: "Annulla commit", run: () => void undoCommit(result.id) } });
+      showToast({ text: t("Commit creato · {id}", { id: result.id.slice(0, 8) }), action: amendHead ? undefined : { label: "Annulla commit", run: () => requestUndo(repositoryPath, "commit") } });
     } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }
   }
 

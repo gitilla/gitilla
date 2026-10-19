@@ -147,6 +147,15 @@ Reference: `ConflictResolution.tsx`, rendered by `DiffPanel` in place of the dif
 - **Navigation**: ↑/↓ (outside text fields) and the header arrows move between conflicts, and the output scrolls to the same block. A ruler right of the panes marks every conflict (yellow open, green resolved), and you can click a mark to jump there. ⌘F searches both panes (Enter / ⇧Enter step through matches), ⌘Z / ⇧⌘Z undo and redo line choices, and ⌘S saves.
 - Save stays disabled while any marker remains.
 
+### Undo and redo
+Reference: `UndoControls.tsx` (toolbar, palette, ⌘Z / ⇧⌘Z) and `src-tauri/src/undo.rs` (journal).
+- **Undo** and **Redo** sit in the toolbar before Pull/Push, as icon + label buttons like Stash/Pop. ⌘/Ctrl+Z undoes, ⇧⌘/Ctrl+Shift+Z (and Ctrl+Y) redoes, outside text fields and dialogs; the conflict editor keeps ⌘Z for its own line choices. Both are palette commands too.
+- The tooltip names the operation and lists what will change (`main: a1b2c3d4 → 9f8e7d6c`, "Elimina il branch feature"); unavailable steps stay visible and disabled with the reason.
+- Supported, only when started from Gitilla in this app session: commit, amend, checkout, branch create/rename/delete (local part), tag, reset, merge and fast-forward, rebase, cherry-pick, revert, pull, stash creation and stash deletion. Operations stopped on conflicts are recorded when Continue completes them. Apply/Pop stash, discard, restore, hunk staging, fetch and push are not undoable.
+- The backend records HEAD, local branches, tags and stashes before and after each operation. A step runs only if every ref it touches is still where the operation left it; otherwise it is disabled ("Il repository è cambiato…"). It never discards local changes: the checked-out branch goes back with `reset --soft` (commit, amend), `--mixed`, or `--keep` (merge, pull, rebase, hard reset), which refuses to overwrite local edits.
+- **Pushed commits are never undone silently**: when a step removes commits that a remote-tracking ref already contains, a `ConfirmDialog` names the remotes and says the remote stays unchanged. Gitilla never force-pushes for an undo.
+- Result is a toast ("Annullato: Commit «…»") with the opposite action; failures are error toasts with the Git text.
+
 ### Destructive actions
 - Red (`danger: true` in the palette, `--danger`/`--red` buttons), and always behind a confirmation dialog that says what will be lost and that it can't be undone (e.g. Discard all changes, hard reset, drop stash, restore file over local changes).
 - Disable them during conflicts, merges/rebases, running operations, or when there is nothing to act on.

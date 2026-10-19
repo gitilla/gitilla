@@ -21,6 +21,7 @@ mod stash;
 mod terminal;
 #[cfg(test)]
 mod test_support;
+mod undo;
 mod worktree;
 
 use repository::{Repository, inspect_repository};
@@ -90,8 +91,49 @@ async fn repository_resolve_conflict(
     .map_err(|e| e.to_string())?
 }
 
+/// Short ref name for undo labels: `refs/heads/x` → `x`, a full SHA → its first 8 characters.
+fn label(reference: &str) -> String {
+    let name = reference
+        .strip_prefix("refs/heads/")
+        .or_else(|| reference.strip_prefix("refs/remotes/"))
+        .unwrap_or(reference);
+    if name.len() >= 40 && name.bytes().all(|c| c.is_ascii_hexdigit()) {
+        name[..8].into()
+    } else {
+        name.into()
+    }
+}
+
+#[tauri::command]
+async fn repository_undo_state(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+) -> Result<undo::UndoState, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || journal.state(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn repository_undo(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    direction: String,
+    id: u64,
+    confirmed: bool,
+) -> Result<undo::UndoState, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        journal.apply(std::path::Path::new(&path), direction == "undo", id, confirmed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn repository_commit_operation(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     kind: String,
     mainline: Option<usize>,
@@ -102,35 +144,67 @@ async fn repository_commit_operation(
     onto: Option<String>,
     interactive: Option<bool>,
 ) -> Result<sequencer::CommitOperationState, String> {
+    let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if kind == "merge" {
-            return sequencer::run_merge(
-                std::path::Path::new(&path),
+        let path = std::path::Path::new(&path);
+        let run = || {
+            if kind == "merge" {
+                return sequencer::run_merge(
+                    path,
+                    &action,
+                    onto.as_deref().unwrap_or(""),
+                    &expected_head,
+                    &expected_branch,
+                );
+            }
+            if kind == "rebase" {
+                return sequencer::run_rebase(
+                    path,
+                    &action,
+                    onto.as_deref().unwrap_or(""),
+                    &ids,
+                    &expected_head,
+                    &expected_branch,
+                    interactive.unwrap_or(false),
+                );
+            }
+            sequencer::run_operation(
+                path,
+                &kind,
+                mainline,
                 &action,
-                onto.as_deref().unwrap_or(""),
-                &expected_head,
-                &expected_branch,
-            );
-        }
-        if kind == "rebase" {
-            return sequencer::run_rebase(
-                std::path::Path::new(&path),
-                &action,
-                onto.as_deref().unwrap_or(""),
                 &ids,
                 &expected_head,
                 &expected_branch,
-                interactive.unwrap_or(false),
-            );
+            )
+        };
+        // Recorded once the operation completes, also after conflicts and continue.
+        let starting = matches!(action.as_str(), "start" | "fast-forward" | "no-ff");
+        let settling = matches!(action.as_str(), "continue" | "skip" | "abort");
+        if !starting && !settling {
+            return run();
         }
-        sequencer::run_operation(
-            std::path::Path::new(&path),
-            &kind,
-            mainline,
-            &action,
-            &ids,
-            &expected_head,
-            &expected_branch,
+        let name = match kind.as_str() {
+            "merge" | "rebase" => label(onto.as_deref().unwrap_or("")),
+            _ => ids.iter().map(|id| label(id)).collect::<Vec<_>>().join(", "),
+        };
+        let undo_kind = match kind.as_str() {
+            "merge" => "merge",
+            "rebase" => "rebase",
+            "revert" => "revert",
+            _ => "cherry-pick",
+        };
+        let aborted = action == "abort";
+        journal.record(
+            path,
+            undo::Action::new(undo_kind, name, undo::Move::Keep).detail(action.clone()),
+            run,
+            |state| match (state.active, starting) {
+                (true, true) => undo::Outcome::Pending,
+                (true, false) => undo::Outcome::Ignore,
+                (false, true) => undo::Outcome::Done,
+                (false, false) => undo::Outcome::Settled { aborted },
+            },
         )
     })
     .await
@@ -168,13 +242,29 @@ async fn repository_search_commits(
 
 #[tauri::command]
 async fn repository_delete_branches(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     branches: Vec<String>,
     force: bool,
     confirmed: bool,
 ) -> Result<Repository, String> {
+    let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        branches::delete_branches(std::path::Path::new(&path), &branches, force, confirmed)
+        let names: Vec<&str> = branches
+            .iter()
+            .filter_map(|entry| entry.strip_prefix("local:"))
+            .collect();
+        let mut action = undo::Action::new("branch-delete", names.join(", "), undo::Move::Checkout);
+        if branches.iter().any(|entry| entry.starts_with("remote:")) {
+            action = action.detail("remote");
+        }
+        let path = std::path::Path::new(&path);
+        journal.record(
+            path,
+            action,
+            || branches::delete_branches(path, &branches, force, confirmed),
+            |_| undo::Outcome::Done,
+        )
     })
     .await
     .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
@@ -182,20 +272,39 @@ async fn repository_delete_branches(
 
 #[tauri::command]
 async fn repository_branch(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     action: String,
     kind: String,
     name: String,
     new_name: String,
 ) -> Result<Repository, String> {
+    let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        branches::update_branch(
-            std::path::Path::new(&path),
-            &action,
-            &kind,
-            &name,
-            &new_name,
-        )
+        let path = std::path::Path::new(&path);
+        let run = || branches::update_branch(path, &action, &kind, &name, &new_name);
+        let entry = match action.as_str() {
+            "create" => undo::Action::new("branch-create", new_name.as_str(), undo::Move::Checkout),
+            "rename" => undo::Action::new(
+                "branch-rename",
+                format!("{name} → {new_name}"),
+                undo::Move::Checkout,
+            ),
+            "checkout" => undo::Action::new("checkout", label(&name), undo::Move::Checkout),
+            "tag" => undo::Action::new("tag", new_name.as_str(), undo::Move::Checkout),
+            "reset" => undo::Action::new(
+                "reset",
+                label(&name),
+                match new_name.as_str() {
+                    "soft" => undo::Move::Soft,
+                    "mixed" => undo::Move::Mixed,
+                    _ => undo::Move::Keep,
+                },
+            )
+            .detail(new_name.as_str()),
+            _ => return run(),
+        };
+        journal.record(path, entry, run, |_| undo::Outcome::Done)
     })
     .await
     .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
@@ -288,12 +397,20 @@ async fn repository_stashes(path: String) -> Result<Vec<stash::Stash>, String> {
 
 #[tauri::command]
 async fn repository_stash_create(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     message: String,
     paths: Option<Vec<String>>,
 ) -> Result<(), String> {
+    let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        stash::create_stash(std::path::Path::new(&path), &message, paths)
+        let path = std::path::Path::new(&path);
+        journal.record(
+            path,
+            undo::Action::stash(&message, paths.clone()),
+            || stash::create_stash(path, &message, paths),
+            |_| undo::Outcome::Done,
+        )
     })
     .await
     .map_err(|e| format!("Impossibile creare lo stash: {e}"))?
@@ -301,12 +418,29 @@ async fn repository_stash_create(
 
 #[tauri::command]
 async fn repository_stash_action(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     id: String,
     action: String,
 ) -> Result<stash::StashResult, String> {
+    let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        stash::stash_action(std::path::Path::new(&path), &id, &action)
+        let path = std::path::Path::new(&path);
+        // Apply and pop change the working directory, which undo can't restore: only drop is recorded.
+        if action != "drop" {
+            return stash::stash_action(path, &id, &action);
+        }
+        let message = stash::read_stashes(path)?
+            .into_iter()
+            .find(|stash| stash.id == id)
+            .map(|stash| stash.message)
+            .unwrap_or_default();
+        journal.record(
+            path,
+            undo::Action::new("stash-drop", message, undo::Move::Soft),
+            || stash::stash_action(path, &id, &action),
+            |_| undo::Outcome::Done,
+        )
     })
     .await
     .map_err(|e| format!("Impossibile completare l’operazione stash: {e}"))?
@@ -371,19 +505,25 @@ async fn repository_configure_pull_upstream(
 
 #[tauri::command]
 async fn repository_pull(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     branch: String,
     remote: String,
     target_branch: String,
     mode: String,
 ) -> Result<pull::PullResult, String> {
+    let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        pull::pull_branch(
-            std::path::Path::new(&path),
-            &branch,
-            &remote,
-            &target_branch,
-            &mode,
+        let path = std::path::Path::new(&path);
+        journal.record(
+            path,
+            undo::Action::new("pull", format!("{remote}/{target_branch}"), undo::Move::Keep)
+                .detail(mode.as_str()),
+            || pull::pull_branch(path, &branch, &remote, &target_branch, &mode),
+            |result| match result.status.as_str() {
+                "completed" => undo::Outcome::Done,
+                _ => undo::Outcome::Pending,
+            },
         )
     })
     .await
@@ -441,16 +581,25 @@ async fn repository_push(
 
 #[tauri::command]
 async fn repository_commit(
+    journal: tauri::State<'_, undo::Journal>,
     path: String,
     summary: String,
     description: String,
     amend_head: Option<String>,
 ) -> Result<commit::CommitResult, String> {
-    tauri::async_runtime::spawn_blocking(move || match amend_head {
-        Some(head) => {
-            commit::amend_commit(std::path::Path::new(&path), &summary, &description, &head)
-        }
-        None => commit::create_commit(std::path::Path::new(&path), &summary, &description),
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        let kind = if amend_head.is_some() { "amend" } else { "commit" };
+        journal.record(
+            path,
+            undo::Action::new(kind, summary.as_str(), undo::Move::Soft),
+            || match &amend_head {
+                Some(head) => commit::amend_commit(path, &summary, &description, head),
+                None => commit::create_commit(path, &summary, &description),
+            },
+            |_| undo::Outcome::Done,
+        )
     })
     .await
     .map_err(|error| format!("Impossibile creare il commit: {error}"))?
@@ -644,6 +793,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminals::default())
+        .manage(undo::Journal::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window
@@ -662,6 +812,8 @@ pub fn run() {
             repository_branch,
             repository_delete_branches,
             repository_commit_operation,
+            repository_undo_state,
+            repository_undo,
             repository_rebase_preview,
             repository_conflict,
             repository_resolve_conflict,
