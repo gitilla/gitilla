@@ -7,6 +7,7 @@ mod conflicts;
 mod diff;
 mod file_history;
 mod file_view;
+mod files;
 mod git_identity;
 mod history;
 mod hunks;
@@ -701,6 +702,29 @@ async fn repository_file_content(
 }
 
 #[tauri::command]
+async fn repository_file(
+    path: String,
+    file_path: String,
+    action: String,
+    content: Option<String>,
+    expected: Option<String>,
+    confirmed: Option<bool>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        files::file_action(
+            std::path::Path::new(&path),
+            &file_path,
+            &action,
+            content.as_deref(),
+            expected.as_deref(),
+            confirmed.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, String> {
     tauri::async_runtime::spawn_blocking(move || {
         worktree::read_worktree_changes(std::path::Path::new(&path))
@@ -827,6 +851,7 @@ pub fn run() {
             repository_changes,
             repository_diff,
             repository_file_content,
+            repository_file,
             repository_file_history,
             repository_file_blame,
             repository_stage,

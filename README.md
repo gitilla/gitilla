@@ -78,6 +78,18 @@ La fascia inferiore con informazioni sul repository e dettagli del file è stata
 
 La [ricostruzione GK-019](docs/GK-019.md) documenta comportamento, differenze e verifiche.
 
+## Creare, modificare ed eliminare file (GK-027)
+
+Il pulsante **+** sopra le liste apre **Crea file**. Le azioni **Crea file**, **Modifica file** ed **Elimina file** sono disponibili anche nel menu contestuale dei file e nella palette (⌘/Ctrl+P). Il percorso è relativo al repository; il nome precompilato può essere cambiato per aprire anche un file senza modifiche locali. Per creare un file in una sottocartella, la cartella deve già esistere.
+
+Creazione e modifica aprono un editor nel pannello centrale, al posto del grafo. Si modifica sempre il file nella directory di lavoro, anche quando è selezionato nello stage. **Salva** (⌘/Ctrl+S) aggiorna stato e diff; **Annulla**, **×** o Escape chiedono conferma se c'è testo non salvato. Il nuovo file viene creato soltanto al salvataggio, senza sovrascrivere file esistenti. Una modifica esterna blocca il salvataggio e conserva il testo nell'editor: copiarlo prima di riaprire il file.
+
+L'editor accetta testo UTF-8 fino a 4 MiB e 10.000 caratteri di newline, conserva i terminatori CRLF uniformi e i permessi del file. Symlink, directory, submodule, repository annidati, file speciali e percorsi `.git` sono esclusi. Creazione, salvataggio ed eliminazione sono bloccati durante operazioni Git o conflitti.
+
+**Elimina file** richiede conferma: la cancellazione è definitiva. Git non può recuperare file non tracciati o modifiche mai salvate in un commit. Queste operazioni non aggiungono né rimuovono contenuti dallo stage; per registrare la cancellazione di un file tracciato occorre aggiungerla allo stage separatamente.
+
+Verifiche: test Rust su scritture atomiche, mancata sovrascrittura, controllo delle versioni, conferma di eliminazione, protezione dei percorsi e conservazione dello stage/permessi; test frontend sui dialoghi e sulle traduzioni. [Anteprima dell'editor con dati simulati](docs/evidence/GK-027-editor.png).
+
 ## Diff affiancato e inline (GK-047)
 
 Seleziona un file nelle liste locali per aprirne le differenze nell’area centrale. **Affiancato** mostra la versione precedente a sinistra e quella modificata a destra; **Inline** riunisce rimozioni e aggiunte in una lista con entrambe le numerazioni. I colori rosso e verde distinguono le modifiche, con tre righe di contesto per blocco. La vista mantiene lo scorrimento all’interno del pannello e il pulsante **×** torna al grafo conservandone i commit caricati e la selezione.

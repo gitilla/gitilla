@@ -30,6 +30,7 @@ function initialChanges(path?: string | null): WorktreeChanges {
   };
 }
 const hunkPatches = new Map<string, string>();
+const editedFiles = new Map<string, string>();
 const stashSnapshots = new Map<string, { id: string; message: string; changes: WorktreeChanges }[]>();
 let nextStash = 9000;
 const stageSnapshots = new Map<string, WorktreeChanges>();
@@ -77,6 +78,27 @@ mockIPC(async (command, args) => {
   const key = values.path ?? "";
   if (command === "repository_file_history") return { anchor: values.commitId ?? null, hasMore: false, revisions: commits.slice(0, 3).map((item) => ({ id: item.id, author: item.author, authorEmail: item.authorEmail, timestamp: item.timestamp, subject: item.subject, path: values.filePath ?? "", originalPath: null, deleted: false })) };
   if (command === "repository_file_blame") return { message: null, lines: Array.from({ length: 40 }, (_, index) => ({ commitId: commits[index % 3].id, author: commits[index % 3].author, timestamp: commits[index % 3].timestamp, subject: commits[index % 3].subject, line: index + 1, content: `riga ${index + 1} di ${values.filePath}` })) };
+  if (command === "repository_file") {
+    const { filePath = "", action, content, expected, confirmed } = args as { filePath?: string; action: string; content?: string; expected?: string; confirmed?: boolean };
+    const id = JSON.stringify([key, filePath]);
+    const changes = structuredClone(changesFor(key));
+    const entry = [...changes.staged, ...changes.unstaged].find((f) => f.path === filePath);
+    const original = editedFiles.get(id) ?? (entry || filePath === "README.md" ? "# Gitilla\n\nUn progetto di esempio.\n" : null);
+    if (action === "read") { if (original === null) throw "File non trovato."; return original; }
+    if (action === "delete" && !confirmed) throw "Conferma l’eliminazione definitiva del file.";
+    if (action === "create" && original !== null) throw "Esiste già un file con questo nome.";
+    if (action === "save" && original !== expected) throw "Il file è cambiato sul disco.";
+    changes.unstaged = changes.unstaged.filter((f) => f.path !== filePath);
+    if (action === "delete") {
+      editedFiles.delete(id);
+      if (entry?.status !== "untracked") changes.unstaged.push(file(filePath, "deleted", " ", "D"));
+    } else {
+      editedFiles.set(id, content ?? "");
+      changes.unstaged.push(file(filePath, action === "create" || entry?.status === "untracked" ? "untracked" : "modified", " ", "M"));
+    }
+    stageSnapshots.set(key, changes);
+    return null;
+  }
   if (command === "repository_git_account") return { id: null, name: "Autore fixture", email: authorEmail, sshKeyPath: null };
   if (command === "repository_cherry_pick" && values.action === "status") return { active: false, conflicts: 0, detail: "" };
   if (command === "select_clone_directory") return "/fixture";
@@ -258,6 +280,12 @@ mockIPC(async (command, args) => {
     if (values.group === "conflicts") patch = "@@ -1 +1,5 @@\n+<<<<<<< HEAD\n nostra versione\n+=======\n+altra versione\n+>>>>>>> feature\n";
     if (entry.path === "src/App.tsx") patch = `@@ -1,6 +1,7 @@\n import { useState } from "react";\n /* Componente principale:\n    il commento continua sulla riga successiva. */\n export function App() {\n-  const titolo = "Gitilla";\n+  const titolo = "Gitilla — diff a colori";\n+  const pronto = true;\n   return <h1>{titolo}</h1>;\n@@ -20,250 +21,250 @@\n${Array.from({length:250},(_,i)=>` ${i === 42 ? '<script>alert("literal text")</script>' : `const riga${i} = "test dello scroll interno";`}`).join("\n")}\n`;
     patch = hunkPatches.get(JSON.stringify([values.path ?? "", values.group ?? "unstaged", entry.path])) ?? patch;
+    const edited = editedFiles.get(JSON.stringify([key, entry.path]));
+    if (edited !== undefined && entry.status === "untracked") {
+      const lines = edited.split("\n");
+      if (lines.at(-1) === "") lines.pop();
+      patch = edited ? `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}\n` : "";
+    }
     return { path: entry.path, originalPath: entry.originalPath, status: entry.status, group: values.group, conflict: values.group === "conflicts", binary, truncated, patch, message: null };
   }
   if (command === "open_repository") {

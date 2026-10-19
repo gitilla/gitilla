@@ -9,6 +9,27 @@ import { readFileSync, readdirSync } from 'node:fs';
 const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 after(() => server.close());
 
+test('file actions use localized dialogs and a working-copy editor with explicit deletion warning', async () => {
+  const { default: FileEditor, FileDialog } = await server.ssrLoadModule('/src/FileEditor.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const props = { repositoryPath: '/example/project', active: true, operation: { current: false }, onBusyChange() {}, onClose() {}, onSaved() {}, onDraft() {}, onDeleted() {} };
+  for (const language of ['it', 'en']) {
+    const render = (component, extra) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(component, { ...props, ...extra })));
+    const create = render(FileEditor, { draft: { path: 'nuovo.txt', original: null } });
+    assert.match(create, /<textarea[^>]*aria-label=/);
+    assert.match(create, language === 'it' ? />Crea file<\/button>/ : />Create file<\/button>/);
+    assert.doesNotMatch(create, /class="primary" disabled/);
+    const edit = render(FileEditor, { draft: { path: 'file.txt', original: 'existing\r\n' } });
+    assert.match(edit, /class="primary" disabled/);
+    const deletion = render(FileDialog, { request: { action: 'delete', path: 'untracked.txt' } });
+    assert.match(deletion, /class="dialog-note is-danger"/);
+    assert.match(deletion, /class="dialog-danger"/);
+    assert.match(deletion, /type="button" autofocus=""/);
+    assert.match(deletion, language === 'it' ? /Git non può recuperare i file non tracciati/ : /Git cannot recover untracked files/);
+    assert.match(deletion, /value="untracked.txt"/);
+  }
+});
+
 test('commit graph exposes branch menus on commits, leaving working directory and stashes separate', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Historical commit', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Saved stash', author: 'Test', timestamp: 1780000001 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: 'b'.repeat(40), current: false }], wip: { parent: 'a'.repeat(40), staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };

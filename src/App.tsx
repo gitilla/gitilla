@@ -184,6 +184,7 @@ function App() {
     let active = true, stop: (() => void) | undefined;
     void getCurrentWindow().onCloseRequested((event) => {
       if (terminalCounts.current.size) { event.preventDefault(); setPendingClose({}); }
+      else if (operations.current.size) { event.preventDefault(); showToast({ text: t("Completa o annulla l’operazione in corso prima di chiudere la finestra."), error: true }); }
     }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch((error) => showToast({ text: String(error), error: true }));
     return () => { active = false; stop?.(); };
   }, [desktop]);

@@ -164,6 +164,13 @@ Reference: `UndoControls.tsx` (toolbar, palette, ⌘Z / ⇧⌘Z) and `src-tauri/
 - Disable them during conflicts, merges/rebases, running operations, or when there is nothing to act on.
 - The backend must refuse the destructive path without the explicit confirmation flag.
 
+### Working directory file editor (GK-027)
+- Create, edit and delete are available in the file list context menu and command palette; the file toolbar also has a Create file button. A compact `.git-dialog` asks for a repository-relative path. Creating uses an existing parent directory and never overwrites an existing file.
+- Text editing opens in the center in place of the graph, using the diff header, `--mono` and a plain editable textarea. The header identifies the working directory version and unsaved changes; the footer offers Cancel and Save/Create file. Cmd/Ctrl+S saves and Escape closes. Unsaved edits use the shared `ConfirmDialog` before closing.
+- Opening the editor reserves app mutations and repository/window closure until it is saved or closed. Switching repository tabs preserves the draft. Saving closes the editor and refreshes file status and diff; it never stages changes. External edits prevent saving over a stale version, retaining the draft for copying.
+- Delete uses the red primary action in a confirmation dialog, explicitly explaining that deletion is permanent and Git cannot recover untracked files or uncommitted changes. The backend requires `confirmed`; the index is unchanged.
+- The editor supports UTF-8 text up to 4 MiB and 10,000 newline characters, preserves uniform CRLF endings and existing file permissions, and rejects symlinks, special files, Git metadata and nested repositories. File mutations are unavailable during Git operations and conflicts.
+
 ### Text selection
 - Text people read is selectable; controls are not. `body { user-select: none }` keeps buttons, tabs, menus, list options and graph rows from highlighting on Cmd/Ctrl+A or a stray drag. Selection is re-enabled (`App.css`) for inputs, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable), the terminal, and every message: alerts, statuses, toasts, errors, notes, hints and dialog text. New messages get it by using `role="alert"`/`role="status"` or those classes (Angelo: texts should generally be selectable).
 
