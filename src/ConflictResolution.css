@@ -47,20 +47,29 @@
 .merge-ghost[aria-pressed="true"] { border-color: var(--accent-border); background: var(--selected); color: var(--text); }
 .merge-panes label, .merge-output-head label { margin: 0; font-size: inherit; }
 
-/* Checkboxes: small squares in a gutter column, like line markers. */
-.merge-pick { appearance: none; flex: none; display: inline-grid; place-items: center; width: 14px; min-width: 14px; height: 14px; margin: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--muted) 70%, transparent); border-radius: 3px; background: var(--bg); cursor: pointer; }
-.merge-pick:hover:enabled { border-color: var(--text); }
-.merge-pick:checked, .merge-pick:indeterminate { border-color: var(--accent); background: var(--accent); }
-.merge-pick:checked::after { content: ""; width: 7px; height: 4px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
-.merge-pick:indeterminate::after { content: ""; width: 7px; height: 2px; background: var(--on-accent); }
-.merge-pick:disabled { opacity: .45; cursor: default; }
-.merge-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Pick toggles: a real checkbox laid over a small side-colored mark. */
+.merge-pane-head.ours, .merge-hunk-half { --side: var(--merge-ours); }
+.merge-pane-head.theirs, .merge-hunk-half + .merge-hunk-half { --side: var(--merge-theirs); }
+.merge-toggle { position: relative; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; }
+.merge-toggle input { position: absolute; inset: 0; z-index: 1; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; appearance: none; }
+.merge-toggle input:disabled { cursor: default; }
+.merge-toggle-mark { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid color-mix(in srgb, var(--side) 45%, transparent); border-radius: var(--radius-s); color: var(--side); opacity: .75; transition: background-color var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease); }
+.merge-toggle:hover .merge-toggle-mark, .merge-line:hover .merge-toggle-mark, .merge-block-pick:hover .merge-toggle-mark { opacity: 1; background: color-mix(in srgb, var(--side) 16%, transparent); }
+.merge-toggle input:checked + .merge-toggle-mark { opacity: 1; border-style: solid; border-color: var(--side); background: var(--side); color: var(--on-accent); }
+.merge-toggle input:indeterminate + .merge-toggle-mark { opacity: 1; border-style: solid; border-color: var(--side); background: color-mix(in srgb, var(--side) 25%, var(--bg)); color: var(--side); }
+.merge-toggle input:disabled + .merge-toggle-mark { opacity: .3; background: transparent; }
+.merge-toggle input:checked:disabled + .merge-toggle-mark { opacity: .5; background: var(--side); }
+.merge-toggle input:focus-visible + .merge-toggle-mark { outline: 2px solid var(--accent); outline-offset: 1px; }
+.merge-toggle .icon { stroke-width: 3; }
+/* On lines the empty state is only a faint "+": a column of boxes reads as a form, not as code. */
+.merge-line .merge-toggle-mark { border-color: transparent; opacity: .4; }
+.merge-line .merge-toggle input:disabled + .merge-toggle-mark { opacity: .15; }
 
 .merge-cell { min-width: 0; background: var(--bg); }
 .merge-cell pre { margin: 0; padding: 8px 12px; font: 12px/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .merge-line { position: relative; display: flex; align-items: flex-start; min-height: var(--merge-row); margin: 0; font: 12px/var(--merge-row) var(--mono); tab-size: 4; font-variant-ligatures: none; }
 .merge-line code { flex: 1; min-width: 0; padding: 0 12px 0 10px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.merge-check { flex: 0 0 28px; display: grid; place-items: center; height: var(--merge-row); }
+.merge-check { flex: 0 0 30px; display: grid; place-items: center; height: var(--merge-row); }
 .merge-number { flex: 0 0 40px; padding-right: 8px; text-align: right; color: var(--muted); background: var(--chrome); border-right: 1px solid var(--divider); user-select: none; font-variant-numeric: tabular-nums; }
 .merge-cell.is-context .merge-line { color: var(--text); }
 .merge-line.is-match { box-shadow: inset 0 0 0 1px var(--yellow); }

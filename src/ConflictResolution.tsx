@@ -21,9 +21,13 @@ function htmlLines(text: string, path: string): string[] {
   try { return highlightedLines(lines.join("\n"), language); } catch { return lines.map(escapeHtml); }
 }
 
-// Tri-state checkbox: React has no `indeterminate` attribute.
+// A real checkbox (keyboard, screen readers) drawn as a small side-colored toggle: "+" to take, check when taken, dash when partial.
+// React has no `indeterminate` attribute, so it is set on the element.
 function PickBox({ checked, mixed, label, disabled, onChange }: { checked: boolean; mixed: boolean; label: string; disabled: boolean; onChange: (checked: boolean) => void }) {
-  return <input type="checkbox" className="merge-pick" checked={checked} disabled={disabled} aria-label={label} title={label} ref={(element) => { if (element) element.indeterminate = mixed; }} onChange={(event) => onChange(event.target.checked)} />;
+  return <span className="merge-toggle">
+    <input type="checkbox" checked={checked} disabled={disabled} aria-label={label} title={label} ref={(element) => { if (element) element.indeterminate = mixed; }} onChange={(event) => onChange(event.target.checked)} />
+    <span className="merge-toggle-mark" aria-hidden="true"><Icon name={mixed ? "minus" : checked ? "check" : "plus"} size={11} /></span>
+  </span>;
 }
 
 function BranchName({ name }: { name: string }) {
@@ -100,7 +104,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
               const span = other[i] === undefined ? null : changedSpan(line, other[i]);
               const markup = span ? markHtml(code(side, start[side] + i, line), span.start, side === "ours" ? span.endA : span.endB, "merge-word") : code(side, start[side] + i, line);
               return <label className={`merge-line is-change${chosen.includes(i) ? " is-picked" : ""}${matches(line, query) ? " is-match" : ""}`} key={i}>
-                <span className="merge-check"><input type="checkbox" className="merge-pick" disabled={disabled} checked={chosen.includes(i)} aria-label={t("Includi riga {line} del blocco {block}, versione {side}", { line: i + 1, block, side: letter(side) })} onChange={(event) => set(index, side, event.target.checked ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((n) => n !== i))} /></span>
+                <span className="merge-check"><PickBox checked={chosen.includes(i)} mixed={false} disabled={disabled} label={t("Includi riga {line} del blocco {block}, versione {side}", { line: i + 1, block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((n) => n !== i))} /></span>
                 <span className="merge-number">{start[side] + i + 1}</span><code dangerouslySetInnerHTML={{ __html: markup || " " }} />
               </label>;
             })}

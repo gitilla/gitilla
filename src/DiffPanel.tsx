@@ -91,6 +91,12 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const fileIdentity = JSON.stringify([identity, refreshRevision]);
   const fileContent = fileSnapshot?.identity === fileIdentity ? fileSnapshot.file : null;
   const viewport = useRef({ identity: viewportIdentity, mode, top: 0, left: 0 });
+  // A conflicted file opens straight into the merge editor, once per selection; closing it shows this diff.
+  const opened = useRef("");
+  useEffect(() => {
+    if (!active || commitId || selection?.group !== "conflicts" || !diff || diff.binary || diff.image || externalBusy || operation.current || opened.current === identity) return;
+    opened.current = identity; setResolving(true);
+  }, [active, commitId, selection?.group, diff, externalBusy, identity]);
   useEffect(() => { setNotice(""); setActionError(""); setDiscard(null); }, [identity]);
   useEffect(() => { setView(initialView); }, [identity, initialView]);
   useEffect(() => { if (historyRequest && historyRequest.path === selection?.path) { setView(historyRequest.view); onHistoryRequestHandled?.(); } }, [historyRequest]);
