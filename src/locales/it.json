@@ -1220,5 +1220,21 @@
   "Lingua, colori e dimensione di tutta l’app.": "Lingua, colori e dimensione di tutta l’app.",
   "Barre e pannelli della finestra del repository.": "Barre e pannelli della finestra del repository.",
   "Tutta l’app": "Tutta l’app",
-  "Git": "Git"
+  "Git": "Git",
+  "Filtra il grafo per “{query}”": "Filtra il grafo per “{query}”",
+  "Ricerca avanzata…": "Ricerca avanzata…",
+  "autore, data, file, codice": "autore, data, file, codice",
+  "Commit · tutta la cronologia": "Commit · tutta la cronologia",
+  "filtra il grafo": "filtra il grafo",
+  "Filtra per messaggio, autore o SHA": "Filtra per messaggio, autore o SHA",
+  "{current} di {count}": "{current} di {count}",
+  "Nessun risultato": "Nessun risultato",
+  "Risultato precedente": "Risultato precedente",
+  "Risultato precedente · ⇧↵": "Risultato precedente · ⇧↵",
+  "Risultato successivo": "Risultato successivo",
+  "Risultato successivo · ↵": "Risultato successivo · ↵",
+  "Avanzata": "Avanzata",
+  "Chiudi filtro": "Chiudi filtro",
+  "Chiudi filtro · esc": "Chiudi filtro · esc",
+  "Cerca commit, branch o comandi": "Cerca commit, branch o comandi"
 }

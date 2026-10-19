@@ -513,8 +513,9 @@ test('repository sidebar restores visibility and keeps a labelled reopen control
 test('merged graph retains search, column controls, stash markers and copy SHA together', async () => {
   const { default: HistoryGraph, CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const toolbar = renderToStaticMarkup(createElement(HistoryGraph, { repositoryPath: '/example', refreshRevision: 0, onRefresh() {}, onHistory() {}, selected: null, onSelect() {}, onWorktree() {}, visibility: { tags: true, stashes: true }, onVisibilityChange() {} }));
-  assert.match(toolbar, /aria-label="Cerca commit"/);
-  assert.match(toolbar, /aria-keyshortcuts="Meta\+f Control\+f"/);
+  // Search lives in the palette; the graph keeps refresh and options next to its column headings.
+  assert.doesNotMatch(toolbar, /aria-label="Cerca commit"/);
+  assert.match(toolbar, /class="graph-tools"/);
   assert.match(toolbar, /class="graph-options"/);
   const id = 'a'.repeat(40);
   const graph = renderToStaticMarkup(createElement(CommitGraph, { history: { commits: [{ id, parents: [], subject: 'Saved work', author: 'Author', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: id, current: false }], wip: null, hasMore: false }, selected: id, onSelect() {} }));
