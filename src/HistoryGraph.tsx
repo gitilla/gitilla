@@ -18,6 +18,7 @@ import { authorAvatar } from "./commitAvatars";
 import { useLayoutValue } from "./LayoutPreferences";
 import { formatRelativeTime, timePeriod } from "./relativeTime";
 import { showToast } from "./Toasts";
+import { setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
 import { branchDragHandlers } from "./branchDrag";
 import Skeleton from "./Skeleton";
 import type { StashAction } from "./StashControls";
@@ -103,29 +104,9 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const laneWidth = avatars ? 28 : 16, laneStart = avatars ? 18 : 10, nodeRadius = avatars ? 4 : 3.5;
   const x = (lane: number) => laneStart + lane * laneWidth;
   const [hoverStrand, setHoverStrand] = useState<number | null>(null);
-  const [timeSeparators, setTimeSeparators] = useState(() => {
-    try { return localStorage.getItem("gitilla.graphTimeSeparators") !== "false"; }
-    catch { return true; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem("gitilla.graphTimeSeparators", String(timeSeparators)); }
-    catch { /* The separators also work without storage. */ }
-  }, [timeSeparators]);
-  // Graph aids someone may not want; each one can be switched off from the header menu.
-  const [aids, setAids] = useState(() => {
-    const defaults = { hover: true, fuseRemotes: true, refLinks: true };
-    try {
-      const saved = JSON.parse(localStorage.getItem("gitilla.graphAids") ?? "{}");
-      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
-      return { hover: typeof saved.hover === "boolean" ? saved.hover : true, fuseRemotes: typeof saved.fuseRemotes === "boolean" ? saved.fuseRemotes : true, refLinks: typeof saved.refLinks === "boolean" ? saved.refLinks : true };
-    }
-    catch { return defaults; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem("gitilla.graphAids", JSON.stringify(aids)); }
-    catch { /* The aids also work without storage. */ }
-  }, [aids]);
-  const toggleAid = (key: keyof typeof aids) => setAids((current) => ({ ...current, [key]: !current[key] }));
+  // Graph aids someone may not want; each one can be switched off from the header menu or Settings › Graph.
+  const aids = useGraphPreferences(), timeSeparators = aids.timeSeparators;
+  const toggleAid = (key: keyof GraphPreferences) => setGraphPreferences({ [key]: !aids[key] });
   // Only the rows near the viewport are rendered; spacer rows keep the scroll height.
   const [viewport, setViewport] = useState({ top: 0, height: 0 });
   const [columns, setColumns] = useState(() => {
@@ -228,7 +209,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       ...columnMenuItems(columns, t, (id) => setColumns((current) => ({ ...current, [id]: { ...current[id], visible: !current[id].visible } })), () => { setColumns(readGraphColumns(null)); setColumnOrder(readGraphColumnOrder(null)); }),
       { item: "Separator" as const },
       ...(onToggleAvatars ? [{ id: "author-photos", text: t("Foto degli autori nei nodi"), checked: avatars, action: onToggleAvatars }] : []),
-      { id: "time-separators", text: t("Separatori di tempo"), checked: timeSeparators, action: () => setTimeSeparators((value) => !value) },
+      { id: "time-separators", text: t("Separatori di tempo"), checked: timeSeparators, action: () => toggleAid("timeSeparators") },
       { id: "aid-hover", text: t("Evidenzia il branch al passaggio"), checked: aids.hover, action: () => toggleAid("hover") },
       { id: "aid-ref-links", text: t("Collega le etichette ai nodi"), checked: aids.refLinks, action: () => toggleAid("refLinks") },
       { id: "aid-fuse-remotes", text: t("Unisci branch locale e remoto"), checked: aids.fuseRemotes, action: () => toggleAid("fuseRemotes") },

@@ -221,7 +221,7 @@ test('real screens render in either language and preserve repository content', a
   assert.match(english, /Open a local repository/);
   assert.match(italian, /aria-label="Lingua"/);
   assert.match(english, /aria-label="Language"/);
-  assert.match(english, /value="en"[^>]*selected=""/);
+  assert.match(english, /lang="en" aria-pressed="true"/);
   const details = { id: 'a'.repeat(40), parents: [], subject: 'Apri un repository locale', message: 'Apri un repository locale\n\nContenuto utente <script>letterale</script>', author: 'Autore italiano', authorEmail: 'author@example.test', timestamp: 1780000000, committer: 'Autore italiano', committerEmail: 'author@example.test', committerTimestamp: 1780000000, files: [{ path: 'Seleziona un file.ts', originalPath: null, status: 'added', indexStatus: 'A', worktreeStatus: ' ' }] };
   const enDetails = render('en', CommitDetailsContent, { details, selectedPath: null, onFile() {} });
   assert.match(enDetails, /Initial commit/);
@@ -654,14 +654,43 @@ test('main account selector displays the actual identity and keeps it visible af
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true }, onEditorPreferencesChange() {} };
-  for (const [section, contentClass] of [['general', 'language-settings'], ['appearance', 'theme-choices'], ['editor', 'editor-settings'], ['accounts', 'git-account-settings']]) {
+  const rows = { general: ['language', 'zoom'], appearance: ['theme'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-hover', 'graph-timeSeparators', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers'] };
+  const all = Object.values(rows).flat();
+  for (const section of [...Object.keys(rows), 'accounts']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
-    assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
+    assert.equal((html.match(/role="tab"/g) ?? []).length, 6);
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
     assert.match(html, new RegExp(`id="settings-tab-${section}"[^>]*aria-selected="true"`));
-    assert(html.includes(`class="${contentClass}"`));
-    for (const other of ['language-settings', 'theme-choices', 'editor-settings', 'git-account-settings'].filter(value => value !== contentClass)) assert(!html.includes(`class="${other}"`));
+    assert.match(html, /aria-label="Cerca impostazioni"/);
+    const shown = [...html.matchAll(/data-setting="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(shown, rows[section] ?? [], section);
+    assert.equal(html.includes('class="git-account-settings"'), section === 'accounts');
+    for (const id of all.filter(id => !shown.includes(id))) assert(!html.includes(`data-setting="${id}"`));
   }
+});
+
+test('graph aids are one store shared by the graph menu and settings', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const { graphPreferences, setGraphPreferences, readGraphPreferences } = await server.ssrLoadModule('/src/graphPreferences.ts');
+  assert.deepEqual(readGraphPreferences('{"hover":false,"refLinks":1}', 'false'), { hover: false, fuseRemotes: true, refLinks: true, timeSeparators: false });
+  const store = new Map();
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) } });
+    assert.equal(graphPreferences().hover, true);
+    setGraphPreferences({ hover: false });
+    assert.equal(store.get('gitilla.graphAids'), '{"hover":false,"fuseRemotes":true,"refLinks":true}');
+    assert.equal(graphPreferences().hover, false);
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true }, onEditorPreferencesChange() {}, initialSection: 'graph' }));
+    const row = html.match(/<div class="setting-row[^"]*" data-setting="graph-hover">.*?<\/div>/)[0];
+    assert.match(row, /is-modified/);
+    assert.doesNotMatch(row, /checked=""/);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } } });
+    setGraphPreferences({ refLinks: false });
+    assert.equal(graphPreferences().refLinks, false);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null, setItem() {} } });
+    setGraphPreferences({ hover: true, refLinks: true });
+  } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; }
 });
 
 test('workspace restores each repository layout independently including collapsed references', async () => {
@@ -851,9 +880,8 @@ test('compact application chrome keeps language in settings and removes inactive
   assert.match(header, /class="app-brand"/);
   assert.match(header, /class="icon-button open-repository"/);
   assert.doesNotMatch(header, /language-selector|global-search|wip-control|⌘ K/);
-  assert.match(html, /class="language-settings"/);
-  assert.match(html, /Lingua dell’app/);
-  assert.match(html, /class="language-selector"/);
+  assert.match(html, /data-setting="language"/);
+  assert.match(html, /<button type="button" lang="en" aria-pressed="false">English<\/button>/);
 });
 
 test('multiple mounted repository workspaces have distinct control IDs and associated labels', async () => {

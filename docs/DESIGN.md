@@ -56,7 +56,7 @@ These are fixed rules, not settings:
 - The column is resizable like the others; **double-clicking its border fits it to the busiest row** (capped at 640 px) instead of resetting it. "Ripristina colonne" still restores the default.
 - The graph is virtualized (only visible rows ±20 are rendered). Any new per-row feature must work with spacer rows and must not measure off-screen rows.
 
-Optional graph aids live in the **right-click menu on the graph header** (native Tauri `Menu`), all on by default and persisted: time separators (`gitilla.graphTimeSeparators`), hover-highlight of a branch, label-to-node links, merged local+remote labels (`gitilla.graphAids`), author photos in nodes. New graph toggles go in that same menu, not in Settings.
+Optional graph aids live in the **right-click menu on the graph header** (native Tauri `Menu`) **and in Settings › Graph**, all on by default and persisted: time separators (`gitilla.graphTimeSeparators`), hover-highlight of a branch, label-to-node links, merged local+remote labels (`gitilla.graphAids`). Both places read and write the one store in `src/graphPreferences.ts`, so a change in either shows at once in the other. New app-wide graph toggles go in both. Per-repository graph options (column visibility and order, author photos in nodes) stay only in the header menu.
 
 ## 4. Typography
 
@@ -83,7 +83,7 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 ## 7. Layout and chrome
 
 - Default layout: activity bar on the left, repository panel, graph in the center, commit/changes panel on the right.
-- Optional "Commit panel as a menu entry" (Settings › Appearance): Repository and Commit become activity-bar entries sharing **one** side slot of the same width, one at a time, like Explorer/Search in VS Code. Clicking the active entry collapses it. Selecting Working directory never switches view by itself.
+- Optional "Commit panel as a menu entry" (Settings › Layout): Repository and Commit become activity-bar entries sharing **one** side slot of the same width, one at a time, like Explorer/Search in VS Code. Clicking the active entry collapses it. Selecting Working directory never switches view by itself.
 - Window header: by default tabs and actions on a single row next to the macOS traffic lights (title bar hidden, the row drags the window). Setting "Tabs and actions on one row" off puts search, Pull/Push, Stash and avatar on a second row, with the search **centered on the window**.
 - Tabs must read as real tabs: icon, name, close button; the active one has a filled background, bold name and the branch switcher attached (`repo / branch ▾`). Inactive tabs are grey.
 - Pull and Push are one group with ahead/behind counts; only the side with work is colored. No upstream → "Publish branch".
@@ -93,12 +93,25 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 
 ## 8. Settings
 
-- Settings dialog sections: **General** (language only), **Appearance** (theme, compact graph, tabs on one row, commit panel as menu entry, zoom), **Editor and diff**, **Accounts**. Visual/layout preferences belong in Appearance.
-- Graph-only toggles go in the graph header context menu (§3), not in Settings.
+Reference: `ThemeSettings.tsx`. Angelo found the old dialog confusing and arbitrary (General held only the language, Appearance mixed themes with layout toggles and hid zoom at the bottom), so it follows VS Code's settings layout.
+
+- **Layout**: left sidebar with **Cerca impostazioni** on top (focused on open, ⌘/Ctrl+F refocuses it, Esc clears it before closing) and the sections below; the page on the right shows one section: heading 17px/600, one muted line, then a `.settings-group` (bordered `--radius-l` box on `--bg`) of rows.
+- **Sections and what goes where**:
+  - **General**: language, zoom (app-wide, not visual taste).
+  - **Appearance**: theme.
+  - **Layout**: where panels and actions sit (tabs and actions on one row, commit panel as a menu entry).
+  - **Graph**: compact graph and the graph aids (also in the graph header menu, §3).
+  - **Editor and diff**: syntax highlighting, line numbers.
+  - **Git accounts**: `GitAccountSettings`.
+  A new preference goes in the section that answers "what does it change", never in a new catch-all.
+- **Setting rows** (`.setting-row`): title 13px/500 and one muted 12px sentence on the left, the control right-aligned. Every row is declared once in the `rows` list in `ThemeSettings.tsx` (`id`, `section`, `title`, `description`, `keywords`, `control`, optional `modified` / `onReset`), so section pages and search results always show the same row. `wide` rows (theme) put the control under the text.
+- **Controls by kind**: on/off → native checkbox (accent); a few exclusive values → `.dialog-segments` (language); numeric steps → stepper (zoom); visual choices → preview cards (themes); lists of things → their own manager (accounts). No `<select>` for two or three options.
+- **Modified rows** (value differs from its default) get the 2px accent marker on the left, like VS Code, and an undo icon to restore the default.
+- **Search** (`src/settingsSearch.ts`): every word must appear in the row's title, description, keywords or section name, ignoring case and accents; matches are highlighted with `--yellow-bg`/`--yellow`. Results are grouped by section with its icon; the sidebar shows a count per section and dims sections without results; clicking a section clears the search. Accounts appear as one row with "Gestisci account". Give every row Italian `keywords` (translated in `en.json`) with the words people might type that aren't in the title.
 - Defaults keep the current look. A new opt-in behavior defaults to off unless the owner said otherwise; a new graph aid defaults to on.
-- Persist in `localStorage` under a `gitilla.*` key, always inside `try/catch`, and the UI must work when storage throws. App-wide panel options go in `gitilla.panelPreferences` (`src/panelPreferences.ts`); validate each field when reading.
+- Persist in `localStorage` under a `gitilla.*` key, always inside `try/catch`, and the UI must work when storage throws. App-wide panel options go in `gitilla.panelPreferences` (`src/panelPreferences.ts`); validate each field when reading. A preference that is also toggled outside Settings uses a shared store (like `src/graphPreferences.ts`, `useSyncExternalStore`) so both places stay in sync.
 - If you change a default for existing users, rename the key rather than writing a migration.
-- Changes apply immediately, no restart.
+- Changes apply immediately, no restart, no Save button.
 - **Zoom** scales the whole interface like browser zoom (native webview zoom via `setZoom`, CSS `zoom` outside Tauri), in fixed steps from 50% to 200% (`src/zoom.ts`), saved in `gitilla.zoom`. ⌘/Ctrl + `+` / `-` / `0` work everywhere, text fields included, and the same actions are palette commands.
 
 ## 9. Interaction patterns
