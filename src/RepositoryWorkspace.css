@@ -203,7 +203,7 @@ button.status-path { font: inherit; }
 .git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 4px 0 9px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); font: 500 12px var(--mono); }
 .git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-height: 26px; padding: 0 6px 0 2px; border-radius: 0; color: var(--muted); }
 .sync-group .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.sync-group .push-publish .control-label { position: static; width: auto; height: auto; clip-path: none; font-family: var(--sans); }
+.sync-group .push-publish .control-label { position: static; width: auto; height: auto; clip-path: none; font-family: var(--sans); white-space: nowrap; }
 .sync-group .sync-count { margin: 0; padding: 0; background: none; color: inherit; font-size: 12px; }
 .sync-group .icon { color: inherit; }
 .sync-behind .pull-control, .sync-ahead .push-control { background: var(--accent); }
@@ -219,7 +219,8 @@ button.status-path { font: inherit; }
 .push-configuring .sync-group > :not(.push-control), .pull-configuring .sync-group > :not(.pull-control) { display: none; }
 @media (max-width: 1000px) { .palette-trigger > span { display: none; } .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; } }
 .workspace-root > .git-actions-toolbar { padding: 0 12px; }
-.workspace-root > .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(0, 1fr); }
+/* The actions column never goes below its content, so it cannot slide under the search; the search shrinks first. */
+.workspace-root > .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(max-content, 1fr); }
 .workspace-root > .git-actions-toolbar > .palette-trigger { grid-column: 2; width: 100%; margin: 0; }
 .workspace-root > .git-actions-toolbar > .git-actions { grid-column: 3; justify-self: end; }
 .reference-row.branch-picked { background: var(--selected); }
