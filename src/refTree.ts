@@ -16,3 +16,8 @@ export function buildRefTree<T extends { name: string }>(refs: readonly T[]): Re
   }
   return root;
 }
+
+// Every reference inside a folder, nested folders included.
+export function refTreeRefs<T>(node: RefTree<T>): T[] {
+  return [...node.leaves.map((leaf) => leaf.ref), ...node.folders.flatMap(([, folder]) => refTreeRefs(folder))];
+}

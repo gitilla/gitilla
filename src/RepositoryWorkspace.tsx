@@ -28,7 +28,7 @@ import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest } from "./BranchDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import CopyButton from "./CopyButton";
-import { buildRefTree, type RefTree } from "./refTree";
+import { buildRefTree, refTreeRefs, type RefTree } from "./refTree";
 import useStashes from "./StashControls";
 import useCommitOperation from "./CommitOperationControls";
 import useUndo from "./UndoControls";
@@ -371,7 +371,14 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               else { setPickedBranches([]); setBranchRequest({ action: "checkout", kind, name: reference.name }); }
             }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span title={label === reference.name ? undefined : reference.name}>{label}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "Mostra branch {name}" : "Nascondi branch {name}", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] }; })} /><CopyButton value={reference.name} label={t("Copia nome riferimento")} />{kind === "local" && <button className="icon-button rename-branch" disabled={mutating || bare} aria-label={t("Rinomina branch") + ": " + reference.name} title={t("Rinomina branch") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>;
             const renderFolder = (node: RefTree<(typeof references)[number]>, path: string, depth: number): ReactNode => <>
-              {node.folders.map(([name, folder]) => <LayoutDetails section={`refs:${kind}:${path}${name}`} className="ref-folder" key={`folder:${name}`}><summary onContextMenu={showReferenceViewMenu} style={{ "--ref-depth": depth } as CSSProperties}><Icon name="chevron-down" size={12} /><Icon name="folder-open" size={14} /><span>{name}</span></summary>{renderFolder(folder, `${path}${name}/`, depth + 1)}</LayoutDetails>)}
+              {node.folders.map(([name, folder]) => {
+                const keys = refTreeRefs(folder).map((reference) => `${kind}:${reference.name}`);
+                const folderVisible = keys.some((key) => !visibility.hiddenBranches?.includes(key));
+                return <LayoutDetails section={`refs:${kind}:${path}${name}`} className="ref-folder" key={`folder:${name}`}><summary onContextMenu={showReferenceViewMenu} data-graph-hidden={folderVisible ? undefined : true} style={{ "--ref-depth": depth } as CSSProperties}><Icon name="chevron-down" size={12} /><Icon name="folder-open" size={14} /><span>{name}</span><GraphVisibilityButton visible={folderVisible} label={t(folderVisible ? "Nascondi i branch in {name}" : "Mostra i branch in {name}", { name: `${path}${name}` })} onToggle={() => setVisibility((value) => {
+                  const hidden = value.hiddenBranches ?? [];
+                  return { ...value, hiddenBranches: folderVisible ? [...new Set([...hidden, ...keys])] : hidden.filter((key) => !keys.includes(key)) };
+                })} /></summary>{renderFolder(folder, `${path}${name}/`, depth + 1)}</LayoutDetails>;
+              })}
               {node.leaves.map(({ label, ref }) => renderReference(ref, label, depth))}
             </>;
             return <LayoutDetails section={`refs:${kind}`} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={showReferenceViewMenu}><Icon name="chevron-down" size={12} />{title}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "Nascondi tutti i branch locali" : "Mostra tutti i branch locali" : visible ? "Nascondi tutti i branch remoti" : "Mostra tutti i branch remoti")} onToggle={() => setVisibility((value) => {

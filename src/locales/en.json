@@ -832,6 +832,8 @@
   "I file hanno modifiche locali che verrebbero sovrascritte. Conferma il ripristino per continuare.": "The files have local changes that would be overwritten. Confirm the restore to continue.",
   "Nessun file in stage: ⌘/Ctrl+Invio mette in stage tutto e crea il commit": "Nothing staged: ⌘/Ctrl+Enter stages everything and creates the commit",
   "Separatori di tempo": "Time separators",
+  "Nascondi i branch in {name}": "Hide branches in {name}",
+  "Mostra i branch in {name}": "Show branches in {name}",
   "Raggruppa per cartelle": "Group by folder",
   "Oggi": "Today",
   "Ieri": "Yesterday",

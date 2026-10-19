@@ -149,6 +149,10 @@
 .ref-folder > summary::-webkit-details-marker { display: none; }
 .ref-folder > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-folder > summary:hover { background: var(--hover); }
+.ref-folder > summary > span { flex: 1; min-width: 0; }
+.ref-folder > summary > .graph-visibility-toggle { flex-shrink: 0; min-width: 24px; min-height: 28px; }
+.ref-folder > summary:hover > .graph-visibility-toggle, .ref-folder > summary:has(:focus-visible) > .graph-visibility-toggle { opacity: 1; }
+.ref-folder > summary[data-graph-hidden] > :not(.graph-visibility-toggle) { opacity: .55; }
 .ref-folder > summary > .icon:first-child { flex-shrink: 0; transition: transform var(--motion-fast) var(--motion-ease); }
 .ref-folder:not([open]) > summary > .icon:first-child { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) { .ref-folder > summary > .icon:first-child { transition: none; } }

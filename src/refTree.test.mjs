@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRefTree } from './refTree.ts';
+import { buildRefTree, refTreeRefs } from './refTree.ts';
 const ref = (name) => ({ name });
 
 test('branches are grouped by their slash segments and keep their order', () => {
@@ -17,4 +17,9 @@ test('remote branches sit under their remote', () => {
   const root = buildRefTree([ref('origin/HEAD'), ref('origin/main'), ref('upstream/main')]);
   assert.deepEqual(root.leaves, []);
   assert.deepEqual(root.folders.map(([name, node]) => [name, node.leaves.map((leaf) => leaf.label)]), [['origin', ['HEAD', 'main']], ['upstream', ['main']]]);
+});
+
+test('a folder lists every reference below it', () => {
+  const root = buildRefTree([ref('feat/a'), ref('feat/ui/b'), ref('main')]);
+  assert.deepEqual(refTreeRefs(root.folders[0][1]).map((entry) => entry.name), ['feat/a', 'feat/ui/b']);
 });
