@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Skeleton from "./Skeleton";
 import { invoke } from "@tauri-apps/api/core";
-import { Menu } from "@tauri-apps/api/menu";
-import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { useI18n } from "./i18n";
 import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
@@ -68,6 +66,11 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
   const [summary, setSummary] = useState("");
   const [pending, setPending] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuControl = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const menuByKeyboard = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const unavailable = busy || pending || loading;
   const canCreate = !unavailable && !bare && !!changes && !changes.conflicts.length && !!(changes.staged.length + changes.unstaged.length);
@@ -127,13 +130,17 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
   }
   const latestDisabled = unavailable || bare || !stashes.length || !!loadError;
   // Apply keeps the stash, Pop removes it: both act on the latest stash, like reference's Pop button.
-  function showLatestMenu(trigger: HTMLElement) {
-    const box = trigger.getBoundingClientRect();
-    void Menu.new({ items: [
-      { id: "apply-latest", text: t("Applica lo stash più recente e conservalo"), enabled: !latestDisabled, action: () => act(stashes[0], "apply") },
-      { id: "pop-latest", text: t("Applica e rimuovi lo stash più recente"), enabled: !latestDisabled, action: () => act(stashes[0], "pop") },
-    ] }).then((menu) => menu.popup(new LogicalPosition(box.left, box.bottom + 4))).catch((cause) => { setError(String(cause)); });
-  }
+  // Same in-app popover as the Pull mode menu, so the toolbar menus look and behave alike.
+  useEffect(() => {
+    if (!menuOpen) return;
+    if (menuByKeyboard.current) menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    else menuRef.current?.focus();
+    const dismiss = (event: PointerEvent) => { if (event.target instanceof Node && !menuControl.current?.contains(event.target)) setMenuOpen(false); };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [menuOpen]);
+  useEffect(() => { if (latestDisabled) setMenuOpen(false); }, [latestDisabled]);
+  function pickLatest(action: "apply" | "pop") { setMenuOpen(false); act(stashes[0], action); }
   return {
     canCreate,
     canPop: !latestDisabled,
@@ -143,8 +150,23 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     actOn: (id: string, action: StashAction) => { const stash = stashes.find((item) => item.id === id); if (stash) act(stash, action); },
     toolbar: <div className="stash-toolbar">
       <button className="stash-trigger" aria-label={t("Salva tutte le modifiche in uno stash")} disabled={!canCreate} onClick={() => create(null)} title={t("Salva tutte le modifiche in uno stash")}><Icon name="archive" /><span className="control-label">Stash</span></button>
-      <button className="stash-trigger stash-pop" aria-label={t("Applica e rimuovi lo stash più recente")} disabled={latestDisabled} onClick={() => act(stashes[0], "pop")} title={t("Applica e rimuovi lo stash più recente")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
-      <button type="button" className="icon-button stash-options" aria-label={t("Altre azioni stash")} aria-haspopup="menu" title={latestDisabled && !stashes.length ? t("Nessuno stash") : t("Apply o Pop dello stash più recente")} disabled={latestDisabled} onClick={(event) => showLatestMenu(event.currentTarget)}><Icon name="chevron-down" size={12} /></button>
+      <div ref={menuControl} className="stash-pop-control">
+        <button className="stash-trigger stash-pop" aria-label={t("Applica e rimuovi lo stash più recente")} disabled={latestDisabled} onClick={() => act(stashes[0], "pop")} title={t("Applica e rimuovi lo stash più recente")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
+        <button type="button" ref={menuTrigger} className="icon-button stash-options" aria-label={t("Altre azioni stash")} aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={`${stashId}-menu`} title={latestDisabled && !stashes.length ? t("Nessuno stash") : t("Apply o Pop dello stash più recente")} disabled={latestDisabled} onClick={(event) => { menuByKeyboard.current = event.detail === 0; setMenuOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); menuByKeyboard.current = true; setMenuOpen(true); } }}><Icon name="chevron-down" size={12} /></button>
+        {menuOpen && stashes[0] && <div ref={menuRef} className="pull-menu stash-menu" id={`${stashId}-menu`} role="menu" tabIndex={-1} aria-label={t("Stash più recente")} onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape" || event.key === "Tab") { setMenuOpen(false); if (event.key === "Escape") { event.preventDefault(); menuTrigger.current?.focus(); } return; }
+          if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+          const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+          rows[event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowUp" ? rows.length - 1 : 1)) % rows.length]?.focus();
+        }}>
+          <p title={`${stashes[0].selector} · ${stashes[0].message}`}>{t("Stash più recente")}: {stashes[0].message}</p>
+          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("apply")}><Icon name="archive-restore" size={14} /><span>Apply Stash</span><small>{t("conserva lo stash")}</small></button>
+          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("pop")}><Icon name="archive-restore" size={14} /><span>Pop Stash</span><small>{t("rimuove lo stash")}</small></button>
+        </div>}
+      </div>
     </div>,
     sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
     dialogs: <>

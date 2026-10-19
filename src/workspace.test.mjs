@@ -577,10 +577,20 @@ test('conflict resolver exposes current and incoming line choices and a whole-fi
   const { ConflictChoices } = await server.ssrLoadModule('/src/ConflictResolution.tsx');
   const { conflictParts } = await server.ssrLoadModule('/src/conflicts.ts');
   const parts = conflictParts('context\n<<<<<<< ours\n<script>ours</script>\n=======\ntheirs\n>>>>>>> incoming\n');
-  const html = renderToStaticMarkup(createElement(ConflictChoices, { parts, choices: { 1: { ours: [0], theirs: [] } }, disabled: false, onChange() {} }));
+  const { conflictLabels, composeConflictLines, changedSpan, markHtml } = await server.ssrLoadModule('/src/conflicts.ts');
+  assert.deepEqual(conflictLabels(parts), { ours: 'ours', theirs: 'incoming' });
+  assert.deepEqual(composeConflictLines(parts, { 1: { ours: [0], theirs: [0] } }).map(line => line.source), ['context', 'ours', 'theirs']);
+  assert.deepEqual(composeConflictLines(parts, { 1: { ours: [0], theirs: [0], theirsFirst: true } }).map(line => line.source), ['context', 'theirs', 'ours']);
+  assert.deepEqual(composeConflictLines(parts, {}).map(line => line.source), ['context', 'conflict', 'conflict', 'conflict', 'conflict', 'conflict']);
+  assert.deepEqual(changedSpan('const total = 1;\n', 'const total = 42;\n'), { start: 14, endA: 15, endB: 16 });
+  assert.equal(changedSpan('alpha\n', 'omega\n'), null);
+  assert.equal(markHtml('<span class="k">let</span> a &lt; b', 4, 9, 'w'), '<span class="k">let</span> <mark class="w">a &lt; b</mark>');
+  const html = renderToStaticMarkup(createElement(ConflictChoices, { parts, choices: { 1: { ours: [0], theirs: [] } }, disabled: false, labels: conflictLabels(parts), onChange() {} }));
   assert.match(html, /Versione corrente \(A\)/); assert.match(html, /Versione in arrivo \(B\)/);
-  assert.equal((html.match(/type="checkbox"/g) ?? []).length, 2);
-  assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+  assert.match(html, />incoming<\/span>/); assert.match(html, /Conflitto 1/); assert.match(html, /Risolto/);
+  // Per side: one "all blocks" box in the pane header, one per block, one per line.
+  assert.equal((html.match(/type="checkbox"/g) ?? []).length, 6);
+  assert.equal((html.match(/checked=""/g) ?? []).length, 3);
   assert.match(html, /&lt;script&gt;ours&lt;\/script&gt;/); assert.doesNotMatch(html, /<script>/);
   assert.match(html, /Includi riga 1 del blocco 1, versione A/);
   const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');

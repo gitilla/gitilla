@@ -37,6 +37,7 @@ export default function KeyboardHelp() {
     <div><dt>⌘ / Ctrl + Shift + M</dt><dd>{t("Vai al riepilogo del commit")}</dd></div>
     <div><dt>{t("Tab / Shift + Tab · Invio / Spazio")}</dt><dd>{t("Sposta il focus · attiva il controllo")}</dd></div>
     <div><dt>Ctrl + `</dt><dd>{t("Mostra / nascondi terminale")}</dd></div>
+    <div><dt>⌘ / Ctrl + + / - / 0</dt><dd>{t("Aumenta / riduci / ripristina lo zoom")}</dd></div>
     <div><dt>⌘ / Ctrl + P</dt><dd>{t("Apri la palette dei comandi")}</dd></div>
     <div><dt>?</dt><dd>{t("Mostra questa guida")}</dd></div>
   </dl><p>{t("Stage e unstage modificano l’indice Git. I conflitti richiedono una risoluzione esplicita e vengono esclusi.")}</p></dialog></>;

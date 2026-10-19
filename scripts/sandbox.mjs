@@ -32,6 +32,30 @@ function commit(cwd, author, hours, message, files) {
 }
 
 const readme = (title = "Ricettario", intro = "Raccolta") => `# ${title}\n\n${intro} di ricette di famiglia.\n\n## Avvio\n\nApri index.html nel browser.\nServe un browser recente.\n`;
+// The cart module both sides of the sandbox merge edit; each option replaces one part of it.
+const cart = ({ iva = "0.22", spedizione = "4.9", rimuovi, totale, riepilogo, fine = "" } = {}) => `// Carrello della spesa per le ricette.
+export const IVA = ${iva};
+export const SPEDIZIONE = ${spedizione};
+
+export function nuovoCarrello() {
+  return { righe: [], coupon: null };
+}
+
+export function aggiungi(carrello, ricetta, porzioni = 1) {
+  carrello.righe.push({ ricetta, porzioni });
+  return carrello;
+}
+
+${rimuovi ?? "export function rimuovi(carrello, nome) {\n  carrello.righe = carrello.righe.filter((r) => r.ricetta.nome !== nome);\n  return carrello;\n}\n\n"}export function subtotale(carrello) {
+  return carrello.righe.reduce((somma, r) => somma + r.ricetta.prezzo * r.porzioni, 0);
+}
+
+export function totale(carrello) {
+${totale ?? "  const base = subtotale(carrello);\n  return base + base * IVA + SPEDIZIONE;\n"}}
+
+export function riepilogo(carrello) {
+${riepilogo ?? "  return carrello.righe.map((r) => `${r.porzioni} × ${r.ricetta.nome}`).join(\"\\n\");\n"}}
+${fine}`;
 const recipes = (names) => `export const ricette = [\n${names.map((name) => `  ${name},\n`).join("")}];\n`;
 
 function build() {
@@ -67,12 +91,32 @@ function build() {
   git(r, ["switch", "--quiet", "main"]);
   commit(r, sara, 320, "Testi in inglese", { "src/i18n.js": "export const en = { titolo: \"Recipe book\" };\n" });
 
-  // Both branches change the README title: merging conflitto/titolo into main conflicts.
+  // Both branches change the README title, the recipe list and several parts of the cart, and one deletes
+  // the translations the other edits: merging conflitto/titolo into main gives simple, multi-block and
+  // modify/delete conflicts to try the conflict editor on.
+  commit(r, giulia, 270, "Carrello della spesa", { "src/carrello.js": cart() });
   git(r, ["switch", "--quiet", "-c", "conflitto/titolo"]);
   commit(r, sara, 260, "Titolo più descrittivo", { "README.md": readme("Ricettario di casa") });
   commit(r, sara, 255, "Aggiungi il tiramisù", { "src/ricette.js": recipes(["\"Carbonara\"", "\"Lasagne\"", "\"Risotto\"", "\"Tiramisù\""]) });
+  commit(r, sara, 254, "Carrello: IVA agevolata, coupon e svuota", { "src/carrello.js": cart({
+    iva: "0.10",
+    rimuovi: "",
+    totale: "  const base = subtotale(carrello);\n  const sconto = carrello.coupon ? base * carrello.coupon.percentuale : 0;\n  return (base - sconto) * (1 + IVA) + SPEDIZIONE;\n",
+    riepilogo: "  return carrello.righe.map((r) => `${r.porzioni} x ${r.ricetta.nome}`).join(\"\\n\");\n",
+    fine: "\nexport function svuota(carrello) {\n  carrello.righe = [];\n  carrello.coupon = null;\n  return carrello;\n}\n",
+  }) });
+  git(r, ["rm", "--quiet", "src/i18n.js"], sara, 253);
+  commit(r, sara, 253, "Rimuovi le traduzioni", {});
   git(r, ["switch", "--quiet", "main"]);
   commit(r, luca, 250, "Titolo con il nome del progetto", { "README.md": readme("Ricettario di famiglia") });
+  commit(r, luca, 248, "Carrello: spedizione, arrotondamento e nomi senza maiuscole", { "src/carrello.js": cart({
+    iva: "0.04", spedizione: "5.9",
+    rimuovi: "export function rimuovi(carrello, nome) {\n  carrello.righe = carrello.righe.filter((r) => r.ricetta.nome.toLowerCase() !== nome.toLowerCase());\n  return carrello;\n}\n\n",
+    totale: "  const base = subtotale(carrello);\n  const lordo = base + base * IVA + SPEDIZIONE;\n  return Math.round(lordo * 100) / 100;\n",
+    riepilogo: "  return carrello.righe.map((r) => `${r.porzioni} × ${r.ricetta.nome}`).join(\" · \");\n",
+    fine: "\nexport function vuoto(carrello) {\n  return carrello.righe.length === 0;\n}\n",
+  }) });
+  commit(r, luca, 247, "Traduzioni in italiano", { "src/i18n.js": "export const en = { titolo: \"Recipe book\" };\nexport const it = { titolo: \"Ricettario\" };\n" });
 
   git(r, ["push", "--quiet", "--follow-tags", "-u", "origin", "main", "feature/login", "feature/ricerca", "feature/vecchia-grafica", "conflitto/titolo"]);
   git(r, ["branch", "--quiet", "-D", "feature/vecchia-grafica"]);

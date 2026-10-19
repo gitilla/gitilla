@@ -125,7 +125,7 @@
 .git-actions-toolbar .pull-options, .git-actions-toolbar .push-options { padding: 5px 2px; }
 .git-actions-toolbar .stash-trigger { min-height: 28px; padding: 5px 7px; }
 .git-actions-toolbar .stash-pop .control-label { display: none; }
-.git-actions-toolbar .stash-options { min-height: 28px; margin-left: -6px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); }
+.git-actions-toolbar .stash-options { min-height: 28px; padding: 5px 2px; border: 0; background: transparent; color: var(--muted); }
 .toolbar-separator { width: 1px; height: 16px; background: var(--divider); margin: 0 4px; }
 .repo-metadata > summary { min-width: 28px; min-height: 28px; align-items: center; justify-content: center; border-radius: var(--radius-s); }
 .repo-metadata > summary:hover { background: var(--hover); }
