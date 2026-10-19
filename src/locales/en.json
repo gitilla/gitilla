@@ -1011,6 +1011,8 @@
   "Nessuna cronologia: il file non è ancora presente nei commit di questo riferimento.": "No history: the file has not been committed in this reference.",
   "Revisioni del file": "File revisions",
   "Mostrate le prime 500 revisioni. Apri una revisione precedente dal grafo per continuare.": "Showing the first 500 revisions. Open an earlier revision from the graph to continue.",
+  "{count} revisioni": "{count} revisions",
+  "1 revisione": "1 revision",
   "Revisione {commit}": "Revision {commit}",
   "Mostra commit nel grafo": "Show commit in graph",
   "Cronologia o blame troppo grandi per la visualizzazione.": "History or blame is too large to display.",

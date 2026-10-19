@@ -1094,6 +1094,11 @@ test('file history entries and blame expose revision context and escaped commit 
     assert.match(panel, new RegExp(`aria-pressed="true"[^>]*>${view === 'history' ? 'Cronologia' : 'Blame'}<`));
     assert.equal(panel.includes('class="file-history-panel"'), view === 'history');
   }
+  // A revision inside History drops its own file header and maximize/close: the outer panel already has them.
+  const revision = renderToStaticMarkup(createElement(DiffPanel, { ...props, commitId: id, historyEnabled: false, embedded: true, onSelectCommit() {} }));
+  assert.doesNotMatch(revision, /class="diff-header"/);
+  assert.doesNotMatch(revision, /class="diff-maximize/);
+  assert.match(revision, /aria-label="Mostra commit nel grafo"/);
 });
 
 
