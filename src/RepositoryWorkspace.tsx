@@ -479,7 +479,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
           </LayoutDetails>;
           })}
           {stash.sidebar}
-          <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("WORKTREES")}</div><WipButton label="Worktrees" icon="layers" className="sidebar-row" />
+          <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("WORKTREES")}</div><WipButton label="Worktrees" icon="layers" className="sidebar-row sidebar-child" />
           <LayoutDetails section="refs:tags" className={`reference-section${visibility.tags ? "" : " graph-refs-hidden"}`}><summary><Icon name="chevron-down" size={12} />{t("TAGS")}<GraphVisibilityButton visible={visibility.tags} label={visibility.tags ? t("Nascondi tutti i tag") : t("Mostra tutti i tag")} onToggle={() => setVisibility((value) => ({ ...value, tags: !value.tags }))} /></summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="reference-row tag-row" key={reference.name}><button className="sidebar-row" disabled={mutating || bare} onClick={() => setBranchRequest({ action: "checkout", kind: "tag", name: reference.name })}><Icon name="tag" /><span>{reference.name}</span></button><CopyButton value={reference.name} label={t("Copia nome riferimento")} /></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">{t("Nessun tag")}</p>}</LayoutDetails>
         </div>}
         {!showGroup && <div className="provider-status"><WipButton label={t("Connect GitHub")} icon="github" /></div>}

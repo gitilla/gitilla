@@ -6,12 +6,12 @@
 .stash-trigger { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; padding: 8px; font-size: 12px; }
 .stash-trigger .icon { color: var(--muted); }
 .stash-entry { margin: 2px 0; min-width: 0; }
-.stash-entry > summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; list-style: none; cursor: pointer; font-size: 12px; border-radius: var(--radius-s); }
+.stash-entry > summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 28px; list-style: none; cursor: pointer; font-size: 12px; border-radius: var(--radius-s); }
 .stash-entry > summary::-webkit-details-marker { display: none; }
 .stash-entry > summary > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stash-entry > summary .icon { color: var(--muted); }
 .stash-entry[open] > summary { background: var(--selected); color: var(--accent); }
-.stash-entry-actions { display: flex; flex-direction: column; padding: 4px 8px 8px 26px; }
+.stash-entry-actions { display: flex; flex-direction: column; padding: 4px 8px 8px 42px; }
 .stash-entry-actions small { padding: 6px; color: var(--muted); font-size: 11px; }
 .stash-entry-actions button { display: flex; align-items: center; gap: 7px; text-align: left; border: 0; background: transparent; padding: 7px 6px; font-size: 11px; }
 .stash-entry-actions button:hover:enabled { background: var(--selected); }
