@@ -1051,5 +1051,15 @@
   "Ignora differenze di spazi e tabulazioni nel confronto": "Ignora differenze di spazi e tabulazioni nel confronto",
   "Spazi e tabulazioni ignorati nel confronto.": "Spazi e tabulazioni ignorati nel confronto.",
   "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.": "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.",
-  "Nessuna differenza testuale con il filtro whitespace attivo.": "Nessuna differenza testuale con il filtro whitespace attivo."
+  "Nessuna differenza testuale con il filtro whitespace attivo.": "Nessuna differenza testuale con il filtro whitespace attivo.",
+  "Zoom": "Zoom",
+  "Aumenta zoom": "Aumenta zoom",
+  "Riduci zoom": "Riduci zoom",
+  "Ripristina zoom": "Ripristina zoom",
+  "Ripristina": "Ripristina",
+  "Lo zoom è già al massimo.": "Lo zoom è già al massimo.",
+  "Lo zoom è già al minimo.": "Lo zoom è già al minimo.",
+  "Lo zoom è già al 100%.": "Lo zoom è già al 100%.",
+  "Ingrandisce o riduce tutta l’interfaccia. Anche con {modifier} + e {modifier} -, {modifier} 0 torna al 100%.": "Ingrandisce o riduce tutta l’interfaccia. Anche con {modifier} + e {modifier} -, {modifier} 0 torna al 100%.",
+  "Aumenta / riduci / ripristina lo zoom": "Aumenta / riduci / ripristina lo zoom"
 }

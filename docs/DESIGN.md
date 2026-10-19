@@ -91,12 +91,13 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 
 ## 8. Settings
 
-- Settings dialog sections: **General** (language only), **Appearance** (theme, compact graph, tabs on one row, commit panel as menu entry), **Editor and diff**, **Accounts**. Visual/layout preferences belong in Appearance.
+- Settings dialog sections: **General** (language only), **Appearance** (theme, compact graph, tabs on one row, commit panel as menu entry, zoom), **Editor and diff**, **Accounts**. Visual/layout preferences belong in Appearance.
 - Graph-only toggles go in the graph header context menu (§3), not in Settings.
 - Defaults keep the current look. A new opt-in behavior defaults to off unless the owner said otherwise; a new graph aid defaults to on.
 - Persist in `localStorage` under a `gitilla.*` key, always inside `try/catch`, and the UI must work when storage throws. App-wide panel options go in `gitilla.panelPreferences` (`src/panelPreferences.ts`); validate each field when reading.
 - If you change a default for existing users, rename the key rather than writing a migration.
 - Changes apply immediately, no restart.
+- **Zoom** scales the whole interface like browser zoom (native webview zoom via `setZoom`, CSS `zoom` outside Tauri), in fixed steps from 50% to 200% (`src/zoom.ts`), saved in `gitilla.zoom`. ⌘/Ctrl + `+` / `-` / `0` work everywhere, text fields included, and the same actions are palette commands.
 
 ## 9. Interaction patterns
 

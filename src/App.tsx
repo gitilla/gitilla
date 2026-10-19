@@ -14,7 +14,8 @@ import RepositoryWorkspace from "./RepositoryWorkspace";
 import BrandMark from "./BrandMark";
 import CloneForm from "./CloneForm";
 import { Icon } from "./WorkspaceControls";
-import type { Command } from "./CommandPalette";
+import { modifierKey, type Command } from "./CommandPalette";
+import { defaultZoom, readZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs from "./RepositoryTabs";
 import { defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
@@ -63,6 +64,24 @@ function App() {
     return () => query.removeEventListener("change", follow);
   }, [theme]);
   const desktop = isTauri();
+  const [zoom, setZoom] = useState(() => {
+    try { return readZoom(localStorage.getItem("gitilla.zoom")); } catch { return defaultZoom; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("gitilla.zoom", String(zoom)); } catch { /* Zoom works without storage. */ }
+    if (desktop) getCurrentWebview().setZoom(zoom).catch((error) => showToast({ text: String(error), error: true }));
+    else document.documentElement.style.setProperty("zoom", zoom === defaultZoom ? "" : String(zoom));
+  }, [desktop, zoom]);
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      const direction = zoomShortcut(event, modifierKey === "⌘");
+      if (direction === null) return;
+      event.preventDefault(); event.stopPropagation();
+      setZoom((current) => direction === 0 ? defaultZoom : stepZoom(current, direction));
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, []);
   const [preferences] = useState(loadRepositoryPreferences);
   const [session, setSession] = useState<RepositoryTabsState>({ tabs: [], activePath: null });
   const [recent, setRecent] = useState(preferences.recent);
@@ -195,7 +214,11 @@ function App() {
     return () => { active = false; stop?.(); setDropping(false); };
   }, [desktop, showOpen]);
 
+  const viewGroup = t("Vista");
   const paletteCommands: Command[] = [
+    { id: "zoom-in", label: t("Aumenta zoom"), group: viewGroup, icon: "plus", shortcut: [modifierKey, "+"], disabled: zoom >= zoomLevels[zoomLevels.length - 1], disabledReason: t("Lo zoom è già al massimo."), run: () => setZoom((current) => stepZoom(current, 1)) },
+    { id: "zoom-out", label: t("Riduci zoom"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("Lo zoom è già al minimo."), run: () => setZoom((current) => stepZoom(current, -1)) },
+    { id: "zoom-reset", label: t("Ripristina zoom"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("Lo zoom è già al 100%."), run: () => setZoom(defaultZoom) },
     ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("Passa a {name}", { name: tab.repository.name }), group: t("Vai a"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
   ];
@@ -204,7 +227,7 @@ function App() {
   const macTitleBar = desktop && typeof navigator !== "undefined" && /Mac/.test(navigator.platform || navigator.userAgent);
   return (
     <div className={`app-shell ${repository ? "workspace-shell" : ""}${macTitleBar ? " mac-title-bar" : ""}`}>
-      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} />
+      <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} zoom={zoom} onZoomChange={setZoom} />
       <header className="app-header" data-tauri-drag-region>
         <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
         {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong className="app-wordmark">gitilla</strong>}
