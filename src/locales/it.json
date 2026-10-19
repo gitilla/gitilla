@@ -1011,6 +1011,8 @@
   "Nessuna cronologia: il file non è ancora presente nei commit di questo riferimento.": "Nessuna cronologia: il file non è ancora presente nei commit di questo riferimento.",
   "Revisioni del file": "Revisioni del file",
   "Mostrate le prime 500 revisioni. Apri una revisione precedente dal grafo per continuare.": "Mostrate le prime 500 revisioni. Apri una revisione precedente dal grafo per continuare.",
+  "{count} revisioni": "{count} revisioni",
+  "1 revisione": "1 revisione",
   "Revisione {commit}": "Revisione {commit}",
   "Mostra commit nel grafo": "Mostra commit nel grafo",
   "Cronologia o blame troppo grandi per la visualizzazione.": "Cronologia o blame troppo grandi per la visualizzazione.",

@@ -4,6 +4,7 @@ import { useI18n } from "./i18n";
 import { useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
 import { nextItemIndex } from "./keyboard";
+import { formatRelativeTime } from "./relativeTime";
 import "./FileHistoryPanel.css";
 
 export type FileRevision = { id: string; author: string; authorEmail: string; timestamp: number; subject: string; path: string; originalPath: string | null; deleted: boolean };
@@ -35,7 +36,7 @@ export function FileBlameView({ repositoryPath, filePath, commitId, onCommit }: 
 }
 
 // Body of the History tab: DiffPanel keeps its tabs and file header above it, like Code and Preview.
-export default function FileHistoryPanel({ repositoryPath, filePath, commitId, onClose, onCommit, renderRevision }: { repositoryPath: string; filePath: string; commitId?: string; onClose: () => void; onCommit?: (id: string) => void; renderRevision: (revision: FileRevision) => ReactNode }) {
+export default function FileHistoryPanel({ repositoryPath, filePath, commitId, onClose, renderRevision }: { repositoryPath: string; filePath: string; commitId?: string; onClose: () => void; renderRevision: (revision: FileRevision) => ReactNode }) {
   const { t, message, locale } = useI18n();
   const [history, setHistory] = useState<FileHistory | null>(null);
   const [selected, setSelected] = useState(0);
@@ -50,7 +51,6 @@ export default function FileHistoryPanel({ repositoryPath, filePath, commitId, o
   }, [repositoryPath, filePath, commitId, retry]);
   const revision = history?.revisions[selected];
   return <section className="file-history-panel" aria-label={t("Cronologia file")} aria-busy={!history && !error} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } else if (!event.metaKey && !event.ctrlKey && !event.altKey && ["ArrowUp", "ArrowDown", "j", "k"].includes(event.key)) event.stopPropagation(); }}>
-    <p className="file-history-context">{history?.anchor ? t("Cronologia fino a {commit}", { commit: history.anchor }) : t("Cronologia delle revisioni salvate nei commit.")}{!commitId && <> · {t("Le modifiche locali non sono incluse.")}</>}</p>
     {error ? <div className="error diff-error" role="alert"><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("Riprova")}</button></div> : !history ? <p className="diff-message" role="status">{t("Lettura cronologia file…")}</p> : !revision ? <p className="diff-message" role="status">{t("Nessuna cronologia: il file non è ancora presente nei commit di questo riferimento.")}</p> : <div className="file-history-body">
       <nav style={{ width: `${listSize}%` }} className="file-history-revisions" aria-label={t("Revisioni del file")} onKeyDown={(event) => {
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !["ArrowUp", "ArrowDown", "Home", "End", "j", "k"].includes(event.key)) return;
@@ -59,9 +59,9 @@ export default function FileHistoryPanel({ repositoryPath, filePath, commitId, o
         const focused = buttons.indexOf(document.activeElement as HTMLButtonElement);
         const index = event.key === "Home" ? 0 : event.key === "End" ? history.revisions.length - 1 : nextItemIndex(focused < 0 ? selected : focused, history.revisions.length, event.key === "ArrowUp" || event.key === "k");
         setSelected(index); buttons[index]?.focus();
-      }}><ol>{history.revisions.map((item, index) => <li key={item.id}><button aria-current={selected === index ? "true" : undefined} onClick={() => setSelected(index)} title={`${item.id}\n${item.path}\n${item.authorEmail}`}><strong>{item.subject || t("(senza messaggio)")}</strong><span>{item.author} · <time dateTime={new Date(item.timestamp * 1000).toISOString()}>{new Date(item.timestamp * 1000).toLocaleString(locale)}</time></span><code>{item.id.slice(0, 7)}</code>{item.originalPath && <small>{item.originalPath} → {item.path}</small>}{item.deleted && <small>{t("Eliminato")}</small>}</button></li>)}</ol>{history.hasMore && <p role="status">{t("Mostrate le prime 500 revisioni. Apri una revisione precedente dal grafo per continuare.")}</p>}</nav>
+      }}><header className="file-history-list-heading" title={`${history.anchor ? t("Cronologia fino a {commit}", { commit: history.anchor }) : t("Cronologia delle revisioni salvate nei commit.")}${commitId ? "" : ` ${t("Le modifiche locali non sono incluse.")}`}`}>{history.revisions.length === 1 ? t("1 revisione") : t("{count} revisioni", { count: history.revisions.length })}{history.anchor && <> · <code>{history.anchor.slice(0, 7)}</code></>}</header><ol>{history.revisions.map((item, index) => <li key={item.id}><button aria-current={selected === index ? "true" : undefined} onClick={() => setSelected(index)} title={`${item.subject}\n${item.id}\n${item.path}\n${item.authorEmail}`}><strong>{item.subject || t("(senza messaggio)")}</strong><span><code>{item.id.slice(0, 7)}</code> · {item.author} · <time dateTime={new Date(item.timestamp * 1000).toISOString()} title={new Date(item.timestamp * 1000).toLocaleString(locale)}>{formatRelativeTime(item.timestamp * 1000, locale)}</time></span>{item.originalPath && <small>{item.originalPath} → {item.path}</small>}{item.deleted && <small>{t("Eliminato")}</small>}</button></li>)}</ol>{history.hasMore && <p role="status">{t("Mostrate le prime 500 revisioni. Apri una revisione precedente dal grafo per continuare.")}</p>}</nav>
       <ResizeHandle className="file-history-resizer" label={t("Ridimensiona elenco revisioni")} orientation="vertical" value={listSize} min={20} max={45} onChange={setListSize} />
-      <div className="file-history-viewer"><div className="file-history-revision"><span title={revision.id}>{t("Revisione {commit}", { commit: revision.id.slice(0, 7) })} · <code>{revision.path}</code></span><button disabled={!onCommit} onClick={() => onCommit?.(revision.id)}>{t("Mostra commit nel grafo")}</button></div>{renderRevision(revision)}</div>
+      <div className="file-history-viewer">{renderRevision(revision)}</div>
     </div>}
   </section>;
 }
