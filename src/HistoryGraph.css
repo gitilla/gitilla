@@ -80,7 +80,8 @@
 .commit-selection-hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 11px; }
 .commit-table th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--divider); }
 .commit-table td:not(.graph-cell) { transition: background-color var(--motion-fast) var(--motion-ease); }
-.commit-table tr:not(.selected-commit):hover td:not(.graph-cell) { background: var(--hover); }
+/* Hover follows the pointer height: the graph cell spans every row, so :hover would only ever reach the first rendered one. */
+.commit-table tr.hovered-row td:not(.graph-cell), .graph-row-hover { background: var(--hover); }
 .history-toolbar h2 { font-size: 13px; }
 
 .commit-refs { display: flex; align-items: center; gap: 4px; height: var(--graph-row, 36px); min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -117,7 +118,6 @@
 .search-filters-reset:hover:enabled { background: transparent; text-decoration: underline; }
 @container (max-width: 560px) { .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .commit-table tr.graph-spacer td { padding: 0; }
-.commit-table tr.graph-spacer:not(.selected-commit):hover td:not(.graph-cell) { background: transparent; }
 
 /* Labels read as text tied to their lane, not as tinted pills; only the current branch is filled. */
 .ref-badge { gap: 5px; padding: 2px 5px; border-radius: var(--radius-s); background: transparent; color: var(--text); font: 11px/14px var(--mono); }

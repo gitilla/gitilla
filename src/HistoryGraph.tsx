@@ -105,6 +105,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const laneWidth = avatars ? 34 : 20, laneStart = avatars ? 20 : 12, nodeRadius = avatars ? 4 : 3.5;
   const x = (lane: number) => laneStart + lane * laneWidth;
   const [hoverStrand, setHoverStrand] = useState<number | null>(null);
+  const [hoverRow, setHoverRow] = useState<number | null>(null);
   // Graph aids someone may not want; each one can be switched off from the header menu or Settings › Graph.
   const aids = useGraphPreferences(), timeSeparators = aids.timeSeparators;
   const toggleAid = (key: keyof GraphPreferences) => setGraphPreferences({ [key]: !aids[key] });
@@ -279,7 +280,8 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const inView = (from: number, to: number) => Math.max(from, to) >= start && Math.min(from, to) < end;
   // The graph cell spans every rendered row, so selected rows are painted here across its full width, padding included, to join the other cells.
   const highlightedRows = [...pickedIds.filter((id) => positions.has(id)).map((id) => positions.get(id)!), ...(dirty && wipSelected ? [0] : [])].filter((row) => inView(row, row));
-  const graphHighlights = [...new Set(highlightedRows)].map((row) => <span key={row} className="graph-row-highlight" style={{ top: (row - start) * rowHeight, height: rowHeight }} />);
+  const graphHighlights = [...[...new Set(highlightedRows)].map((row) => <span key={row} className="graph-row-highlight" style={{ top: (row - start) * rowHeight, height: rowHeight }} />),
+    ...(hoverRow !== null && inView(hoverRow, hoverRow) && !highlightedRows.includes(hoverRow) ? [<span key="hover" className="graph-row-highlight graph-row-hover" style={{ top: (hoverRow - start) * rowHeight, height: rowHeight }} />] : [])];
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={(end - start) * rowHeight} viewBox={`0 ${start * rowHeight} ${graphWidth} ${(end - start) * rowHeight}`}>
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
       const startX = x(layout.rows[index].lane);
@@ -408,7 +410,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       revealRow(next);
     }}>
       {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("Torna alla punta di {name}", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
-      <table className="commit-table quiet-merges" onMouseLeave={() => setHoverStrand(null)} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
+      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
         <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
         <caption className="sr-only">{t("Commit in ordine topologico, con branch, tag e collegamenti ai genitori.")}</caption>
         <thead ref={headerRef} onContextMenu={(event) => {
@@ -480,7 +482,12 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, columns[column.id].width + (event.key === "ArrowLeft" ? -10 : 10));
           setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width } }));
         }} title={column.id === "refs" ? t("Doppio clic per adattare la colonna alle etichette") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}</tr></thead>
-        <tbody>{start > 0 && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: start * rowHeight }} /></tr>}{nodes.slice(start, end).map((node, offset) => {
+        <tbody onMouseMove={(event) => {
+          const row = Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
+          const hovered = row >= start && row < end ? row : null;
+          if (hovered !== hoverRow) setHoverRow(hovered);
+          if (aids.hover && hovered !== null && layout.rows[hovered].color !== hoverStrand) setHoverStrand(layout.rows[hovered].color);
+        }}>{start > 0 && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: start * rowHeight }} /></tr>}{nodes.slice(start, end).map((node, offset) => {
           const index = start + offset;
           const isWip = node.id === "work-in-progress";
           const commit = isWip ? null : history.commits[index - (dirty ? 1 : 0)];
@@ -488,7 +495,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           const period = timeSeparators && commit ? timePeriod(commit.timestamp * 1000, locale) : null;
           const periodStart = period && (!previous || timePeriod(previous.timestamp * 1000, locale).key !== period.key) ? period : null;
           const periodLabel = periodStart && (periodStart.label ?? t(periodStart.unit === "today" ? "Oggi" : periodStart.unit === "yesterday" ? "Ieri" : "Ultimi 7 giorni"));
-          return <tr key={node.id} data-node={node.id} onMouseEnter={aids.hover ? () => setHoverStrand(layout.rows[index].color) : undefined} className={`${pickedIds.includes(node.id) || (isWip && wipSelected) ? "selected-commit" : ""} ${isWip ? "wip-row" : ""}${periodStart ? index === 0 ? " period-start period-first" : " period-start" : ""}${hoverStrand !== null && !litIds.has(node.id) ? " graph-dimmed" : ""}${matches && !isWip && !matches.has(node.id) ? " graph-filtered-out" : ""}`} data-merge-target={onMerge && node.id === currentRef?.target ? "" : undefined} onContextMenu={(event) => {
+          return <tr key={node.id} data-node={node.id} className={`${pickedIds.includes(node.id) || (isWip && wipSelected) ? "selected-commit" : index === hoverRow ? "hovered-row" : ""} ${isWip ? "wip-row" : ""}${periodStart ? index === 0 ? " period-start period-first" : " period-start" : ""}${hoverStrand !== null && !litIds.has(node.id) ? " graph-dimmed" : ""}${matches && !isWip && !matches.has(node.id) ? " graph-filtered-out" : ""}`} data-merge-target={onMerge && node.id === currentRef?.target ? "" : undefined} onContextMenu={(event) => {
             if (stashIds.has(node.id) && onStashAction && !(event.target instanceof Element && event.target.closest(".graph-cell"))) { event.preventDefault(); event.stopPropagation(); void showStashMenu(node.id, event.clientX, event.clientY); return; }
             if (isWip || stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || (event.target instanceof Element && event.target.closest(".graph-cell"))) return;
             event.preventDefault(); event.stopPropagation(); void showCommitMenu(node.id, event.clientX, event.clientY);
