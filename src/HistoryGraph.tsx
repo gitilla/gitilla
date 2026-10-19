@@ -5,6 +5,7 @@ import { graphColumns, columnWidth, readGraphColumns, columnMenuItems, readGraph
 import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { toWindowPoint } from "./zoom";
 import { graphEdgePath, layoutGraph, firstParentIds, selectCommits, branchColorIndex, strandNames, remoteBranchName, type GraphVisibility } from "./graph";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import "./HistoryGraph.css";
@@ -132,7 +133,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       const next = await Menu.new({ items });
       if (request !== menuRequest.current) { await next.close(); return; }
       menu.current = next;
-      await next.popup(new LogicalPosition(left, top));
+      await next.popup(new LogicalPosition(...toWindowPoint(left, top)));
     } catch (cause) { if (request === menuRequest.current) setMenuError({ title, detail: String(cause) }); }
   }
   const currentRef = history.refs.find((reference) => reference.kind === "local" && reference.current);

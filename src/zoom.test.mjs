@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultZoom, readZoom, stepZoom, zoomLevels, zoomShortcut } from './zoom.ts';
+import { defaultZoom, readZoom, setAppliedZoom, stepZoom, toWindowPoint, zoomLevels, zoomShortcut } from './zoom.ts';
 
 test('saved zoom is restored only when it is a known level', () => {
   assert.equal(readZoom('1.25'), 1.25);
@@ -29,4 +29,11 @@ test('zoom shortcuts use Cmd on macOS and Ctrl elsewhere', () => {
   assert.equal(zoomShortcut(key('-', { code: 'NumpadSubtract', ctrlKey: true }), false), -1);
   assert.equal(zoomShortcut(key('+', { ctrlKey: true, altKey: true }), false), null);
   assert.equal(zoomShortcut(key('1', { ctrlKey: true }), false), null);
+});
+
+test('native menu points follow the applied zoom', () => {
+  setAppliedZoom(1.5);
+  assert.deepEqual(toWindowPoint(100, 40), [150, 60]);
+  setAppliedZoom(1);
+  assert.deepEqual(toWindowPoint(100, 40), [100, 40]);
 });

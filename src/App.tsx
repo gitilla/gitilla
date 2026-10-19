@@ -15,7 +15,7 @@ import BrandMark from "./BrandMark";
 import CloneForm from "./CloneForm";
 import { Icon } from "./WorkspaceControls";
 import { modifierKey, type Command } from "./CommandPalette";
-import { defaultZoom, readZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
+import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs from "./RepositoryTabs";
 import { defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
@@ -69,6 +69,8 @@ function App() {
   });
   useEffect(() => {
     try { localStorage.setItem("gitilla.zoom", String(zoom)); } catch { /* Zoom works without storage. */ }
+    setAppliedZoom(desktop ? zoom : defaultZoom);
+    document.documentElement.style.setProperty("--app-zoom", String(zoom));
     if (desktop) getCurrentWebview().setZoom(zoom).catch((error) => showToast({ text: String(error), error: true }));
     else document.documentElement.style.setProperty("zoom", zoom === defaultZoom ? "" : String(zoom));
   }, [desktop, zoom]);

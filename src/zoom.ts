@@ -12,6 +12,11 @@ export function stepZoom(current: number, direction: 1 | -1): number {
   return [...zoomLevels].reverse().find((level) => level < current - 0.001) ?? zoomLevels[0];
 }
 
+let appliedZoom = defaultZoom;
+export function setAppliedZoom(zoom: number) { appliedZoom = zoom; }
+// Native menus are placed in window coordinates, while the zoomed page reports CSS pixels.
+export function toWindowPoint(x: number, y: number): [number, number] { return [x * appliedZoom, y * appliedZoom]; }
+
 // Cmd/Ctrl + "+" (also "=" and the keypad), Cmd/Ctrl + "-", Cmd/Ctrl + "0". Works in text fields too, like a browser.
 export function zoomShortcut(event: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey">, mac: boolean): 1 | -1 | 0 | null {
   if (event.altKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return null;

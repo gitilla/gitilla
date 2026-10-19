@@ -140,7 +140,8 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 /* One header row: brand, tabs, then the active repository's actions. On macOS it sits beside the traffic lights. */
 .app-shell { grid-template-rows: 44px minmax(0, 1fr); }
 .app-header { height: 44px; gap: 4px; border-bottom: 1px solid var(--divider); }
-.mac-title-bar .app-header { padding-left: 78px; }
+/* The traffic lights do not zoom: keep their clearance and the row height at native size. */
+.mac-title-bar .app-header { padding-left: calc(78px / var(--app-zoom, 1)); height: max(44px, calc(44px / var(--app-zoom, 1))); }
 .mac-title-bar .app-brand { width: 32px; }
 .header-toolbar-slot { display: flex; flex: 1; align-self: stretch; min-width: 0; }
 .repository-tabs { max-width: 50%; }
