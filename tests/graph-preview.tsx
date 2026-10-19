@@ -75,6 +75,8 @@ mockIPC(async (command, args) => {
   }
   const values = args as { path?: string | null; limit?: number; showTags?: boolean; hiddenBranches?: string[]; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
   const key = values.path ?? "";
+  if (command === "repository_file_history") return { anchor: values.commitId ?? null, hasMore: false, revisions: commits.slice(0, 3).map((item) => ({ id: item.id, author: item.author, authorEmail: item.authorEmail, timestamp: item.timestamp, subject: item.subject, path: values.filePath ?? "", originalPath: null, deleted: false })) };
+  if (command === "repository_file_blame") return { message: null, lines: Array.from({ length: 40 }, (_, index) => ({ commitId: commits[index % 3].id, author: commits[index % 3].author, timestamp: commits[index % 3].timestamp, subject: commits[index % 3].subject, line: index + 1, content: `riga ${index + 1} di ${values.filePath}` })) };
   if (command === "repository_git_account") return { id: null, name: "Autore fixture", email: authorEmail, sshKeyPath: null };
   if (command === "repository_cherry_pick" && values.action === "status") return { active: false, conflicts: 0, detail: "" };
   if (command === "select_clone_directory") return "/fixture";

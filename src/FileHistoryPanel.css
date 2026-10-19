@@ -1,6 +1,4 @@
-.file-history-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); container-type: inline-size; }
-.file-history-heading { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.file-history-heading strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.file-history-panel { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); container-type: inline-size; }
 .file-history-context { margin: 0; padding: 6px 12px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
 .file-history-body { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .file-history-revisions { width: 27%; min-width: 180px; max-width: 45%; overflow: auto; border-right: 1px solid var(--border); }
@@ -27,8 +25,6 @@
   .file-history-revisions { width: 100% !important; min-width: 0; max-width: none; max-height: 30%; border-bottom: 1px solid var(--border); }
   .file-history-resizer { display: none; }
 }
-.diff-fullscreen .workspace-center > .file-history-panel { position: absolute; inset: 0; }
 .diff-fullscreen .file-history-viewer > .diff-panel { position: relative; inset: auto; }
 .file-history-panel .diff-toolbar { flex-wrap: wrap; padding-block: 4px; gap: 6px; }
 
-.diff-fullscreen .file-history-heading { padding-left: 80px; }

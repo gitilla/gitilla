@@ -1081,10 +1081,19 @@ test('file history entries and blame expose revision context and escaped commit 
     assert.match(empty, /role="status"/);
     assert.match(empty, language === 'it' ? /Il file è vuoto/ : /The file is empty/);
   }
-  const history = renderToStaticMarkup(createElement(FileHistoryPanel, { repositoryPath: '/tmp/example', filePath: 'è [file].txt', commitId: id, onClose() {}, renderRevision() {}, onToggleMaximize() {}, maximized: false }));
-  assert.match(history, /è \[file\].txt/);
-  assert.match(history, /aria-label="Chiudi cronologia"/);
+  const history = renderToStaticMarkup(createElement(FileHistoryPanel, { repositoryPath: '/tmp/example', filePath: 'è [file].txt', commitId: id, onClose() {}, renderRevision() {} }));
   assert.match(history, /aria-busy="true"/);
+  // History and Blame are tabs of the file panel, like Diff: the tabs and the file header stay, only the body changes.
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const props = { repositoryPath: '/tmp/example', selection: { group: 'unstaged', path: 'è [file].txt' }, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {}, head: id };
+  for (const view of ['history', 'blame']) {
+    const panel = renderToStaticMarkup(createElement(DiffPanel, { ...props, initialView: view }));
+    assert.match(panel, /^<section[^>]*class="diff-panel"/);
+    assert.match(panel, /class="file-view-tabs"/);
+    assert.match(panel, /<h2[^>]*>è \[file\].txt<\/h2>/);
+    assert.match(panel, new RegExp(`aria-pressed="true"[^>]*>${view === 'history' ? 'Cronologia' : 'Blame'}<`));
+    assert.equal(panel.includes('class="file-history-panel"'), view === 'history');
+  }
 });
 
 
