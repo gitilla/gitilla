@@ -48,7 +48,7 @@ These are fixed rules, not settings:
 - **Unnamed strands are grey** (`--lane-muted`): merged history with no ref on it.
 - In the Gitilla theme the lane palette is separate from the accent (`--lane-0` amber, then teal, violet, coral, olive, sky, pink) so selection never looks like a branch.
 - **Branch labels take their lane's color**; only the current branch's label is filled, others are outlined.
-- **Narrow lanes**: 16 px without avatars, 28 px with author photos. Row height 30 px, 26 px compact.
+- **Narrow lanes**: 20 px without avatars, 34 px with author photos. Row height 36 px, 30 px compact. Graph column 112 px by default, enough for three photo lanes.
 - **Merge commits always show the `git-merge` glyph** on a filled lane-colored node, also when author photos are on, so merges are easy to spot.
 - **Automatic merges are quiet** (smaller/dimmer merge nodes) and **off-screen branch tips** are listed at the top of the graph with their name (or tag, or short SHA if unnamed). Both always on.
 - The **Branch / Tag column stays**. Labels are connected to their node with a short line in the lane color, inside that column.
