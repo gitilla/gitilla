@@ -129,6 +129,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Graph rows and graph header: native Tauri `Menu` (`showMenu` in `HistoryGraph.tsx`). File lists: the in-app `role="menu"` popover pattern (`file-stash-menu`) with keyboard support (Shift+F10, arrows, Esc).
 - **Merge choices (like reference):** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
 - Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).
+- Stashes: right-click a stash row in the graph for Apply (keeps the stash), Pop and Delete; the toolbar Pop has a chevron with Apply/Pop of the latest stash.
 - **Unimplemented or unavailable items are shown disabled, never hidden**, with a tooltip/title explaining why (e.g. "Open on GitHub" without a GitHub remote, "Restore file" on a deleted file). Existing "WIP" buttons stay as they are.
 
 ### Destructive actions
@@ -140,7 +141,11 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Text people read is selectable; controls are not. `body { user-select: none }` keeps buttons, tabs, menus, list options and graph rows from highlighting on Cmd/Ctrl+A or a stray drag. Selection is re-enabled (`App.css`) for inputs, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable), the terminal, and every message: alerts, statuses, toasts, errors, notes, hints and dialog text. New messages get it by using `role="alert"`/`role="status"` or those classes (Angelo: texts should generally be selectable).
 
 ### Feedback
-- Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
+- **No full-width message banners** (grey text across the window with a Close button). Angelo finds them hard to notice and out of style. Pick by what the message is:
+  - **Result of an operation** (done, failed): `showToast()` in `src/Toasts.tsx`. Success is one line; a failure has a `title` (`Push non completato`, `Merge non completato`) and the Git text as detail, red border, and stays until closed. Never hand-roll a toast element: Push, Pull, Stash, Diff, account and commit operations all use `showToast()`. Toasts render in `ToastSlot`, so they **stack bottom-left**; max 3 visible; 3 s by default, 8 s with an action (e.g. "Undo commit", "Mostra file in conflitto").
+  - **A precondition the user can fix** (e.g. local changes blocking a merge): a `.git-dialog` with an `.is-warning` note saying why, a secondary way to look (`Mostra modifiche`) and the fix as primary action (`Stash e merge`).
+  - **A state that lasts** (merge, rebase, cherry-pick or revert in progress): the `.operation-bar` under the toolbar: glyph tile, title, one muted line, actions on the right with the safe next step as primary. Accent marker, yellow when there are conflicts.
+  - **A panel that can't load its own content**: an inline `.error` inside that panel, with Riprova when it can be retried.
 - Loading states use `Skeleton` rows, not spinners over the graph.
 - Commit message: length bar turns yellow past 50 chars, red past 72.
 

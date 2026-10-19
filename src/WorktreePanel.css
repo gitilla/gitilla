@@ -22,13 +22,11 @@
 .file-row .changed-file { flex: 1; min-width: 0; }
 .file-stage-action { flex: 0 0 22px; display: grid; place-items: center; margin-right: 16px; padding: 0; border: 0; border-radius: var(--radius-s); margin-top: 5px; margin-bottom: 5px; background: transparent; opacity: 0; transition: background-color var(--motion-fast) var(--motion-ease); }
 .file-row:hover .file-stage-action, .file-row:has(:focus-visible) .file-stage-action, .row-selected .file-stage-action { opacity: 1; }
-.operation-toast { position: fixed; top: auto; bottom: 16px; left: 16px; right: auto; z-index: 60; max-width: min(520px, calc(100vw - 32px)); overflow-wrap: anywhere; padding: 8px 10px; color: var(--green); background: var(--green-bg); border: 1px solid var(--accent-border); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); font-size: 12px; pointer-events: none; animation: stage-toast var(--motion-fast) var(--motion-ease); }
 .stage-moving-file { display: flex; overflow: hidden; background: var(--raised); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); list-style: none; }
 .stage-moving-file .changed-file { flex: 1; min-width: 0; }
 .stage-moving-file .file-stage-action { display: none; }
 .changed-file { transition: background-color var(--motion-fast) var(--motion-ease); }
-@keyframes stage-toast { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .changed-file, .file-stage-action { transition: none; }.operation-toast { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .changed-file, .file-stage-action { transition: none; }}
 .disclosure { color: var(--muted); font-size: 13px; }
 .file-count { color: var(--muted); }
 .file-group-content { flex: 1; min-height: 0; max-height: 288px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }

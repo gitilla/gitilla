@@ -6,6 +6,12 @@
 .toast > .icon { flex: none; color: var(--green); }
 .toast-error > .icon { color: var(--red); }
 .toast > span { flex: 1; min-width: 0; }
+.toast-detailed { align-items: flex-start; padding: 8px 6px 8px 10px; }
+.toast-detailed > .icon { margin-top: 1px; }
+.toast-error { border-color: var(--red-border); }
+.toast-body { flex: 1; min-width: 0; }
+.toast-body strong { display: block; font-weight: 600; }
+.toast-body p { margin: 4px 0 0; max-height: 160px; overflow: auto; color: var(--muted); white-space: pre-wrap; }
 .toast-action { padding: 3px 8px; border: 0; background: transparent; color: var(--accent); font-weight: 600; font-size: 12px; }
 .toast-action:hover { background: var(--hover); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }

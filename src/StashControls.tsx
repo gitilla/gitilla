@@ -1,16 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Skeleton from "./Skeleton";
 import { invoke } from "@tauri-apps/api/core";
+import { Menu } from "@tauri-apps/api/menu";
+import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { useI18n } from "./i18n";
 import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
-import { ToastSlot } from "./Toasts";
+import { showToast } from "./Toasts";
 import { nextItemIndex } from "./keyboard";
 import type { WorktreeChanges } from "./worktree";
 import "./StashControls.css";
 import { LayoutDetails } from "./LayoutPreferences";
 
 export type Stash = { id: string; selector: string; message: string };
-type Action = "apply" | "pop" | "drop";
+export type StashAction = "apply" | "pop" | "drop";
+type Action = StashAction;
 type Prompt = { kind: "create"; paths: string[] | null } | { kind: "drop"; stash: Stash };
 
 export function StashList({ stashes, busy, loading, error, onAction, onRefresh, showStashes = true, onToggleStashes }: {
@@ -82,11 +85,8 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     if (prompt) dialog.current?.showModal();
     else dialog.current?.close();
   }, [prompt]);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 6000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  useEffect(() => { if (notice) { showToast({ text: notice }); setNotice(""); } }, [notice]);
+  useEffect(() => { if (error && !prompt) { showToast({ error: true, title: t("Operazione stash non riuscita"), text: error }); setError(""); } }, [error, prompt, t]);
 
   function close() {
     setPrompt(null); setError("");
@@ -125,17 +125,29 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     if (action === "drop") open({ kind: "drop", stash });
     else void run(action, stash);
   }
+  const latestDisabled = unavailable || bare || !stashes.length || !!loadError;
+  // Apply keeps the stash, Pop removes it: both act on the latest stash, like reference's Pop button.
+  function showLatestMenu(trigger: HTMLElement) {
+    const box = trigger.getBoundingClientRect();
+    void Menu.new({ items: [
+      { id: "apply-latest", text: t("Applica lo stash più recente e conservalo"), enabled: !latestDisabled, action: () => act(stashes[0], "apply") },
+      { id: "pop-latest", text: t("Applica e rimuovi lo stash più recente"), enabled: !latestDisabled, action: () => act(stashes[0], "pop") },
+    ] }).then((menu) => menu.popup(new LogicalPosition(box.left, box.bottom + 4))).catch((cause) => { setError(String(cause)); });
+  }
   return {
     canCreate,
-    canPop: !unavailable && !bare && !!stashes.length && !loadError,
+    canPop: !latestDisabled,
     create,
+    applyLatest: () => { if (!latestDisabled) act(stashes[0], "apply"); },
+    stashDisabled: unavailable || bare,
+    actOn: (id: string, action: StashAction) => { const stash = stashes.find((item) => item.id === id); if (stash) act(stash, action); },
     toolbar: <div className="stash-toolbar">
       <button className="stash-trigger" aria-label={t("Salva tutte le modifiche in uno stash")} disabled={!canCreate} onClick={() => create(null)} title={t("Salva tutte le modifiche in uno stash")}><Icon name="archive" /><span className="control-label">Stash</span></button>
-      <button className="stash-trigger" aria-label={t("Applica e rimuovi lo stash più recente")} disabled={unavailable || bare || !stashes.length || !!loadError} onClick={() => act(stashes[0], "pop")} title={t("Applica e rimuovi lo stash più recente")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
+      <button className="stash-trigger stash-pop" aria-label={t("Applica e rimuovi lo stash più recente")} disabled={latestDisabled} onClick={() => act(stashes[0], "pop")} title={t("Applica e rimuovi lo stash più recente")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
+      <button type="button" className="icon-button stash-options" aria-label={t("Altre azioni stash")} aria-haspopup="menu" title={latestDisabled && !stashes.length ? t("Nessuno stash") : t("Apply o Pop dello stash più recente")} disabled={latestDisabled} onClick={(event) => showLatestMenu(event.currentTarget)}><Icon name="chevron-down" size={12} /></button>
     </div>,
     sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
     dialogs: <>
-      {(notice || (error && !prompt)) && <ToastSlot><div className={`stash-feedback${error ? " stash-failure" : ""}`} role={error ? "alert" : "status"}><span>{error ? message(error) : notice}</span><button className="icon-button" aria-label={t("Chiudi notifica stash")} title={t("Chiudi notifica stash")} onClick={() => { setError(""); setNotice(""); }}><Icon name="x" size={14} /></button></div></ToastSlot>}
       <dialog ref={dialog} className="stash-dialog" aria-labelledby={`${stashId}-title`} onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
         {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void run(prompt.kind === "create" ? "create" : "drop", prompt.kind === "drop" ? prompt.stash : undefined); }}>
           <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("Crea stash") : t("Elimina stash")}</h2><button type="button" className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
