@@ -78,6 +78,7 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 
 - Use the sprite: `<Icon name="…" size={…} />` from `WorkspaceControls.tsx`, backed by `src/assets/icons.svg`. Add new symbols to that sprite in the same stroke style (thin line, round caps). No emoji or Unicode glyphs (⌨ ▱ ⑂) as icons.
 - Stage/unstage in file lists: arrow down to stage, arrow up to unstage, shown on row hover and keyboard focus.
+- Repository panel rows (branches, remotes, tags): copy and rename are shown only on row hover and keyboard focus (`:has(:focus-visible)`), and take no room while hidden so names keep the full width (Angelo).
 - Icon-only buttons need `aria-label` and a tooltip.
 
 ## 7. Layout and chrome
@@ -132,6 +133,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Graph rows and graph header: native Tauri `Menu` (`showMenu` in `HistoryGraph.tsx`). File lists: the in-app `role="menu"` popover pattern (`file-stash-menu`) with keyboard support (Shift+F10, arrows, Esc).
 - **Merge choices (like reference):** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
 - Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).
+- **Branch folders:** Local branches and Remotes are grouped into collapsible folders by their `/` segments (`feat` › `settings-layout`, `origin` › `HEAD`, `main`); rows show only the last segment, with the full name in the tooltip. The flat/folder switch is "Raggruppa per cartelle" in the right-click menu of the section headers and folder rows (native `Menu`), on by default and persisted per repository (`refTree` in `gitilla.layout:<path>`); folder open state is persisted like other sections (`refs:<kind>:<path>`). Grouping is `buildRefTree` in `src/refTree.ts`.
 - Stashes: right-click a stash row in the graph for Apply (keeps the stash), Pop and Delete; the toolbar Pop has a chevron with Apply/Pop of the latest stash.
 - **Toolbar dropdowns** (Pull mode, Stash Apply/Pop) are the in-app `.pull-menu` popover: 6px padding on `--raised`, `--shadow-pop`, one muted line of context on top, rows with label and a muted detail on the right, arrow keys/Home/End, Esc returns focus to the chevron. Don't use a native `Menu` there; native menus are for right-click on the graph.
 - **Unimplemented or unavailable items are shown disabled, never hidden**, with a tooltip/title explaining why (e.g. "Open on GitHub" without a GitHub remote, "Restore file" on a deleted file). Existing "WIP" buttons stay as they are.

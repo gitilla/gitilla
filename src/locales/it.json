@@ -840,6 +840,7 @@
   "I file hanno modifiche locali che verrebbero sovrascritte. Conferma il ripristino per continuare.": "I file hanno modifiche locali che verrebbero sovrascritte. Conferma il ripristino per continuare.",
   "Nessun file in stage: ⌘/Ctrl+Invio mette in stage tutto e crea il commit": "Nessun file in stage: ⌘/Ctrl+Invio mette in stage tutto e crea il commit",
   "Separatori di tempo": "Separatori di tempo",
+  "Raggruppa per cartelle": "Raggruppa per cartelle",
   "Oggi": "Oggi",
   "Ieri": "Ieri",
   "Ultimi 7 giorni": "Ultimi 7 giorni",
