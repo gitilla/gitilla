@@ -6,6 +6,7 @@ import { branchColorIndex, remoteBranchName } from "./graph";
 import { nextItemIndex } from "./keyboard";
 import { Icon } from "./WorkspaceControls";
 import { useI18n } from "./i18n";
+import { showToast } from "./Toasts";
 import "./RepositoryDialogs.css";
 
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
@@ -42,6 +43,33 @@ export function MergeDialog({ request, busy, error, onClose, onSubmit }: { reque
       <p className="hint">{t("Avanza il branch quando possibile; altrimenti crea un commit di merge. La directory di lavoro deve essere pulita.")}</p>
       {error && <p className="error" role="alert">{message(error)}</p>}
       <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={!source}>{busy ? t("Attendi…") : t("Merge")}</button></footer></fieldset>
+    </form>
+  </dialog>;
+}
+
+const dirtyMergeError = "Salva o metti in stash le modifiche locali prima del merge.";
+type MergeMode = "start" | "fast-forward" | "no-ff";
+type BlockedMerge = { request: Request; mode: MergeMode };
+const shortRef = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, "");
+
+/** Local changes stop a merge before it starts: say so plainly and offer the way out. */
+export function MergeBlockedDialog({ blocked, busy, error, onClose, onShowChanges, onStashAndMerge }: { blocked: BlockedMerge; busy: boolean; error: string; onClose: () => void; onShowChanges: () => void; onStashAndMerge: () => void }) {
+  const { t, message } = useI18n();
+  const titleId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current!, previous = document.activeElement as HTMLElement | null;
+    element.showModal(); element.querySelector<HTMLElement>("button.primary")?.focus();
+    return () => { element.close(); previous?.focus(); };
+  }, []);
+  const source = shortRef(blocked.request.onto ?? "");
+  return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); onStashAndMerge(); }}>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("Merge non avviato")}</h2><p><code style={{ "--lane": `var(--lane-${branchColorIndex(source)})` } as CSSProperties}>{source}</code> {t("in")} <code style={{ "--lane": `var(--lane-${branchColorIndex(blocked.request.branch)})` } as CSSProperties}>{blocked.request.branch}</code></p></div></header>
+      <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("Ci sono modifiche locali non salvate in un commit. Git non avvia il merge finché la directory di lavoro non è pulita.")}</p>
+      <p className="hint">{t("Stash e merge mette da parte tutte le modifiche, inclusi i file non tracciati, e poi esegue il merge. Dopo potrai riapplicarle con Pop.")}</p>
+      {error && <p className="error" role="alert">{message(error)}</p>}
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button type="button" onClick={onShowChanges}>{t("Mostra modifiche")}</button><button className="primary">{busy ? t("Attendi…") : t("Stash e merge")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -97,6 +125,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
   const [request, setRequest] = useState<Request | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [blocked, setBlocked] = useState<BlockedMerge | null>(null);
   const [checking, setChecking] = useState(true);
   useEffect(() => {
     if (bare) { setChecking(false); return; }
@@ -120,8 +149,23 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
         ? action === "abort" ? t("Revert annullato.") : action === "skip" ? t("Revert saltato.") : t("Revert completato.")
         : action === "abort" ? t("Cherry-pick annullato.") : t("Cherry-pick completato."));
       onWorktree();
-    } catch (cause) { setError(String(cause)); }
+    } catch (cause) {
+      // A dirty working directory is the common, fixable case: show the dedicated dialog instead of a bare error line.
+      if (starting && kind === "merge" && req && String(cause) === dirtyMergeError) { setRequest(null); setBlocked({ request: req, mode: action as MergeMode }); }
+      else setError(String(cause));
+    }
     finally { operation.current = false; onBusyChange(false); onRefresh(); }
+  }
+  async function stashAndMerge() {
+    if (!blocked || operation.current || busy) return;
+    const { request: req, mode } = blocked;
+    operation.current = true; onBusyChange(true); setError("");
+    try {
+      await invoke("repository_stash_create", { path: repositoryPath, message: t("Prima del merge di {source}", { source: shortRef(req.onto ?? "") }), paths: null });
+    } catch (cause) { setError(String(cause)); operation.current = false; onBusyChange(false); onRefresh(); return; }
+    operation.current = false; onBusyChange(false); setBlocked(null);
+    showToast({ text: t("Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito.") });
+    await run(mode, null, [], req.onto, req);
   }
   return {
     active: !!state?.active,
@@ -150,8 +194,8 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     },
     progress: <>
       {state?.active && <CommitOperationProgress state={state} busy={busy || checking} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
-      {!request && (error || notice) && <div className="cherry-pick-notice" role={error ? "alert" : "status"}><p>{error ? message(error) : notice}</p><button onClick={() => { setError(""); setNotice(""); }}>{t("Chiudi")}</button></div>}
+      {!request && !blocked && (error || notice) && <div className="cherry-pick-notice" role={error ? "alert" : "status"}><p>{error ? message(error) : notice}</p><button onClick={() => { setError(""); setNotice(""); }}>{t("Chiudi")}</button></div>}
     </>,
-    dialog: request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits) => void run("start", mainline, commits)} />,
+    dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => void stashAndMerge()} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits) => void run("start", mainline, commits)} />,
   };
 }

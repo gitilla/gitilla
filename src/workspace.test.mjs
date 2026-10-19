@@ -1140,3 +1140,13 @@ test('invalid saved graph aids keep defaults while explicit false stays disabled
     }
   } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; }
 });
+
+test('a merge blocked by local changes explains why and offers stash and merge', async () => {
+  const { MergeBlockedDialog } = await server.ssrLoadModule('/src/CommitOperationControls.tsx');
+  const html = renderToStaticMarkup(createElement(MergeBlockedDialog, { blocked: { mode: 'no-ff', request: { kind: 'merge', branch: 'main', head: 'a'.repeat(40), commits: [], onto: 'refs/heads/feature<&>' } }, busy: false, error: '', onClose() {}, onShowChanges() {}, onStashAndMerge() {} }));
+  assert.match(html, /class="git-dialog"/);
+  assert.match(html, /class="dialog-note is-warning"/);
+  assert.match(html, /<code[^>]*>feature&lt;&amp;&gt;<\/code>/);
+  assert.match(html, />Mostra modifiche<\/button>/);
+  assert.match(html, /class="primary">Stash e merge<\/button>/);
+});

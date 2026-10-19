@@ -1025,5 +1025,16 @@
   "Impossibile completare il fetch: {error}": "Impossibile completare il fetch: {error}",
   "Impossibile eseguire il fetch: {error}": "Impossibile eseguire il fetch: {error}",
   "Fast-forward di {branch} a {source}": "Fast-forward di {branch} a {source}",
-  "Fast-forward completato.": "Fast-forward completato."
+  "Fast-forward completato.": "Fast-forward completato.",
+  "Applica lo stash più recente e conservalo": "Applica lo stash più recente e conservalo",
+  "Altre azioni stash": "Altre azioni stash",
+  "Apply o Pop dello stash più recente": "Apply o Pop dello stash più recente",
+  "Impossibile aprire il menu stash": "Impossibile aprire il menu stash",
+  "Merge non avviato": "Merge non avviato",
+  "in": "in",
+  "Ci sono modifiche locali non salvate in un commit. Git non avvia il merge finché la directory di lavoro non è pulita.": "Ci sono modifiche locali non salvate in un commit. Git non avvia il merge finché la directory di lavoro non è pulita.",
+  "Stash e merge mette da parte tutte le modifiche, inclusi i file non tracciati, e poi esegue il merge. Dopo potrai riapplicarle con Pop.": "Stash e merge mette da parte tutte le modifiche, inclusi i file non tracciati, e poi esegue il merge. Dopo potrai riapplicarle con Pop.",
+  "Stash e merge": "Stash e merge",
+  "Prima del merge di {source}": "Prima del merge di {source}",
+  "Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito.": "Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito."
 }

@@ -129,6 +129,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Graph rows and graph header: native Tauri `Menu` (`showMenu` in `HistoryGraph.tsx`). File lists: the in-app `role="menu"` popover pattern (`file-stash-menu`) with keyboard support (Shift+F10, arrows, Esc).
 - **Merge choices (like reference):** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
 - Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).
+- Stashes: right-click a stash row in the graph for Apply (keeps the stash), Pop and Delete; the toolbar Pop has a chevron with Apply/Pop of the latest stash.
 - **Unimplemented or unavailable items are shown disabled, never hidden**, with a tooltip/title explaining why (e.g. "Open on GitHub" without a GitHub remote, "Restore file" on a deleted file). Existing "WIP" buttons stay as they are.
 
 ### Destructive actions
@@ -141,6 +142,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 
 ### Feedback
 - Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
+- A precondition the user can fix (e.g. local changes blocking a merge) is not a bare error line: it opens a `.git-dialog` with an `.is-warning` note saying why, a secondary way to look (`Mostra modifiche`) and the fix as primary action (`Stash e merge`).
 - Loading states use `Skeleton` rows, not spinners over the graph.
 - Commit message: length bar turns yellow past 50 chars, red past 72.
 
