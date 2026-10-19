@@ -205,6 +205,37 @@ mod tests {
     }
 
     #[test]
+    fn filtered_patch_cannot_apply_a_different_hunk() {
+        let f = Fixture::new();
+        let original = base();
+        f.write("file", &original);
+        f.commit();
+        let changed = original
+            .replace("line 1\n", "  line 1\n")
+            .replace("line 25\n", "real change\n");
+        f.write("file", &changed);
+        for (group, action) in [
+            ("unstaged", "stage"),
+            ("unstaged", "discard"),
+            ("staged", "unstage"),
+        ] {
+            if group == "staged" {
+                f.run(&["add", "file"]);
+            }
+            let index = f.index();
+            let patch = crate::diff::read_diff_with(&f.0, "file", group, true)
+                .unwrap()
+                .patch;
+            assert!(patch.contains("+real change") && !patch.contains("+  line 1"));
+            let error = update_hunk(&f.0, "file", group, 0, &patch, action).unwrap_err();
+            assert!(error.contains("Il diff è cambiato"));
+            assert_eq!(index, f.index());
+            assert_eq!(changed, fs::read_to_string(f.0.join("file")).unwrap());
+            assert!(!f.0.join(".git/index.lock").exists());
+        }
+    }
+
+    #[test]
     fn selected_hunks_stage_unstage_and_discard_preserve_other_edits_and_index() {
         let f = Fixture::new();
         let base = base();

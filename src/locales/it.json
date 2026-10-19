@@ -1045,5 +1045,11 @@
   "Conflitti: {count}": "Conflitti: {count}",
   "Risolvi prima i conflitti": "Risolvi prima i conflitti",
   "Operazione stash non riuscita": "Operazione stash non riuscita",
-  "Account Git non applicato": "Account Git non applicato"
+  "Account Git non applicato": "Account Git non applicato",
+  "WIP · GK-083": "In sviluppo · GK-083",
+  "Ignora whitespace": "Ignora whitespace",
+  "Ignora differenze di spazi e tabulazioni nel confronto": "Ignora differenze di spazi e tabulazioni nel confronto",
+  "Spazi e tabulazioni ignorati nel confronto.": "Spazi e tabulazioni ignorati nel confronto.",
+  "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.": "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.",
+  "Nessuna differenza testuale con il filtro whitespace attivo.": "Nessuna differenza testuale con il filtro whitespace attivo."
 }

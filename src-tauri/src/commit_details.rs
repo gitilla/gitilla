@@ -128,6 +128,7 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
     })
 }
 
+#[cfg(test)]
 pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result<FileDiff, String> {
     read_commit_diff_with(path, commit_id, file_path, false)
 }

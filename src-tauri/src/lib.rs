@@ -29,7 +29,8 @@ use tauri_plugin_dialog::DialogExt;
 #[tauri::command]
 async fn repository_activity(path: String) -> Result<Vec<activity::Entry>, String> {
     tauri::async_runtime::spawn_blocking(move || activity::read(std::path::Path::new(&path)))
-        .await.map_err(|e| e.to_string())?
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -398,7 +398,7 @@ test('diff navigation exposes hunk count, boundary controls and the Hunk view', 
   const html = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
   assert.match(html, /aria-pressed="true" title="Vista per hunk">Hunk/);
   // Whitespace stays visible unless the user opts in.
-  assert.match(html, /class="diff-whitespace" disabled="" aria-pressed="false"[^>]*>Ignora spazi/);
+  assert.match(html, /class="diff-whitespace"[^>]*aria-pressed="false"[^>]*disabled=""[^>]*>Ignora spazi/);
   assert.match(html, /aria-label="Diff per hunk"/);
 });
 
@@ -1050,6 +1050,23 @@ test('file history entries and blame expose revision context and escaped commit 
   assert.match(history, /aria-busy="true"/);
 });
 
+
+test('whitespace toggle exposes its state and localized read-only explanation in local and historical diffs', async () => {
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'spazio è 名.txt' }, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {} };
+  for (const language of ['it', 'en']) {
+    const label = language === 'it' ? 'Ignora whitespace' : 'Ignore whitespace';
+    const render = (ignoreWhitespace, commitId, extra = {}) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, ignoreWhitespace, commitId, ...extra })));
+    assert.match(render(false), new RegExp(`class="diff-whitespace" aria-label="${label}" aria-pressed="false"`));
+    const enabled = render(true);
+    assert.match(enabled, new RegExp(`class="diff-whitespace" aria-label="${label}" aria-pressed="true"`));
+    assert.match(enabled, language === 'it' ? /Disattiva il filtro per aggiungere/ : /Turn off the filter to stage/);
+    assert.doesNotMatch(render(true, 'a'.repeat(40)), /Disattiva il filtro per aggiungere|Turn off the filter to stage/);
+    assert.match(render(false, undefined, { externalBusy: true }), /class="diff-whitespace"[^>]*disabled=""/);
+    assert.match(render(false, undefined, { selection: null }), /class="diff-whitespace"[^>]*disabled=""/);
+  }
+});
 test('graph branch labels expose checkout without making Git tags or HEAD aliases actionable', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Main', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Feature', author: 'Test', timestamp: 1780000001 }], refs: [

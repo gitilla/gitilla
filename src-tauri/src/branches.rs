@@ -444,9 +444,13 @@ mod tests {
             f.run(&["branch", "--format=%(refname:short)"]),
             "gone\nmain\nother"
         );
+        // Recent Git versions also create origin/HEAD when fetching the remote.
         assert_eq!(
-            f.run(&["branch", "-r", "--format=%(refname:short)"]),
-            "origin/main"
+            f.run(&["branch", "-r", "--format=%(refname)"])
+                .lines()
+                .filter(|reference| *reference != "refs/remotes/origin/HEAD")
+                .collect::<Vec<_>>(),
+            vec!["refs/remotes/origin/main"]
         );
         assert_eq!(
             git(&remote, &["branch", "--format=%(refname:short)"])
