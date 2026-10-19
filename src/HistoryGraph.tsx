@@ -32,7 +32,7 @@ const emptyFilters: SearchFilters = { author: "", message: "", path: "", code: "
 export type History = { commits: Commit[]; refs: GitRef[]; wip: WorkInProgress | null; hasMore: boolean; githubRepository?: string | null };
 
 const colors = ["var(--lane-0)", "var(--lane-1)", "var(--lane-2)", "var(--lane-3)", "var(--lane-4)", "var(--lane-5)", "var(--lane-6)"];
-const rowHeights = { regular: 30, compact: 26 };
+const rowHeights = { regular: 36, compact: 30 };
 const maxCommits = 20000;
 const overscanRows = 20, initialRows = 60;
 const autoMerge = /^Merge (branch|branches|remote-tracking branch|pull request|tag) /;
@@ -102,7 +102,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const { t, locale, message } = useI18n();
   const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
   // Author photos need room; plain nodes sit on narrow lanes so lines stay easy to follow.
-  const laneWidth = avatars ? 28 : 16, laneStart = avatars ? 18 : 10, nodeRadius = avatars ? 4 : 3.5;
+  const laneWidth = avatars ? 34 : 20, laneStart = avatars ? 20 : 12, nodeRadius = avatars ? 4 : 3.5;
   const x = (lane: number) => laneStart + lane * laneWidth;
   const [hoverStrand, setHoverStrand] = useState<number | null>(null);
   // Graph aids someone may not want; each one can be switched off from the header menu or Settings › Graph.

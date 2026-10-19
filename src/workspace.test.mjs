@@ -807,7 +807,7 @@ test('long histories render only the rows near the viewport plus spacer rows', a
   const html = renderToStaticMarkup(createElement(CommitGraph, { history: { commits, refs: [], wip: null, hasMore: false }, selected: null, onSelect() {} }));
   assert.equal((html.match(/data-node="/g) ?? []).length, 80);
   assert.match(html, /class="graph-cell" rowSpan="80"/i);
-  assert.match(html, /class="graph-spacer" aria-hidden="true"><td colSpan="\d+" style="height:12600px"/i);
+  assert.match(html, /class="graph-spacer" aria-hidden="true"><td colSpan="\d+" style="height:15120px"/i);
   assert.equal((html.match(/<circle /g) ?? []).length, 80);
   assert.match(html, /Commit 79</); assert.doesNotMatch(html, /Commit 80</);
 });
@@ -956,7 +956,7 @@ test('working directory does not paint a permanent graph selection, while select
   assert.match(render(null, true), /<rect[^>]*y="0"[^>]*fill="var\(--selected\)"/);
   assert.match(render('head', true), /wip-select"[^>]*aria-pressed="false"/);
   assert.doesNotMatch(render(null), /<rect[^>]*fill="var\(--selected\)"/);
-  assert.match(render('head'), /<rect[^>]*y="30"[^>]*fill="var\(--selected\)"/);
+  assert.match(render('head'), /<rect[^>]*y="36"[^>]*fill="var\(--selected\)"/);
   assert.match(render(null), /graph-head-ring/);
 });
 
