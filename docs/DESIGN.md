@@ -137,7 +137,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - The backend must refuse the destructive path without the explicit confirmation flag.
 
 ### Text selection
-- The app is not selectable by default (`body { user-select: none }`), so Cmd/Ctrl+A or a stray drag never highlights the UI. Selection is re-enabled only for inputs, textareas, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable) and the terminal; ask Angelo before opening it up elsewhere.
+- Text people read is selectable; controls are not. `body { user-select: none }` keeps buttons, tabs, menus, list options and graph rows from highlighting on Cmd/Ctrl+A or a stray drag. Selection is re-enabled (`App.css`) for inputs, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable), the terminal, and every message: alerts, statuses, toasts, errors, notes, hints and dialog text. New messages get it by using `role="alert"`/`role="status"` or those classes (Angelo: texts should generally be selectable).
 
 ### Feedback
 - Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
