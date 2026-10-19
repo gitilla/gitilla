@@ -1,0 +1,153 @@
+// Test mode: `npm run sandbox` opens Gitilla on a throwaway repository and deletes it on exit.
+// The repository lives in a temporary folder with a local bare "origin": fetch, pull and push work offline,
+// and before every fetch or pull a fake colleague publishes a new commit, so there is always something to pull.
+// Settings changed in this mode stay in memory (src/sandbox.ts). `--senza-app` only builds the repository.
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), "gitilla-sandbox-")));
+const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), origin = join(root, "origin.git"), colleague = join(root, "collega");
+// An empty global config: the user's signing, hooks and templates must not affect the fake history.
+const config = join(root, ".gitconfig");
+writeFileSync(config, "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n");
+
+const giulia = ["Giulia Rossi", "giulia@example.invalid"], marco = ["Marco Bianchi", "marco@example.invalid"];
+const sara = ["Sara Conti", "sara@example.invalid"], luca = ["Luca Ferri", "luca@example.invalid"];
+const you = ["Tu (prova)", "prova@example.invalid"];
+const now = Math.floor(Date.now() / 1000);
+
+function git(cwd, args, author = you, hours = 0) {
+  const date = `@${now - hours * 3600} +0200`;
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: author[0], GIT_AUTHOR_EMAIL: author[1], GIT_COMMITTER_NAME: author[0], GIT_COMMITTER_EMAIL: author[1], GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }).trim();
+}
+function write(cwd, files) {
+  for (const [file, text] of Object.entries(files)) { mkdirSync(dirname(join(cwd, file)), { recursive: true }); writeFileSync(join(cwd, file), text); }
+}
+function commit(cwd, author, hours, message, files) {
+  write(cwd, files);
+  git(cwd, ["add", "--all"], author, hours);
+  git(cwd, ["commit", "--quiet", "-m", message], author, hours);
+}
+
+const readme = (title = "Ricettario", intro = "Raccolta") => `# ${title}\n\n${intro} di ricette di famiglia.\n\n## Avvio\n\nApri index.html nel browser.\nServe un browser recente.\n`;
+const recipes = (names) => `export const ricette = [\n${names.map((name) => `  ${name},\n`).join("")}];\n`;
+
+function build() {
+  git(root, ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
+  git(root, ["init", "--quiet", "--initial-branch=main", repository]);
+  for (const [key, value] of [["user.name", you[0]], ["user.email", you[1]], ["commit.gpgsign", "false"], ["tag.gpgsign", "false"]]) git(repository, ["config", key, value]);
+  git(repository, ["remote", "add", "origin", origin]);
+  const r = repository;
+
+  // main with two tags and a merged feature branch.
+  commit(r, giulia, 500, "Primo commit: struttura del progetto", { "README.md": readme().replace("\nServe un browser recente.", ""), "index.html": "<!doctype html>\n<title>Ricettario</title>\n<script type=\"module\" src=\"src/app.js\"></script>\n", "src/app.js": "import { ricette } from \"./ricette.js\";\n\nconsole.log(\"Ricettario\");\n" });
+  commit(r, marco, 480, "Aggiungi elenco ricette", { "src/ricette.js": recipes(["\"Carbonara\"", "\"Risotto\"", "\"Lasagne\""]) });
+  commit(r, giulia, 460, "Stile di base", { "styles.css": "body {\n  font-family: system-ui;\n  margin: 2rem;\n}\n" });
+  git(r, ["tag", "-a", "v0.1.0", "-m", "Prima versione"], giulia, 455);
+  git(r, ["switch", "--quiet", "-c", "feature/login"]);
+  commit(r, sara, 440, "Form di accesso", { "src/login.js": "export function login(utente, password) {\n  return utente && password;\n}\n" });
+  commit(r, sara, 420, "Validazione della password", { "src/login.js": "export function login(utente, password) {\n  return Boolean(utente) && password.length >= 8;\n}\n" });
+  git(r, ["switch", "--quiet", "main"]);
+  commit(r, marco, 430, "Ordina le ricette per nome", { "src/ricette.js": recipes(["\"Carbonara\"", "\"Lasagne\"", "\"Risotto\""]) });
+  git(r, ["merge", "--quiet", "--no-ff", "-m", "Merge branch 'feature/login'", "feature/login"], giulia, 400);
+  commit(r, luca, 380, "Istruzioni nel README", { "README.md": readme() });
+  git(r, ["tag", "-a", "v0.2.0", "-m", "Accesso utenti"], luca, 375);
+
+  // A feature branch diverging from main.
+  git(r, ["switch", "--quiet", "-c", "feature/ricerca"]);
+  commit(r, marco, 360, "Barra di ricerca", { "src/ricerca.js": "export function cerca(ricette, testo) {\n  return ricette.filter((r) => r.includes(testo));\n}\n" });
+  commit(r, marco, 300, "Ricerca senza maiuscole", { "src/ricerca.js": "export function cerca(ricette, testo) {\n  const t = testo.toLowerCase();\n  return ricette.filter((r) => r.toLowerCase().includes(t));\n}\n" });
+  git(r, ["switch", "--quiet", "main"]);
+  commit(r, giulia, 340, "Pagina dettaglio ricetta", { "src/dettaglio.js": "export function dettaglio(nome) {\n  return `<h2>${nome}</h2>`;\n}\n" });
+  // Pushed, then deleted locally: it only exists on origin.
+  git(r, ["switch", "--quiet", "-c", "feature/vecchia-grafica"]);
+  commit(r, luca, 330, "Prototipo della nuova grafica", { "styles.css": "body {\n  font-family: Georgia, serif;\n  margin: 3rem;\n}\n" });
+  git(r, ["switch", "--quiet", "main"]);
+  commit(r, sara, 320, "Testi in inglese", { "src/i18n.js": "export const en = { titolo: \"Recipe book\" };\n" });
+
+  // Both branches change the README title: merging conflitto/titolo into main conflicts.
+  git(r, ["switch", "--quiet", "-c", "conflitto/titolo"]);
+  commit(r, sara, 260, "Titolo più descrittivo", { "README.md": readme("Ricettario di casa") });
+  commit(r, sara, 255, "Aggiungi il tiramisù", { "src/ricette.js": recipes(["\"Carbonara\"", "\"Lasagne\"", "\"Risotto\"", "\"Tiramisù\""]) });
+  git(r, ["switch", "--quiet", "main"]);
+  commit(r, luca, 250, "Titolo con il nome del progetto", { "README.md": readme("Ricettario di famiglia") });
+
+  git(r, ["push", "--quiet", "--follow-tags", "-u", "origin", "main", "feature/login", "feature/ricerca", "feature/vecchia-grafica", "conflitto/titolo"]);
+  git(r, ["branch", "--quiet", "-D", "feature/vecchia-grafica"]);
+
+  // Local commits not pushed yet, on main and feature/ricerca.
+  commit(r, you, 30, "Tempo di preparazione delle ricette", { "src/ricette.js": recipes(["{ nome: \"Carbonara\", minuti: 20 }", "{ nome: \"Lasagne\", minuti: 90 }", "{ nome: \"Risotto\", minuti: 35 }"]) });
+  git(r, ["switch", "--quiet", "feature/ricerca"]);
+  commit(r, marco, 50, "Evidenzia i risultati", { "styles.css": "body {\n  font-family: system-ui;\n  margin: 2rem;\n}\n\nmark {\n  background: gold;\n}\n" });
+  // One commit ahead of main: merging it into main is a fast-forward.
+  git(r, ["switch", "--quiet", "-c", "fix/refuso", "main"]);
+  commit(r, giulia, 20, "Correggi refuso nel README", { "README.md": readme("Ricettario di famiglia", "Una raccolta") });
+  git(r, ["switch", "--quiet", "main"]);
+
+  // The colleague's clone: two commits already on origin that a fetch will bring in.
+  git(root, ["clone", "--quiet", origin, colleague]);
+  commit(colleague, marco, 12, "Ricetta del tiramisù", { "ricette/tiramisu.md": "# Tiramisù\n\n- mascarpone\n- savoiardi\n- caffè\n" });
+  commit(colleague, giulia, 6, "Indice delle ricette", { "ricette/README.md": "Le ricette complete sono in questa cartella.\n" });
+  git(colleague, ["push", "--quiet", "origin", "main"]);
+
+  // A second working tree, opened as its own tab, stopped in the middle of a conflicted merge:
+  // the main one has local changes, which block merges.
+  git(r, ["worktree", "add", "--quiet", "-b", "prova/conflitto", conflicted, "main"]);
+  try { git(conflicted, ["merge", "--no-edit", "conflitto/titolo"]); throw new Error("Il merge di prova non ha prodotto conflitti."); }
+  catch (error) { if (!git(conflicted, ["diff", "--name-only", "--diff-filter=U"])) throw error; }
+
+  // A stash, then staged, unstaged and untracked changes.
+  write(r, { "styles.css": "body {\n  font-family: system-ui;\n  margin: 2rem;\n  background: #111;\n  color: #eee;\n}\n" });
+  git(r, ["stash", "push", "--quiet", "-m", "Prova tema scuro"]);
+  write(r, { "src/preferiti.js": "export const preferiti = new Set();\n" });
+  git(r, ["add", "src/preferiti.js"]);
+  write(r, {
+    "src/app.js": "import { ricette } from \"./ricette.js\";\n\nconsole.log(\"Ricettario\", ricette.length);\n\n// TODO: mostra le ricette nella pagina\n",
+    "src/ricette.js": recipes(["{ nome: \"Carbonara\", minuti: 20 }", "{ nome: \"Gnocchi\", minuti: 60 }", "{ nome: \"Lasagne\", minuti: 90 }", "{ nome: \"Risotto\", minuti: 35 }"]) + "\nexport const totale = ricette.length;\n",
+    "appunti.txt": "Idee: ricette vegetariane, tempi di cottura.\n",
+  });
+
+  // Every fetch or pull from origin first runs this: the colleague pushes a new commit on main and on
+  // the branch checked out in ricettario. Its output must stay off stdout, which carries the Git protocol.
+  const hook = join(root, "nuovo-commit.sh");
+  writeFileSync(hook, `#!/bin/sh
+export GIT_CONFIG_GLOBAL='${config}' GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME='${marco[0]}' GIT_AUTHOR_EMAIL='${marco[1]}' GIT_COMMITTER_NAME='${marco[0]}' GIT_COMMITTER_EMAIL='${marco[1]}'
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+cd '${colleague}' || exit 1
+current=$(git -C '${repository}' symbolic-ref --quiet --short HEAD)
+for branch in $(printf '%s\\n' main $current | sort -u); do
+  git ls-remote --exit-code --heads origin "$branch" || continue
+  git fetch --quiet origin "$branch" && git switch --quiet --force -C "$branch" FETCH_HEAD || continue
+  count=$(git rev-list --count HEAD)
+  printf 'Novità numero %s dal collega.\\n' "$count" > "novita-$count.md"
+  git add --all && git commit --quiet -m "Novità $count su $branch" && git push --quiet origin "$branch"
+done >/dev/null 2>&1
+exec git upload-pack "$@"
+`);
+  chmodSync(hook, 0o755);
+  git(r, ["config", "remote.origin.uploadpack", hook]);
+}
+
+let cleaned = false;
+function clean() {
+  if (cleaned) return;
+  cleaned = true;
+  // Only the folder created above is deleted.
+  rmSync(root, { recursive: true, force: true });
+  console.log("Repository di prova eliminata.");
+}
+
+try { build(); } catch (error) { clean(); throw error; }
+console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}`);
+if (process.argv.includes("--senza-app")) {
+  console.log("Premi Ctrl+C per eliminarla.");
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { clean(); process.exit(0); });
+  setInterval(() => {}, 1 << 30);
+} else {
+  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([repository, conflicted]) } });
+  // Ctrl+C reaches the app too: clean up once it has exited.
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => app.kill(signal));
+  app.on("exit", (code) => { clean(); process.exit(code ?? 0); });
+}

@@ -137,7 +137,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - The backend must refuse the destructive path without the explicit confirmation flag.
 
 ### Text selection
-- The app is not selectable by default (`body { user-select: none }`), so Cmd/Ctrl+A or a stray drag never highlights the UI. Selection is re-enabled only for inputs, textareas, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable) and the terminal; ask Angelo before opening it up elsewhere.
+- Text people read is selectable; controls are not. `body { user-select: none }` keeps buttons, tabs, menus, list options and graph rows from highlighting on Cmd/Ctrl+A or a stray drag. Selection is re-enabled (`App.css`) for inputs, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable), the terminal, and every message: alerts, statuses, toasts, errors, notes, hints and dialog text. New messages get it by using `role="alert"`/`role="status"` or those classes (Angelo: texts should generally be selectable).
 
 ### Feedback
 - Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
@@ -165,7 +165,14 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Don't commit unless asked. Commits never include `Co-Authored-By` or Claude/session attribution lines.
 - If you add a pattern not covered here, add it to this file in the same change.
 
-## 13. Repository tools and activity
+## 13. Test mode
+
+- `npm run sandbox` (`scripts/sandbox.mjs`) builds a throwaway repository in a temporary folder, with a local bare `origin` and a colleague clone, then starts `tauri dev` on it and deletes the folder when the app exits. `--senza-app` only builds it.
+- Before every fetch or pull, `remote.origin.uploadpack` runs a hook that pushes a new colleague commit on `main` and on the checked-out branch, so a pull always brings something.
+- A second tab, `ricettario-conflitto`, is a linked worktree stopped in a conflicted merge (README and `src/ricette.js`), to try the conflict editor; the main tab has local changes, which block merges.
+- The app side is `src/sandbox.ts`, loaded only when `VITE_GITILLA_SANDBOX` is set: settings stay in memory and only the fake repository opens. Keep test-mode logic there, not in components.
+
+## 14. Repository tools and activity
 
 - Terminal and Activity Log share the bottom tools panel, with the existing horizontal resize handle and height saved per repository. Opening the Activity Log does not start a shell. Hiding either view preserves terminal sessions. Nothing opens automatically on startup.
 - Terminal colors and ANSI palette follow the selected theme, and the terminal font follows `--mono`. New/select/terminate/terminate-all/expand actions are available in the command palette. New unavailable actions include `disabledReason`, so they remain visible with an explanation.

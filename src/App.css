@@ -5,8 +5,10 @@
 html, body, #root { height: 100%; }
 html { overflow: hidden; overscroll-behavior: none; }
 body { margin: 0; min-width: 320px; overflow: hidden; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
-/* Like a native app, text is selectable only where copying it makes sense (Angelo: select-all elsewhere just gets in the way). */
-input, textarea, [contenteditable], .commit-details-panel, .diff-scroll, .markdown-preview, .xterm { user-select: text; -webkit-user-select: text; }
+/* Controls are not selectable, so select-all and stray drags don't highlight the UI; text people read (messages, errors, dialogs, details) is. */
+input, textarea, [contenteditable], .commit-details-panel, .diff-scroll, .markdown-preview, .xterm,
+[role="alert"], [role="status"], .toast, dialog p, dialog li, .dialog-note, .error, .notice, .hint, .intro, code { user-select: text; -webkit-user-select: text; }
+button, [role="menuitem"], [role="option"], [role="tab"] { user-select: none; -webkit-user-select: none; }
 #root { display: flex; flex-direction: column; min-height: 0; }
 .app-shell { height: 100dvh; min-height: 0; min-width: 0; display: grid; grid-template-rows: 40px minmax(0, 1fr); overflow: hidden; }
 #root > .app-shell { flex: 1; height: auto; }
