@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
-import { Icon } from "./WorkspaceControls";
 import { useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
 import { nextItemIndex } from "./keyboard";
@@ -35,15 +34,14 @@ export function FileBlameView({ repositoryPath, filePath, commitId, onCommit }: 
   return error ? <div className="error diff-error" role="alert"><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("Riprova")}</button></div> : blame ? <BlameContent blame={blame} onCommit={onCommit} /> : <p className="diff-message" role="status">{t("Lettura blame…")}</p>;
 }
 
-export default function FileHistoryPanel({ repositoryPath, filePath, commitId, onClose, onCommit, renderRevision, onToggleMaximize, maximized }: { repositoryPath: string; filePath: string; commitId?: string; onClose: () => void; onCommit?: (id: string) => void; renderRevision: (revision: FileRevision) => ReactNode; onToggleMaximize: () => void; maximized: boolean }) {
+// Body of the History tab: DiffPanel keeps its tabs and file header above it, like Code and Preview.
+export default function FileHistoryPanel({ repositoryPath, filePath, commitId, onClose, onCommit, renderRevision }: { repositoryPath: string; filePath: string; commitId?: string; onClose: () => void; onCommit?: (id: string) => void; renderRevision: (revision: FileRevision) => ReactNode }) {
   const { t, message, locale } = useI18n();
   const [history, setHistory] = useState<FileHistory | null>(null);
   const [selected, setSelected] = useState(0);
   const [listSize, setListSize] = useLayoutValue("fileHistorySize");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => { const frame = requestAnimationFrame(() => close.current?.focus()); return () => cancelAnimationFrame(frame); }, []);
   useEffect(() => {
     let active = true;
     setHistory(null); setError(""); setSelected(0);
@@ -52,7 +50,6 @@ export default function FileHistoryPanel({ repositoryPath, filePath, commitId, o
   }, [repositoryPath, filePath, commitId, retry]);
   const revision = history?.revisions[selected];
   return <section className="file-history-panel" aria-label={t("Cronologia file")} aria-busy={!history && !error} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } else if (!event.metaKey && !event.ctrlKey && !event.altKey && ["ArrowUp", "ArrowDown", "j", "k"].includes(event.key)) event.stopPropagation(); }}>
-    <header className="file-history-heading"><Icon name="file" size={14} /><strong title={filePath}>{t("Cronologia file")} · {filePath}</strong><button className="icon-button" aria-label={maximized ? t("Restore diff") : t("Maximize diff")} title={maximized ? t("Restore diff") : t("Maximize diff")} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} size={14} /></button><button ref={close} className="icon-button" aria-label={t("Chiudi cronologia")} title={t("Chiudi cronologia")} onClick={onClose}><Icon name="x" size={14} /></button></header>
     <p className="file-history-context">{history?.anchor ? t("Cronologia fino a {commit}", { commit: history.anchor }) : t("Cronologia delle revisioni salvate nei commit.")}{!commitId && <> · {t("Le modifiche locali non sono incluse.")}</>}</p>
     {error ? <div className="error diff-error" role="alert"><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("Riprova")}</button></div> : !history ? <p className="diff-message" role="status">{t("Lettura cronologia file…")}</p> : !revision ? <p className="diff-message" role="status">{t("Nessuna cronologia: il file non è ancora presente nei commit di questo riferimento.")}</p> : <div className="file-history-body">
       <nav style={{ width: `${listSize}%` }} className="file-history-revisions" aria-label={t("Revisioni del file")} onKeyDown={(event) => {
