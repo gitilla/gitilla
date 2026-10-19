@@ -69,7 +69,7 @@ function App() {
   const [restoring, setRestoring] = useState(desktop && preferences.session.paths.length > 0);
   const [restoreFailures, setRestoreFailures] = useState<{ path: string; error: string }[]>([]);
   const [showOpen, setShowOpen] = useState(true);
-  const [cloning, setCloning] = useState(false);
+  const [openMode, setOpenMode] = useState<"open" | "clone" | "init">("open");
   const [path, setPath] = useState(preferences.lastPath);
   const [openingBusy, setOpeningBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -190,10 +190,10 @@ function App() {
     let stop: (() => void) | undefined, active = true;
     void getCurrentWebview().onDragDropEvent(({ payload }) => {
       setDropping(payload.type === "over" || payload.type === "enter");
-      if (payload.type === "drop" && payload.paths[0]) { setCloning(false); void openDropped.current(false, payload.paths[0]); }
+      if (!busy && payload.type === "drop" && payload.paths[0]) { setOpenMode("open"); void openDropped.current(false, payload.paths[0]); }
     }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch(() => {});
     return () => { active = false; stop?.(); setDropping(false); };
-  }, [desktop, showOpen]);
+  }, [desktop, showOpen, busy]);
 
   const paletteCommands: Command[] = [
     ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
@@ -215,9 +215,9 @@ function App() {
       <main className={repository ? "has-repository" : undefined}>
         {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
         {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
-          <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={!cloning} onClick={() => setCloning(false)}>{t("Apri")}</button><button disabled={busy} aria-pressed={cloning} onClick={() => setCloning(true)}>{t("Clona da URL")}</button></div>
-          <h1 id="open-title">{t(cloning ? "Clona da URL" : "Apri un repository locale")}</h1>
-          {restoring ? <p className="intro" role="status">{t("Ripristino dei repository aperti…")}</p> : cloning ? <CloneForm desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
+          <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={openMode === "open"} onClick={() => setOpenMode("open")}>{t("Apri")}</button><button disabled={busy} aria-pressed={openMode === "clone"} onClick={() => setOpenMode("clone")}>{t("Clona da URL")}</button><button disabled={busy} aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}>{t("Inizializza")}</button></div>
+          <h1 id="open-title">{t(openMode === "init" ? "Inizializza un repository locale" : openMode === "clone" ? "Clona da URL" : "Apri un repository locale")}</h1>
+          {restoring ? <p className="intro" role="status">{t("Ripristino dei repository aperti…")}</p> : openMode !== "open" ? <CloneForm key={openMode} mode={openMode} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
           {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("Repository recenti")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong>{(entry.branch || entry.openedAt) && <small className="recent-repository-meta">{entry.branch && <em>{entry.branch}</em>}{entry.branch && entry.openedAt ? " · " : ""}{entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""}</small>}<small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("Rimuovi {name} dai recenti", { name: entry.name })} title={t("Rimuovi {name} dai recenti", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
           <p className="intro">{t("Scegli una cartella Git già presente sul tuo computer per iniziare.")}</p>
           <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>

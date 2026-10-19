@@ -1051,5 +1051,14 @@
   "Ignora differenze di spazi e tabulazioni nel confronto": "Ignora differenze di spazi e tabulazioni nel confronto",
   "Spazi e tabulazioni ignorati nel confronto.": "Spazi e tabulazioni ignorati nel confronto.",
   "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.": "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.",
-  "Nessuna differenza testuale con il filtro whitespace attivo.": "Nessuna differenza testuale con il filtro whitespace attivo."
+  "Nessuna differenza testuale con il filtro whitespace attivo.": "Nessuna differenza testuale con il filtro whitespace attivo.",
+  "Inizializza": "Inizializza",
+  "Inizializza un repository locale": "Inizializza un repository locale",
+  "Nome del nuovo progetto": "Nome del nuovo progetto",
+  "Branch iniziale": "Branch iniziale",
+  "Crea una nuova cartella con un repository vuoto e lo apre. Nessun commit o file iniziale.": "Crea una nuova cartella con un repository vuoto e lo apre. Nessun commit o file iniziale.",
+  "Scegli dove creare il nuovo progetto.": "Scegli dove creare il nuovo progetto.",
+  "Inizializzazione in corso…": "Inizializzazione in corso…",
+  "Crea repository": "Crea repository",
+  "Inizializzazione non riuscita. La cartella di destinazione può contenere dati parziali.\n{error}": "Inizializzazione non riuscita. La cartella di destinazione può contenere dati parziali.\n{error}"
 }

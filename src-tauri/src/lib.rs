@@ -10,6 +10,7 @@ mod file_view;
 mod git_identity;
 mod history;
 mod hunks;
+mod init;
 mod pull;
 mod push;
 mod repository;
@@ -198,6 +199,19 @@ async fn repository_branch(
     })
     .await
     .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn init_repository(
+    parent: String,
+    name: String,
+    branch: String,
+) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        init::init_repository(std::path::Path::new(&parent), &name, &branch)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -652,6 +666,7 @@ pub fn run() {
             repository_conflict,
             repository_resolve_conflict,
             clone_repository,
+            init_repository,
             select_clone_directory,
             repository_history,
             repository_search_commits,

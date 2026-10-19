@@ -26,6 +26,33 @@ test('clone destination name handles HTTPS, SSH, local paths and suffixes', asyn
   assert.equal(cloneName(''), '');
 });
 
+test('initialization reuses the destination form with a branch and no remote URL in both languages', async () => {
+  const { default: CloneForm } = await server.ssrLoadModule('/src/CloneForm.tsx');
+  const { default: App } = await server.ssrLoadModule('/src/App.tsx');
+  const { I18nProvider, localizeMessage } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const language of ['it', 'en']) {
+    const props = { desktop: true, busy: false, onBusyChange() {}, onOpen() {} };
+    const render = (extra) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CloneForm, { ...props, ...extra })));
+    const init = render({ mode: 'init' });
+    assert.match(init, /id="clone-parent"/);
+    assert.match(init, /id="clone-name"/);
+    assert.match(init, /id="init-branch"[^>]*value="main"/);
+    assert.doesNotMatch(init, /id="clone-url"/);
+    assert.match(init, language === 'it' ? /Crea repository/ : /Create repository/);
+    assert.match(init, language === 'it' ? /Nessun commit o file iniziale/ : /No initial commit or files/);
+    assert.match(render({ mode: 'init', busy: true }), /aria-busy="true"[^]*<fieldset disabled=""/);
+    assert.match(render({ mode: 'init', desktop: false }), /<fieldset disabled=""/);
+    const clone = render({ mode: 'clone' });
+    assert.match(clone, /id="clone-url"/);
+    assert.doesNotMatch(clone, /id="init-branch"/);
+    const app = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(App)));
+    assert.match(app, language === 'it' ? />Inizializza<\/button>/ : />Initialize<\/button>/);
+    const error = localizeMessage(language, 'Inizializzazione non riuscita. La cartella di destinazione può contenere dati parziali.\nGit diagnostic');
+    assert.match(error, language === 'it' ? /^Inizializzazione non riuscita/ : /^Initialization failed/);
+    assert.ok(error.endsWith('Git diagnostic'));
+  }
+});
+
 // Load the actual TSX components with the project's existing Vite transformer.
 test('unavailable actions expose a disabled button and a focusable WIP trigger', async () => {
   const { WipButton } = await server.ssrLoadModule('/src/WorkspaceControls.tsx');
