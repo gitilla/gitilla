@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
+import ConfirmDialog from "./ConfirmDialog";
 import { branchColorIndex } from "./graph";
 import { highlightedLines, languageForPath } from "./syntax";
 import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
@@ -84,11 +85,11 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
           {sides.map((side) => {
             const lines = part[side], chosen = selected?.[side] ?? [];
             return <div key={side} className="merge-hunk-half">
-              {side === "theirs" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("Conflitto {number}", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("Risolto") : t("Da risolvere")}</span></span>}
+              {side === "ours" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("Conflitto {number}", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("Risolto") : t("Da risolvere")}</span></span>}
               <label className="merge-block-pick">
                 <PickBox checked={lines.length > 0 && chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled || lines.length === 0} label={t("Prendi il blocco {block} da {side}", { block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? lines.map((_, i) => i) : [])} />
                 <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
-                <span>{lines.length === 1 ? t("1 riga") : lines.length ? t("{count} righe", { count: lines.length }) : t("Nessuna riga in questa versione")}</span>
+                <span className="merge-block-label">{lines.length ? <><strong>{t("Prendi blocco {side}", { side: letter(side) })}</strong><span>{lines.length === 1 ? t("1 riga") : t("{count} righe", { count: lines.length })}</span></> : t("Nessuna riga in questa versione")}</span>
               </label>
               {side === "theirs" && <span className="merge-hunk-actions">
                 {both && <button type="button" className="merge-ghost" disabled={disabled} title={t("Inverti l’ordine delle righe di A e B nel risultato")} onClick={() => onChange({ ...choices, [index]: { ...selected!, theirsFirst: !selected!.theirsFirst } })}>{selected!.theirsFirst ? t("Prima B, poi A") : t("Prima A, poi B")}</button>}
@@ -137,7 +138,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
   repositoryPath: string; filePath: string; operation: { current: boolean }; onBusyChange: (value: boolean) => void; onClose: () => void; onResolved: () => void;
 }) {
   const { t, message } = useI18n();
-  const navigating = useRef(0), dialog = useRef<HTMLDialogElement>(null), panes = useRef<HTMLDivElement>(null), editor = useRef<HTMLTextAreaElement>(null), search = useRef<HTMLInputElement>(null);
+  const navigating = useRef(0), panes = useRef<HTMLDivElement>(null), editor = useRef<HTMLTextAreaElement>(null), search = useRef<HTMLInputElement>(null);
   const [snapshot, setSnapshot] = useState<ConflictFile | null>(null);
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<"ours" | "theirs" | "result">("result");
@@ -151,10 +152,9 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
   const [ruler, setRuler] = useState<number[]>([]);
   const [dirty, setDirty] = useState(false), [closing, setClosing] = useState<"close" | "reload" | null>(null), [reload, setReload] = useState(0);
   useEffect(() => {
-    const element = dialog.current!, previous = document.activeElement as HTMLElement | null;
-    // Reserve app mutations while the modal owns an unsaved result; external Git is checked on save.
-    operation.current = true; onBusyChange(true); element.showModal();
-    return () => { element.close(); operation.current = false; onBusyChange(false); previous?.focus(); };
+    // Reserve app mutations while the editor owns an unsaved result; external Git is checked on save.
+    operation.current = true; onBusyChange(true);
+    return () => { operation.current = false; onBusyChange(false); };
   }, []);
   useEffect(() => {
     let active = true; setLoading(true); setSnapshot(null); setError("");
@@ -220,8 +220,9 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     const passed = [...element.querySelectorAll<HTMLElement>("[data-conflict]")].filter((bar) => bar.offsetTop <= element.scrollTop + 48).length;
     setCurrent(Math.max(1, passed));
   }
-  function keys(event: KeyboardEvent<HTMLDialogElement>) {
+  function keys(event: KeyboardEvent<HTMLElement>) {
     event.stopPropagation();
+    if (event.key === "Escape" && !closing) { event.preventDefault(); if (event.target === search.current && query) setQuery(""); else close(); return; }
     const command = event.metaKey || event.ctrlKey, field = (event.target as HTMLElement).matches("textarea, input[type=search]");
     if (command && event.key.toLowerCase() === "f") { event.preventDefault(); search.current?.focus(); search.current?.select(); }
     else if (command && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
@@ -237,7 +238,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     finally { setPending(false); }
   }
   const status = !snapshot ? null : deleted ? t("Il file verrà eliminato e la cancellazione sarà aggiunta allo stage.") : unresolved ? (open && !manual && choice === "result" ? t("Da risolvere: {count}", { count: open }) : t("Rimuovi i marcatori di conflitto dal risultato.")) : t("Pronto: il salvataggio aggiunge il file allo stage senza creare un commit.");
-  return <dialog ref={dialog} className="conflict-dialog" aria-labelledby="conflict-title" onCancel={(event) => { event.preventDefault(); if (document.activeElement === search.current && query) { setQuery(""); return; } close(); }} onKeyDown={keys}>
+  return <section className="merge-view" aria-labelledby="conflict-title" onKeyDown={keys}>
     <header className="merge-header">
       <span className="dialog-glyph"><Icon name="git-merge" size={14} /></span>
       <div className="merge-heading"><h2 id="conflict-title">{t("Risolvi conflitto")}</h2><code>{filePath}</code></div>
@@ -250,9 +251,11 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("Cerca nel file")} aria-label={t("Cerca nel file")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
         <button type="button" className="icon-button" aria-label={t("Annulla scelta")} title={`${t("Annulla scelta")} (⌘Z)`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
         <button type="button" className="icon-button merge-redo" aria-label={t("Ripeti scelta")} title={`${t("Ripeti scelta")} (⇧⌘Z)`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" size={14} /></button>
       </div>
     </header>
-    {closing ? <div className="conflict-close"><p>{t(closing === "close" ? "Scartare le scelte non salvate e chiudere l’editor?" : "Scartare le scelte non salvate e ricaricare le versioni?")}</p><button onClick={() => setClosing(null)}>{t("Continua a risolvere")}</button><button onClick={() => { if (closing === "close") onClose(); else { setClosing(null); setReload((n) => n + 1); } }}>{t(closing === "close" ? "Scarta e chiudi" : "Scarta e ricarica")}</button></div> : <>
+    {closing && <ConfirmDialog title={t(closing === "close" ? "Chiudere senza salvare?" : "Ricaricare le versioni?")} description={t(closing === "close" ? "Le righe scelte e le modifiche al risultato andranno perse. Il file resta in conflitto." : "Le righe scelte e le modifiche al risultato andranno perse e le due versioni verranno rilette dal repository.")} confirm={t(closing === "close" ? "Scarta e chiudi" : "Scarta e ricarica")} busy={false} onClose={() => setClosing(null)} onConfirm={() => { if (closing === "close") onClose(); else { setClosing(null); setReload((n) => n + 1); } }} />}
+    <>
       {error && <div className="error" role="alert">{message(error)}</div>}
       {loading ? <p className="merge-loading" role="status">{t("Caricamento delle versioni in conflitto…")}</p> : snapshot && <>
         <div className="merge-body">
@@ -281,6 +284,6 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         <button disabled={pending} onClick={close}>{t("Annulla")}</button>
         <button className="primary" disabled={!snapshot || loading || pending || unresolved} onClick={() => void save()}>{pending ? t("Salvataggio…") : t("Salva e segna risolto")}</button>
       </footer>
-    </>}
-  </dialog>;
+    </>
+  </section>;
 }
