@@ -137,7 +137,9 @@ Reference: `BranchDialog.tsx` (Checkout / Create / Rename / Tag / Reset).
 ### Command palette (⌘P / Ctrl+P)
 - Every user-facing action should also be a palette command, registered in `RepositoryWorkspace.tsx` with `id`, `label`, `group`, `icon`, optional `shortcut`, `disabled`, `danger`.
 - Fuzzy matching with highlighted letters (`src/fuzzy.ts`); results ordered by usage count (`gitilla.commandUsage`), then base order.
-- `@` searches branches, `#` searches commits. The current repo / branch context is shown next to the input.
+- `@` searches branches, `#` searches commits.
+- **The palette is the only search box.** There is no second magnifier elsewhere. `#` also searches the whole history through git (`repository_search_commits`), not only the loaded commits. ⌘↵ or "Filtra il grafo…" hands the query to the graph filter, a closable strip above the graph that dims non-matching rows and steps through hits (↵ / ⇧↵). ⌘F opens the palette on commits, or goes back to the strip while it is open.
+- Graph refresh and options sit at the right of the line above the column headings, not in a toolbar row of their own. The current repo / branch context is shown next to the input.
 - Groups with icons, shortcut shown on the right, list height grows with results up to the window.
 
 Branch labels in the graph switch branches on double-click; Enter/Space provide the keyboard equivalent. Single-click selection and merge dragging keep their existing behavior. Checkout uses the shared backend protections and is disabled during Git operations; the current branch is a no-op.

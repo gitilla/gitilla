@@ -176,3 +176,22 @@
 .ref-overflow > p { margin: 0 0 2px; color: var(--muted); font-size: 11px; }
 .ref-overflow .ref-badge { max-width: 100%; }
 .ref-overflow .ref-tag, .ref-overflow .ref-stash { background: var(--hover); }
+
+/* One toolbar row: refresh and graph options sit on the line above the column headings. */
+.commit-graph-bar { display: flex; align-items: center; gap: 8px; min-height: 30px; padding-right: 8px; }
+.commit-graph-bar .commit-selection-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.graph-tools .icon-button, .graph-tools .graph-options > summary { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
+
+/* The graph filter: opened from the palette (⌘↵) or from ⌘F while it is on. */
+.commit-search { padding: 0; border-bottom: 1px solid var(--divider); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
+.commit-search-bar { gap: 6px; height: 34px; padding: 0 8px 0 12px; color: var(--muted); }
+.commit-search-bar > input { height: 24px; padding: 0 4px; border: 0; background: transparent; color: var(--text); font-size: 13px; outline: none; }
+.commit-search-count { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.commit-search-bar .icon-button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
+.commit-search-prev .icon { transform: rotate(180deg); }
+.commit-search-advanced { flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; }
+.commit-search-advanced[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--text); }
+.commit-search .search-filters { margin: 0 12px 10px; }
+.commit-search > .error { margin: 0 12px 8px; font-size: 12px; }
+.commit-table tr.graph-filtered-out td:not(.graph-cell) > * { opacity: .3; }

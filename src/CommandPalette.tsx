@@ -22,7 +22,8 @@ function highlight(text: string, marks: number[]) {
   return [...text].map((char, index) => marks.includes(index) ? <mark key={index}>{char}</mark> : <Fragment key={index}>{char}</Fragment>);
 }
 
-export default function CommandPalette({ active, commands, context }: { active: boolean; commands: Command[]; context?: PaletteContext }) {
+// searchCommits finds commits in the whole history, not only the loaded ones; onFilterCommits filters the graph instead of jumping to one commit.
+export default function CommandPalette({ active, commands, context, searchCommits, onFilterCommits }: { active: boolean; commands: Command[]; context?: PaletteContext; searchCommits?: (query: string) => Promise<Command[]>; onFilterCommits?: (query: string, advanced: boolean) => void }) {
   const { t } = useI18n();
   const titleId = useId();
   const listId = useId();
@@ -30,6 +31,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const [found, setFound] = useState<{ query: string; items: Command[] }>({ query: "", items: [] });
   const [usage, setUsage] = useState<Record<string, number>>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem("gitilla.commandUsage") ?? "{}");
@@ -50,19 +52,32 @@ export default function CommandPalette({ active, commands, context }: { active: 
 
   const mode = (modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
   const text = query.slice(mode.length).trim();
-  const available = commands;
+  const searchingHistory = !!searchCommits && (mode === "#" || (!mode && text.length >= 2)) && !!text;
+  useEffect(() => {
+    if (!searchingHistory || !searchCommits) return;
+    let current = true;
+    const timer = window.setTimeout(() => { searchCommits(text).then((items) => { if (current) setFound({ query: text, items }); }).catch(() => { if (current) setFound({ query: text, items: [] }); }); }, 200);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [searchingHistory, searchCommits, text]);
+  const loadedIds = new Set(commands.filter((command) => command.kind === "commit").map((command) => command.id));
+  const available = searchingHistory && found.query === text ? [...commands, ...found.items.filter((command) => !loadedIds.has(command.id))] : commands;
+  const filterCommands: Command[] = onFilterCommits && (mode === "#" || text) && mode !== ">" && mode !== "@" ? [
+    ...(text ? [{ id: "filter-graph", label: t("Filtra il grafo per “{query}”", { query: text }), icon: "list-filter", shortcut: [modifierKey, "↵"], run: () => onFilterCommits(text, false) }] : []),
+    { id: "filter-graph-advanced", label: t("Ricerca avanzata…"), detail: t("autore, data, file, codice"), icon: "list-filter", run: () => onFilterCommits(text, true) },
+  ] : [];
   const kindOf = (command: Command) => command.kind ?? "command";
   const scored = (kind: Command["kind"]) => available.filter((command) => kindOf(command) === kind).flatMap((command) => {
-    const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) ? { score: 1, marks: [] } : null);
+    // History results already matched in git (body, author, SHA), so they stay even without a fuzzy match on the subject.
+    const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) || found.items.includes(command) ? { score: 1, marks: [] } : null);
     return match ? [{ command, match }] : [];
   }).sort((a, b) => text ? b.match.score - a.match.score : 0);
   type Section = { title: string; items: { command: Command; match: FuzzyMatch }[] };
   const sections: Section[] = [];
   if (mode === "@") sections.push({ title: t("Branch e tag"), items: scored("branch") });
-  else if (mode === "#") sections.push({ title: t("Commit"), items: scored("commit").slice(0, 50) });
+  else if (mode === "#") sections.push({ title: text ? t("Commit · tutta la cronologia") : t("Commit"), items: [...scored("commit").slice(0, 50), ...filterCommands.map((command) => ({ command, match: { score: 0, marks: [] } }))] });
   else if (text) {
     sections.push({ title: t("Comandi"), items: scored("command") });
-    if (!mode) sections.push({ title: t("Branch e tag"), items: scored("branch").slice(0, 6) }, { title: t("Commit"), items: scored("commit").slice(0, 6) });
+    if (!mode) sections.push({ title: t("Branch e tag"), items: scored("branch").slice(0, 6) }, { title: t("Commit"), items: [...scored("commit").slice(0, 6), ...filterCommands.slice(0, 1).map((command) => ({ command, match: { score: 0, marks: [] } }))] });
   } else {
     // Without a query: most used commands first, then every command in its group.
     const recent = scored("command").filter(({ command }) => (usage[command.id] ?? 0) > 0).sort((a, b) => (usage[b.command.id] ?? 0) - (usage[a.command.id] ?? 0)).slice(0, 3);
@@ -92,6 +107,7 @@ export default function CommandPalette({ active, commands, context }: { active: 
       <Icon name="search" size={15} />
       <input ref={input} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("Palette dei comandi")} placeholder={t("Cerca un comando, un branch o un commit…")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((current) => nextItemIndex(current, matches.length, event.key === "ArrowUp")); }
+        else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && filterCommands[0]?.id === "filter-graph") { event.preventDefault(); run(filterCommands[0]); }
         else if (event.key === "Enter") { event.preventDefault(); run(matches[index]); }
         else if (event.key === "Backspace" && query.length === 1 && mode) { event.preventDefault(); setMode(""); }
       }} />
@@ -114,6 +130,6 @@ export default function CommandPalette({ active, commands, context }: { active: 
       </div>)}
     </div>
     {!matches.length && <p className="palette-empty">{text ? t("Nessun risultato per “{query}”", { query: text }) : t("Nessun comando trovato")}</p>}
-    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("scegli")}</span><span><kbd>↵</kbd>{t("esegui")}</span><span><kbd>@</kbd><kbd>#</kbd>{t("branch e commit")}</span><span className="palette-footer-end"><kbd>esc</kbd>{t("chiudi")}</span></footer>
+    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("scegli")}</span><span><kbd>↵</kbd>{t("esegui")}</span>{filterCommands[0]?.id === "filter-graph" ? <span><kbd>{modifierKey}</kbd><kbd>↵</kbd>{t("filtra il grafo")}</span> : <span><kbd>@</kbd><kbd>#</kbd>{t("branch e commit")}</span>}<span className="palette-footer-end"><kbd>esc</kbd>{t("chiudi")}</span></footer>
   </dialog>;
 }
