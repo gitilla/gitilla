@@ -29,6 +29,7 @@ import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import CopyButton from "./CopyButton";
 import useStashes from "./StashControls";
 import useCommitOperation from "./CommitOperationControls";
+import useUndo from "./UndoControls";
 import { showToast } from "./Toasts";
 import { branchDragHandlers } from "./branchDrag";
 import "./RepositoryWorkspace.css";
@@ -141,6 +142,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [deleteBranches, setDeleteBranches] = useState<BranchKey[] | null>(null);
   useEffect(() => { setPickedBranches((picked) => picked.filter((key) => history?.refs.some((ref) => `${ref.kind}:${ref.name}` === key))); }, [history]);
   const commitOperation = useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy: mutating, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
+  const undo = useUndo({ repositoryPath, refreshRevision, active, bare, operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh });
   const stash = useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
   async function checkoutReference(reference: GitRef) {
     if (operation.current || mutating || bare || commitOperation.disabled || reference.current) return;
@@ -265,6 +267,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const commands: Command[] = [
     { id: "graph", label: t("Commit graph"), group: go, icon: "git-fork", shortcut: [modifierKey, "1"], run: focusGraph },
     { id: "worktree", label: t("Working directory"), group: go, icon: "square-pen", shortcut: [modifierKey, "2"], run: showWorktree },
+    ...undo.commands.map((command) => ({ ...command, group: branchGroup })),
     { id: "fetch", label: t("Fetch All"), disabled: mutating, group: branchGroup, icon: "refresh-cw", run: () => void fetchRemotes(null) },
     { id: "pull", label: t("Pull"), disabled: mutating || bare, group: branchGroup, icon: "arrow-down-to-line", detail: sync?.behind ? t("{count} da ricevere", { count: sync.behind }) : undefined, run: click(".pull-trigger") },
     { id: "push", label: t("Push"), disabled: mutating || bare, group: branchGroup, icon: "arrow-up-from-line", detail: sync?.ahead ? t("{count} da inviare", { count: sync.ahead }) : undefined, run: click(".push-trigger") },
@@ -307,6 +310,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       {!slots.branch && branchSwitch}
       <button type="button" className="palette-trigger" onClick={() => window.dispatchEvent(new CustomEvent(paletteEvent))} title={t("Apri la palette dei comandi")}><Icon name="search" size={14} /><span>{t("Cerca o esegui un comando")}</span><kbd>{modifierKey === "⌘" ? "⌘P" : "Ctrl P"}</kbd></button>
       <div className="git-actions">
+        {undo.toolbar}
         <div className={`sync-group${syncState}`} title={sync ? t("{ahead} commit da inviare · {behind} da ricevere", sync) : t("Nessun upstream")}>
           <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} onFetch={() => fetchRemotes(null)} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
         </div>
@@ -378,6 +382,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} />}
     {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
     {stash.dialogs}
+    {undo.dialog}
     {commitOperation.dialog}
     <CommandPalette active={active} commands={commands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} />
     <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className="status-sync" title={t("{ahead} commit da inviare · {behind} da ricevere", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("Nessun upstream")}</span>}<button type="button" title={t("Copia percorso")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("Percorso copiato") }), () => showToast({ text: t("Impossibile copiare il percorso"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("Aggiornato alle {time}", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("Local repository")}</span></footer>
