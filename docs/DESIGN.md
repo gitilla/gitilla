@@ -132,6 +132,18 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - Stashes: right-click a stash row in the graph for Apply (keeps the stash), Pop and Delete; the toolbar Pop has a chevron with Apply/Pop of the latest stash.
 - **Unimplemented or unavailable items are shown disabled, never hidden**, with a tooltip/title explaining why (e.g. "Open on GitHub" without a GitHub remote, "Restore file" on a deleted file). Existing "WIP" buttons stay as they are.
 
+### Merge conflict tool
+Reference: `ConflictResolution.tsx`, opened from "Risolvi conflitto" on a conflicted file. Angelo wants picking between the two sides to be obvious and the tool to look like the rest of the app (the first checkbox-in-a-modal version felt cheap).
+- **Layout**: a large dialog (window minus 12 px) with the app's chrome: header (glyph, title, path; conflict navigator in the middle; search, undo and redo on the right), A | B panes, the output, and a footer (shortcut hints left, state and Ricarica / Annulla / Salva e segna risolto right).
+- **A and B panes**: A is current (`ours`), B incoming (`theirs`). Each pane header has the A/B tag, the title and the branch Git wrote after the markers (lane-colored dot and mono name), a tri-state checkbox for all blocks of that side and a ghost "Usa file intero". Both sides are one CSS grid in one scroll container, so rows align and scroll together. Rows are 22 px, numbers sit in a `--chrome` gutter like the diff panel, and text is syntax-highlighted with the diff panel's token colors.
+- **Conflict bar**: one bar across both panes per conflict. The A half has A's block checkbox and line count. The B half has B's checkbox, then "Conflitto N" with its state (Da risolvere in yellow, Risolto in green), the order toggle "Prima A, poi B" / "Prima B, poi A" (shown only when both sides are picked), and "Nessuna delle due" (an explicit empty result).
+- **Lines**: each changed line has a checkbox in the left gutter (custom 14 px square, accent when checked). Unpicked lines get a light side tint; picked lines get a stronger tint and a 3 px side marker. Once a block is resolved, unpicked lines fade. Paired lines that are edits of each other mark the changed words. The shorter side of a block shows the hatched gap of the split diff.
+- **Unticking every line of a block makes it unresolved again** (markers come back in the output). Only "Nessuna delle due" resolves a block to nothing.
+- **Side colors carry the origin**: A is `--blue`, B is `--purple`, unresolved is `--yellow`, always paired with the A/B letter.
+- **Output**: an editable textarea with transparent text over a mirror that draws syntax colors, the origin tint per line and a fixed line-number gutter, plus a legend next to "Risultato". Typing switches to manual mode: tints and checkboxes turn off and "Scarta modifiche manuali e torna alle righe" brings back the line choices.
+- **Navigation**: ↑/↓ (outside text fields) and the header arrows move between conflicts, and the output scrolls to the same block. A ruler right of the panes marks every conflict (yellow open, green resolved), and you can click a mark to jump there. ⌘F searches both panes (Enter / ⇧Enter step through matches), ⌘Z / ⇧⌘Z undo and redo line choices, and ⌘S saves.
+- Save stays disabled while any marker remains.
+
 ### Destructive actions
 - Red (`danger: true` in the palette, `--danger`/`--red` buttons), and always behind a confirmation dialog that says what will be lost and that it can't be undone (e.g. Discard all changes, hard reset, drop stash, restore file over local changes).
 - Disable them during conflicts, merges/rebases, running operations, or when there is nothing to act on.

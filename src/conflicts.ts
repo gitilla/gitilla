@@ -1,7 +1,8 @@
 export type ConflictVersion = { id: string; mode: string; text: string };
 export type ConflictFile = { path: string; head: string | null; entries: string; ours: ConflictVersion | null; theirs: ConflictVersion | null; worktree: string | null; fileMode: string; markerSize: number };
 export type ConflictPart = { kind: "context"; text: string } | { kind: "conflict"; raw: string; ours: string[]; theirs: string[] };
-export type LineChoices = Record<number, { ours: number[]; theirs: number[] }>;
+export type LineChoice = { ours: number[]; theirs: number[]; theirsFirst?: boolean };
+export type LineChoices = Record<number, LineChoice>;
 export const textLines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 function marker(line: string, char: string, size: number, label = true) {
   const value = line.replace(/\r?\n$/, ""), prefix = char.repeat(size);
@@ -55,8 +56,28 @@ export function conflictParts(text: string, size = 7): ConflictPart[] | null {
   return parts;
 }
 
+export type OutputLine = { text: string; source: "context" | "ours" | "theirs" | "conflict"; part: number };
+// Result lines tagged with where they came from, so the output pane can tint them like the side panes.
+export function composeConflictLines(parts: ConflictPart[], choices: LineChoices): OutputLine[] {
+  return parts.flatMap((part, index): OutputLine[] => {
+    if (part.kind === "context") return textLines(part.text).map((text) => ({ text, source: "context", part: index }));
+    const choice = choices[index];
+    if (!choice) return textLines(part.raw).map((text) => ({ text, source: "conflict", part: index }));
+    const picked = (side: "ours" | "theirs") => part[side].filter((_, i) => choice[side].includes(i)).map((text) => ({ text, source: side, part: index }));
+    return choice.theirsFirst ? [...picked("theirs"), ...picked("ours")] : [...picked("ours"), ...picked("theirs")];
+  });
+}
+
 export function composeConflict(parts: ConflictPart[], choices: LineChoices): string {
-  return parts.map((part, index) => part.kind === "context" ? part.text : !choices[index] ? part.raw : [...part.ours.filter((_, i) => choices[index].ours.includes(i)), ...part.theirs.filter((_, i) => choices[index].theirs.includes(i))].join("")).join("");
+  return composeConflictLines(parts, choices).map((line) => line.text).join("");
+}
+
+// Names Git wrote after the markers (`<<<<<<< HEAD`, `>>>>>>> feature`), shown in the pane headers.
+export function conflictLabels(parts: ConflictPart[], size = 7): { ours: string; theirs: string } {
+  const part = parts.find((part) => part.kind === "conflict");
+  if (!part || part.kind !== "conflict") return { ours: "", theirs: "" };
+  const lines = textLines(part.raw), label = (line = "") => line.replace(/\r?\n$/, "").slice(size + 1).trim();
+  return { ours: label(lines[0]), theirs: label(lines[lines.length - 1]) };
 }
 
 export function hasConflictMarkers(text: string, size: number): boolean {
@@ -71,4 +92,36 @@ export function hasConflictMarkers(text: string, size: number): boolean {
 
 export function editedConflictText(value: string, original: string): string {
   return original.includes("\r\n") && !original.replace(/\r\n/g, "").includes("\n") ? value.replace(/\r?\n/g, "\r\n") : value;
+}
+
+// The edited middle of two similar lines (common prefix and suffix removed), for word-level highlighting.
+export function changedSpan(a: string, b: string): { start: number; endA: number; endB: number } | null {
+  a = a.replace(/\r?\n$/, ""); b = b.replace(/\r?\n$/, "");
+  if (a === b) return null;
+  let start = 0, endA = a.length, endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start++;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  // Lines sharing little are different lines, not an edit of one another: marking them would only add noise.
+  return start + a.length - endA < Math.min(a.length, b.length) * 0.4 ? null : { start, endA, endB };
+}
+
+const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => entities[char]);
+
+// Wraps text offsets [start, end) of escaped or highlighted HTML in <mark>, closing it around tags so nesting stays valid.
+export function markHtml(html: string, start: number, end: number, className: string): string {
+  if (start >= end) return html;
+  const tag = `<mark class="${className}">`;
+  let out = "", position = 0, open = false;
+  for (let i = 0; i < html.length;) {
+    if (html[i] === "<") {
+      const close = html.indexOf(">", i) + 1, element = html.slice(i, close);
+      out += open ? `</mark>${element}${tag}` : element; i = close; continue;
+    }
+    if (position === start && !open) { out += tag; open = true; }
+    if (position === end && open) { out += "</mark>"; open = false; }
+    const char = html[i] === "&" ? html.slice(i, html.indexOf(";", i) + 1) : html[i];
+    out += char; i += char.length; position++;
+  }
+  return open ? out + "</mark>" : out;
 }

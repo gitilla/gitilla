@@ -1,37 +1,150 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
-import { conflictParts, composeConflict, editedConflictText, hasConflictMarkers, type ConflictFile, type ConflictPart, type LineChoices } from "./conflicts";
+import { Icon } from "./WorkspaceControls";
+import { branchColorIndex } from "./graph";
+import { highlightedLines, languageForPath } from "./syntax";
+import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
 import "./ConflictResolution.css";
 
-export function ConflictChoices({ parts, choices, onChange, disabled }: { parts: ConflictPart[]; choices: LineChoices; onChange: (choices: LineChoices) => void; disabled: boolean }) {
+type Side = "ours" | "theirs";
+type Conflict = Extract<ConflictPart, { kind: "conflict" }>;
+const sides = ["ours", "theirs"] as const;
+const letter = (side: Side) => side === "ours" ? "A" : "B";
+const plain = (line: string) => line.replace(/\r?\n$/, "");
+const matches = (line: string, query: string) => !!query && line.toLowerCase().includes(query.toLowerCase());
+
+// One HTML string per line, syntax-highlighted when the language is known and the text is small enough.
+function htmlLines(text: string, path: string): string[] {
+  const language = languageForPath(path), lines = textLines(text).map(plain);
+  if (!language || text.length > 200_000) return lines.map(escapeHtml);
+  try { return highlightedLines(lines.join("\n"), language); } catch { return lines.map(escapeHtml); }
+}
+
+// Tri-state checkbox: React has no `indeterminate` attribute.
+function PickBox({ checked, mixed, label, disabled, onChange }: { checked: boolean; mixed: boolean; label: string; disabled: boolean; onChange: (checked: boolean) => void }) {
+  return <input type="checkbox" className="merge-pick" checked={checked} disabled={disabled} aria-label={label} title={label} ref={(element) => { if (element) element.indeterminate = mixed; }} onChange={(event) => onChange(event.target.checked)} />;
+}
+
+function BranchName({ name }: { name: string }) {
+  return name ? <span className="merge-branch" style={{ "--lane": `var(--lane-${branchColorIndex(name)})` } as CSSProperties}><span className="ref-dot" />{name}</span> : null;
+}
+
+// Merge tool: A and B side by side on one aligned grid (one scroll), a checkbox per conflict block and per line.
+export function ConflictChoices({ parts, choices, onChange, disabled, labels = { ours: "", theirs: "" }, whole, wholeDisabled = disabled, onWhole, missing, html, query = "" }: {
+  parts: ConflictPart[]; choices: LineChoices; onChange: (choices: LineChoices) => void; disabled: boolean;
+  labels?: { ours: string; theirs: string }; whole?: Side | null; wholeDisabled?: boolean; onWhole?: (side: Side) => void; missing?: Partial<Record<Side, boolean>>;
+  html?: Record<Side, string[]>; query?: string;
+}) {
   const { t } = useI18n();
-  return <div className="conflict-inputs">{(["ours", "theirs"] as const).map((side) => <section key={side} className={`conflict-side ${side}`} aria-label={t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}>
-    <h3>{t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}</h3>
-    {parts.map((part, index) => part.kind === "context" ? <pre key={index} className="conflict-context">{part.text}</pre> : <fieldset key={index} disabled={disabled} className="conflict-block"><legend>{t("Blocco {number}", { number: parts.slice(0, index + 1).filter((part) => part.kind === "conflict").length })}</legend>
-      <button type="button" onClick={() => onChange({ ...choices, [index]: { ours: [], theirs: [], [side]: part[side].map((_, i) => i) } })}>{t(side === "ours" ? "Usa questo blocco corrente" : "Usa questo blocco in arrivo")}</button>
-      {part[side].length === 0 && <p>{t("Nessuna riga in questa versione")}</p>}
-      {part[side].map((line, number) => <label className="conflict-line" key={number}><input type="checkbox" checked={choices[index]?.[side].includes(number) ?? false} aria-label={t("Includi riga {line} del blocco {block}, versione {side}", { line: number + 1, block: parts.slice(0, index + 1).filter((part) => part.kind === "conflict").length, side: side === "ours" ? "A" : "B" })} onChange={(event) => {
-        const selected = choices[index] ?? { ours: [], theirs: [] };
-        onChange({ ...choices, [index]: { ...selected, [side]: event.target.checked ? [...selected[side], number] : selected[side].filter((i) => i !== number) } });
-      }} /><code>{line.replace(/\r?\n$/, "") || " "}</code></label>)}
-      <button type="button" className="conflict-omit" onClick={() => onChange({ ...choices, [index]: { ours: [], theirs: [] } })}>{t("Escludi entrambe le versioni del blocco")}</button>
-    </fieldset>)}
-  </section>)}</div>;
+  const blocks = parts.flatMap((part, index) => part.kind === "conflict" ? [index] : []);
+  const set = (index: number, side: Side, lines: number[]) => {
+    const selected = choices[index] ?? { ours: [], theirs: [] }, next = { ...selected, [side]: lines }, rest = { ...choices };
+    // Unticking every line puts the block back to unresolved; "Nessuna delle due" is the explicit empty choice.
+    if (next.ours.length || next.theirs.length) rest[index] = next; else delete rest[index];
+    onChange(rest);
+  };
+  const sideAll = (side: Side, checked: boolean) => {
+    const next = { ...choices };
+    for (const index of blocks) {
+      const part = parts[index] as Conflict, selected = next[index] ?? { ours: [], theirs: [] };
+      const value = { ...selected, [side]: checked ? part[side].map((_, i) => i) : [] };
+      if (value.ours.length || value.theirs.length) next[index] = value; else delete next[index];
+    }
+    onChange(next);
+  };
+  const counts = (side: Side) => blocks.reduce(([picked, total], index) => [picked + (choices[index]?.[side].length ?? 0), total + (parts[index] as Conflict)[side].length], [0, 0]);
+  const number = { ours: 0, theirs: 0 };
+  const code = (side: Side, n: number, line: string) => html?.[side][n] ?? escapeHtml(plain(line));
+  return <div className="merge-panes" role="group" aria-label={t("Risolvi conflitto")}>
+    {sides.map((side) => {
+      const [picked, total] = counts(side);
+      return <div key={side} className={`merge-pane-head ${side}`}>
+        <PickBox checked={total > 0 && picked === total} mixed={picked > 0 && picked < total} disabled={disabled || total === 0} label={t("Prendi tutti i blocchi da {side}", { side: letter(side) })} onChange={(checked) => sideAll(side, checked)} />
+        <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
+        <span className="merge-pane-title"><strong>{t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}</strong><BranchName name={labels[side]} /></span>
+        {onWhole && <button type="button" className="merge-ghost" disabled={wholeDisabled} aria-pressed={whole === side} title={t(side === "ours" ? "Usa intera versione corrente (A)" : "Usa intera versione in arrivo (B)")} onClick={() => onWhole(side)}>{t("Usa file intero")}{missing?.[side] && ` · ${t("Elimina file")}`}</button>}
+      </div>;
+    })}
+    {parts.map((part, index) => {
+      if (part.kind === "context") {
+        const lines = textLines(part.text), start = { ...number };
+        number.ours += lines.length; number.theirs += lines.length;
+        return <Fragment key={index}>{sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}>{lines.map((line, i) => <div className={`merge-line${matches(line, query) ? " is-match" : ""}`} key={i}><span className="merge-check" /><span className="merge-number">{start[side] + i + 1}</span><code dangerouslySetInnerHTML={{ __html: code(side, start[side] + i, line) || " " }} /></div>)}</div>)}</Fragment>;
+      }
+      const block = blocks.indexOf(index) + 1, selected = choices[index], start = { ...number };
+      number.ours += part.ours.length; number.theirs += part.theirs.length;
+      const both = !!selected?.ours.length && !!selected.theirs.length;
+      return <Fragment key={index}>
+        <div className={`merge-hunk-bar ${selected ? "is-resolved" : "is-open"}`} data-conflict={block}>
+          {sides.map((side) => {
+            const lines = part[side], chosen = selected?.[side] ?? [];
+            return <div key={side} className="merge-hunk-half">
+              {side === "theirs" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("Conflitto {number}", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("Risolto") : t("Da risolvere")}</span></span>}
+              <label className="merge-block-pick">
+                <PickBox checked={lines.length > 0 && chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled || lines.length === 0} label={t("Prendi il blocco {block} da {side}", { block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? lines.map((_, i) => i) : [])} />
+                <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
+                <span>{lines.length === 1 ? t("1 riga") : lines.length ? t("{count} righe", { count: lines.length }) : t("Nessuna riga in questa versione")}</span>
+              </label>
+              {side === "theirs" && <span className="merge-hunk-actions">
+                {both && <button type="button" className="merge-ghost" disabled={disabled} title={t("Inverti l’ordine delle righe di A e B nel risultato")} onClick={() => onChange({ ...choices, [index]: { ...selected!, theirsFirst: !selected!.theirsFirst } })}>{selected!.theirsFirst ? t("Prima B, poi A") : t("Prima A, poi B")}</button>}
+                <button type="button" className="merge-ghost" disabled={disabled} aria-pressed={!!selected && !selected.ours.length && !selected.theirs.length} onClick={() => onChange({ ...choices, [index]: { ours: [], theirs: [] } })}>{t("Nessuna delle due")}</button>
+              </span>}
+            </div>;
+          })}
+        </div>
+        {sides.map((side) => {
+          const lines = part[side], other = part[side === "ours" ? "theirs" : "ours"], chosen = selected?.[side] ?? [];
+          return <div key={side} className={`merge-cell is-conflict ${side}${selected ? " is-resolved" : ""}`}>
+            {lines.map((line, i) => {
+              const span = other[i] === undefined ? null : changedSpan(line, other[i]);
+              const markup = span ? markHtml(code(side, start[side] + i, line), span.start, side === "ours" ? span.endA : span.endB, "merge-word") : code(side, start[side] + i, line);
+              return <label className={`merge-line is-change${chosen.includes(i) ? " is-picked" : ""}${matches(line, query) ? " is-match" : ""}`} key={i}>
+                <span className="merge-check"><input type="checkbox" className="merge-pick" disabled={disabled} checked={chosen.includes(i)} aria-label={t("Includi riga {line} del blocco {block}, versione {side}", { line: i + 1, block, side: letter(side) })} onChange={(event) => set(index, side, event.target.checked ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((n) => n !== i))} /></span>
+                <span className="merge-number">{start[side] + i + 1}</span><code dangerouslySetInnerHTML={{ __html: markup || " " }} />
+              </label>;
+            })}
+          </div>;
+        })}
+      </Fragment>;
+    })}
+  </div>;
+}
+
+// The result is a plain textarea with transparent text; a mirror behind it draws syntax colors, the origin tint and line numbers.
+function OutputEditor({ value, sources, path, query, disabled, editor, onChange }: { value: string; sources: OutputLine["source"][] | null; path: string; query: string; disabled: boolean; editor: RefObject<HTMLTextAreaElement | null>; onChange: (value: string) => void }) {
+  const { t } = useI18n();
+  const mirror = useRef<HTMLPreElement>(null), gutter = useRef<HTMLDivElement>(null);
+  const lines = useMemo(() => htmlLines(value, path), [value, path]);
+  const raw = useMemo(() => textLines(value), [value]);
+  const count = raw.length + (value === "" || value.endsWith("\n") ? 1 : 0);
+  return <div className="merge-output-editor">
+    <div ref={gutter} className="merge-output-gutter" aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
+    <div className="merge-output-code">
+      <pre ref={mirror} className="merge-output-mirror" aria-hidden="true">{lines.map((line, i) => <span key={i} className={`${sources?.[i] ? `is-${sources[i]}` : ""}${matches(raw[i] ?? "", query) ? " is-match" : ""}`} dangerouslySetInnerHTML={{ __html: line || " " }} />)}</pre>
+      <textarea ref={editor} id="conflict-result" aria-label={t("Risultato della risoluzione")} value={value} disabled={disabled} spellCheck={false} wrap="off"
+        onScroll={(event) => { const { scrollTop, scrollLeft } = event.currentTarget; if (mirror.current) { mirror.current.scrollTop = scrollTop; mirror.current.scrollLeft = scrollLeft; } if (gutter.current) gutter.current.scrollTop = scrollTop; }}
+        onChange={(event) => onChange(event.target.value)} />
+    </div>
+  </div>;
 }
 
 export default function ConflictResolution({ repositoryPath, filePath, operation, onBusyChange, onClose, onResolved }: {
   repositoryPath: string; filePath: string; operation: { current: boolean }; onBusyChange: (value: boolean) => void; onClose: () => void; onResolved: () => void;
 }) {
   const { t, message } = useI18n();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const navigating = useRef(0), dialog = useRef<HTMLDialogElement>(null), panes = useRef<HTMLDivElement>(null), editor = useRef<HTMLTextAreaElement>(null), search = useRef<HTMLInputElement>(null);
   const [snapshot, setSnapshot] = useState<ConflictFile | null>(null);
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<"ours" | "theirs" | "result">("result");
   const [choices, setChoices] = useState<LineChoices>({});
+  const [history, setHistory] = useState<{ past: LineChoices[]; future: LineChoices[] }>({ past: [], future: [] });
   const [loading, setLoading] = useState(true), [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [manual, setManual] = useState(false);
+  const [current, setCurrent] = useState(1);
+  const [query, setQuery] = useState(""), [hit, setHit] = useState(-1), [hits, setHits] = useState(0);
+  const [ruler, setRuler] = useState<number[]>([]);
   const [dirty, setDirty] = useState(false), [closing, setClosing] = useState<"close" | "reload" | null>(null), [reload, setReload] = useState(0);
   useEffect(() => {
     const element = dialog.current!, previous = document.activeElement as HTMLElement | null;
@@ -42,15 +155,75 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
   useEffect(() => {
     let active = true; setLoading(true); setSnapshot(null); setError("");
     invoke<ConflictFile>("repository_conflict", { path: repositoryPath, filePath })
-      .then((file) => { if (!active) return; setSnapshot(file); setText(file.worktree ?? ""); setChoice(file.worktree === null && !file.ours ? "ours" : file.worktree === null && !file.theirs ? "theirs" : "result"); setChoices({}); setDirty(false); setManual(false); })
+      .then((file) => { if (!active) return; setSnapshot(file); setText(file.worktree ?? ""); setChoice(file.worktree === null && !file.ours ? "ours" : file.worktree === null && !file.theirs ? "theirs" : "result"); setChoices({}); setHistory({ past: [], future: [] }); setDirty(false); setManual(false); setCurrent(1); })
       .catch((cause) => { if (active) setError(String(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [repositoryPath, filePath, reload]);
   const parts = useMemo(() => snapshot ? conflictParts(snapshot.worktree ?? "", snapshot.markerSize) : null, [snapshot]);
+  const blocks = useMemo(() => parts?.flatMap((part, index) => part.kind === "conflict" ? [index] : []) ?? [], [parts]);
+  // Each side rebuilt from the markers and highlighted once, so tokens spanning lines keep their colors.
+  const html = useMemo(() => parts ? Object.fromEntries(sides.map((side) => [side, htmlLines(parts.map((part) => part.kind === "context" ? part.text : part[side].join("")).join(""), filePath)])) as Record<Side, string[]> : undefined, [parts, filePath]);
+  const open = blocks.filter((index) => !choices[index]).length;
   const deleted = choice !== "result" && snapshot?.[choice] === null;
   const output = choice === "result" ? text : snapshot?.[choice]?.text ?? "";
   const unresolved = !!snapshot && !deleted && hasConflictMarkers(output, snapshot.markerSize);
+  const composed = useMemo(() => parts ? composeConflictLines(parts, choices) : [], [parts, choices]);
+  const sources = manual || !parts ? null : choice === "result" ? composed.map((line) => line.source) : textLines(output).map(() => choice);
+  // Conflict positions for the overview ruler, measured from the aligned grid.
+  useEffect(() => {
+    const element = panes.current;
+    if (!element) return;
+    const measure = () => setRuler([...element.querySelectorAll<HTMLElement>("[data-conflict]")].map((bar) => bar.offsetTop / Math.max(1, element.scrollHeight)));
+    measure();
+    const observer = new ResizeObserver(measure); observer.observe(element);
+    return () => observer.disconnect();
+  }, [parts, loading]);
+  useEffect(() => { setHits(query ? panes.current?.querySelectorAll(".merge-line.is-match").length ?? 0 : 0); }, [query, parts]);
+  function pick(next: LineChoices) {
+    if (!parts) return;
+    setHistory(({ past }) => ({ past: [...past.slice(-99), choices], future: [] }));
+    setChoices(next); setText(composeConflict(parts, next)); setChoice("result"); setDirty(true);
+  }
+  function step(direction: "past" | "future") {
+    const stack = history[direction];
+    if (!parts || manual || pending || !stack.length) return;
+    const target = stack[stack.length - 1], other = direction === "past" ? "future" : "past";
+    setHistory({ [direction]: stack.slice(0, -1), [other]: [...history[other], choices] } as typeof history);
+    setChoices(target); setText(composeConflict(parts, target)); setChoice("result"); setDirty(true);
+  }
+  function goTo(block: number) {
+    if (!blocks.length) return;
+    const target = Math.max(1, Math.min(blocks.length, block));
+    setCurrent(target);
+    // Smooth scrolling fires scroll events; keep the chosen conflict instead of the one passing under the header.
+    navigating.current = Date.now() + 800;
+    panes.current?.querySelector(`[data-conflict="${target}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    // The output follows, so the picked lines are visible below.
+    const line = composed.findIndex((entry) => entry.part === blocks[target - 1]);
+    if (editor.current && line >= 0 && !manual && choice === "result") editor.current.scrollTop = Math.max(0, (line - 2) * 20);
+  }
+  function findNext(direction: 1 | -1) {
+    const found = [...panes.current?.querySelectorAll<HTMLElement>(".merge-line.is-match") ?? []];
+    if (!found.length) return;
+    const next = ((hit < 0 && direction < 0 ? 0 : hit) + direction + found.length) % found.length;
+    setHit(next); found[next].scrollIntoView({ block: "center" });
+    found.forEach((element, i) => element.toggleAttribute("data-current", i === next));
+  }
+  function track() {
+    const element = panes.current;
+    if (!element || Date.now() < navigating.current) return;
+    const passed = [...element.querySelectorAll<HTMLElement>("[data-conflict]")].filter((bar) => bar.offsetTop <= element.scrollTop + 48).length;
+    setCurrent(Math.max(1, passed));
+  }
+  function keys(event: KeyboardEvent<HTMLDialogElement>) {
+    event.stopPropagation();
+    const command = event.metaKey || event.ctrlKey, field = (event.target as HTMLElement).matches("textarea, input[type=search]");
+    if (command && event.key.toLowerCase() === "f") { event.preventDefault(); search.current?.focus(); search.current?.select(); }
+    else if (command && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
+    else if (command && event.key.toLowerCase() === "z" && !field) { event.preventDefault(); step(event.shiftKey ? "future" : "past"); }
+    else if (!field && !command && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); goTo(current + (event.key === "ArrowDown" ? 1 : -1)); }
+  }
   function close() { if (pending) return; if (dirty) setClosing("close"); else onClose(); }
   async function save() {
     if (!snapshot || loading || pending || unresolved) return;
@@ -59,19 +232,51 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     catch (cause) { setError(String(cause)); }
     finally { setPending(false); }
   }
-  return <dialog ref={dialog} className="conflict-dialog" aria-labelledby="conflict-title" onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => event.stopPropagation()}>
-    <header><div><h2 id="conflict-title">{t("Risolvi conflitto")}</h2><code>{filePath}</code></div><button disabled={pending} onClick={close}>{t("Annulla")}</button></header>
+  const status = !snapshot ? null : deleted ? t("Il file verrà eliminato e la cancellazione sarà aggiunta allo stage.") : unresolved ? (open && !manual && choice === "result" ? t("Da risolvere: {count}", { count: open }) : t("Rimuovi i marcatori di conflitto dal risultato.")) : t("Pronto: il salvataggio aggiunge il file allo stage senza creare un commit.");
+  return <dialog ref={dialog} className="conflict-dialog" aria-labelledby="conflict-title" onCancel={(event) => { event.preventDefault(); if (document.activeElement === search.current && query) { setQuery(""); return; } close(); }} onKeyDown={keys}>
+    <header className="merge-header">
+      <span className="dialog-glyph"><Icon name="git-merge" size={14} /></span>
+      <div className="merge-heading"><h2 id="conflict-title">{t("Risolvi conflitto")}</h2><code>{filePath}</code></div>
+      {blocks.length > 0 && <div className="merge-nav" role="group" aria-label={t("Conflitto precedente / successivo")}>
+        <button type="button" className="icon-button merge-prev" aria-label={t("Conflitto precedente")} title={`${t("Conflitto precedente")} (↑)`} disabled={current <= 1} onClick={() => goTo(current - 1)}><Icon name="chevron-down" size={14} /></button>
+        <span className="merge-counter">{t("Conflitto {current} di {total}", { current, total: blocks.length })}</span>
+        <button type="button" className="icon-button" aria-label={t("Conflitto successivo")} title={`${t("Conflitto successivo")} (↓)`} disabled={current >= blocks.length} onClick={() => goTo(current + 1)}><Icon name="chevron-down" size={14} /></button>
+      </div>}
+      <div className="merge-header-tools">
+        <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("Cerca nel file")} aria-label={t("Cerca nel file")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
+        <button type="button" className="icon-button" aria-label={t("Annulla scelta")} title={`${t("Annulla scelta")} (⌘Z)`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button merge-redo" aria-label={t("Ripeti scelta")} title={`${t("Ripeti scelta")} (⇧⌘Z)`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
+      </div>
+    </header>
     {closing ? <div className="conflict-close"><p>{t(closing === "close" ? "Scartare le scelte non salvate e chiudere l’editor?" : "Scartare le scelte non salvate e ricaricare le versioni?")}</p><button onClick={() => setClosing(null)}>{t("Continua a risolvere")}</button><button onClick={() => { if (closing === "close") onClose(); else { setClosing(null); setReload((n) => n + 1); } }}>{t(closing === "close" ? "Scarta e chiudi" : "Scarta e ricarica")}</button></div> : <>
       {error && <div className="error" role="alert">{message(error)}</div>}
-      {loading ? <p role="status">{t("Caricamento delle versioni in conflitto…")}</p> : snapshot && <>
-        <p className="conflict-explanation">{t("Durante un rebase, A contiene il branch di destinazione. Controlla il risultato prima di salvare.")}</p>
-        <div className="conflict-whole">{(["ours", "theirs"] as const).map((side) => <button key={side} disabled={pending} aria-pressed={choice === side} onClick={() => { setChoice(side); setDirty(true); setManual(false); }}>{t(side === "ours" ? "Usa intera versione corrente (A)" : "Usa intera versione in arrivo (B)")}{snapshot[side] === null && ` · ${t("Elimina file")}`}</button>)}</div>
-        {parts?.some((part) => part.kind === "conflict") ? <ConflictChoices parts={parts} choices={choices} disabled={pending || manual} onChange={(next) => { setChoices(next); setText(composeConflict(parts, next)); setChoice("result"); setDirty(true); }} /> : <div className="conflict-inputs">{(["ours", "theirs"] as const).map((side) => <section className={`conflict-side ${side}`} key={side}><h3>{t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}</h3><pre>{snapshot[side]?.text ?? t("File assente in questa versione")}</pre></section>)}</div>}
-        {manual && parts?.some((part) => part.kind === "conflict") && <button className="conflict-reset-manual" disabled={pending} onClick={() => { setText(composeConflict(parts ?? [], choices)); setManual(false); }}>{t("Scarta modifiche manuali e torna alle righe")}</button>}
-        <div className="conflict-output"><label htmlFor="conflict-result">{t("Risultato")}</label>{deleted ? <p className="notice">{t("Il file verrà eliminato e la cancellazione sarà aggiunta allo stage.")}</p> : <textarea id="conflict-result" aria-label={t("Risultato della risoluzione")} value={output} disabled={pending} spellCheck={false} onChange={(event) => { setText(editedConflictText(event.target.value, snapshot.worktree ?? output)); setChoice("result"); setDirty(true); setManual(true); }} />}</div>
-        <p className="conflict-state" role="status">{unresolved ? t("Scegli le righe o una versione intera, oppure rimuovi i marcatori dal risultato.") : t("Il salvataggio aggiorna questo file e lo aggiunge allo stage senza creare un commit.")}</p>
+      {loading ? <p className="merge-loading" role="status">{t("Caricamento delle versioni in conflitto…")}</p> : snapshot && <>
+        <div className="merge-body">
+          <div className="merge-scroll" ref={panes} onScroll={track}>
+            {parts && blocks.length ? <ConflictChoices parts={parts} choices={choices} disabled={pending || manual} wholeDisabled={pending} labels={conflictLabels(parts, snapshot.markerSize)} whole={choice === "result" ? null : choice} missing={{ ours: snapshot.ours === null, theirs: snapshot.theirs === null }} html={html} query={query}
+              onWhole={(side) => { setChoice(side); setDirty(true); setManual(false); }} onChange={pick} />
+              : <div className="merge-panes">{sides.map((side) => <div key={side} className={`merge-pane-head ${side}`}><span className="merge-side-tag" aria-hidden="true">{letter(side)}</span><span className="merge-pane-title"><strong>{t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}</strong></span><button type="button" className="merge-ghost" disabled={pending} aria-pressed={choice === side} onClick={() => { setChoice(side); setDirty(true); setManual(false); }}>{t("Usa file intero")}{snapshot[side] === null && ` · ${t("Elimina file")}`}</button></div>)}
+                {sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}><pre>{snapshot[side]?.text ?? t("File assente in questa versione")}</pre></div>)}</div>}
+          </div>
+          {blocks.length > 0 && <div className="merge-ruler" aria-hidden="true">{ruler.map((top, i) => <button type="button" tabIndex={-1} key={i} className={`${choices[blocks[i]] ? "is-resolved" : "is-open"}${current === i + 1 ? " is-current" : ""}`} style={{ top: `${top * 100}%` }} onClick={() => goTo(i + 1)} />)}</div>}
+        </div>
+        <section className="conflict-output" aria-labelledby="conflict-output-title">
+          <div className="merge-output-head">
+            <label id="conflict-output-title" htmlFor="conflict-result">{t("Risultato")}</label>
+            {sources && <span className="merge-legend"><span><i className="ours">A</i>{t("corrente")}</span><span><i className="theirs">B</i>{t("in arrivo")}</span>{open > 0 && choice === "result" && <span><i className="conflict" />{t("da risolvere")}</span>}</span>}
+            {manual && <span className="merge-manual-note">{t("Modifica manuale: le caselle sono disattivate.")}</span>}
+            {manual && blocks.length > 0 && <button className="merge-ghost conflict-reset-manual" disabled={pending} onClick={() => { setText(composeConflict(parts ?? [], choices)); setManual(false); }}>{t("Scarta modifiche manuali e torna alle righe")}</button>}
+          </div>
+          {deleted ? <p className="notice">{t("Il file verrà eliminato e la cancellazione sarà aggiunta allo stage.")}</p> : <OutputEditor value={output} sources={sources} path={filePath} query={query} disabled={pending} editor={editor} onChange={(value) => { setText(editedConflictText(value, snapshot.worktree ?? output)); setChoice("result"); setDirty(true); setManual(true); }} />}
+        </section>
       </>}
-      <footer><button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("Ricarica versioni")}</button><button className="primary" disabled={!snapshot || loading || pending || unresolved} onClick={() => void save()}>{pending ? t("Salvataggio…") : t("Salva e segna risolto")}</button></footer>
+      <footer>
+        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflitti")} · <kbd>⌘F</kbd> {t("cerca")} · <kbd>⌘Z</kbd> {t("annulla scelta")} · <kbd>⌘S</kbd> {t("salva")}</p>
+        {status && <span className={`conflict-state${unresolved ? " is-open" : " is-ready"}`} role="status"><Icon name={unresolved ? "info" : "circle-check"} size={13} />{status}</span>}
+        <button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("Ricarica versioni")}</button>
+        <button disabled={pending} onClick={close}>{t("Annulla")}</button>
+        <button className="primary" disabled={!snapshot || loading || pending || unresolved} onClick={() => void save()}>{pending ? t("Salvataggio…") : t("Salva e segna risolto")}</button>
+      </footer>
     </>}
   </dialog>;
 }
