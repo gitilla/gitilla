@@ -3,6 +3,7 @@ import Skeleton from "./Skeleton";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { toWindowPoint } from "./zoom";
 import { useI18n } from "./i18n";
 import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
@@ -132,7 +133,7 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     void Menu.new({ items: [
       { id: "apply-latest", text: t("Applica lo stash più recente e conservalo"), enabled: !latestDisabled, action: () => act(stashes[0], "apply") },
       { id: "pop-latest", text: t("Applica e rimuovi lo stash più recente"), enabled: !latestDisabled, action: () => act(stashes[0], "pop") },
-    ] }).then((menu) => menu.popup(new LogicalPosition(box.left, box.bottom + 4))).catch((cause) => { setError(String(cause)); });
+    ] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(box.left, box.bottom + 4)))).catch((cause) => { setError(String(cause)); });
   }
   return {
     canCreate,

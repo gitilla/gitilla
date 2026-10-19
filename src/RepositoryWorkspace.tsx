@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { toWindowPoint } from "./zoom";
 import HistoryGraph, { type History, type GitRef } from "./HistoryGraph";
 import WorktreePanel from "./WorktreePanel";
 import DiffPanel from "./DiffPanel";
@@ -246,7 +247,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       { id: `merge:${ref}`, text: t("Merge {source} in {branch}", { source: name, branch }), enabled, action: () => commitOperation.merge(ref, "no-ff", head, currentBranch) },
     ];
   };
-  const showMergeMenu = (kind: string, name: string, x: number, y: number) => void Menu.new({ items: mergeItems(kind, name) }).then((menu) => menu.popup(new LogicalPosition(x, y))).catch((cause) => showToast({ text: String(cause), error: true }));
+  const showMergeMenu = (kind: string, name: string, x: number, y: number) => void Menu.new({ items: mergeItems(kind, name) }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(x, y)))).catch((cause) => showToast({ text: String(cause), error: true }));
   const branchDrag = (kind: "local" | "remote", name: string) => {
     const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
     return source && !mergeDisabled ? branchDragHandlers(t("Merge {source} in {branch}", { source: name, branch }), (x, y) => showMergeMenu(kind, name, x, y)) : {};
@@ -259,7 +260,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       ...(remote ? [{ id: "fetch-remote", text: t("Fetch {remote}", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }] : []),
       ...mergeItems(kind, name),
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("Non puoi eliminare il branch corrente") : targets.length > 1 ? t("Elimina {count} branch…", { count: targets.length }) : t("Elimina branch…"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
-    ] }).then((menu) => menu.popup(new LogicalPosition(event.clientX, event.clientY))).catch((cause) => showToast({ text: String(cause), error: true }));
+    ] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   const commands: Command[] = [
     { id: "graph", label: t("Commit graph"), group: go, icon: "git-fork", shortcut: [modifierKey, "1"], run: focusGraph },
