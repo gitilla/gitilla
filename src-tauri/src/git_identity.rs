@@ -27,11 +27,18 @@ fn local_value(path: &Path, key: &str) -> Result<Option<String>, String> {
 }
 
 fn repository_value(path: &Path, key: &str, local: bool) -> Result<Option<String>, String> {
-    let args = if local {
-        vec!["config", "--worktree", "--get", key]
+    // Same file apply_account writes: config.worktree only with the extension, as Git
+    // rejects --worktree when linked worktrees exist without it.
+    let scope = if !local {
+        None
+    } else if worktree_config(path)? {
+        Some("--worktree")
     } else {
-        vec!["config", "--get", key]
+        Some("--local")
     };
+    let mut args = vec!["config"];
+    args.extend(scope);
+    args.extend(["--get", key]);
     let output = git(path, &args)?;
     match output.status.code() {
         Some(0) => String::from_utf8(output.stdout)
@@ -125,20 +132,7 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
             );
         }
     }
-    let extension = git(
-        root,
-        &[
-            "config",
-            "--local",
-            "--bool",
-            "--get",
-            "extensions.worktreeConfig",
-        ],
-    )?;
-    if !extension.status.success() && extension.status.code() != Some(1) {
-        return Err("Impossibile leggere la configurazione del worktree.".into());
-    }
-    let filename = if extension.stdout.starts_with(b"true") {
+    let filename = if worktree_config(root)? {
         "config.worktree"
     } else {
         "config"
@@ -193,6 +187,23 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
     ];
     apply_config(&scope, account)?;
     fs::rename(&lock.0, &location).map_err(|error| error.to_string())
+}
+
+fn worktree_config(path: &Path) -> Result<bool, String> {
+    let extension = git(
+        path,
+        &[
+            "config",
+            "--local",
+            "--bool",
+            "--get",
+            "extensions.worktreeConfig",
+        ],
+    )?;
+    if !extension.status.success() && extension.status.code() != Some(1) {
+        return Err("Impossibile leggere la configurazione del worktree.".into());
+    }
+    Ok(extension.stdout.starts_with(b"true"))
 }
 
 struct ConfigLock(PathBuf);
@@ -383,6 +394,19 @@ mod tests {
         assert!(apply_account(&f.0, Some(&account)).is_err());
         assert_eq!(fs::read(f.0.join(".git/config")).unwrap(), before);
         assert!(!f.0.join(".git/config.lock").exists());
+    }
+
+    #[test]
+    fn linked_worktrees_without_worktree_config_read_the_shared_configuration() {
+        let f = crate::test_support::Fixture::new("account-shared-worktree");
+        f.commit("base");
+        let linked = f.0.join("linked");
+        f.run(&["worktree", "add", "-b", "linked", linked.to_str().unwrap()]);
+        f.run(&["config", "gitilla.accountId", "work"]);
+        assert_eq!(repository_account(&f.0).unwrap().id.as_deref(), Some("work"));
+        assert_eq!(repository_account(&linked).unwrap().id.as_deref(), Some("work"));
+        let mut command = Command::new("true");
+        prepare_ssh_command(&linked, &mut command).unwrap();
     }
 
     #[test]
