@@ -1,6 +1,8 @@
 import { useI18n } from "./i18n";
-import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { splitRefName, fittingRefs, refBadgeWidth, refsFitWidth } from "./refLabels";
 import { graphColumns, columnWidth, readGraphColumns, columnMenuItems, readGraphColumnOrder, reorderGraphColumns, type GraphColumnId } from "./graphColumns";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
@@ -41,8 +43,57 @@ function RefBadge({ reference, lane, synced, drag, onCheckout, disabled = false 
   const checkout = () => { if (!unavailable) onCheckout?.(); };
   return <span {...drag} role={onCheckout ? "button" : undefined} tabIndex={onCheckout && !unavailable ? 0 : undefined} aria-disabled={onCheckout ? unavailable : undefined} onClick={onCheckout ? (event) => { if (event.detail !== 2) return; event.preventDefault(); event.stopPropagation(); checkout(); } : undefined} onKeyDown={onCheckout ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); checkout(); } } : undefined} className={`ref-badge${onCheckout ? " ref-checkout" : ""} ref-${reference.kind} ${reference.current ? "ref-current" : ""}${drag ? " ref-draggable" : ""}`} style={lane ? { "--lane": lane } as CSSProperties : undefined} title={`${label}: ${reference.name}${reference.current ? t(" · corrente") : ""}${drag ? t(" · Trascina sul branch corrente per il merge") : ""}${onCheckout && !reference.current ? t(disabled ? " · Checkout non disponibile" : " · Doppio clic per passare al branch") : ""}`}>
     <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "stash" ? "archive" : reference.kind === "remote" ? "cloud" : "git-branch"} size={11} />
-    <span className="sr-only">{label}: </span>{reference.name}{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("corrente")}</span>}{synced && <span className="ref-synced" title={t("Allineato con {remote}", { remote: `${synced}/${reference.name}` })}>= {synced}</span>}
+    <span className="sr-only">{label}: </span><RefName name={reference.name} />{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("corrente")}</span>}{synced && <span className="ref-synced" title={t("Allineato con {remote}", { remote: `${synced}/${reference.name}` })}>= {synced}</span>}
   </span>;
+}
+
+function RefName({ name }: { name: string }) {
+  const [head, tail] = splitRefName(name);
+  return <span className="ref-name"><span className="ref-name-head">{head}</span>{tail && <span className="ref-name-tail">{tail}</span>}</span>;
+}
+
+// One row of the Branch / Tag column: labels that fit, then a "+N" chip opening the full list.
+function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; widths: number[]; available: number | null; renderBadge: (reference: GitRef) => ReactNode }) {
+  const { t } = useI18n();
+  const [menu, setMenu] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const chip = useRef<HTMLButtonElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  const count = available === null ? refs.length : fittingRefs(widths, available);
+  const hidden = refs.slice(count);
+  useEffect(() => {
+    if (!menu) return;
+    popover.current?.focus({ preventScroll: true });
+    const inside = (target: EventTarget | null) => target instanceof Node && (popover.current?.contains(target) || chip.current?.contains(target));
+    const close = (event: Event) => { if (!inside(event.target)) setMenu(null); };
+    const dismiss = () => setMenu(null);
+    document.addEventListener("pointerdown", close, true);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("blur", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("blur", dismiss);
+    };
+  }, [menu]);
+  const open = () => {
+    const bounds = chip.current!.getBoundingClientRect();
+    const left = Math.max(8, Math.min(bounds.left, window.innerWidth - 428));
+    setMenu(bounds.bottom + 120 < window.innerHeight ? { left, top: bounds.bottom + 4 } : { left, bottom: window.innerHeight - bounds.top + 4 });
+  };
+  const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
+  return <div className="commit-refs" title={refs.map((reference) => reference.name).join(" · ")}>
+    {refs.slice(0, count).map(renderBadge)}
+    {hidden.length > 0 && <button ref={chip} type="button" className="ref-more" aria-haspopup="dialog" aria-expanded={menu !== null} aria-label={t("Altri {count} riferimenti", { count: hidden.length })} title={hidden.map((reference) => reference.name).join("\n")} onClick={(event) => { event.stopPropagation(); if (menu) setMenu(null); else open(); }}>+{hidden.length}</button>}
+    {menu && hidden.length > 0 && createPortal(<div ref={popover} className="ref-overflow" role="dialog" aria-label={t("Riferimenti su questo commit")} tabIndex={-1} style={menu} onClick={stop} onDoubleClick={stop} onContextMenu={stop} onKeyDown={(event) => {
+      event.stopPropagation();
+      if (event.key === "Escape") { event.preventDefault(); setMenu(null); chip.current?.focus(); }
+    }}>
+      <p>{t("Riferimenti su questo commit")}</p>
+      {refs.map(renderBadge)}
+    </div>, document.body)}
+  </div>;
 }
 
 export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onReset, onLoadMore }: { onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onReset?: (id: string) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
@@ -226,6 +277,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     });
     refsByTarget.set(target, kept);
   }
+  const refWidths = (target: string) => (refsByTarget.get(target) ?? []).map((reference) => refBadgeWidth(reference.name, reference.kind === "local" ? syncedRemotes.get(`${target}:${reference.name}`) : undefined));
   // Hovering a row lights its branch: the strand itself plus the commits where it forks off and merges back.
   const litIds = new Set<string>();
   if (hoverStrand !== null) layout.rows.forEach((row, index) => {
@@ -308,6 +360,17 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     observer.observe(scroll);
     return () => observer.disconnect();
   }, [nodes.length > 0]);
+  // The refs column decides how many labels each row shows, so its width is watched like the viewport.
+  const [refsWidth, setRefsWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const cell = headerRef.current?.querySelector<HTMLElement>('th[data-column="refs"]');
+    if (!cell) { setRefsWidth(null); return; }
+    const update = () => setRefsWidth(cell.offsetWidth - 6);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(cell);
+    return () => observer.disconnect();
+  }, [visible.map((column) => column.id).join(), nodes.length > 0]);
   function revealRow(index: number) {
     const scroll = graphScroll.current;
     if (!scroll || index < 0) return;
@@ -433,7 +496,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           event.preventDefault(); event.stopPropagation();
           const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, columns[column.id].width + (event.key === "ArrowLeft" ? -10 : 10));
           setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width } }));
-        }} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.width } }))} /></th>)}</tr></thead>
+        }} title={column.id === "refs" ? t("Doppio clic per adattare la colonna alle etichette") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}</tr></thead>
         <tbody>{start > 0 && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: start * rowHeight }} /></tr>}{nodes.slice(start, end).map((node, offset) => {
           const index = start + offset;
           const isWip = node.id === "work-in-progress";
@@ -454,7 +517,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
             {visible.map((column) => {
               switch (column.id) {
                 case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start}>{graphSvg}</td> : null;
-                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><div className="commit-refs" title={(refsByTarget.get(node.id) ?? []).map((reference) => reference.name).join(" · ")}>{(refsByTarget.get(node.id) ?? []).map((reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />)}</div></td>;
+                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} /></td>;
                 case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();

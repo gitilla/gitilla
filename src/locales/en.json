@@ -1096,5 +1096,8 @@
   "Aumenta / riduci / ripristina lo zoom": "Zoom in / out / reset",
   "Stash più recente": "Latest stash",
   "conserva lo stash": "keeps the stash",
-  "rimuove lo stash": "removes the stash"
+  "rimuove lo stash": "removes the stash",
+  "Altri {count} riferimenti": "{count} more refs",
+  "Riferimenti su questo commit": "Refs on this commit",
+  "Doppio clic per adattare la colonna alle etichette": "Double-click to fit the column to its labels"
 }

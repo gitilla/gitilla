@@ -1,6 +1,6 @@
 export const graphColumns = [
   { id: "graph", label: "Graph", width: 96, min: 48 },
-  { id: "refs", label: "Branch / Tag", width: 200, min: 90 },
+  { id: "refs", label: "Branch / Tag", width: 200, min: 120 },
   { id: "commit", label: "Commit", width: 360, min: 180 },
   { id: "author", label: "Author", width: 130, min: 70 },
   { id: "sha", label: "SHA", width: 90, min: 65 },

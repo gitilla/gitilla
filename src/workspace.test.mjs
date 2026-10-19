@@ -687,7 +687,7 @@ test('branch and tag badges have a dedicated hideable column, including with old
     const html = render({ author: { visible: false } });
     assert.match(html, /data-column="refs"[^>]*aria-haspopup="menu"/);
     assert.match(html, /aria-label="Ridimensiona colonna Branch \/ Tag"/);
-    assert.match(html, /class="commit-refs"[^>]*>.*feature\/column.*origin\/feature\/column.*v1\.0-test<\/span><\/div>/);
+    assert.match(html, /class="commit-refs"[^>]*>.*feature\/column.*origin\/feature\/column.*v1\.0-test(<\/span>){3}<\/div>/);
     assert.doesNotMatch(html.match(/<button class="commit-subject commit-select".*?<\/button>/)?.[0] ?? '', /ref-badge/);
     const hidden = render({ refs: { visible: false } });
     assert.doesNotMatch(hidden, /data-column="refs"|commit-refs-column|feature\/column|v1\.0-test/);
