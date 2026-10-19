@@ -1,6 +1,6 @@
 import { useI18n } from "./i18n";
 import Skeleton from "./Skeleton";
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
@@ -16,6 +16,7 @@ import GitAccountSelector from "./GitAccountSelector";
 import type { SettingsSection } from "./ThemeSettings";
 import { RepositoryLayoutProvider, LayoutDetails, useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
+import { moveRailItem, setRailOrder, useRailOrder, type RailItem } from "./railOrder";
 import { readGraphVisibility, isHiddenGraphSelection, branchColorIndex, remoteBranchName, canFastForward } from "./graph";
 import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
@@ -365,17 +366,82 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         </div></details>
       </div>
     </div>;
+  const railOrder = useRailOrder();
+  const railDrag = useRef<{ item: RailItem; pointer: number; y: number; active: boolean; target: RailItem | null; after: boolean } | null>(null);
+  const railDragged = useRef(false);
+  const [railDrop, setRailDrop] = useState<{ item: RailItem; target: RailItem | null; after: boolean } | null>(null);
+  // Activity bar entries are reordered by dragging them along the rail, or with Alt+↑ / ↓ from the keyboard.
+  function railProps(item: RailItem) {
+    return { "data-rail-item": item, "data-rail-drop": railDrop?.item === item ? "source" : railDrop?.target === item && railDrop.target !== railDrop.item ? railDrop.after ? "after" : "before" : undefined, "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown" };
+  }
+  function railItemAt(target: EventTarget | null) {
+    return target instanceof Element ? target.closest<HTMLElement>("[data-rail-item]") : null;
+  }
+  function startRailDrag(event: ReactPointerEvent<HTMLElement>) {
+    const element = railItemAt(event.target);
+    if (event.button !== 0 || !element) return;
+    railDragged.current = false;
+    railDrag.current = { item: element.dataset.railItem as RailItem, pointer: event.pointerId, y: event.clientY, active: false, target: null, after: false };
+  }
+  function moveRailDrag(event: ReactPointerEvent<HTMLElement>) {
+    const drag = railDrag.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    if (!drag.active) {
+      if (Math.abs(event.clientY - drag.y) < 6) return;
+      drag.active = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-rail-item]"));
+    const target = entries.find((entry) => event.clientY < entry.getBoundingClientRect().bottom + 9) ?? entries[entries.length - 1];
+    const bounds = target?.getBoundingClientRect();
+    drag.target = (target?.dataset.railItem as RailItem | undefined) ?? null;
+    drag.after = !!bounds && event.clientY > bounds.top + bounds.height / 2;
+    setRailDrop({ item: drag.item, target: drag.target, after: drag.after });
+  }
+  function endRailDrag(event: ReactPointerEvent<HTMLElement>) {
+    const drag = railDrag.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    railDrag.current = null; setRailDrop(null);
+    if (!drag.active) return;
+    railDragged.current = true;
+    requestAnimationFrame(() => { railDragged.current = false; });
+    if (drag.target && drag.target !== drag.item) setRailOrder(moveRailItem(railOrder, drag.item, drag.target, drag.after));
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+  function cancelRailDrag() { railDrag.current = null; setRailDrop(null); }
+  function railKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    const element = railItemAt(event.target);
+    if (event.key === "Escape" && railDrag.current?.active) {
+      event.preventDefault(); event.stopPropagation();
+      const pointer = railDrag.current.pointer;
+      cancelRailDrag();
+      if (event.currentTarget.hasPointerCapture(pointer)) event.currentTarget.releasePointerCapture(pointer);
+      return;
+    }
+    if (!element || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    const item = element.dataset.railItem as RailItem, rail = event.currentTarget;
+    const shown = Array.from(rail.querySelectorAll<HTMLElement>("[data-rail-item]")).map((entry) => entry.dataset.railItem as RailItem);
+    const next = shown[shown.indexOf(item) + (event.key === "ArrowUp" ? -1 : 1)];
+    if (next) setRailOrder(moveRailItem(railOrder, item, next, event.key === "ArrowDown"));
+    requestAnimationFrame(() => rail.querySelector<HTMLElement>(`[data-rail-item="${item}"]`)?.focus());
+  }
   return <div className={`workspace-root${diffOpen && !pipelinesOpen ? " diff-open" : ""}${diffOpen && diffMaximized && !pipelinesOpen ? " diff-fullscreen" : ""}`} ref={workspace}>
     {slots.branch ? createPortal(branchSwitch, slots.branch) : null}
     {slots.toolbar ? createPortal(toolbar, slots.toolbar) : toolbar}
     {commitOperation.progress}
     <div className={`repository-content ${pipelinesOpen ? "pipelines-open " : ""}${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}${commitPanelInMenu ? " commit-in-menu" : ""}${commitPanelInMenu && commitPanelOpen ? " commit-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
-      <nav className="navigation-rail" aria-label={t("Navigazione principale")} onClickCapture={leavePipelines}>
-        <button data-view className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} data-open={sidebarOpen && !showGroup} aria-expanded={sidebarOpen && !showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>
-        <button data-view className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarOpen(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-label={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} data-open={showGroup} aria-expanded={showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>
-      {commitPanelInMenu && <button data-view className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} data-open={commitPanelOpen} aria-expanded={commitPanelOpen && !pipelinesOpen}><Icon name="git-commit-horizontal" size={20} /></button>}
-        <WipButton label={t("Pull requests")} icon="git-pull-request" className="icon-only" /><button type="button" className="icon-button" aria-label={t("Pipeline GitLab")} title={t("Pipeline GitLab")} aria-pressed={pipelinesOpen} onClick={showPipelines}><Icon name="workflow" size={20} /></button>
-        <button data-view ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} title={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} data-open={terminalOpen && toolView === "terminal"} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>
+      <nav className="navigation-rail" aria-label={t("Navigazione principale")} onClickCapture={(event) => { if (railDragged.current) { railDragged.current = false; event.preventDefault(); event.stopPropagation(); return; } leavePipelines(event); }} onPointerDown={startRailDrag} onPointerMove={moveRailDrag} onPointerUp={endRailDrag} onPointerCancel={cancelRailDrag} onLostPointerCapture={cancelRailDrag} onKeyDown={railKeyDown}>
+        {railOrder.map((item) => {
+          switch (item) {
+            case "repository": return <button {...railProps("repository")} data-view className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} data-open={sidebarOpen && !showGroup} aria-expanded={sidebarOpen && !showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>;
+            case "group": return <button {...railProps("group")} data-view className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarOpen(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-label={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} data-open={showGroup} aria-expanded={showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>;
+            case "commit": return commitPanelInMenu ? <button {...railProps("commit")} data-view className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} data-open={commitPanelOpen} aria-expanded={commitPanelOpen && !pipelinesOpen}><Icon name="git-commit-horizontal" size={20} /></button> : null;
+            case "pull-requests": return <WipButton {...railProps("pull-requests")} label={t("Pull requests")} icon="git-pull-request" className="icon-only" />;
+            case "pipelines": return <button {...railProps("pipelines")} type="button" className="icon-button" aria-label={t("Pipeline GitLab")} title={t("Pipeline GitLab")} aria-pressed={pipelinesOpen} onClick={showPipelines}><Icon name="workflow" size={20} /></button>;
+            case "terminal": return <button {...railProps("terminal")} data-view ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} title={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} data-open={terminalOpen && toolView === "terminal"} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>;
+          }
+        })}
         <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={() => onSettings?.()} aria-label={t("Settings")} title={t("Settings")}><Icon name="settings-2" /></button>
       </nav>
       {pipelinesCreated && <Suspense fallback={<div role="status">{t("Caricamento…")}</div>}><GitLabPipelines repositoryPath={repositoryPath} branch={history ? currentBranch : initialBranch} visible={pipelinesOpen && active} refreshRevision={refreshRevision} onSettings={() => onSettings?.("gitlab")} onClose={closePipelines} /></Suspense>}

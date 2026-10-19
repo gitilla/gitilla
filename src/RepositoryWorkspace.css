@@ -224,3 +224,8 @@ button.status-path { font: inherit; }
 .workspace-root > .git-actions-toolbar > .palette-trigger { grid-column: 2; width: 100%; margin: 0; }
 .workspace-root > .git-actions-toolbar > .git-actions { grid-column: 3; justify-self: end; }
 .reference-row.branch-picked { background: var(--selected); }
+.navigation-rail [data-rail-item] { touch-action: none; }
+.navigation-rail .wip-control[data-rail-item] button { pointer-events: none; }
+.navigation-rail [data-rail-drop="source"] { cursor: grabbing; opacity: .55; }
+.navigation-rail [data-rail-drop="before"] { box-shadow: 0 -3px 0 -0.5px var(--accent); }
+.navigation-rail [data-rail-drop="after"] { box-shadow: 0 3px 0 -0.5px var(--accent); }
