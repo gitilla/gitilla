@@ -1084,5 +1084,8 @@
   "Lo zoom è già al minimo.": "Zoom is already at its minimum.",
   "Lo zoom è già al 100%.": "Zoom is already at 100%.",
   "Ingrandisce o riduce tutta l’interfaccia. Anche con {modifier} + e {modifier} -, {modifier} 0 torna al 100%.": "Makes the whole interface larger or smaller. Also with {modifier} + and {modifier} -; {modifier} 0 goes back to 100%.",
-  "Aumenta / riduci / ripristina lo zoom": "Zoom in / out / reset"
+  "Aumenta / riduci / ripristina lo zoom": "Zoom in / out / reset",
+  "Stash più recente": "Latest stash",
+  "conserva lo stash": "keeps the stash",
+  "rimuove lo stash": "removes the stash"
 }
