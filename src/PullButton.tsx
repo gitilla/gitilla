@@ -2,7 +2,7 @@ import { useI18n } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
-import { ToastSlot } from "./Toasts";
+import { showToast } from "./Toasts";
 import "./PullButton.css";
 
 export type PullMode = "fetch-all" | "merge" | "ff-only" | "rebase";
@@ -76,10 +76,11 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   }, [open]);
   useEffect(() => { if (busy) setOpen(false); }, [busy]);
   useEffect(() => {
-    if (feedback?.kind !== "success") return;
-    const timer = window.setTimeout(() => setFeedback(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
+    if (!feedback) return;
+    const title = feedback.kind === "conflicts" ? t("Pull interrotto da conflitti") : feedback.kind === "error" ? t("Pull non completato") : t("Pull completato");
+    showToast({ title, text: feedback.message, error: feedback.kind !== "success", action: feedback.kind === "conflicts" ? { label: "Mostra file in conflitto", run: onConflicts } : undefined });
+    setFeedback(null);
+  }, [feedback, onConflicts, t]);
 
   function closeSetup() { onSetupChange(false); requestAnimationFrame(() => trigger.current?.focus()); }
   async function receive(current: PullInfo, selectedMode: PullMode) {
@@ -144,6 +145,5 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
       {setupInfo.remotes.length ? <fieldset disabled={busy || loading}><select ref={remoteSelect} aria-label={t("Remote per pull")} value={remote} onChange={(event) => setRemote(event.target.value)}>{setupInfo.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select><span aria-hidden="true">/</span><input aria-label={t("Branch upstream")} value={targetBranch} placeholder={setupInfo.branch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} /></fieldset> : <span className="pull-empty">{t("Nessun remote configurato. Aggiungi un remote al repository prima del pull.")}</span>}
       <button className="primary" type="submit" disabled={busy || loading || !remote || !targetBranch.trim()}>{pending ? t("Pull in corso…") : t("Imposta upstream e pull")}</button><button type="button" disabled={pending} onClick={closeSetup}>{t("Annulla")}</button>
     </form>}
-    {feedback && <ToastSlot><div className={`pull-feedback${feedback.kind === "success" ? "" : " pull-failure"}`} role={feedback.kind === "success" ? "status" : "alert"}><div><strong>{feedback.kind === "conflicts" ? t("Pull interrotto da conflitti") : feedback.kind === "error" ? t("Pull non completato") : t("Pull completato")}</strong><p>{message(feedback.message)}</p>{feedback.kind === "conflicts" && <button onClick={onConflicts}>{t("Mostra file in conflitto")}</button>}</div><button className="icon-button" aria-label={t("Chiudi notifica pull")} title={t("Chiudi notifica pull")} onClick={() => setFeedback(null)}><Icon name="x" size={14} /></button></div></ToastSlot>}
   </div>;
 }

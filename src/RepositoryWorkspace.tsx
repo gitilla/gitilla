@@ -44,10 +44,10 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [accountFeedback, setAccountFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const accountRequest = useRef(0);
   useEffect(() => {
-    if (!accountFeedback || accountFeedback.error) return;
-    const timer = window.setTimeout(() => setAccountFeedback(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [accountFeedback]);
+    if (!accountFeedback) return;
+    showToast(accountFeedback.error ? { error: true, title: t("Account Git non applicato"), text: accountFeedback.text } : { text: accountFeedback.text });
+    setAccountFeedback(null);
+  }, [accountFeedback, t]);
   const [toolView, setToolView] = useState<"terminal" | "activity">("terminal");
   const [toolCommands, setToolCommands] = useState<Command[]>([]);
   const showToolView = useCallback((view: "terminal" | "activity") => { setToolView(view); setTerminalCreated(true); setTerminalOpen(true); }, []);
@@ -319,7 +319,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   return <div className={`workspace-root${diffOpen ? " diff-open" : ""}${diffOpen && diffMaximized ? " diff-fullscreen" : ""}`} ref={workspace}>
     {slots.branch ? createPortal(branchSwitch, slots.branch) : null}
     {slots.toolbar ? createPortal(toolbar, slots.toolbar) : toolbar}
-    {accountFeedback && <div className={`repository-account-feedback${accountFeedback.error ? " account-error" : ""}`} role={accountFeedback.error ? "alert" : "status"}><span>{message(accountFeedback.text)}</span><button className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} onClick={() => setAccountFeedback(null)}><Icon name="x" size={14} /></button></div>}
     {commitOperation.progress}
     <div className={`repository-content ${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}${commitPanelInMenu ? " commit-in-menu" : ""}${commitPanelInMenu && commitPanelOpen ? " commit-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
       <nav className="navigation-rail" aria-label={t("Navigazione principale")}>

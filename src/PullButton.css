@@ -18,10 +18,6 @@
 .pull-default-dot { display: inline-block; flex-shrink: 0; width: 13px; height: 13px; padding: 3px; border: 1px solid currentColor; border-radius: 50%; }
 .pull-default-dot.checked::after { content: ''; display: block; width: 100%; height: 100%; background: currentColor; border-radius: 50%; }
 .pull-menu p { margin: 8px 10px 5px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.pull-feedback { position: fixed; z-index: 45; top: auto; bottom: 16px; left: 16px; right: auto; display: flex; align-items: flex-start; gap: 10px; max-width: min(520px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--accent-border); border-radius: var(--radius-s); background: var(--selected); color: var(--text); font-size: 12px; overflow-wrap: anywhere; box-shadow: var(--shadow-pop); }
-.pull-feedback p { max-height: 220px; overflow: auto; margin: 6px 0 0; white-space: pre-wrap; }
-.pull-feedback > .icon-button { flex-shrink: 0; }
-.pull-failure { border-color: var(--red); background: var(--raised); }
 .git-actions-toolbar.pull-configuring { background: var(--selected); }
 .pull-configuring > .repository-switch, .pull-configuring > .branch-switch, .pull-configuring > .toolbar-spacer, .pull-configuring .git-actions > :not(.pull-control) { display: none; }
 .pull-configuring .git-actions, .pull-configuring .pull-control { width: 100%; }

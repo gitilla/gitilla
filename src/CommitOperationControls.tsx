@@ -103,16 +103,21 @@ export function CommitOperationDialog({ request, busy, error, onClose, onSubmit 
 }
 
 export function CommitOperationProgress({ state, busy, onAction, onWorktree }: { state: CommitOperationState; busy: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void }) {
-  const { t } = useI18n();
+  const { t, message } = useI18n();
   const reverting = state.kind === "revert";
   const rebasing = state.kind === "rebase";
   const merging = state.kind === "merge";
   const title = merging ? t("Merge in corso") : rebasing ? t("Rebase in corso") : reverting ? t("Revert in corso") : t("Cherry-pick in corso");
-  return <section className="cherry-pick-progress" aria-label={title}>
-    <strong>{title}</strong>
-    <p>{state.conflicts ? t("Seleziona i file in conflitto e risolvili nell’app. Poi premi Continua.") : merging ? t("Controlla lo stage, poi premi Continua per creare il commit di merge.") : t("Controlla lo stage prima di continuare. Se il commit è vuoto o già applicato, premi Salta commit.")}</p>
-    <div><button disabled={busy} onClick={onWorktree}>{t("Mostra modifiche")}</button><button disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("Continua")}</button>{!merging && <button disabled={busy} onClick={() => onAction("skip")}>{t("Salta commit")}</button>}<button disabled={busy} onClick={() => onAction("abort")}>{merging ? t("Annulla merge") : rebasing ? t("Annulla rebase") : reverting ? t("Annulla revert") : t("Annulla cherry-pick")}</button></div>
-    <small>{merging ? t("Annulla riporta il branch allo stato precedente al merge.") : rebasing ? t("Annulla riporta il branch allo stato precedente al rebase. Salta esclude il commit corrente.") : reverting ? t("Annulla ripristina il branch prima del revert. Salta scarta le modifiche del commit corrente.") : t("Annulla ripristina il branch prima della sequenza. Salta scarta le modifiche del commit corrente.")}</small>
+  const abortHelp = merging ? t("Annulla riporta il branch allo stato precedente al merge.") : rebasing ? t("Annulla riporta il branch allo stato precedente al rebase. Salta esclude il commit corrente.") : reverting ? t("Annulla ripristina il branch prima del revert. Salta scarta le modifiche del commit corrente.") : t("Annulla ripristina il branch prima della sequenza. Salta scarta le modifiche del commit corrente.");
+  // A state bar, not a message: it stays while the operation is open and holds its actions.
+  return <section className={`operation-bar${state.conflicts ? " is-conflicted" : ""}`} aria-label={title}>
+    <span className="dialog-glyph"><Icon name={merging ? "git-merge" : "git-branch"} size={14} /></span>
+    <div className="operation-bar-text">
+      <strong>{title}{state.conflicts > 0 && <span className="operation-bar-count">{t("Conflitti: {count}", { count: state.conflicts })}</span>}</strong>
+      <p>{state.conflicts ? t("Seleziona i file in conflitto e risolvili nell’app. Poi premi Continua.") : merging ? t("Controlla lo stage, poi premi Continua per creare il commit di merge.") : t("Controlla lo stage prima di continuare. Se il commit è vuoto o già applicato, premi Salta commit.")}</p>
+      {state.detail && <p className="operation-bar-detail" role="alert">{message(state.detail)}</p>}
+    </div>
+    <div className="operation-bar-actions"><button disabled={busy} onClick={onWorktree}>{t("Mostra modifiche")}</button>{!merging && <button disabled={busy} title={abortHelp} onClick={() => onAction("skip")}>{t("Salta commit")}</button>}<button disabled={busy} title={abortHelp} onClick={() => onAction("abort")}>{merging ? t("Annulla merge") : rebasing ? t("Annulla rebase") : reverting ? t("Annulla revert") : t("Annulla cherry-pick")}</button><button className="primary" title={state.conflicts ? t("Risolvi prima i conflitti") : undefined} disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("Continua")}</button></div>
   </section>;
 }
 
@@ -120,11 +125,10 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
   repositoryPath: string; refreshRevision: number; bare: boolean; operation: { current: boolean }; busy: boolean;
   onBusyChange: (value: boolean) => void; onRefresh: () => void; onWorktree: () => void;
 }) {
-  const { t, message } = useI18n();
+  const { t } = useI18n();
   const [state, setState] = useState<CommitOperationState | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [blocked, setBlocked] = useState<BlockedMerge | null>(null);
   const [checking, setChecking] = useState(true);
   useEffect(() => {
@@ -132,7 +136,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     let active = true; setChecking(true);
     invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action: "status", kind: "cherry-pick", mainline: null, ids: [], expectedHead: "", expectedBranch: "", onto: null, interactive: false })
       .then((value) => { if (active) setState(value); })
-      .catch((cause) => { if (active) { setState(null); setError(String(cause)); } })
+      .catch((cause) => { if (active) { setState(null); showToast({ error: true, title: t("Stato dell’operazione non disponibile"), text: String(cause) }); } })
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [repositoryPath, refreshRevision, bare]);
@@ -141,20 +145,27 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     const starting = action === "start" || action === "fast-forward" || action === "no-ff";
     if (operation.current || busy || (starting && !req)) return;
     const kind = req?.kind ?? state?.kind ?? "cherry-pick";
-    operation.current = true; onBusyChange(true); setError(""); setNotice("");
+    operation.current = true; onBusyChange(true); setError("");
     try {
       const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? req?.commits)?.map((commit) => commit.id) ?? [], expectedHead: req?.head ?? "", expectedBranch: req?.branch ?? "", onto: onto ?? req?.onto ?? null, interactive: req?.interactive ?? false });
-      setState(result); setRequest(null); setError(result.detail);
-      if (!result.active) setNotice(kind === "merge" ? action === "abort" ? t("Merge annullato.") : action === "fast-forward" ? t("Fast-forward completato.") : t("Merge completato.") : kind === "rebase" ? action === "abort" ? t("Rebase annullato.") : t("Rebase completato.") : kind === "revert"
+      setState(result); setRequest(null);
+      if (!result.active && result.detail) fail(kind, result.detail);
+      else if (!result.active) showToast({ text: kind === "merge" ? action === "abort" ? t("Merge annullato.") : action === "fast-forward" ? t("Fast-forward completato.") : t("Merge completato.") : kind === "rebase" ? action === "abort" ? t("Rebase annullato.") : t("Rebase completato.") : kind === "revert"
         ? action === "abort" ? t("Revert annullato.") : action === "skip" ? t("Revert saltato.") : t("Revert completato.")
-        : action === "abort" ? t("Cherry-pick annullato.") : t("Cherry-pick completato."));
+        : action === "abort" ? t("Cherry-pick annullato.") : t("Cherry-pick completato.") });
       onWorktree();
     } catch (cause) {
       // A dirty working directory is the common, fixable case: show the dedicated dialog instead of a bare error line.
       if (starting && kind === "merge" && req && String(cause) === dirtyMergeError) { setRequest(null); setBlocked({ request: req, mode: action as MergeMode }); }
-      else setError(String(cause));
+      else if (!direct && request) setError(String(cause));
+      else fail(kind, String(cause));
     }
     finally { operation.current = false; onBusyChange(false); onRefresh(); }
+  }
+  // Failures outside a dialog become a titled error toast that stays until closed.
+  function fail(kind: CommitOperationKind, cause: string) {
+    const title = kind === "merge" ? t("Merge non completato") : kind === "rebase" ? t("Rebase non completato") : kind === "revert" ? t("Revert non completato") : t("Cherry-pick non completato");
+    showToast({ error: true, title, text: cause.replace(/^[^:\n]+ non completato:\s*/, "") });
   }
   async function stashAndMerge() {
     if (!blocked || operation.current || busy) return;
@@ -172,11 +183,11 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     disabled: bare || busy || checking || !state || state.active,
     open(kind: CommitOperationKind, commits: Commit[], head: string | null, branch: string | null) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
-      setError(""); setNotice(""); setRequest({ kind, commits, head, branch });
+      setError(""); setRequest({ kind, commits, head, branch });
     },
     openMerge(sources: MergeSource[], source: string | null, head: string | null, branch: string | null) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
-      setError(""); setNotice(""); setRequest({ kind: "merge", commits: [], head, branch, onto: source ?? undefined, sources });
+      setError(""); setRequest({ kind: "merge", commits: [], head, branch, onto: source ?? undefined, sources });
     },
     // Explicit choice from a menu or a drop: runs at once, without the dialog.
     merge(source: string, mode: "fast-forward" | "no-ff", head: string | null, branch: string | null) {
@@ -185,16 +196,15 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     },
     async openRebase(onto: string, interactive: boolean, head: string | null, branch: string | null) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
-      setError(""); setNotice(""); onBusyChange(true);
+      setError(""); onBusyChange(true);
       try {
         const preview = await invoke<{ branch: string; head: string; onto: string; commits: { id: string; subject: string }[] }>("repository_rebase_preview", { path: repositoryPath, onto });
         setRequest({ kind: "rebase", branch: preview.branch, head: preview.head, onto: preview.onto, interactive, commits: preview.commits.map((commit) => ({ ...commit, parents: [], author: "", timestamp: 0 })) });
-      } catch (cause) { setError(String(cause)); }
+      } catch (cause) { fail("rebase", String(cause)); }
       finally { onBusyChange(false); }
     },
     progress: <>
       {state?.active && <CommitOperationProgress state={state} busy={busy || checking} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
-      {!request && !blocked && (error || notice) && <div className="cherry-pick-notice" role={error ? "alert" : "status"}><p>{error ? message(error) : notice}</p><button onClick={() => { setError(""); setNotice(""); }}>{t("Chiudi")}</button></div>}
     </>,
     dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => void stashAndMerge()} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits) => void run("start", mainline, commits)} />,
   };

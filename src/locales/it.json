@@ -1036,5 +1036,14 @@
   "Stash e merge mette da parte tutte le modifiche, inclusi i file non tracciati, e poi esegue il merge. Dopo potrai riapplicarle con Pop.": "Stash e merge mette da parte tutte le modifiche, inclusi i file non tracciati, e poi esegue il merge. Dopo potrai riapplicarle con Pop.",
   "Stash e merge": "Stash e merge",
   "Prima del merge di {source}": "Prima del merge di {source}",
-  "Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito.": "Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito."
+  "Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito.": "Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito.",
+  "Stato dell’operazione non disponibile": "Stato dell’operazione non disponibile",
+  "Merge non completato": "Merge non completato",
+  "Rebase non completato": "Rebase non completato",
+  "Revert non completato": "Revert non completato",
+  "Cherry-pick non completato": "Cherry-pick non completato",
+  "Conflitti: {count}": "Conflitti: {count}",
+  "Risolvi prima i conflitti": "Risolvi prima i conflitti",
+  "Operazione stash non riuscita": "Operazione stash non riuscita",
+  "Account Git non applicato": "Account Git non applicato"
 }

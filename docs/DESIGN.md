@@ -141,8 +141,11 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - The app is not selectable by default (`body { user-select: none }`), so Cmd/Ctrl+A or a stray drag never highlights the UI. Selection is re-enabled only for inputs, textareas, the commit details panel, diff and file preview content (line numbers and +/− stay unselectable) and the terminal; ask Angelo before opening it up elsewhere.
 
 ### Feedback
-- Operation feedback goes through `showToast()` in `src/Toasts.tsx`. All bottom-left notifications render inside `ToastSlot`, so they **stack bottom-left** instead of overlapping. Max 3 visible; 3 s by default, 8 s for errors or toasts with an action (e.g. "Undo commit").
-- A precondition the user can fix (e.g. local changes blocking a merge) is not a bare error line: it opens a `.git-dialog` with an `.is-warning` note saying why, a secondary way to look (`Mostra modifiche`) and the fix as primary action (`Stash e merge`).
+- **No full-width message banners** (grey text across the window with a Close button). Angelo finds them hard to notice and out of style. Pick by what the message is:
+  - **Result of an operation** (done, failed): `showToast()` in `src/Toasts.tsx`. Success is one line; a failure has a `title` (`Push non completato`, `Merge non completato`) and the Git text as detail, red border, and stays until closed. Never hand-roll a toast element: Push, Pull, Stash, Diff, account and commit operations all use `showToast()`. Toasts render in `ToastSlot`, so they **stack bottom-left**; max 3 visible; 3 s by default, 8 s with an action (e.g. "Undo commit", "Mostra file in conflitto").
+  - **A precondition the user can fix** (e.g. local changes blocking a merge): a `.git-dialog` with an `.is-warning` note saying why, a secondary way to look (`Mostra modifiche`) and the fix as primary action (`Stash e merge`).
+  - **A state that lasts** (merge, rebase, cherry-pick or revert in progress): the `.operation-bar` under the toolbar: glyph tile, title, one muted line, actions on the right with the safe next step as primary. Accent marker, yellow when there are conflicts.
+  - **A panel that can't load its own content**: an inline `.error` inside that panel, with Riprova when it can be retried.
 - Loading states use `Skeleton` rows, not spinners over the graph.
 - Commit message: length bar turns yellow past 50 chars, red past 72.
 

@@ -5,7 +5,7 @@ import { Menu } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { useI18n } from "./i18n";
 import { GraphVisibilityButton, Icon } from "./WorkspaceControls";
-import { ToastSlot } from "./Toasts";
+import { showToast } from "./Toasts";
 import { nextItemIndex } from "./keyboard";
 import type { WorktreeChanges } from "./worktree";
 import "./StashControls.css";
@@ -85,11 +85,8 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     if (prompt) dialog.current?.showModal();
     else dialog.current?.close();
   }, [prompt]);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 6000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  useEffect(() => { if (notice) { showToast({ text: notice }); setNotice(""); } }, [notice]);
+  useEffect(() => { if (error && !prompt) { showToast({ error: true, title: t("Operazione stash non riuscita"), text: error }); setError(""); } }, [error, prompt, t]);
 
   function close() {
     setPrompt(null); setError("");
@@ -151,7 +148,6 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     </div>,
     sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
     dialogs: <>
-      {(notice || (error && !prompt)) && <ToastSlot><div className={`stash-feedback${error ? " stash-failure" : ""}`} role={error ? "alert" : "status"}><span>{error ? message(error) : notice}</span><button className="icon-button" aria-label={t("Chiudi notifica stash")} title={t("Chiudi notifica stash")} onClick={() => { setError(""); setNotice(""); }}><Icon name="x" size={14} /></button></div></ToastSlot>}
       <dialog ref={dialog} className="stash-dialog" aria-labelledby={`${stashId}-title`} onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
         {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void run(prompt.kind === "create" ? "create" : "drop", prompt.kind === "drop" ? prompt.stash : undefined); }}>
           <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("Crea stash") : t("Elimina stash")}</h2><button type="button" className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" /></button></header>

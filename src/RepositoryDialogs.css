@@ -15,10 +15,18 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .cherry-pick-commits { max-height: 220px; overflow: auto; padding-left: 24px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .cherry-pick-commits li > span { display: inline-flex; gap: 4px; margin-left: 8px; }
 .cherry-pick-commits li > span button { min-width: 24px; padding: 0 5px; }
-.cherry-pick-progress, .cherry-pick-notice { flex-shrink: 0; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px; }
-.cherry-pick-progress p, .cherry-pick-notice p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; }
-.cherry-pick-progress > div { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.cherry-pick-progress small { color: var(--muted); }
+.operation-bar { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--divider); box-shadow: inset 2px 0 0 var(--accent); font-size: 12px; }
+.operation-bar.is-conflicted { box-shadow: inset 2px 0 0 var(--yellow); }
+.operation-bar.is-conflicted .dialog-glyph { color: var(--yellow); }
+.operation-bar .dialog-glyph { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-s); background: var(--raised); color: var(--accent); }
+.operation-bar-text { flex: 1; min-width: 0; }
+.operation-bar-text strong { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.operation-bar-count { color: var(--yellow); font-weight: 400; font-size: 11px; }
+.operation-bar-text p { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.operation-bar-text .operation-bar-detail { max-height: 80px; overflow: auto; color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; }
+.operation-bar-actions { display: flex; flex: none; gap: 6px; }
+.operation-bar-actions button { height: 26px; padding: 0 10px; font-size: 12px; }
+@media (max-width: 900px) { .operation-bar { flex-wrap: wrap; } .operation-bar-actions { width: 100%; justify-content: flex-end; } }
 .branch-delete-list { display: grid; gap: 2px; max-height: 200px; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: 12px; }
 .branch-delete-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 26px; }
 .branch-delete-list .ref-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, monospace); }
