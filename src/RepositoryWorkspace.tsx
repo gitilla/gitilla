@@ -56,6 +56,13 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [pipelinesOpen, setPipelinesOpen] = useState(false);
   const [pipelinesCreated, setPipelinesCreated] = useState(false);
   function showPipelines() { setPipelinesCreated(true); setPipelinesOpen((value) => !value); }
+  // Another activity bar view goes back to the graph; a view that is already open stays open.
+  function leavePipelines(event: MouseEvent<HTMLElement>) {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
+    if (!pipelinesOpen || !button) return;
+    setPipelinesOpen(false);
+    if (button.getAttribute("aria-expanded") === "true") event.stopPropagation();
+  }
   const closePipelines = useCallback(() => { setPipelinesOpen(false); requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(".graph-scroll")?.focus({ preventScroll: true })); }, []);
   const [toolView, setToolView] = useState<"terminal" | "activity">("terminal");
   const [toolCommands, setToolCommands] = useState<Command[]>([]);
@@ -363,12 +370,12 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {slots.toolbar ? createPortal(toolbar, slots.toolbar) : toolbar}
     {commitOperation.progress}
     <div className={`repository-content ${pipelinesOpen ? "pipelines-open " : ""}${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}${commitPanelInMenu ? " commit-in-menu" : ""}${commitPanelInMenu && commitPanelOpen ? " commit-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
-      <nav className="navigation-rail" aria-label={t("Navigazione principale")}>
-        <button className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-expanded={sidebarOpen && !showGroup} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>
-        <button className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarOpen(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-label={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-expanded={showGroup} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>
-      {commitPanelInMenu && <button className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-expanded={commitPanelOpen}><Icon name="git-commit-horizontal" size={20} /></button>}
+      <nav className="navigation-rail" aria-label={t("Navigazione principale")} onClickCapture={leavePipelines}>
+        <button data-view className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-expanded={sidebarOpen && !showGroup} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>
+        <button data-view className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarOpen(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-label={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-expanded={showGroup} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>
+      {commitPanelInMenu && <button data-view className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-expanded={commitPanelOpen}><Icon name="git-commit-horizontal" size={20} /></button>}
         <WipButton label={t("Pull requests")} icon="git-pull-request" className="icon-only" /><button type="button" className="icon-button" aria-label={t("Pipeline GitLab")} title={t("Pipeline GitLab")} aria-pressed={pipelinesOpen} onClick={showPipelines}><Icon name="workflow" size={20} /></button>
-        <button ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} title={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>
+        <button data-view ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} title={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>
         <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={() => onSettings?.()} aria-label={t("Settings")} title={t("Settings")}><Icon name="settings-2" /></button>
       </nav>
       {pipelinesCreated && <Suspense fallback={<div role="status">{t("Caricamento…")}</div>}><GitLabPipelines repositoryPath={repositoryPath} branch={history ? currentBranch : initialBranch} visible={pipelinesOpen && active} refreshRevision={refreshRevision} onSettings={() => onSettings?.("gitlab")} onClose={closePipelines} /></Suspense>}

@@ -282,7 +282,6 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
       <div className="pipelines-bar-actions">
         <span className="pipelines-updated" role="status">{readBusy ? t("Aggiornamento…") : list ? t("Aggiornato alle {time}", { time: list.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : ""}</span>
         <button type="button" className="icon-button" disabled={busy || !connected || rateLimited} onClick={refreshNow} aria-label={t("Aggiorna")} title={t("Aggiorna")}><Icon name="refresh-cw" size={14} /></button>
-        <button type="button" className="icon-button" onClick={onSettings} aria-label={t("Impostazioni GitLab")} title={t("Impostazioni GitLab")}><Icon name="settings-2" size={14} /></button>
         <button type="button" className="primary" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("Aggiorna l’elenco prima di avviare un’altra pipeline.") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={14} />{t("Nuova pipeline")}</button>
       </div>
     </header>
