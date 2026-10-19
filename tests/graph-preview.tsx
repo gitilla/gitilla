@@ -181,6 +181,10 @@ mockIPC(async (command, args) => {
     if (values.action === "pop" || values.action === "drop") stashSnapshots.set(path, entries.filter(stash => stash.id !== entry.id));
     return { conflicts: false };
   }
+  if (command === "plugin:webview|set_webview_zoom") return;
+  if (command === "repository_group_status") return ((args as { paths: string[] }).paths).map((path, index) => ({ path, branch: path.endsWith("checkout") ? "feat/retry-pagamenti" : path.endsWith("cart") ? "feat/carrello-v2" : "main", upstream: !path.endsWith("orders"), ahead: path.endsWith("checkout") || path.endsWith("cart") ? 1 : 0, behind: path.endsWith("checkout") ? 2 : path.endsWith("gateway") ? 3 : 0, changes: path.endsWith("cart") ? 4 : path.endsWith("checkout") ? 3 : 0, conflicts: 0, error: path.endsWith("missing") ? "Repository non trovato" : null, index }));
+  if (command === "find_repositories") return ["catalog", "cart", "checkout", "gateway", "orders"].map((name) => ({ name, path: `/fixture/shop/${name}` }));
+  if (command === "repository_fetch") return { status: "completed", message: "Fetch completato." };
   if (command === "repository_pull_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
     if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";

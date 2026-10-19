@@ -42,7 +42,7 @@ export default function RepositoryWorkspace(props: ComponentProps<typeof Reposit
   return <RepositoryLayoutProvider key={props.repositoryPath} repositoryPath={props.repositoryPath}><RepositoryWorkspaceContent {...props} /></RepositoryLayoutProvider>;
 }
 
-function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings, editorPreferences, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, onOperationChange, onAccountStateChange, onTerminalStateChange }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
+function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings, editorPreferences, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, groupView = null, groupViewOpen = false, onGroupViewChange, onOperationChange, onAccountStateChange, onTerminalStateChange }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; groupView?: ReactNode; groupViewOpen?: boolean; onGroupViewChange?: (open: boolean) => void; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
   const { t, message, locale } = useI18n();
   const [gitAccount, setGitAccount] = useState<RepositoryGitAccount | null>(null);
   const [accountFeedback, setAccountFeedback] = useState<{ error: boolean; text: string } | null>(null);
@@ -114,7 +114,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [sidebarPreference, setSidebarOpen] = useLayoutValue("sidebarOpen");
   const [refTree, setRefTree] = useLayoutValue("refTree");
   // In menu mode the commit panel and the repository sidebar share the slot next to the rail, one view at a time like VS Code.
-  const sidebarOpen = sidebarPreference && !(commitPanelInMenu && commitPanelOpen);
+  // The group view takes the same slot, like another activity-bar entry.
+  const showGroup = groupViewOpen && !(commitPanelInMenu && commitPanelOpen);
+  const sidebarOpen = (sidebarPreference || showGroup) && !(commitPanelInMenu && commitPanelOpen);
   const [pushSetupOpen, setPushSetupOpen] = useState(false);
   const [pullSetupOpen, setPullSetupOpen] = useState(false);
   const operation = useRef(false);
@@ -183,6 +185,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   const toggleSidebar = () => {
+    if (showGroup) { onGroupViewChange?.(false); setSidebarOpen(true); return; }
     setSidebarOpen(!sidebarOpen);
     if (commitPanelInMenu && !sidebarOpen) setCommitPanelOpen(false);
     requestAnimationFrame(() => workspace.current?.querySelector<HTMLButtonElement>(".sidebar-toggle")?.focus());
@@ -350,14 +353,15 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {commitOperation.progress}
     <div className={`repository-content ${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}${commitPanelInMenu ? " commit-in-menu" : ""}${commitPanelInMenu && commitPanelOpen ? " commit-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
       <nav className="navigation-rail" aria-label={t("Navigazione principale")}>
-        <button className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-expanded={sidebarOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>
-      {commitPanelInMenu && <button className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-expanded={commitPanelOpen}><Icon name="git-commit-horizontal" size={20} /></button>}
+        <button className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-label={sidebarOpen ? t("Nascondi pannello repository") : t("Mostra pannello repository")} aria-expanded={sidebarOpen && !showGroup} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>
+        <button className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarOpen(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-label={showGroup ? t("Nascondi vista gruppo") : t("Mostra vista gruppo")} aria-expanded={showGroup} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>
+      {commitPanelInMenu && <button className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarOpen(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-label={commitPanelOpen ? t("Nascondi pannello commit") : t("Mostra pannello commit")} aria-expanded={commitPanelOpen}><Icon name="git-commit-horizontal" size={20} /></button>}
         <WipButton label={t("Pull requests")} icon="git-pull-request" className="icon-only" /><WipButton label={t("Workflows")} icon="workflow" className="icon-only" />
         <button ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} title={t(terminalOpen && toolView === "terminal" ? "Nascondi terminale" : "Mostra terminale")} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>
         <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={() => onSettings?.()} aria-label={t("Settings")} title={t("Settings")}><Icon name="settings-2" /></button>
       </nav>
-      <aside id={sidebarId} className="repository-sidebar" inert={!sidebarOpen} aria-label={t("Riferimenti repository")}>
-        <div className="sidebar-scroll">
+      <aside id={sidebarId} className="repository-sidebar" inert={!sidebarOpen} aria-label={showGroup ? t("Gruppo di repository") : t("Riferimenti repository")}>
+        {showGroup ? groupView : <div className="sidebar-scroll">
           <div className="sidebar-heading">{t("Repository")}<div className="sidebar-heading-actions"><WipButton label={t("Repository options")} icon="ellipsis" className="icon-only" /><button className="icon-button collapse-sidebar" onClick={toggleSidebar} title={t("Nascondi pannello repository")} aria-label={t("Nascondi pannello repository")}><Icon name="chevron-down" size={14} /></button></div></div>
           <button className="sidebar-row" onClick={showWorktree}><Icon name="square-pen" /><span>{t("Working directory")}</span><span className="sidebar-count">{total ?? "…"}</span></button>
           <button className="sidebar-row sidebar-selected" onClick={focusGraph}><Icon name="git-fork" /><span>{t("Commit graph")}</span></button>
@@ -394,8 +398,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
           {stash.sidebar}
           <div className="sidebar-section-title"><Icon name="chevron-down" size={12} />{t("WORKTREES")}</div><WipButton label="Worktrees" icon="layers" className="sidebar-row" />
           <LayoutDetails section="refs:tags" className={`reference-section${visibility.tags ? "" : " graph-refs-hidden"}`}><summary><Icon name="chevron-down" size={12} />{t("TAGS")}<GraphVisibilityButton visible={visibility.tags} label={visibility.tags ? t("Nascondi tutti i tag") : t("Mostra tutti i tag")} onToggle={() => setVisibility((value) => ({ ...value, tags: !value.tags }))} /></summary>{history?.refs.filter((reference) => reference.kind === "tag").map((reference) => <div className="reference-row tag-row" key={reference.name}><button className="sidebar-row" disabled={mutating || bare} onClick={() => setBranchRequest({ action: "checkout", kind: "tag", name: reference.name })}><Icon name="tag" /><span>{reference.name}</span></button><CopyButton value={reference.name} label={t("Copia nome riferimento")} /></div>)}{history && !history.refs.some((reference) => reference.kind === "tag") && <p className="sidebar-empty">{t("Nessun tag")}</p>}</LayoutDetails>
-        </div>
-        <div className="provider-status"><WipButton label={t("Connect GitHub")} icon="github" /></div>
+        </div>}
+        {!showGroup && <div className="provider-status"><WipButton label={t("Connect GitHub")} icon="github" /></div>}
       </aside>
       <ResizeHandle className="repository-resizer" label={t("Larghezza pannello repository")} orientation="vertical" {...commitPanelInMenu ? { value: detailsSize, min: 20, max: 45, onChange: setDetailsSize } : { value: repositorySize, min: 12, max: 30, onChange: setRepositorySize }} />
       <div className="workspace-center">

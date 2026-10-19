@@ -9,6 +9,7 @@ mod file_history;
 mod file_view;
 mod files;
 mod git_identity;
+mod groups;
 mod history;
 mod hunks;
 mod init;
@@ -551,6 +552,28 @@ async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
 }
 
 #[tauri::command]
+async fn repository_group_status(paths: Vec<String>) -> Vec<groups::GroupRepositoryStatus> {
+    let tasks: Vec<_> = paths
+        .into_iter()
+        .map(|path| tauri::async_runtime::spawn_blocking(move || groups::read_group_status(&path)))
+        .collect();
+    let mut statuses = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        if let Ok(status) = task.await {
+            statuses.push(status);
+        }
+    }
+    statuses
+}
+
+#[tauri::command]
+async fn find_repositories(folder: String) -> Result<Vec<groups::FoundRepository>, String> {
+    tauri::async_runtime::spawn_blocking(move || groups::find_repositories(std::path::Path::new(&folder)))
+        .await
+        .map_err(|error| format!("Impossibile cercare i repository: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_sync_status(path: String) -> Result<Option<push::SyncStatus>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         push::read_sync_status(std::path::Path::new(&path))
@@ -865,6 +888,8 @@ pub fn run() {
             repository_fetch,
             repository_push_info,
             repository_sync_status,
+            repository_group_status,
+            find_repositories,
             repository_push,
             repository_stashes,
             repository_stash_create,
