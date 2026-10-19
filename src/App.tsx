@@ -18,6 +18,8 @@ import { modifierKey, type Command } from "./CommandPalette";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs from "./RepositoryTabs";
+import { GroupDialog, GroupPanel, GroupSwitcher } from "./RepoGroupViews";
+import { activeGroup, deleteRepoGroup, followActivePath, groupShortcut, groupTargetPath, isGrouped, readRepoGroups, saveRepoGroup, visibleTabs, type RepoGroup, type RepoGroups } from "./repoGroups";
 import { defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, readPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
@@ -96,6 +98,14 @@ function App() {
   const [dropping, setDropping] = useState(false);
   const [error, setError] = useState("");
   const [busyPaths, setBusyPaths] = useState<Set<string>>(new Set());
+  const [groups, setGroups] = useState<RepoGroups>(() => {
+    try { return readRepoGroups(localStorage.getItem("gitilla.repoGroups")); } catch { return readRepoGroups(null); }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("gitilla.repoGroups", JSON.stringify(groups)); } catch { /* Groups work for this session without storage. */ }
+  }, [groups]);
+  const [groupDialog, setGroupDialog] = useState<{ group: RepoGroup | null } | null>(null);
+  const [groupViewOpen, setGroupViewOpen] = useState(false);
   const terminalCounts = useRef(new Map<string, number>());
   const reportTerminals = useCallback((path: string, count: number) => { if (count) terminalCounts.current.set(path, count); else terminalCounts.current.delete(path); }, []);
   const [pendingClose, setPendingClose] = useState<{ path?: string } | null>(null);
@@ -108,6 +118,8 @@ function App() {
     if (pending) operations.current.add(path); else operations.current.delete(path);
     setBusyPaths(new Set(operations.current));
   }, []);
+  useEffect(() => { if (!restoring) setGroups((current) => followActivePath(current, session.activePath)); }, [restoring, session.activePath]);
+  const tabs = visibleTabs(session.tabs, groups);
   const refreshRepository = useCallback((path: string) => setSession((current) => ({ ...current, tabs: current.tabs.map((tab) => tab.repository.path === path ? { ...tab, revision: tab.revision + 1 } : tab) })), []);
 
   useEffect(() => {
@@ -153,7 +165,11 @@ function App() {
     if (busy || operations.current.has(path)) return;
     if (!confirmed && terminalCounts.current.has(path)) { setPendingClose({ path }); return; }
     setPendingClose(null);
-    const next = closeRepositoryTab(session, path);
+    let next = closeRepositoryTab(session, path);
+    // The next tab comes from the same bar, so closing a tab never jumps to another group.
+    const visible = visibleTabs(next.tabs, groups);
+    const index = tabs.findIndex((tab) => tab.repository.path === path);
+    if (session.activePath === path && visible.length) next = { ...next, activePath: visible[Math.min(Math.max(index, 0), visible.length - 1)].repository.path };
     setSession(next);
     if (!next.tabs.length) setShowOpen(true);
     else if (next.activePath && next.activePath !== session.activePath) {
@@ -172,12 +188,24 @@ function App() {
       const backwards = event.key === "PageUp" || (event.key === "Tab" && event.shiftKey);
       if (!["Tab", "PageUp", "PageDown"].includes(event.key)) return;
       event.preventDefault(); event.stopPropagation();
-      const index = session.tabs.findIndex((tab) => tab.repository.path === session.activePath);
-      activate(session.tabs[(index + (backwards ? -1 : 1) + session.tabs.length) % session.tabs.length].repository.path);
+      const cycle = tabs.length ? tabs : session.tabs;
+      const index = cycle.findIndex((tab) => tab.repository.path === session.activePath);
+      activate(cycle[(index + (backwards ? -1 : 1) + cycle.length) % cycle.length].repository.path);
     };
     window.addEventListener("keydown", keys, true);
     return () => window.removeEventListener("keydown", keys, true);
-  }, [busy, session]);
+  }, [busy, session, groups]);
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      const index = groupShortcut(event);
+      if (index === null || busy || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (index > groups.groups.length || (index === groups.groups.length && !session.tabs.some((tab) => !isGrouped(groups, tab.repository.path)))) return;
+      event.preventDefault(); event.stopPropagation();
+      void switchGroup(groups.groups[index]?.id ?? null);
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, [busy, session, groups]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -194,6 +222,49 @@ function App() {
     try { await getCurrentWindow().destroy(); }
     catch (error) { showToast({ text: String(error), error: true }); }
   }
+
+  /** Shows a group's tab bar, opening its repositories that are not open yet; the others stay loaded. */
+  async function switchGroup(id: string | null) {
+    if (busy || opening.current) return;
+    const group = groups.groups.find((entry) => entry.id === id) ?? null;
+    let tabsNow = session.tabs;
+    const missing = group?.paths.filter((path) => !tabsNow.some((tab) => tab.repository.path === path)) ?? [];
+    if (missing.length && desktop) {
+      opening.current = true; setOpeningBusy(true);
+      try {
+        const results = await Promise.allSettled(missing.map((path) => invoke<Repository | null>("open_repository", { path, defaultPath: null, language })));
+        const opened = results.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
+        const failures = results.flatMap((result, index) => result.status === "rejected" ? [`${missing[index]}: ${message(String(result.reason))}`] : []);
+        tabsNow = [...tabsNow, ...opened.filter((repository) => !tabsNow.some((tab) => tab.repository.path === repository.path)).map((repository) => ({ repository, revision: 0 }))];
+        setSession((current) => opened.reduce((state, repository) => state.tabs.some((tab) => tab.repository.path === repository.path) ? state : { ...state, tabs: [...state.tabs, { repository, revision: 0 }] }, current));
+        if (failures.length) showToast({ error: true, title: t("Alcuni repository del gruppo non sono disponibili."), text: failures.join("\n") });
+      } finally { opening.current = false; setOpeningBusy(false); }
+    }
+    const next = { ...groups, activeId: group?.id ?? null };
+    setGroups(next);
+    const target = groupTargetPath(group, next, tabsNow);
+    if (target) { setSession((current) => activateRepositoryTab(current, target)); setShowOpen(false); setPath(target); }
+    else setShowOpen(true);
+  }
+  function selectGroupRepository(path: string) {
+    if (session.tabs.some((tab) => tab.repository.path === path)) activate(path);
+    else void openRepository(false, path);
+  }
+  function saveGroup(value: { id?: string; name: string; paths: string[] }) {
+    const next = saveRepoGroup(groups, value);
+    setGroupDialog(null);
+    if (next === groups) return;
+    setGroups(next);
+    // Like picking it in the switcher: its repositories open and its tab bar shows.
+    setPendingGroup({ id: value.id ?? next.activeId });
+  }
+  function deleteGroup(group: RepoGroup) {
+    const before = groups;
+    setGroups(deleteRepoGroup(groups, group.id));
+    showToast({ text: t("Gruppo {name} eliminato. I repository restano aperti.", { name: group.name }), action: { label: "Annulla", run: () => setGroups(before) } });
+  }
+  const [pendingGroup, setPendingGroup] = useState<{ id: string | null } | null>(null);
+  useEffect(() => { if (pendingGroup) { setPendingGroup(null); void switchGroup(pendingGroup.id); } }, [pendingGroup]);
 
   async function openRepository(browse: boolean, requestedPath = path) {
     if (opening.current || busy || !desktop) return;
@@ -223,6 +294,10 @@ function App() {
     { id: "zoom-out", label: t("Riduci zoom"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("Lo zoom è già al minimo."), run: () => setZoom((current) => stepZoom(current, -1)) },
     { id: "zoom-reset", label: t("Ripristina zoom"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("Lo zoom è già al 100%."), run: () => setZoom(defaultZoom) },
     ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
+    { id: "group-new", label: t("Nuovo gruppo di repository…"), group: t("Gruppi"), icon: "layers", disabled: busy, run: () => setGroupDialog({ group: null }) },
+    ...(activeGroup(groups) ? [{ id: "group-edit", label: t("Modifica gruppo {name}…", { name: activeGroup(groups)!.name }), group: t("Gruppi"), icon: "square-pen", disabled: busy, run: () => setGroupDialog({ group: activeGroup(groups) }) }] : []),
+    { id: "group-view", label: groupViewOpen ? t("Nascondi vista gruppo") : t("Mostra vista gruppo"), group: viewGroup, icon: "layers", disabled: !repository, disabledReason: t("Apri un repository per vedere la vista gruppo."), run: () => setGroupViewOpen((value) => !value) },
+    ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("Passa al gruppo {name}", { name: group.name }), group: t("Gruppi"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("Passa a {name}", { name: tab.repository.name }), group: t("Vai a"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
   ];
 
@@ -233,7 +308,8 @@ function App() {
       <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} initialSection={settingsSection} zoom={zoom} onZoomChange={setZoom} />
       <header className="app-header" data-tauri-drag-region>
         <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
-        {session.tabs.length ? <RepositoryTabs tabs={session.tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong className="app-wordmark">gitilla</strong>}
+        {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
+        {tabs.length ? <RepositoryTabs tabs={tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong className="app-wordmark">gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
@@ -265,8 +341,9 @@ function App() {
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
+          <RepositoryWorkspace groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
+        {groupDialog && <GroupDialog group={groupDialog.group} tabs={session.tabs} onSave={saveGroup} onClose={() => setGroupDialog(null)} />}
         {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("Nessun repository aperto")}</h2><p>{t("Apri una cartella Git o clonane una da URL per vedere qui branch, commit e modifiche.")}</p></aside>}
       </main>
       {pendingClose && <ConfirmDialog title={t("Terminare i terminali e chiudere?")} description={t("I processi dei terminali verranno interrotti e l’output delle sessioni chiuse verrà perso. L’operazione non può essere annullata.")} confirm={t("Termina e chiudi")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}

@@ -1,0 +1,65 @@
+/* Group switcher before the tabs (docs/DESIGN.md §7). */
+.group-switch-control { position: relative; display: flex; align-items: center; flex-shrink: 0; }
+.group-switch { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 200px; padding: 0 6px 0 4px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; }
+.group-switch.is-empty { padding: 0 6px 0 4px; border-color: transparent; background: transparent; color: var(--muted); }
+.group-switch[aria-expanded="true"] { background: var(--hover); }
+.group-switch > .icon { color: var(--muted); }
+.group-switch-glyph { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: var(--radius-s); background: var(--raised); color: var(--accent); }
+.group-switch.is-empty .group-switch-glyph { background: transparent; color: var(--muted); }
+.group-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-switch-count { color: var(--muted); font: 400 11px var(--mono); }
+.group-switch-control + .repository-tabs { margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--divider); }
+
+.pull-menu.group-menu { width: min(420px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow: auto; border-radius: var(--radius-l); }
+.group-menu > p { margin: 2px 8px 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.group-menu hr { margin: 6px 0; border: 0; border-top: 1px solid var(--divider); }
+.pull-menu.group-menu > button { gap: 8px; padding: 6px 8px; border-radius: var(--radius-s); }
+.pull-menu.group-menu > button > .icon { color: var(--muted); }
+.group-menu-item.is-active, .group-menu-heading.is-active { background: var(--selected); }
+.group-menu-glyph { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-s); background: var(--bg); color: var(--muted); }
+.group-menu-item.is-active .group-menu-glyph { color: var(--accent); }
+.group-menu-text { display: grid; flex: 1; gap: 2px; min-width: 0; overflow: hidden; }
+.group-menu-text strong { font-weight: 600; }
+.group-menu-text small { margin-left: 0; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.group-menu-meta { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; font: 11px var(--mono); }
+.pull-menu.group-menu .group-menu-heading { color: var(--muted); font-size: 11px; font-weight: 600; }
+.group-menu-heading kbd, .group-menu kbd { margin-left: auto; }
+.group-menu .group-branch { font-family: var(--mono); }
+.group-behind { color: var(--accent); font-family: var(--mono); }
+.group-ahead { color: var(--green); font-family: var(--mono); }
+.group-dirty { color: var(--yellow); }
+.group-conflicts, .group-error { color: var(--red); }
+
+/* Group view in the side slot. */
+.group-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.group-heading strong { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
+.group-actions { display: flex; gap: 6px; padding: 0 8px 10px; }
+.group-actions button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; font-size: 12px; font-weight: 500; }
+.group-actions .group-behind { font-size: 11px; }
+.group-repos { margin: 0; padding: 0; list-style: none; }
+.group-repo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; width: 100%; padding: 6px 12px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); text-align: left; font-size: 12px; font-weight: 400; }
+.group-repo:hover:enabled { background: var(--hover); }
+.group-repo.sidebar-selected { background: var(--selected); }
+.group-repo-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.group-repo-name > span, .group-repo-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-repo-name .icon { flex: none; color: var(--muted); }
+.group-repo-branch { display: flex; align-items: center; gap: 4px; min-width: 0; padding-left: 22px; color: var(--lane); font: 11px var(--mono); }
+.group-repo-sync, .group-repo-changes { display: flex; justify-content: flex-end; gap: 6px; color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+.group-repo-sync { grid-row: 1; grid-column: 2; }
+.group-repo-changes { grid-row: 2; grid-column: 2; }
+.group-repo.is-closed .group-repo-name, .group-repo.is-closed .group-repo-branch { opacity: .6; }
+.group-empty { margin-left: 12px; }
+.group-new .icon, .group-new { color: var(--muted); }
+.group-view-toggle[aria-expanded="true"] { color: var(--accent); }
+
+/* New / edit group dialog. */
+.group-folder { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; font-size: 12px; font-weight: 400; text-align: left; }
+.group-folder span { overflow: hidden; font-family: var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.group-folder small { margin-left: auto; color: var(--muted); }
+.group-candidates { max-height: 220px; overflow: auto; margin: 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); list-style: none; }
+.git-dialog .group-candidates label { display: grid; grid-template-columns: 14px 14px auto minmax(0, 1fr); flex-direction: row; align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-radius: var(--radius-s); color: var(--text); font-size: 12px; cursor: pointer; }
+.git-dialog .group-candidates label:hover { background: var(--hover); }
+.group-candidates input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+.group-candidates .icon { color: var(--muted); }
+.group-candidates small { overflow: hidden; color: var(--muted); font: 11px var(--mono); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.group-dialog .dialog-hint { margin-right: auto; color: var(--muted); font-size: 11px; }
