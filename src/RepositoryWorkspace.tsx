@@ -1,6 +1,6 @@
 import { useI18n } from "./i18n";
 import Skeleton from "./Skeleton";
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
@@ -28,6 +28,7 @@ import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest } from "./BranchDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import CopyButton from "./CopyButton";
+import { buildRefTree, type RefTree } from "./refTree";
 import useStashes from "./StashControls";
 import useCommitOperation from "./CommitOperationControls";
 import useUndo from "./UndoControls";
@@ -111,6 +112,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }, [repositoryPath, refreshRevision]);
   const [changes, setChanges] = useState<WorktreeChanges | null>(null);
   const [sidebarPreference, setSidebarOpen] = useLayoutValue("sidebarOpen");
+  const [refTree, setRefTree] = useLayoutValue("refTree");
   // In menu mode the commit panel and the repository sidebar share the slot next to the rail, one view at a time like VS Code.
   const sidebarOpen = sidebarPreference && !(commitPanelInMenu && commitPanelOpen);
   const [pushSetupOpen, setPushSetupOpen] = useState(false);
@@ -263,6 +265,10 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
     return source && !mergeDisabled ? branchDragHandlers(t("Merge {source} in {branch}", { source: name, branch }), (x, y) => showMergeMenu(kind, name, x, y)) : {};
   };
+  const showReferenceViewMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    void Menu.new({ items: [{ id: "ref-tree", text: t("Raggruppa per cartelle"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
+  };
   const showBranchMenu = (event: MouseEvent, kind: "local" | "remote", name: string) => {
     event.preventDefault();
     const targets = branchTargets(`${kind}:${name}`);
@@ -359,16 +365,21 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
           {([['local', t("LOCAL BRANCHES"), 'git-branch'], ['remote', t("REMOTES"), 'cloud']] as const).map(([kind, title, icon]) => {
             const references = history?.refs.filter((reference) => reference.kind === kind) ?? [];
             const visible = !references.length || references.some((reference) => !visibility.hiddenBranches?.includes(`${kind}:${reference.name}`));
-            return <LayoutDetails section={`refs:${kind}`} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary><Icon name="chevron-down" size={12} />{title}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "Nascondi tutti i branch locali" : "Mostra tutti i branch locali" : visible ? "Nascondi tutti i branch remoti" : "Mostra tutti i branch remoti")} onToggle={() => setVisibility((value) => {
+            const renderReference = (reference: (typeof references)[number], label: string, depth: number) => <div onContextMenu={(event) => showBranchMenu(event, kind, reference.name)} data-merge-target={kind === "local" && reference.current ? "" : undefined} data-graph-hidden={visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) || undefined} className={`reference-row ${reference.current ? "sidebar-selected" : ""}${pickedBranches.includes(`${kind}:${reference.name}`) ? " branch-picked" : ""}`} style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(reference.name) : reference.name)})`, "--ref-depth": depth } as CSSProperties} key={reference.name}><button {...branchDrag(kind, reference.name)} className={`sidebar-row${mergeDisabled || reference.current ? "" : " ref-draggable"}`} disabled={mutating || bare || (kind === "remote" && reference.name.endsWith("/HEAD"))} title={t("{modifier}-clic per selezionare più branch", { modifier: modifierKey })} onClick={(event) => {
+              const key: BranchKey = `${kind}:${reference.name}`;
+              if (event.metaKey || event.ctrlKey) setPickedBranches((picked) => picked.includes(key) ? picked.filter((entry) => entry !== key) : [...picked, key]);
+              else { setPickedBranches([]); setBranchRequest({ action: "checkout", kind, name: reference.name }); }
+            }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span title={label === reference.name ? undefined : reference.name}>{label}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "Mostra branch {name}" : "Nascondi branch {name}", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] }; })} /><CopyButton value={reference.name} label={t("Copia nome riferimento")} />{kind === "local" && <button className="icon-button rename-branch" disabled={mutating || bare} aria-label={t("Rinomina branch") + ": " + reference.name} title={t("Rinomina branch") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>;
+            const renderFolder = (node: RefTree<(typeof references)[number]>, path: string, depth: number): ReactNode => <>
+              {node.folders.map(([name, folder]) => <LayoutDetails section={`refs:${kind}:${path}${name}`} className="ref-folder" key={`folder:${name}`}><summary onContextMenu={showReferenceViewMenu} style={{ "--ref-depth": depth } as CSSProperties}><Icon name="chevron-down" size={12} /><Icon name="folder-open" size={14} /><span>{name}</span></summary>{renderFolder(folder, `${path}${name}/`, depth + 1)}</LayoutDetails>)}
+              {node.leaves.map(({ label, ref }) => renderReference(ref, label, depth))}
+            </>;
+            return <LayoutDetails section={`refs:${kind}`} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={showReferenceViewMenu}><Icon name="chevron-down" size={12} />{title}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "Nascondi tutti i branch locali" : "Mostra tutti i branch locali" : visible ? "Nascondi tutti i branch remoti" : "Mostra tutti i branch remoti")} onToggle={() => setVisibility((value) => {
               const hidden = value.hiddenBranches ?? [];
               const allHidden = references.length > 0 && references.every((reference) => hidden.includes(`${kind}:${reference.name}`));
               return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`)) : [...new Set([...hidden, ...references.map((reference) => `${kind}:${reference.name}`)])] };
             })} /></summary>
-            {references.map((reference) => <div onContextMenu={(event) => showBranchMenu(event, kind, reference.name)} data-merge-target={kind === "local" && reference.current ? "" : undefined} data-graph-hidden={visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) || undefined} className={`reference-row ${reference.current ? "sidebar-selected" : ""}${pickedBranches.includes(`${kind}:${reference.name}`) ? " branch-picked" : ""}`} style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(reference.name) : reference.name)})` } as CSSProperties} key={reference.name}><button {...branchDrag(kind, reference.name)} className={`sidebar-row${mergeDisabled || reference.current ? "" : " ref-draggable"}`} disabled={mutating || bare || (kind === "remote" && reference.name.endsWith("/HEAD"))} title={t("{modifier}-clic per selezionare più branch", { modifier: modifierKey })} onClick={(event) => {
-              const key: BranchKey = `${kind}:${reference.name}`;
-              if (event.metaKey || event.ctrlKey) setPickedBranches((picked) => picked.includes(key) ? picked.filter((entry) => entry !== key) : [...picked, key]);
-              else { setPickedBranches([]); setBranchRequest({ action: "checkout", kind, name: reference.name }); }
-            }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span>{reference.name}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "Mostra branch {name}" : "Nascondi branch {name}", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] }; })} /><CopyButton value={reference.name} label={t("Copia nome riferimento")} />{kind === "local" && <button className="icon-button" disabled={mutating || bare} aria-label={t("Rinomina branch") + ": " + reference.name} title={t("Rinomina branch") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>)}
+            {refTree ? renderFolder(buildRefTree(references), "", 0) : references.map((reference) => renderReference(reference, reference.name, 0))}
             {!history && <Skeleton rows={3} label={t("Lettura riferimenti…")} />}
             {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? t("Nessun branch locale") : t("Nessun riferimento remoto")}</p>}
           </LayoutDetails>;
