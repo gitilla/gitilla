@@ -1398,7 +1398,7 @@
   "Aggiorna": "Aggiorna",
   "Remote": "Remote",
   "Stato": "Stato",
-  "Gitilla usa l’accesso gestito da GitLab CLI (glab), senza leggere o salvare token. Installa glab e accedi una volta dal terminale.": "Gitilla usa l’accesso gestito da GitLab CLI (glab), senza leggere o salvare token. Installa glab e accedi una volta dal terminale.",
+  "Gitilla usa l’accesso gestito da GitLab CLI (glab): legge il token da glab e lo tiene solo in memoria, senza salvarlo. Installa glab e accedi una volta dal terminale.": "Gitilla usa l’accesso gestito da GitLab CLI (glab): legge il token da glab e lo tiene solo in memoria, senza salvarlo. Installa glab e accedi una volta dal terminale.",
   "Copia comando di accesso glab": "Copia comando di accesso glab",
   "Esegui il comando nel terminale e completa l’accesso nel browser, poi verifica qui la connessione.": "Esegui il comando nel terminale e completa l’accesso nel browser, poi verifica qui la connessione.",
   "Verifica e collega glab": "Verifica e collega glab",

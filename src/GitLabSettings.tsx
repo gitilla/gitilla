@@ -37,7 +37,7 @@ export default function GitLabSettings() {
   }
   return <div className="gitlab-settings">
     <div className="settings-page-heading"><h3>GitLab</h3><p>{t("Collega GitLab.com o la tua istanza aziendale per gestire le pipeline.")}</p></div>
-    <p>{t("Gitilla usa l’accesso gestito da GitLab CLI (glab), senza leggere o salvare token. Installa glab e accedi una volta dal terminale.")}</p>
+    <p>{t("Gitilla usa l’accesso gestito da GitLab CLI (glab): legge il token da glab e lo tiene solo in memoria, senza salvarlo. Installa glab e accedi una volta dal terminale.")}</p>
     <form onSubmit={(event) => { event.preventDefault(); void verify(instance); }}>
       <fieldset disabled={busy}>
         <label>{t("URL istanza HTTPS")}<input type="url" required value={instance} onChange={(event) => setInstance(event.target.value)} placeholder="https://gitlab.example.com" autoComplete="off" /></label>

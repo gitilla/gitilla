@@ -841,7 +841,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminals::default())
-        .manage(gitlab::GitLab::default())
+        .manage(gitlab::GitLab::new())
         .manage(undo::Journal::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {

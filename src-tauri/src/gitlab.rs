@@ -17,6 +17,19 @@ pub struct GitLab {
     cooldowns: Mutex<HashMap<String, SystemTime>>,
     executable: Option<PathBuf>,
     auth_errors: Mutex<HashMap<String, ApiError>>,
+    // glab's token per instance, read once and kept only in memory; None when glab cannot give one.
+    tokens: Mutex<HashMap<String, Option<String>>>,
+    http: std::sync::OnceLock<ureq::Agent>,
+    direct: bool,
+}
+impl GitLab {
+    // Starting glab costs about 0.4 s per request, so requests go straight to GitLab with its token.
+    pub fn new() -> Self {
+        Self {
+            direct: true,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -483,6 +496,112 @@ fn request(
     }
     send(state, instance, method, &url, body)
 }
+fn token(state: &GitLab, instance: &Url) -> Result<Option<String>> {
+    let mut tokens = state.tokens.lock().map_err(|_| ApiError::new("internal"))?;
+    if let Some(token) = tokens.get(instance.as_str()) {
+        return Ok(token.clone());
+    }
+    let token = read_glab_token(state, instance);
+    tokens.insert(instance.to_string(), token.clone());
+    Ok(token)
+}
+fn read_glab_token(state: &GitLab, instance: &Url) -> Option<String> {
+    let executable = state.executable.clone().unwrap_or_else(glab_executable);
+    let host = instance.host_str()?;
+    let run = |args: &[&str]| {
+        let mut command = Command::new(&executable);
+        command
+            .args(args)
+            .current_dir(std::env::temp_dir())
+            .env("NO_COLOR", "1")
+            .env("GLAB_CHECK_UPDATE", "false");
+        run_cli(&mut command, None, Duration::from_secs(30))
+            .ok()
+            .map(|captured| captured.output)
+    };
+    if let Some(output) = run(&["config", "get", "token", "--host", host]) {
+        let token = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if output.status.success() && valid_token(&token) {
+            return Some(token);
+        }
+    }
+    // Tokens kept in the system keychain are only printed by `auth status`.
+    let output = run(&["auth", "status", "--hostname", host, "--show-token"])?;
+    status_token(&format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    ))
+}
+fn status_token(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| line.split_once("Token:"))
+        .filter_map(|(_, rest)| rest.split_whitespace().next())
+        .find(|token| valid_token(token))
+        .map(str::to_owned)
+}
+fn valid_token(token: &str) -> bool {
+    token.len() >= 8
+        && token
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+}
+fn direct_request(
+    state: &GitLab,
+    token: &str,
+    method: &str,
+    url: &Url,
+    body: Option<&serde_json::Value>,
+) -> Result<Response> {
+    let agent = state.http.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(30)))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
+            .build()
+            .into()
+    });
+    let authorization = format!("Bearer {token}");
+    let response = match (method, body) {
+        ("GET", None) => agent
+            .get(url.as_str())
+            .header("Authorization", &authorization)
+            .call(),
+        ("POST", Some(body)) => agent
+            .post(url.as_str())
+            .header("Authorization", &authorization)
+            .header("Content-Type", "application/json")
+            .send(&serde_json::to_vec(body).map_err(|_| ApiError::new("invalid_request"))?[..]),
+        ("POST", None) => agent
+            .post(url.as_str())
+            .header("Authorization", &authorization)
+            .send_empty(),
+        _ => return Err(ApiError::new("invalid_request")),
+    };
+    // Transport errors may carry request details; only the code leaves this function.
+    let mut response = response.map_err(|_| ApiError::new("network"))?;
+    let status = response.status().as_u16();
+    let headers = response
+        .headers()
+        .iter()
+        .filter_map(|(key, value)| {
+            Some((key.as_str().to_ascii_lowercase(), value.to_str().ok()?.to_owned()))
+        })
+        .collect();
+    let (body, truncated) = read_cli_stdout(response.body_mut().as_reader())
+        .map_err(|_| ApiError::new("network"))?;
+    Ok(Response {
+        status,
+        headers,
+        body,
+        truncated,
+    })
+}
 fn send(
     state: &GitLab,
     instance: &Url,
@@ -512,14 +631,36 @@ fn send(
             });
         }
     }
-    let executable = state.executable.clone().unwrap_or_else(glab_executable);
-    let result = run_cli(
-        &mut cli_command(&executable, instance, url, method, body.is_some()),
-        body,
-        Duration::from_secs(30),
-    )
-    .and_then(parse_cli_response)
-    .and_then(|response| check_response(response, state, instance, body));
+    let through_cli = || {
+        let executable = state.executable.clone().unwrap_or_else(glab_executable);
+        run_cli(
+            &mut cli_command(&executable, instance, url, method, body.is_some()),
+            body,
+            Duration::from_secs(30),
+        )
+        .and_then(parse_cli_response)
+    };
+    let token = if state.direct {
+        token(state, instance)?
+    } else {
+        None
+    };
+    let response = match token {
+        Some(token) => match direct_request(state, &token, method, url, body) {
+            // Expired or revoked (OAuth tokens rotate): glab refreshes it, so read it again next time.
+            Ok(response) if response.status == 401 => {
+                state
+                    .tokens
+                    .lock()
+                    .map_err(|_| ApiError::new("internal"))?
+                    .remove(instance.as_str());
+                through_cli()
+            }
+            response => response,
+        },
+        None => through_cli(),
+    };
+    let result = response.and_then(|response| check_response(response, state, instance, body));
     if let Err(error) = &result {
         if matches!(
             error.code.as_str(),
@@ -703,6 +844,12 @@ pub async fn gitlab_connection(app: tauri::AppHandle, instance: String) -> Resul
         let instance = instance_url(&instance)?;
         state
             .auth_errors
+            .lock()
+            .map_err(|_| ApiError::new("internal"))?
+            .remove(instance.as_str());
+        // A new glab login may have replaced the token.
+        state
+            .tokens
             .lock()
             .map_err(|_| ApiError::new("internal"))?
             .remove(instance.as_str());
@@ -1227,6 +1374,52 @@ exit "$(cat "$root/exit-$n")"
         assert!(reason.contains("workflow rules"));
         assert!(!reason.contains("secret-value"));
         assert_eq!(std::fs::read_to_string(fixture.0.join("count")).unwrap(), "1");
+    }
+    #[test]
+    fn reads_the_token_glab_prints_and_ignores_masked_values() {
+        let status = "gitlab.example\n  ✓ Logged in to gitlab.example as marco\n  ✓ Token: glpat-AbC_123.xyz\n";
+        assert_eq!(status_token(status).as_deref(), Some("glpat-AbC_123.xyz"));
+        assert_eq!(status_token("  ✓ Token: **************"), None);
+        assert_eq!(status_token("no token here"), None);
+    }
+    #[test]
+    fn direct_requests_send_the_token_only_as_a_header_and_keep_the_response() {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+                request.push_str(&line);
+            }
+            let body = r#"[{"id":1}]"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nX-Next-Page: 2\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            request
+        });
+        let url = Url::parse(&format!("http://{address}/api/v4/projects/a%2Fb/pipelines?page=1")).unwrap();
+        let response = direct_request(&GitLab::new(), "glpat-secret-token", "GET", &url, None).unwrap();
+        let request = server.join().unwrap();
+        assert!(request.starts_with("GET /api/v4/projects/a%2Fb/pipelines?page=1 "));
+        assert!(request.to_ascii_lowercase().contains("authorization: bearer glpat-secret-token"));
+        assert_eq!(response.status, 200);
+        assert_eq!(response.headers.get("x-next-page").map(String::as_str), Some("2"));
+        assert_eq!(response.body, br#"[{"id":1}]"#);
+        let closed = Url::parse(&format!("http://{address}/api/v4/user")).unwrap();
+        let error = direct_request(&GitLab::new(), "glpat-secret-token", "GET", &closed, None).unwrap_err();
+        assert_eq!(error.code, "network");
+        assert!(!serde_json::to_string(&error).unwrap().contains("secret"));
     }
     #[cfg(unix)]
     fn mock_routes(

@@ -1398,7 +1398,7 @@
   "Aggiorna": "Refresh",
   "Remote": "Remote",
   "Stato": "Status",
-  "Gitilla usa l’accesso gestito da GitLab CLI (glab), senza leggere o salvare token. Installa glab e accedi una volta dal terminale.": "Gitilla uses the login managed by GitLab CLI (glab), without reading or storing tokens. Install glab and sign in once from your terminal.",
+  "Gitilla usa l’accesso gestito da GitLab CLI (glab): legge il token da glab e lo tiene solo in memoria, senza salvarlo. Installa glab e accedi una volta dal terminale.": "Gitilla uses the login managed by GitLab CLI (glab): it reads the token from glab and keeps it in memory only, never saving it. Install glab and sign in once from your terminal.",
   "Copia comando di accesso glab": "Copy glab login command",
   "Esegui il comando nel terminale e completa l’accesso nel browser, poi verifica qui la connessione.": "Run the command in your terminal and complete the browser login, then verify the connection here.",
   "Verifica e collega glab": "Verify and connect glab",
