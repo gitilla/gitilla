@@ -1051,5 +1051,8 @@
   "Ignora differenze di spazi e tabulazioni nel confronto": "Ignore differences in spaces and tabs in the comparison",
   "Spazi e tabulazioni ignorati nel confronto.": "Spaces and tabs are ignored in the comparison.",
   "Disattiva il filtro per aggiungere, rimuovere o scartare singoli blocchi.": "Turn off the filter to stage, unstage or discard individual hunks.",
-  "Nessuna differenza testuale con il filtro whitespace attivo.": "No textual differences with the whitespace filter enabled."
+  "Nessuna differenza testuale con il filtro whitespace attivo.": "No textual differences with the whitespace filter enabled.",
+  "Stash più recente": "Latest stash",
+  "conserva lo stash": "keeps the stash",
+  "rimuove lo stash": "removes the stash"
 }

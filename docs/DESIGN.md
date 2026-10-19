@@ -130,6 +130,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 - **Merge choices (like reference):** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
 - Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).
 - Stashes: right-click a stash row in the graph for Apply (keeps the stash), Pop and Delete; the toolbar Pop has a chevron with Apply/Pop of the latest stash.
+- **Toolbar dropdowns** (Pull mode, Stash Apply/Pop) are the in-app `.pull-menu` popover: 6px padding on `--raised`, `--shadow-pop`, one muted line of context on top, rows with label and a muted detail on the right, arrow keys/Home/End, Esc returns focus to the chevron. Don't use a native `Menu` there; native menus are for right-click on the graph.
 - **Unimplemented or unavailable items are shown disabled, never hidden**, with a tooltip/title explaining why (e.g. "Open on GitHub" without a GitHub remote, "Restore file" on a deleted file). Existing "WIP" buttons stay as they are.
 
 ### Destructive actions
