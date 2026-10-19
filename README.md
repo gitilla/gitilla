@@ -21,6 +21,12 @@ Sono gestiti repository senza commit, HEAD separato, worktree e repository bare.
 
 La ricostruzione del comportamento reference e i relativi limiti sono descritti in [docs/GK-001.md](docs/GK-001.md).
 
+## Inizializzare un repository locale (GK-002)
+
+Nella schermata di apertura scegli **Inizializza**, indica cartella di destinazione, nome del nuovo progetto e branch iniziale (predefinito `main`), poi premi **Crea repository**. Puoi scegliere la destinazione con il selettore nativo. Al successo il repository viene aperto in una scheda e aggiunto ai recenti.
+
+Gitilla crea esclusivamente una nuova cartella: destinazioni esistenti, compresi file e link simbolici, vengono rifiutate senza modificarle. Il repository parte senza commit, file iniziali o remoti; i template Git non vengono copiati. In caso di errore dopo la creazione, la cartella viene conservata e segnalata. Vedi [comportamento e verifiche GK-002](docs/GK-002.md).
+
 ## Grafo e cronologia (GK-033)
 
 Dopo l’apertura del repository, Gitilla mostra il grafo dei commit con collegamenti ai genitori, merge, branch locali/remoti, tag e HEAD. La riga **WIP** rappresenta le modifiche locali ed è collegata al commit corrente. I contatori distinguono file in stage, non in stage, non tracciati e conflitti; un file può avere contemporaneamente modifiche in stage e non in stage.

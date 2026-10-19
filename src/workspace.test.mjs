@@ -1009,10 +1009,10 @@ test('terminal action is available from repository navigation without a WIP plac
   assert.doesNotMatch(html, /class="wip-control[^>]*aria-label="(?:Open terminal|Mostra terminale)"/);
 });
 
-test('catalog terminal cards are done and completion counter matches every card', () => {
+test('catalog initialization and terminal cards are done and completion counter matches every card', () => {
   const html = readFileSync(new URL('../reference-funzionalita.html', import.meta.url), 'utf8');
   const cards = html.match(/<article\b[\s\S]*?<\/article>/g);
-  for (const id of ['232', '233', '234', '242']) assert.match(cards.find(card => card.includes('GK-' + id + ' ·')), /data-status="done"/);
+  for (const id of ['002', '232', '233', '234', '242']) assert.match(cards.find(card => card.includes('GK-' + id + ' ·')), /data-status="done"/);
   const done = cards.filter(card => card.includes('data-status="done"')).length;
   assert.ok(html.includes('id="completion-count">' + done + '/' + cards.length + '</strong>'));
 });
