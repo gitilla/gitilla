@@ -254,12 +254,15 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   if (headStrand !== null && !names.has(headStrand)) names.set(headStrand, currentBranch?.name ?? "HEAD");
   // Unnamed strands (merged branches, detached work) stay grey so color only marks what has a name.
   const paint = (strand: number) => { const name = names.get(strand); return name === undefined ? "var(--lane-muted)" : colors[branchColorIndex(name, colors.length)]; };
+  const subjects = new Map(history.commits.map((commit) => [commit.id, commit.subject]));
   for (const reference of history.refs) {
     if (hiddenBranches.includes(`${reference.kind}:${reference.name}`)) continue;
     if ((reference.kind === "tag" && !showTags) || (reference.kind === "stash" && !showStashes)) continue;
     if (reference.kind === "head" && reference.target === currentBranchTarget) continue;
     const refs = refsByTarget.get(reference.target) ?? [];
-    if (reference.current) refs.unshift(reference); else refs.push(reference);
+    const subject = reference.kind === "stash" ? subjects.get(reference.target) : undefined;
+    const displayReference = subject ? { ...reference, name: `${reference.name}: ${subject}` } : reference;
+    if (reference.current) refs.unshift(displayReference); else refs.push(displayReference);
     refsByTarget.set(reference.target, refs);
   }
   // A local branch and its remote on the same commit read as one label.

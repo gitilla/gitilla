@@ -321,6 +321,23 @@ test('graph visibility controls hide badges without altering branch merge links'
   assert.doesNotMatch(toggle, /disabled|wip-control/);
 });
 
+test('stash graph labels show saved messages while preserving selectors and escaping markup', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const base = 'a'.repeat(40), stash = 'b'.repeat(40);
+  const history = {
+    commits: [{ id: stash, parents: [base], subject: 'On main: lavoro <salvato>', author: 'Test', timestamp: 1780000000 }, { id: base, parents: [], subject: '', author: 'Test', timestamp: 1780000000 }],
+    refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }, { kind: 'stash', name: 'stash@{1}', target: base, current: false }],
+    wip: null, hasMore: false,
+  };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {} }));
+  const badge = html.match(/<span[^>]*class="ref-badge ref-stash [^]*?<\/td>/)[0];
+  assert.match(badge, /title="Stash: stash@\{0\}: On main: lavoro &lt;salvato&gt;"/);
+  assert.match(badge.replace(/<[^>]*>/g, ''), /stash@\{0\}: On main: lavoro &lt;salvato&gt;/);
+  assert.match(html, /title="Stash: stash@\{1\}"/);
+  assert.equal(history.refs[0].name, 'stash@{0}');
+  assert.doesNotMatch(html, /undefined|<salvato>/);
+});
+
 test('stash graph nodes use a dotted square and tray with a dotted parent link', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const base = 'a'.repeat(40), stash = 'b'.repeat(40);
