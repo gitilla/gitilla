@@ -75,6 +75,8 @@
 .file-group-header { gap: 2px; padding: 0 8px 0 6px; }
 .file-group-header:hover { background: var(--hover); }
 .file-group-heading, .file-group-heading:hover:enabled { min-height: 28px; padding: 0; gap: 4px; background: transparent; font-weight: 600; }
+/* Breathing room between the group header and its first file row. */
+.file-group-content { padding-top: 6px; }
 .file-group-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-group-conflicts .file-group-heading .icon, .file-group-conflicts .file-group-title { color: var(--yellow); }
 .file-group .changed-file { padding-left: 28px; padding-right: 4px; }
