@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch, splitRows, nextHunkIndex, hunkAtScroll, diffScrollPosition } from './diff.ts';
+import { parsePatch, splitRows, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition } from './diff.ts';
 
 test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
@@ -92,4 +92,14 @@ test('shared context inside Git markers stays once between independently selecte
   const parts = conflictParts('header\n<<<<<<< HEAD\ncurrent first\nContext\ncurrent second\n=======\nincoming first\nContext\nincoming second\n>>>>>>> incoming\nfooter\n');
   assert.equal(parts.filter(part => part.kind === 'conflict').length, 2);
   assert.equal(composeConflict(parts, { 1: { ours: [], theirs: [0] }, 3: { ours: [0], theirs: [] } }), 'header\nincoming first\nContext\ncurrent second\nfooter\n');
+});
+
+test('expands hunks with the unchanged lines of the whole file', () => {
+  const hunks = parsePatch('@@ -2,2 +2,3 @@\n b\n-c\n+C\n+D\n@@ -5 +5,0 @@\n-f\n');
+  const file = 'a\nb\nC\nD\ne\ng\n';
+  const [first, second] = expandHunks(hunks, file);
+  assert.deepEqual(first.before.map((line) => [line.text, line.oldLine, line.newLine]), [['a', 1, 1]]);
+  assert.deepEqual(second.before.map((line) => [line.text, line.oldLine, line.newLine]), [['e', 4, 5]]);
+  assert.deepEqual(second.after.map((line) => [line.text, line.oldLine, line.newLine]), [['g', 6, 6]]);
+  assert.equal(expandHunks(hunks, 'a\nb\nchanged\nD\n'), null);
 });

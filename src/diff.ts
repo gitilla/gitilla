@@ -46,6 +46,32 @@ export function splitRows(lines: DiffLine[]): SplitRow[] {
   return rows;
 }
 
+export type ExpandedHunk = DiffHunk & { before: DiffLine[]; after: DiffLine[] };
+// Fills the unchanged lines around the hunks from the new side of the file, so the unified view shows the whole file.
+// Returns null when the content does not match the patch (the file changed between the two reads).
+export function expandHunks(hunks: DiffHunk[], content: string): ExpandedHunk[] | null {
+  const fileLines = content.split("\n");
+  if (fileLines[fileLines.length - 1] === "") fileLines.pop();
+  const unchanged = (from: number, to: number, offset: number): DiffLine[] => fileLines.slice(from - 1, to - 1).map((text, index) => ({ kind: "context", text, oldLine: from + index + offset, newLine: from + index }));
+  let nextLine = 1, offset = 0;
+  const expanded: ExpandedHunk[] = [];
+  for (const hunk of hunks) {
+    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(hunk.header);
+    if (!match) return null;
+    const oldCount = match[2] === undefined ? 1 : Number(match[2]), newCount = match[4] === undefined ? 1 : Number(match[4]);
+    // An empty side names the line before the hunk instead of its first line.
+    const oldStart = Number(match[1]) + (oldCount ? 0 : 1), newStart = Number(match[3]) + (newCount ? 0 : 1);
+    if (newStart < nextLine || newStart - 1 > fileLines.length) return null;
+    if (hunk.lines.some((line) => line.kind === "added" && fileLines[line.newLine! - 1] !== line.text)) return null;
+    expanded.push({ ...hunk, before: unchanged(nextLine, newStart, oldStart - newStart), after: [] });
+    nextLine = newStart + newCount;
+    offset = oldStart + oldCount - nextLine;
+  }
+  if (!expanded.length || nextLine - 1 > fileLines.length) return null;
+  expanded[expanded.length - 1].after = unchanged(nextLine, fileLines.length + 1, offset);
+  return expanded;
+}
+
 export type DiffMode = "hunk" | "inline" | "split";
 export function nextHunkIndex(current: number, count: number, direction: -1 | 1): number {
   return count ? Math.max(0, Math.min(count - 1, current + direction)) : 0;
