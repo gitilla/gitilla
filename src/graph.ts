@@ -99,6 +99,16 @@ export function readGraphVisibility(raw: string | null): GraphVisibility {
   } catch { return { tags: true, stashes: true }; }
 }
 
+// A local branch and its remote copies draw one line, so hiding the branch hides them too or the line would stay.
+export function branchVisibilityKeys(kind: "local" | "remote", names: readonly string[], refs: readonly { name: string; kind: string }[]): string[] {
+  const keys = names.map((name) => `${kind}:${name}`);
+  if (kind === "remote") return keys;
+  const remotes = [...new Set(refs.filter((reference) => reference.kind === "remote").map((reference) => reference.name.split("/")[0]))];
+  const wanted = new Set(names);
+  const copies = refs.filter((reference) => reference.kind === "remote" && !reference.name.endsWith("/HEAD") && wanted.has(remoteBranchName(reference.name, remotes)));
+  return [...keys, ...copies.map((reference) => `remote:${reference.name}`)];
+}
+
 export function isHiddenGraphSelection(selected: string | null, refs: { target: string; kind: string }[], visibility: GraphVisibility): boolean {
   const targets = refs.filter((reference) => reference.target === selected);
   return targets.length > 0 && targets.every((reference) => (reference.kind === "tag" && !visibility.tags) || (reference.kind === "stash" && !visibility.stashes));

@@ -158,6 +158,8 @@
 .reference-row > .copy-button, .reference-row > .rename-branch { display: none; }
 .reference-row:hover > .copy-button, .reference-row:hover > .rename-branch, .reference-row:has(:focus-visible) > .copy-button, .reference-row:has(:focus-visible) > .rename-branch { display: inline-flex; }
 .ref-folder > summary { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 calc(28px + var(--ref-depth, 0) * 14px); border-radius: var(--radius-s); color: var(--muted); font-size: 12px; list-style: none; cursor: pointer; }
+/* The eye keeps the last slot so the hover actions appear before it instead of pushing it. */
+.reference-row > .graph-visibility-toggle { order: 1; }
 .ref-folder > summary::-webkit-details-marker { display: none; }
 .ref-folder > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-folder > summary:hover { background: var(--hover); }

@@ -17,7 +17,7 @@ import type { SettingsSection } from "./ThemeSettings";
 import { RepositoryLayoutProvider, LayoutDetails, useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
 import { moveRailItem, setRailOrder, useRailOrder, type RailItem } from "./railOrder";
-import { readGraphVisibility, isHiddenGraphSelection, branchColorIndex, remoteBranchName, canFastForward } from "./graph";
+import { readGraphVisibility, isHiddenGraphSelection, branchVisibilityKeys, branchColorIndex, remoteBranchName, canFastForward } from "./graph";
 import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { GraphVisibilityButton, Icon, WipButton } from "./WorkspaceControls";
@@ -486,11 +486,12 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               // A remote branch that already has a local branch of the same name switches to that one instead of failing.
               const local = kind === "remote" ? history?.refs.find((ref) => ref.kind === "local" && ref.name === remoteBranchName(reference.name)) : undefined;
               void checkoutReference(local ?? reference);
-            }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span title={label === reference.name ? undefined : reference.name}>{label}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "sidebar.showBranch" : "sidebar.hideBranch", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] }; })} /><CopyButton value={reference.name} label={t("sidebar.copyReferenceName")} />{kind === "local" && <button className="icon-button rename-branch" disabled={mutating || bare} aria-label={t("branch.rename") + ": " + reference.name} title={t("branch.rename") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>;
+            }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span title={label === reference.name ? undefined : reference.name}>{label}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "sidebar.showBranch" : "sidebar.hideBranch", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const keys = branchVisibilityKeys(kind, [reference.name], history?.refs ?? []); const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => !keys.includes(entry)) : [...new Set([...hidden, ...keys])] }; })} /><CopyButton value={reference.name} label={t("sidebar.copyReferenceName")} />{kind === "local" && <button className="icon-button rename-branch" disabled={mutating || bare} aria-label={t("branch.rename") + ": " + reference.name} title={t("branch.rename") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>;
             const renderFolder = (node: RefTree<(typeof references)[number]>, path: string, depth: number): ReactNode => <>
               {node.folders.map(([name, folder]) => {
-                const keys = refTreeRefs(folder).map((reference) => `${kind}:${reference.name}`);
-                const folderVisible = keys.some((key) => !visibility.hiddenBranches?.includes(key));
+                const names = refTreeRefs(folder).map((reference) => reference.name);
+                const folderVisible = names.some((name) => !visibility.hiddenBranches?.includes(`${kind}:${name}`));
+                const keys = branchVisibilityKeys(kind, names, history?.refs ?? []);
                 return <LayoutDetails section={`refs:${kind}:${path}${name}`} className="ref-folder" key={`folder:${name}`}><summary onContextMenu={showReferenceViewMenu} data-graph-hidden={folderVisible ? undefined : true} style={{ "--ref-depth": depth } as CSSProperties}><Icon name="chevron-down" size={12} /><Icon name="folder-open" size={14} /><span>{name}</span><GraphVisibilityButton visible={folderVisible} label={t(folderVisible ? "sidebar.hideBranchesIn" : "sidebar.showBranchesIn", { name: `${path}${name}` })} onToggle={() => setVisibility((value) => {
                   const hidden = value.hiddenBranches ?? [];
                   return { ...value, hiddenBranches: folderVisible ? [...new Set([...hidden, ...keys])] : hidden.filter((key) => !keys.includes(key)) };
@@ -501,7 +502,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
             return <LayoutDetails section={`refs:${kind}`} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={showReferenceViewMenu}><Icon name="chevron-down" size={12} />{title}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "sidebar.hideAllLocalBranches" : "sidebar.showAllLocalBranches" : visible ? "sidebar.hideAllRemoteBranches" : "sidebar.showAllRemoteBranches")} onToggle={() => setVisibility((value) => {
               const hidden = value.hiddenBranches ?? [];
               const allHidden = references.length > 0 && references.every((reference) => hidden.includes(`${kind}:${reference.name}`));
-              return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`)) : [...new Set([...hidden, ...references.map((reference) => `${kind}:${reference.name}`)])] };
+              const keys = branchVisibilityKeys(kind, references.map((reference) => reference.name), history?.refs ?? []);
+              return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`) && !keys.includes(key)) : [...new Set([...hidden, ...keys])] };
             })} /></summary>
             {refTree ? renderFolder(buildRefTree(references), "", 0) : references.map((reference) => renderReference(reference, reference.name, 0))}
             {!history && <Skeleton rows={3} label={t("sidebar.readingReferences")} />}

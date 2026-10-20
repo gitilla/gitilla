@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { graphEdgePath, layoutGraph, readGraphVisibility, isHiddenGraphSelection, branchColorIndex, strandNames, remoteBranchName, canFastForward } from './graph.ts';
+import { graphEdgePath, layoutGraph, readGraphVisibility, isHiddenGraphSelection, branchVisibilityKeys, branchColorIndex, strandNames, remoteBranchName, canFastForward } from './graph.ts';
 
 const node = (id, ...parents) => ({ id, parents });
 
@@ -162,4 +162,11 @@ test('fast-forward is possible only when HEAD is an ancestor of the source tip',
   assert.equal(canFastForward(nodes, 'm2', 'f2'), false);
   assert.equal(canFastForward(nodes, 'f2', 'f2'), false);
   assert.equal(canFastForward(nodes, 'f2', 'm1'), false);
+});
+
+test('hiding a local branch also hides its remote copies so its line leaves the graph', () => {
+  const refs = [{ name: 'main', kind: 'local' }, { name: 'fix/a', kind: 'local' }, { name: 'origin/main', kind: 'remote' }, { name: 'origin/HEAD', kind: 'remote' }, { name: 'upstream/main', kind: 'remote' }, { name: 'origin/fix/a', kind: 'remote' }, { name: 'origin/other', kind: 'remote' }];
+  assert.deepEqual(branchVisibilityKeys('local', ['main'], refs), ['local:main', 'remote:origin/main', 'remote:upstream/main']);
+  assert.deepEqual(branchVisibilityKeys('local', ['fix/a'], refs), ['local:fix/a', 'remote:origin/fix/a']);
+  assert.deepEqual(branchVisibilityKeys('remote', ['origin/main'], refs), ['remote:origin/main']);
 });
