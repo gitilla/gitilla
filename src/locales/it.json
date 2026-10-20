@@ -185,6 +185,7 @@
   "clone.title": "Clona repository",
   "clone.willOpenAutomatically": "Il repository clonato verrà aperto automaticamente.",
   "commit.author": "Autore del commit",
+  "commit.checkoutShort": "Checkout",
   "commit.checkout": "Checkout commit",
   "commit.chooseParent": "Scegli un genitore…",
   "commit.coAuthor": "Coautore",

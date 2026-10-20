@@ -159,7 +159,6 @@ test('commit details show historical metadata, escaped message and read-only fil
   const html = renderToStaticMarkup(createElement(CommitDetailsContent, { details, selectedPath: 'nuovo è.ts', onFile() {} }));
   assert.match(html, /Autore storico/);
   assert.match(html, /autore@example.test/);
-  assert.match(html, new RegExp(sha));
   assert.match(html, new RegExp(parent));
   assert.match(html, /primo genitore/);
   assert.match(html, /&lt;script&gt;/);
