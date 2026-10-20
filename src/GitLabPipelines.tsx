@@ -378,7 +378,7 @@ function JobRow({ job, selected, disabled, onSelect, onAction }: { job: Pipeline
     <button type="button" className="pipeline-job" aria-pressed={selected} title={t("pipelines.showJobLogs", { name: job.name })} onClick={onSelect}>
       <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("pipelines.job.allowedToFail")}</small> : null}
     </button>
-    {action && <button type="button" className="pipeline-job-action" data-action={action} disabled={disabled} aria-label={t(`pipelines.job.${action}`, { name: job.name })} title={t(`pipelines.job.${action}`, { name: job.name })} onClick={() => onAction(action)}><Icon name={jobActionIcons[action]} size={11} /></button>}
+    {action && <button type="button" className="pipeline-job-action" data-action={action} data-quiet={action === "retry" && job.status === "success" ? "" : undefined} disabled={disabled} aria-label={t(`pipelines.job.${action}`, { name: job.name })} title={t(`pipelines.job.${action}`, { name: job.name })} onClick={() => onAction(action)}><Icon name={jobActionIcons[action]} size={11} /></button>}
   </div>;
 }
 function formatDuration(seconds: number) {

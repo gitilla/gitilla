@@ -55,10 +55,14 @@
 .gitlab-pipelines button.pipeline-job:hover { background: var(--hover); }
 .gitlab-pipelines .pipeline-job[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
 .pipeline-job-row { position: relative; display: flex; }
-.gitlab-pipelines .pipeline-job-row:has(.pipeline-job-action) .pipeline-job { padding-right: 36px; }
-.gitlab-pipelines .pipeline-job-action { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--raised); color: var(--muted); }
+.gitlab-pipelines .pipeline-job-row:has(.pipeline-job-action:not([data-quiet])) .pipeline-job { padding-right: 32px; }
+.gitlab-pipelines .pipeline-job-action { position: absolute; top: 5px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); transition: opacity var(--motion-fast) var(--motion-ease); }
 .gitlab-pipelines .pipeline-job-action:hover:enabled { background: var(--hover); color: var(--text); }
 .gitlab-pipelines .pipeline-job-action[data-action="play"] { color: var(--text); }
+/* Retrying a job that passed is rare: the action takes the duration's place only when the job is pointed at or focused. */
+.gitlab-pipelines .pipeline-job-action[data-quiet] { opacity: 0; }
+.gitlab-pipelines .pipeline-job-row:hover .pipeline-job-action[data-quiet], .gitlab-pipelines .pipeline-job-row:focus-within .pipeline-job-action[data-quiet] { opacity: 1; }
+.gitlab-pipelines .pipeline-job-row:is(:hover, :focus-within):has([data-quiet]) .pipeline-job small { visibility: hidden; }
 .pipeline-job-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pipeline-job small { color: var(--muted); font: 10px var(--mono); white-space: nowrap; }
 .gitlab-pipelines .gitlab-link:has(.pipeline-job) { width: 100%; }
