@@ -1050,4 +1050,28 @@ mod tests {
         assert_eq!(f.run(&["rev-parse", "HEAD"]), main);
         assert_ne!(main, base);
     }
+
+    #[test]
+    fn undoes_and_redoes_a_reworded_commit() {
+        let f = Fixture::new("undo-reword");
+        let target = f.commit("first");
+        let head = f.commit("second");
+        let journal = Journal::default();
+        journal
+            .record(
+                &f.0,
+                Action::new("reword", "renamed", Move::Soft),
+                || crate::reword::reword_commit(&f.0, &target, "renamed", "", &head, false),
+                |_| Outcome::Done,
+            )
+            .unwrap();
+        let rewritten = f.run(&["rev-parse", "HEAD"]);
+        assert_eq!(f.run(&["log", "-1", "--format=%s", "HEAD~1"]), "renamed");
+        let step = journal.state(&f.0).unwrap().undo.unwrap();
+        assert_eq!((step.kind, step.changes[0].kind), ("reword", "move"));
+        undo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        redo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), rewritten);
+    }
 }

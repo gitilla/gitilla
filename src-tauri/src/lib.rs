@@ -18,6 +18,7 @@ mod pull;
 mod push;
 mod repository;
 mod restore;
+mod reword;
 mod sequencer;
 mod staging;
 mod stash;
@@ -631,6 +632,51 @@ async fn repository_commit(
 }
 
 #[tauri::command]
+async fn repository_reword_preview(
+    path: String,
+    commit_id: String,
+) -> Result<reword::RewordPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        reword::preview_reword(std::path::Path::new(&path), &commit_id)
+    })
+    .await
+    .map_err(|error| format!("Impossibile leggere il commit: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_reword(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    commit_id: String,
+    summary: String,
+    description: String,
+    expected_head: String,
+    confirmed: bool,
+) -> Result<reword::RewordResult, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        journal.record(
+            path,
+            undo::Action::new("reword", summary.trim(), undo::Move::Soft),
+            || {
+                reword::reword_commit(
+                    path,
+                    &commit_id,
+                    &summary,
+                    &description,
+                    &expected_head,
+                    confirmed,
+                )
+            },
+            |_| undo::Outcome::Done,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile modificare il messaggio: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChanges, String> {
     tauri::async_runtime::spawn_blocking(move || staging::discard_all(std::path::Path::new(&path)))
         .await
@@ -891,6 +937,8 @@ pub fn run() {
             repository_restore_files,
             repository_hunk,
             repository_commit,
+            repository_reword_preview,
+            repository_reword,
             repository_pull_info,
             repository_configure_pull_upstream,
             repository_pull,
