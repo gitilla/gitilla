@@ -89,6 +89,8 @@
 .diff-fullscreen .repository-content > :not(.workspace-center) { display: none; }
 .diff-fullscreen .workspace-center { position: absolute; inset: 0; display: block; }
 .diff-fullscreen .diff-panel { position: absolute; inset: 0; }
+/* Full screen covers the title bar: clear the macOS traffic lights like the app header does. */
+.mac-title-bar .diff-fullscreen .diff-panel > .diff-toolbar { padding-left: calc(78px / var(--app-zoom, 1)); }
 .sidebar-row:hover:enabled { background: var(--hover); }
 .reference-section > summary > .icon:first-child { transition: transform var(--motion-fast) var(--motion-ease); }
 .tag-sort-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; padding: 4px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); opacity: 0; }
@@ -156,10 +158,10 @@
 .sidebar-child > button { padding-left: 28px; }
 /* Copy and rename appear on row hover or keyboard focus; hidden they take no room, so names get the full width. */
 .reference-row > .copy-button, .reference-row > .rename-branch { display: none; }
-.reference-row:hover > .copy-button, .reference-row:hover > .rename-branch, .reference-row:has(:focus-visible) > .copy-button, .reference-row:has(:focus-visible) > .rename-branch { display: inline-flex; }
-.ref-folder > summary { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 calc(28px + var(--ref-depth, 0) * 14px); border-radius: var(--radius-s); color: var(--muted); font-size: 12px; list-style: none; cursor: pointer; }
 /* The eye keeps the last slot so the hover actions appear before it instead of pushing it. */
 .reference-row > .graph-visibility-toggle { order: 1; }
+.reference-row:hover > .copy-button, .reference-row:hover > .rename-branch, .reference-row:has(:focus-visible) > .copy-button, .reference-row:has(:focus-visible) > .rename-branch { display: inline-flex; }
+.ref-folder > summary { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 calc(28px + var(--ref-depth, 0) * 14px); border-radius: var(--radius-s); color: var(--muted); font-size: 12px; list-style: none; cursor: pointer; }
 .ref-folder > summary::-webkit-details-marker { display: none; }
 .ref-folder > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-folder > summary:hover { background: var(--hover); }

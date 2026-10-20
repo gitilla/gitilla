@@ -235,6 +235,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       if (!active || pipelinesOpen || fileDraft || !root?.getClientRects().length || event.defaultPrevented || ignoresShortcuts(event.target)) return;
       const key = event.key.toLowerCase();
       const focusGraph = () => { closeDiff(); requestAnimationFrame(() => (root.querySelector<HTMLButtonElement>('.commit-select[aria-pressed="true"]') ?? root.querySelector<HTMLElement>(".graph-scroll"))?.focus({ preventScroll: true })); };
+      // Full screen is a layer above the file view: Esc leaves it first and keeps the file open.
+      if (key === "escape" && diffMaximized && diffSelection) { event.preventDefault(); setDiffMaximized(false); return; }
       if (key === "escape" && diffSelection) {
         const row = Array.from(root.querySelectorAll<HTMLButtonElement>(".changed-file")).find((row) => row.dataset.filePath === diffSelection.path && row.dataset.fileGroup === (selectedCommit ? "commit" : diffSelection.group));
         event.preventDefault(); closeDiff();
