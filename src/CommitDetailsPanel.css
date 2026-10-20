@@ -11,7 +11,7 @@
 .commit-checkout { height: 24px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 400; }
 .commit-checkout:hover:enabled { background: var(--hover); color: var(--text); }
 .commit-metadata { flex-shrink: 1; min-height: 0; max-height: 60%; overflow: auto; overscroll-behavior: contain; padding: 14px 16px 12px; overflow-wrap: anywhere; }
-.commit-metadata .commit-subject { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.commit-details-subject { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
 .commit-full-message { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--sans); color: var(--muted); }
 .commit-people { margin-bottom: 14px; }
 .commit-identity { display: flex; align-items: center; gap: 10px; font-size: 12px; }

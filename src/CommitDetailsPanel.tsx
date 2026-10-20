@@ -38,7 +38,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
         <div className="commit-identity"><AccountAvatar name={details.author} email={details.authorEmail} github={!!githubRepository} size={28} /><div><strong>{details.author || t("commit.unknownAuthor")}</strong><span>{details.authorEmail}</span><time dateTime={new Date(details.timestamp * 1000).toISOString()}>{fullDate.format(new Date(details.timestamp * 1000))}</time></div></div>
         {coAuthors.length > 0 && <ul className="commit-coauthors" aria-label={t("commit.coAuthors")}>{coAuthors.map((person) => <li key={person.email} title={`${person.name} <${person.email}>`}><AccountAvatar name={person.name} email={person.email} github={!!githubRepository} size={20} /><div><strong>{person.name}</strong><span>{person.email}</span></div><em>{t("commit.coAuthor")}</em></li>)}</ul>}
       </div>
-      <h3 className="commit-subject">{details.subject || t("commit.noMessage")}</h3>
+      <h3 className="commit-details-subject">{details.subject || t("commit.noMessage")}</h3>
       {description && <pre className="commit-full-message">{description}</pre>}
       <dl className="commit-ids"><div><dt>{details.parents.length > 1 ? t("commit.parents") : t("commit.parent")}</dt><dd>{details.parents.length ? details.parents.map((id) => <CopyButton key={id} value={id} label={t("commit.copySha")}><code title={id}>{id.slice(0, 7)}</code><Icon name="copy" size={12} /></CopyButton>) : t("commit.initial")}</dd></div></dl>
       {details.parents.length > 1 && <p className="commit-comparison">{t("commitDetails.mergeComparedWithFirstParent")}</p>}
