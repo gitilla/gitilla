@@ -32,6 +32,8 @@ export type SearchFilters = { author: string; message: string; path: string; cod
 const emptyFilters: SearchFilters = { author: "", message: "", path: "", code: "", since: "", until: "", branch: "" };
 export type History = { commits: Commit[]; refs: GitRef[]; wip: WorkInProgress | null; hasMore: boolean; githubRepository?: string | null };
 
+// Commits and lines off the current branch stay in their own color, only slightly softer.
+const sideOpacity = .8;
 const colors = ["var(--lane-0)", "var(--lane-1)", "var(--lane-2)", "var(--lane-3)", "var(--lane-4)", "var(--lane-5)", "var(--lane-6)"];
 const rowHeights = { regular: 36, compact: 30 };
 const maxCommits = 20000;
@@ -289,7 +291,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   function nodeOpacity(id: string) {
     if (hoverStrand !== null) return litIds.has(id) ? 1 : .25;
     if (!focusedIds.size || focusedIds.has(id) || pickedIds.includes(id) || (id === "work-in-progress" && wip?.parent === head)) return 1;
-    return stashIds.has(id) ? .75 : .55;
+    return sideOpacity;
   }
   const refsBesideGraph = aids.refLinks && visible[visible.findIndex((column) => column.id === "graph") + 1]?.id === "refs";
   const graphWidth = Math.max(x(layout.lanes - 1) + 12, refsBesideGraph ? columns.graph.width - 6 : 0);
@@ -314,13 +316,13 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       if (!inView(index, endRow ?? nodes.length)) return null;
       const endY = endRow === undefined ? nodes.length * rowHeight : endRow * rowHeight + rowHeight / 2;
       const path = graphEdgePath({ x: startX, y: startY }, x(parent.via), { x: endX, y: endY }, rowHeight / 2);
-      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={paint(parent.color)} strokeWidth="1.5" fill="none" opacity={hoverStrand !== null ? parent.color === hoverStrand ? 1 : .2 : !focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : .55} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
+      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={paint(parent.color)} strokeWidth="2" fill="none" opacity={hoverStrand !== null ? parent.color === hoverStrand ? 1 : .2 : !focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : sideOpacity} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
     }))}
     {head && positions.has(head) && <circle className="graph-head-ring" cx={x(layout.rows[positions.get(head)!].lane)} cy={positions.get(head)! * rowHeight + rowHeight / 2} r={avatars ? Math.min(9, rowHeight / 2 - 4) : 6.5} fill="none" stroke={paint(layout.rows[positions.get(head)!].color)} strokeWidth="1.5" opacity={nodeOpacity(head)}><title>{t("graph.youAreHere")}</title></circle>}
     {refsBesideGraph && nodes.map((node, index) => {
       if (index < start || index >= end || !refsByTarget.get(node.id)?.some((reference) => reference.kind !== "tag")) return null;
       const cy = index * rowHeight + rowHeight / 2;
-      return <line key={`link:${node.id}`} className="graph-ref-link" x1={x(layout.rows[index].lane) + (node.id === head ? 8 : nodeRadius + 2)} y1={cy} x2={graphWidth} y2={cy} stroke={paint(layout.rows[index].color)} strokeWidth="1" opacity={nodeOpacity(node.id)} />;
+      return <line key={`link:${node.id}`} className="graph-ref-link" x1={x(layout.rows[index].lane) + (node.id === head ? 8 : nodeRadius + 2)} y1={cy} x2={graphWidth} y2={cy} stroke={paint(layout.rows[index].color)} strokeWidth="1.5" opacity={nodeOpacity(node.id)} />;
     })}
     {nodes.map((node, index) => {
       if (index < start || index >= end) return null;

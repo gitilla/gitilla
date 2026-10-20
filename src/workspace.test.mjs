@@ -309,7 +309,7 @@ test('graph visibility controls hide badges without altering branch merge links'
   assert.doesNotMatch(render(false, false), /release-label|ref-stash/);
   assert.match(render(false, false), /main/);
   assert.match(render(false, false), /merge-label/);
-  assert.equal((render(false, false).match(/<path[^>]*stroke-width="1.5" fill="none"/g) ?? []).length, 2);
+  assert.equal((render(false, false).match(/<path[^>]*stroke-width="2" fill="none"/g) ?? []).length, 2);
   const options = renderToStaticMarkup(createElement(GraphOptions, { visibility: { tags: true, stashes: false }, onChange() {} }));
   assert.equal((options.match(/type="checkbox"/g) ?? []).length, 2);
   assert.equal((options.match(/checked=""/g) ?? []).length, 1);
@@ -888,12 +888,12 @@ test('graph emphasis preserves mainline, selected commits and stash markers whil
   ], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
   const render = selected => renderToStaticMarkup(createElement(CommitGraph, { history, selected, onSelect() {} }));
   const normal = render(null);
-  const edges = html => [...html.matchAll(/<path[^>]*stroke-width="1.5" fill="none" opacity="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(edges(normal), ['1', '1', '0.55', '0.55', '0.55']);
+  const edges = html => [...html.matchAll(/<path[^>]*stroke-width="2" fill="none" opacity="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(edges(normal), ['1', '1', '0.8', '0.8', '0.8']);
   assert.match(normal, /class="graph-merge-node" opacity="1"/);
-  assert.match(normal, /class="graph-stash-node" opacity="0.75"/);
+  assert.match(normal, /class="graph-stash-node" opacity="0.8"/);
   const circles = html => [...html.matchAll(/<circle opacity="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(circles(normal), ['1', '0.55', '1']);
+  assert.deepEqual(circles(normal), ['1', '0.8', '1']);
   const selected = render('side');
   assert.deepEqual(circles(selected), ['1', '1', '1']);
   assert.deepEqual(edges(selected), edges(normal));
