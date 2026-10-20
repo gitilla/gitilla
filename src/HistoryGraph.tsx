@@ -250,7 +250,8 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const focusedIds = firstParentIds(history.commits, head);
   const layout = layoutGraph(nodes, dirty && wip.parent === head ? new Set([...focusedIds, "work-in-progress"]) : focusedIds);
   const allRefs = new Map<string, GitRef[]>();
-  for (const reference of history.refs) allRefs.set(reference.target, [...(allRefs.get(reference.target) ?? []), reference]);
+  // Hidden branches do not name lines either, so main's merged history stays grey instead of taking their color.
+  for (const reference of history.refs) if (!hiddenBranches.includes(`${reference.kind}:${reference.name}`)) allRefs.set(reference.target, [...(allRefs.get(reference.target) ?? []), reference]);
   const remotes = [...new Set(history.refs.filter((reference) => reference.kind === "remote").map((reference) => reference.name.split("/")[0]))];
   const names = strandNames(nodes, layout.rows, allRefs, remotes);
   const headStrand = head && nodes.some((node) => node.id === head) ? layout.rows[nodes.findIndex((node) => node.id === head)].color : null;

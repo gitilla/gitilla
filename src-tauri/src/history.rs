@@ -179,6 +179,13 @@ pub fn read_filtered_history(
     }
     let stashes = if show_stashes {
         crate::stash::read_stashes(path)?
+            .into_iter()
+            .filter(|stash| {
+                // A stash belongs to the branch it was made on; hiding that branch hides its stashes too.
+                stash_branch(&stash.message)
+                    .is_none_or(|branch| !hidden_branches.contains(&format!("local:{branch}")))
+            })
+            .collect()
     } else {
         Vec::new()
     };
@@ -283,6 +290,13 @@ pub fn read_filtered_history(
         has_more,
         github_repository: github_repository(path),
     })
+}
+
+fn stash_branch(message: &str) -> Option<&str> {
+    let rest = message
+        .strip_prefix("WIP on ")
+        .or_else(|| message.strip_prefix("On "))?;
+    rest.split_once(':').map(|(branch, _)| branch)
 }
 
 fn github_repository(path: &Path) -> Option<String> {
@@ -681,6 +695,28 @@ mod tests {
         let merged = read_filtered_history(&repo.0, 20, false, false, &hidden).unwrap();
         assert!(merged.commits.iter().any(|commit| commit.id == feature));
         assert_eq!(merged.commits[0].parents.len(), 2);
+    }
+
+    #[test]
+    fn hidden_branches_hide_their_stashes() {
+        let repo = Fixture::new();
+        repo.init();
+        repo.commit("base");
+        repo.run(&["checkout", "-b", "feature"]);
+        fs::write(repo.0.join("file.txt"), "feature").unwrap();
+        let tip = repo.commit("feature only");
+        fs::write(repo.0.join("file.txt"), "stashed on feature").unwrap();
+        repo.run(&["stash", "push", "-m", "feature work"]);
+        repo.run(&["checkout", "main"]);
+        let hidden = vec!["local:feature".into()];
+        let history = read_filtered_history(&repo.0, 20, false, true, &hidden).unwrap();
+        assert!(!history.commits.iter().any(|commit| commit.id == tip));
+        assert!(!history.refs.iter().any(|reference| reference.kind == "stash"));
+        let shown = read_filtered_history(&repo.0, 20, false, true, &[]).unwrap();
+        assert!(shown.refs.iter().any(|reference| reference.kind == "stash"));
+        assert_eq!(stash_branch("WIP on fix/a: 123 subject"), Some("fix/a"));
+        assert_eq!(stash_branch("On dev: codex: keep"), Some("dev"));
+        assert_eq!(stash_branch("autostash"), None);
     }
 
     #[test]
