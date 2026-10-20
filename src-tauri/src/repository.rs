@@ -94,6 +94,11 @@ pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
     if !path.is_dir() {
         return Err("Seleziona una cartella, non un file.".into());
     }
+    // Almost every command inspects the repository first: a single Git process covers the
+    // usual case of a work tree with a commit checked out.
+    if let Some(repository) = inspect_work_tree(&path) {
+        return Ok(repository);
+    }
     let git_dir = required_git(&path, &["rev-parse", "--absolute-git-dir"])?;
     let bare = required_git(&path, &["rev-parse", "--is-bare-repository"])? == "true";
     let root = if bare {
@@ -131,7 +136,53 @@ pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
     } else {
         return Err("Impossibile leggere HEAD: repository danneggiato o non accessibile.".into());
     };
-    Ok(Repository {
+    Ok(repository(root, git_dir, branch, head, bare))
+}
+
+/// Reads Git dir, work tree root, HEAD commit and current branch in one call; `None` for bare
+/// repositories, unborn branches and anything else the step-by-step inspection handles.
+fn inspect_work_tree(path: &Path) -> Option<Repository> {
+    let output = git(
+        path,
+        &[
+            "rev-parse",
+            "--is-bare-repository",
+            "--absolute-git-dir",
+            "--show-toplevel",
+            "HEAD",
+            "--abbrev-ref",
+            "HEAD",
+            "--",
+        ],
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    let lines: Vec<_> = text.lines().collect();
+    let ["false", git_dir, root, head, branch, "--"] = lines.as_slice() else {
+        return None;
+    };
+    // A detached HEAD abbreviates to "HEAD"; Git does not allow a branch with that name.
+    let branch = (*branch != "HEAD").then(|| branch.to_string());
+    Some(repository(
+        root.to_string(),
+        git_dir.to_string(),
+        branch,
+        Some(head.to_string()),
+        false,
+    ))
+}
+
+fn repository(
+    root: String,
+    git_dir: String,
+    branch: Option<String>,
+    head: Option<String>,
+    bare: bool,
+) -> Repository {
+    Repository {
         name: Path::new(&root)
             .file_name()
             .unwrap_or_default()
@@ -142,7 +193,7 @@ pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
         branch,
         head,
         bare,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -257,6 +308,32 @@ mod tests {
         assert_eq!(repo.branch.as_deref(), Some("feature"));
         assert_eq!(repo.path, worktree.to_str().unwrap());
         assert_ne!(repo.git_dir, fixture.0.join(".git").to_str().unwrap());
+    }
+
+    #[test]
+    fn one_call_inspection_matches_symbolic_ref_and_head() {
+        let fixture = Fixture::new();
+        fixture.init();
+        fixture.commit();
+        // A tag named like the branch and a file named HEAD must not confuse the single call.
+        fixture.run(&["tag", "main"]);
+        fs::write(fixture.0.join("HEAD"), "file").unwrap();
+        let repo = inspect_work_tree(&fixture.0).unwrap();
+        assert_eq!(
+            repo.branch.as_deref(),
+            Some(fixture.run(&["symbolic-ref", "--short", "HEAD"]).as_str())
+        );
+        assert_eq!(
+            repo.head,
+            Some(fixture.run(&["rev-parse", "HEAD^{commit}"]))
+        );
+        assert_eq!(
+            repo.git_dir,
+            fixture.run(&["rev-parse", "--absolute-git-dir"])
+        );
+        assert_eq!(repo.path, fixture.0.to_str().unwrap());
+        fixture.run(&["checkout", "-q", "--detach"]);
+        assert!(inspect_work_tree(&fixture.0).unwrap().branch.is_none());
     }
 
     #[test]
