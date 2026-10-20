@@ -17,7 +17,7 @@ Rules for anyone (human or agent) changing Gitilla's interface. They come from t
 All colors are CSS custom properties. Never hard-code a hex value in a component stylesheet.
 
 - Base tokens per theme are set from `src/themes.ts`: `--bg`, `--panel`, `--raised`, `--border`, `--text`, `--muted`, `--accent`, `--purple`, `--blue`, `--red`, `--green`, `--yellow`, `--cyan`, `--orange`, plus `--on-accent`.
-- Derived tokens live in `src/themes.css` and are computed with `color-mix`: `--chrome`, `--selected`, `--hover`, `--accent-hover`, `--accent-border`, `--red-bg`, `--red-border`, `--green-bg`, `--yellow-bg`, `--purple-bg`, `--blue-bg`, `--danger`, `--divider` (in `App.css`). If you need a new tint, add one derived token there; don't mix colors inline.
+- Derived tokens live in `src/themes.css` and are computed with `color-mix`: `--chrome`, `--selected`, `--hover`, `--accent-hover`, `--accent-border`, `--red-bg`, `--red-border`, `--green-bg`, `--green-border`, `--yellow-bg`, `--purple-bg`, `--blue-bg`, `--danger`, `--divider` (in `App.css`). If you need a new tint, add one derived token there; don't mix colors inline.
 - A new theme only adds an entry to `themes` in `themes.ts`. Every derived token must keep working from the base ones. The theme test checks text contrast ≥ 4.5:1; keep it passing.
 
 ### The Gitilla theme
@@ -32,7 +32,7 @@ Color must carry meaning. Allowed uses:
 |---|---|
 | Selection, focus ring, primary button, active tab marker, caret | `--accent` (and `--selected`, `--accent-border`) |
 | Branch identity in the graph and its labels | `--lane-*` |
-| Added / ahead / success | `--green` |
+| Added / ahead / success, Stage actions | `--green` (`--green-bg`, `--green-border` for the Stage all pill) |
 | Removed / destructive / error | `--red`, `--danger`, `--red-bg`, `--red-border` |
 | Warning / diverged / over-length | `--yellow` |
 | Pull/Push side with pending commits | `--accent` (blue by default), yellow when diverged |

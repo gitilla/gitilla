@@ -4,6 +4,7 @@
 .file-list-title { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; margin: 0; font-size: 12px; font-weight: 600; }
 .file-list-toolbar .icon-button { display: grid; place-items: center; min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .file-list-toolbar .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.file-list-toolbar .discard-all-trigger:enabled { color: var(--red); }
 .file-list-toolbar .discard-all-trigger:hover:enabled { background: var(--red-bg); color: var(--red); }
 .file-list-toolbar .stash-selected { margin: 0; }
 .file-list-toolbar .icon-button:disabled { opacity: .45; }
@@ -101,3 +102,9 @@
 
 .disclosure { display: inline-flex; }
 .disclosure[data-open="false"] .icon { transform: rotate(-90deg); }
+/* Group actions are labelled pills; staging is green, unstaging stays neutral. */
+.file-group-header .group-stage-action { flex-shrink: 0; gap: 4px; height: 20px; padding: 0 8px 0 5px; border: 1px solid var(--border); border-radius: 10px; font-weight: 500; }
+.file-group-header .group-stage-action svg { width: 13px; height: 13px; }
+.file-group-header .group-stage-all-action:enabled { color: var(--green); background: var(--green-bg); border-color: var(--green-border); }
+.file-group-header .group-stage-all-action:hover:enabled { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+.file-group-unstaged .stage-action:enabled { color: var(--green); }

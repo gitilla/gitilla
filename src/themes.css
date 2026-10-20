@@ -10,6 +10,7 @@
   --red-bg: color-mix(in srgb, var(--red) 13%, var(--bg));
   --red-border: color-mix(in srgb, var(--red) 45%, var(--border));
   --green-bg: color-mix(in srgb, var(--green) 13%, var(--bg));
+  --green-border: color-mix(in srgb, var(--green) 35%, var(--border));
   --yellow-border: color-mix(in srgb, var(--yellow) 45%, var(--border));
   --yellow-bg: color-mix(in srgb, var(--yellow) 13%, var(--bg));
   --purple-bg: color-mix(in srgb, var(--purple) 13%, var(--bg));
