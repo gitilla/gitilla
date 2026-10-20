@@ -3,7 +3,7 @@
 .gitlab-pipelines .pipelines-back { gap: 6px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font-weight: 600; }
 .gitlab-pipelines .pipelines-back:hover { background: var(--hover); }
 .pipelines-back .icon { transform: rotate(180deg); }
-.pipelines-back kbd { height: 16px; min-width: 0; font-size: 10px; }
+.pipelines-back kbd { height: 16px; min-width: 0; font-size: 11px; }
 .pipelines-divider { width: 1px; height: 18px; background: var(--divider); }
 .pipelines-bar h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .pipelines-project { color: var(--muted); font: 11px var(--mono); overflow-wrap: anywhere; }
@@ -41,7 +41,7 @@
 .pipeline-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
 .pipeline-summary { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 8px; flex-wrap: wrap; }
 .pipeline-summary > div:not(.pipeline-actions) { flex: 1; min-width: 220px; }
-.pipeline-summary h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; }
+.pipeline-summary h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13px; }
 .pipeline-summary p { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 5px 0 0; color: var(--muted); font-size: 11px; }
 .pipeline-summary code { font: 11px var(--mono); color: var(--text); }
 .pipeline-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -81,9 +81,9 @@
 .gitlab-pipelines .gitlab-link:hover:enabled { color: var(--accent); text-decoration: underline; }
 .gitlab-link .icon { flex: none; color: var(--muted); }
 .pipelines-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 16px; text-align: center; color: var(--muted); }
-.pipelines-empty p, .pipelines-empty h3 { margin: 0; line-height: 1.6; font-size: 12px; }
+.pipelines-empty p, .pipelines-empty h3 { margin: 0; line-height: 1.5; font-size: 12px; }
 .gitlab-error { margin: 10px 16px; padding: 10px 12px; border: 1px solid var(--red-border); border-radius: var(--radius-s); background: var(--red-bg); color: var(--red); line-height: 1.5; overflow-wrap: anywhere; }
-.gitlab-settings p { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.gitlab-settings p { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .gitlab-settings .gitlab-error { margin: 12px 0; color: var(--red); }
 .gitlab-settings fieldset { display: flex; flex-direction: column; align-items: start; gap: 12px; padding: 0; border: 0; }
 .gitlab-settings label { display: flex; flex-direction: column; gap: 6px; width: min(100%, 440px); font-size: 12px; color: var(--muted); }

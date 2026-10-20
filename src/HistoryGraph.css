@@ -40,7 +40,7 @@
 .commit-detail dl { margin-top: 8px; }
 .commit-detail dl > div { padding: 5px 0; font-size: 12px; grid-template-columns: 65px minmax(0, 1fr); }
 .commit-detail dd code { display: block; padding-bottom: 3px; }
-.history-empty { padding: 30px 24px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.history-empty { padding: 30px 24px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .history-footer { display: flex; justify-content: space-between; gap: 12px; padding: 7px 18px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
 .graph-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .graph-pagination button { font-size: 12px; padding: 5px 8px; }
@@ -78,7 +78,7 @@
 .search-result small { margin-left: auto; color: var(--muted); }
 
 .commit-selection-hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 11px; }
-.commit-table th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--divider); }
+.commit-table th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 400; border-bottom: 1px solid var(--divider); }
 .commit-table td:not(.graph-cell) { transition: background-color var(--motion-fast) var(--motion-ease); }
 /* Hover follows the pointer height: the graph cell spans every row, so :hover would only ever reach the first rendered one. */
 .commit-table tr.hovered-row td:not(.graph-cell), .graph-row-hover { background: var(--hover); }
@@ -92,7 +92,7 @@
 .commit-table th.column-drop-before { box-shadow: inset 3px 0 var(--accent); }
 .commit-table th.column-drop-after { box-shadow: inset -3px 0 var(--accent); }
 
-.current-branch-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-s); background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 500; }
+.current-branch-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius-s); background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 400; }
 .graph-cell svg > path, .graph-cell svg > circle, .graph-cell svg > g { transition: opacity var(--motion-panel) var(--motion-ease); }
 
 .current-branch-badge > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -114,7 +114,7 @@
 .search-filters input[type=date] { color-scheme: inherit; }
 .search-filter-dates { display: contents; }
 .search-filters > label:has(select) { grid-column: span 2; }
-.search-filters-reset { grid-column: 1 / -1; justify-self: end; padding: 0; border: 0; background: transparent; color: var(--blue); font-size: 11px; font-weight: 500; }
+.search-filters-reset { grid-column: 1 / -1; justify-self: end; padding: 0; border: 0; background: transparent; color: var(--blue); font-size: 11px; font-weight: 400; }
 .search-filters-reset:hover:enabled { background: transparent; text-decoration: underline; }
 @container (max-width: 560px) { .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .commit-table tr.graph-spacer td { padding: 0; }
@@ -192,7 +192,7 @@
 .commit-search-count { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .commit-search-bar .icon-button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
 .commit-search-prev .icon { transform: rotate(180deg); }
-.commit-search-advanced { flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; }
+.commit-search-advanced { flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 11px; font-weight: 400; }
 .commit-search-advanced[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--text); }
 .commit-search .search-filters { margin: 0 12px 10px; }
 .commit-search > .error { margin: 0 12px 8px; font-size: 12px; }

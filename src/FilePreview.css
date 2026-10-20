@@ -16,6 +16,9 @@
 .image-preview { display: grid; place-items: center; min-height: 100%; padding: 24px; }
 .image-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .markdown-preview { max-width: 820px; margin: 0 auto; padding: 24px 32px; line-height: 1.65; color: var(--text); overflow-wrap: anywhere; }
+.markdown-preview h1 { font-size: 22px; }
+.markdown-preview h2 { font-size: 17px; }
+.markdown-preview h3 { font-size: 15px; }
 .markdown-preview h1, .markdown-preview h2, .markdown-preview h3, .markdown-preview h4, .markdown-preview h5, .markdown-preview h6 { margin: 1.2em 0 .5em; }
 .markdown-preview p, .markdown-preview ul, .markdown-preview blockquote, .markdown-preview pre { margin: 0 0 1em; }
 .markdown-preview blockquote { padding-left: 14px; border-left: 3px solid var(--accent); color: var(--muted); white-space: pre-wrap; }

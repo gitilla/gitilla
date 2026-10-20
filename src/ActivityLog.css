@@ -1,7 +1,7 @@
 .activity-log { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; background: var(--bg); color: var(--text); font: 12px var(--sans); }
 .activity-log[hidden] { display: none; }
 .activity-log ol { list-style: none; margin: 0; padding: 0; }
-.activity-note, .activity-empty { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.activity-note, .activity-empty { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .activity-entry { border-bottom: 1px solid var(--divider); }
 .activity-entry summary { display: flex; align-items: center; gap: 10px; padding: 8px 4px; cursor: pointer; }
 .activity-entry summary:hover { background: var(--hover); }

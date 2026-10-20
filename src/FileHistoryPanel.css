@@ -6,7 +6,7 @@
 .file-history-revisions ol { padding: 0; margin: 0; list-style: none; }
 .file-history-revisions button { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 3px; width: 100%; min-width: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 7px 12px; background: transparent; }
 .file-history-revisions button[aria-current] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
-.file-history-revisions strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-history-revisions strong { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-history-revisions button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-history-revisions span, .file-history-revisions small, .file-history-revisions p { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .file-history-revisions code { color: var(--accent); font-size: 11px; }

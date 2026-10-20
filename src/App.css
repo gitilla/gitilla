@@ -22,8 +22,7 @@ button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 main { width: 100%; min-height: 0; max-width: 900px; margin: 0 auto; padding: 48px 28px 24px; overflow: auto; overscroll-behavior: contain; }
 .open-panel { padding: 30px; border: 1px solid var(--raised); border-radius: var(--radius-l); background: var(--panel); }
-h1 { font-size: clamp(24px, 4vw, 31px); letter-spacing: -1px; margin: 13px 0 10px; }
-.intro { color: var(--muted); line-height: 1.6; margin: 0 0 25px; }
+.intro { color: var(--muted); line-height: 1.5; margin: 0 0 25px; }
 .primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .primary:hover:enabled { background: var(--accent-hover); }
 .browse { display: flex; align-items: center; gap: 10px; }
@@ -35,24 +34,19 @@ label { display: block; font-size: 13px; margin-bottom: 9px; }
 input { min-width: 0; flex: 1; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--blue); padding: 12px; font-family: var(--mono); font-size: 13px; }
 input::placeholder { color: var(--muted); }
 .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
-.notice, .error { padding: 15px; border-radius: var(--radius-s); margin-top: 20px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.notice, .error { padding: 15px; border-radius: var(--radius-s); margin-top: 20px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .notice { background: var(--raised); color: var(--text); }
 .error { border: 1px solid var(--red-border); background: var(--red-bg); color: var(--red); }
 .error p { margin: 5px 0 0; white-space: pre-wrap; }
 .empty-state { text-align: center; max-width: 430px; margin: 38px auto; color: var(--muted); }
 .empty-state > span { color: var(--muted); font-size: 35px; }
-.empty-state h2 { font-size: 15px; color: var(--text); font-weight: 500; }
-.empty-state p { font-size: 13px; line-height: 1.7; }
+.empty-state h2 { font-size: 15px; color: var(--text); font-weight: 600; }
+.empty-state p { font-size: 13px; line-height: 1.5; }
 .repository-heading { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 12px; }
 .success-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-h2 { margin: 15px 0 8px; font-size: 22px; }
-.repo-path { overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; line-height: 1.7; }
+.repo-path { overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
 p.repo-path { color: var(--muted); }
-dl { margin-bottom: 0; }
-dl > div { display: grid; grid-template-columns: 115px minmax(0, 1fr); gap: 15px; padding: 13px 0; border-top: 1px solid var(--raised); font-size: 13px; }
-dt { color: var(--muted); }
-dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 520px) { main { padding: 24px 15px; } .open-panel { padding: 22px 18px; } .app-header { padding: 0 20px; } .header-label { font-size: 11px; } dl > div { grid-template-columns: 85px minmax(0, 1fr); } }
+@media (max-width: 520px) { main { padding: 24px 15px; } .open-panel { padding: 22px 18px; } .app-header { padding: 0 20px; } .header-label { font-size: 11px; } }
 
 .icon { display: inline-block; flex-shrink: 0; fill: currentColor; vertical-align: middle; }
 button { border-color: var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); }
@@ -63,7 +57,7 @@ button:focus-visible, input:focus-visible, .wip-control:focus-visible, summary:f
 .repository-tabs { display: flex; align-items: center; min-width: 0; gap: 4px; }
 .app-header > .icon { color: var(--accent); }
 .app-header > strong { font-size: 13px; font-weight: 600; }
-.repository-tab { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-s); background: transparent; font-size: 12px; font-weight: 500; }
+.repository-tab { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-s); background: transparent; font-size: 12px; font-weight: 400; }
 .repository-tab[aria-selected="true"] { background: var(--panel); box-shadow: inset 0 -2px var(--accent); }
 .repository-tab > .icon { color: var(--accent); }
 .repository-tab > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -73,7 +67,7 @@ button:focus-visible, input:focus-visible, .wip-control:focus-visible, summary:f
 .wip-control > button > .icon { color: var(--muted); }
 .wip-control.icon-only > button { padding: 4px; }
 .wip-control.icon-only .control-label { display: none; }
-.wip-tooltip { position: fixed; transform: translateX(-50%); z-index: 100; pointer-events: none; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap; box-shadow: var(--shadow-pop); }
+.wip-tooltip { position: fixed; transform: translateX(-50%); z-index: 100; pointer-events: none; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 11px; font-weight: 400; line-height: 1.4; white-space: nowrap; box-shadow: var(--shadow-pop); }
 .app-header .wip-control button, .repository-tab .wip-control button { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
 main.has-repository { display: flex; flex-direction: column; max-width: none; padding: 0; overflow: hidden; }
 .has-repository > .open-panel { margin: 24px auto; width: min(840px, calc(100% - 48px)); overflow: auto; }
@@ -106,7 +100,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .repository-tab-item:hover .close-repository-tab, .repository-tab-item:has(:focus-visible) .close-repository-tab, .repository-tab-item[data-active="true"] .close-repository-tab { opacity: 1; }
 .repository-tab-item .close-repository-tab:disabled { opacity: .4; }
 .recent-repositories { margin: 20px 0 24px; }
-.recent-repositories h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.recent-repositories h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
 .recent-repositories ul { max-height: 260px; overflow: auto; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
 .recent-repositories li { display: flex; align-items: center; min-width: 0; border-radius: var(--radius-s); }
 .recent-repositories li:hover { background: var(--raised); }
@@ -114,7 +108,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .recent-repository > .icon { color: var(--accent); }
 .recent-repository > span { flex: 1; min-width: 0; }
 .recent-repository strong, .recent-repository small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-repository strong { font-size: 13px; font-weight: 500; }
+.recent-repository strong { font-size: 13px; font-weight: 600; }
 .recent-repository small { margin-top: 4px; color: var(--muted); font-size: 12px; }
 .session-warning { display: flex; gap: 10px; position: fixed; bottom: 16px; left: 16px; z-index: 60; max-width: min(540px, calc(100vw - 32px)); max-height: 40dvh; overflow: auto; padding: 12px; border: 1px solid var(--red-border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: 12px; }
 .session-warning > div { min-width: 0; }
@@ -128,7 +122,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .empty-state > .icon { color: var(--muted); }
 
 /* Brand and start screen: left-aligned, dense, no landing-page flourishes. */
-.app-wordmark { font: 600 14px var(--mono); letter-spacing: -.02em; }
+.app-wordmark { font: 14px var(--mono); letter-spacing: -.02em; }
 .open-panel { padding: 24px 28px; border-color: var(--border); }
 h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8px; }
 .intro { margin-bottom: 18px; }

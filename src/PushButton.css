@@ -17,6 +17,6 @@
 .push-upstream { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .push-upstream input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 .push-setup > button { padding: 8px 12px; font-size: 12px; }
-.push-empty { color: var(--muted); line-height: 1.6; }
+.push-empty { color: var(--muted); line-height: 1.5; }
 @media (max-width: 1350px) { .push-trigger { padding: 8px; } }
 @media (max-width: 760px) { .push-trigger { padding: 7px; } .push-setup { justify-content: flex-start; } .push-setup fieldset { width: 100%; } .push-setup select, .push-setup input:not([type="checkbox"]) { flex: 1; width: 80px; } }

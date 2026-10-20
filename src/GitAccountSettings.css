@@ -1,6 +1,6 @@
 .git-account-settings { display: grid; gap: 12px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--divider); }
 .git-account-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.git-account-settings-heading h3 { margin: 0; font-size: 15px; }
+.git-account-settings-heading h3 { margin: 0; font-size: 17px; }
 .git-account-settings > p, .git-account-editor > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .git-account-settings button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 12px; }
 .git-account-settings button:hover:enabled { background: var(--hover); }

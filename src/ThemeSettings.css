@@ -49,8 +49,8 @@
 .setting-row-wide .setting-control { display: block; }
 .setting-row.is-modified { box-shadow: inset 2px 0 var(--accent); }
 .setting-text { display: grid; gap: 3px; }
-.setting-text strong { font-size: 13px; font-weight: 500; }
-.setting-text small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.setting-text strong { font-size: 13px; font-weight: 600; }
+.setting-text small { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .setting-text mark { border-radius: var(--radius-s); background: var(--yellow-bg); color: var(--yellow); }
 .setting-control { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .setting-control input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0; accent-color: var(--accent); cursor: pointer; }
@@ -64,5 +64,5 @@
 .zoom-control .icon-button { width: 24px; height: 22px; border-radius: var(--radius-s); }
 .zoom-control .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
 .zoom-control output { min-width: 44px; text-align: center; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-.settings-content .git-account-settings { border: 0; margin: 0; padding: 0; }.settings-content .git-account-settings-heading h3 { font-size: 17px; }
+.settings-content .git-account-settings { border: 0; margin: 0; padding: 0; }
 @media (max-width: 640px) { .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }.settings-sidebar { border-right: 0; border-bottom: 1px solid var(--divider); }.settings-navigation { flex-direction: row; overflow-x: auto; }.settings-navigation button { padding: 0 8px; }.settings-content { padding: 18px; }.setting-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }.setting-control { justify-content: flex-start; } }

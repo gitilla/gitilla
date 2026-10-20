@@ -2,8 +2,11 @@
 .keyboard-help { max-width: 660px; width: calc(100vw - 40px); max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid var(--muted); background: var(--panel); color: var(--text); border-radius: var(--radius-l); box-shadow: var(--shadow-pop); font-size: 12px; }
 .keyboard-help::backdrop { background: var(--backdrop); }
 .keyboard-help header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
-.keyboard-help h2 { margin: 0; font-size: 13px; font-weight: 500; }.keyboard-help form button { border: 0; background: transparent; padding: 0 5px; font-size: 24px; }
-.keyboard-help p { color: var(--muted); line-height: 1.6; }
+.keyboard-help h2 { margin: 0; font-size: 13px; font-weight: 600; }.keyboard-help form button { border: 0; background: transparent; padding: 0 5px; }
+.keyboard-help p { color: var(--muted); line-height: 1.5; }
 .keyboard-help dl > div { grid-template-columns: minmax(170px, .9fr) minmax(0, 1fr); gap: 15px; padding: 9px 0; font-size: 12px; }
 .keyboard-help dt { color: var(--text); }.keyboard-help dd { color: var(--text); }
 @media (max-width: 520px) { .keyboard-help dl > div { grid-template-columns: 1fr; gap: 5px; } }
+.keyboard-help dl { margin-bottom: 0; }
+.keyboard-help dl > div { display: grid; border-top: 1px solid var(--raised); }
+.keyboard-help dd { margin: 0; overflow-wrap: anywhere; }

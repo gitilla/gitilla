@@ -22,7 +22,7 @@
 .stash-dialog header, .stash-dialog h2, .stash-dialog footer { display: flex; align-items: center; gap: 10px; }
 .stash-dialog header { justify-content: space-between; }
 .stash-dialog h2 { margin: 0; font-size: 13px; font-weight: 600; }
-.stash-dialog p, .stash-dialog label { font-size: 12px; line-height: 1.6; }
+.stash-dialog p, .stash-dialog label { font-size: 12px; line-height: 1.5; }
 .stash-dialog p { color: var(--muted); }
 .stash-dialog input { width: 100%; margin-top: 6px; }
 .stash-dialog footer { justify-content: flex-end; margin-top: 20px; }
