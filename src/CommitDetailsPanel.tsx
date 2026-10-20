@@ -35,15 +35,15 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
   return <>
     <div className="commit-metadata">
       <div className="commit-people">
-        <div className="commit-identity"><AccountAvatar name={details.author} email={details.authorEmail} github={!!githubRepository} /><div><strong>{details.author || t("commit.unknownAuthor")}</strong><span>{details.authorEmail}</span><time dateTime={new Date(details.timestamp * 1000).toISOString()}>{fullDate.format(new Date(details.timestamp * 1000))}</time></div></div>
-        {coAuthors.length > 0 && <ul className="commit-coauthors" aria-label={t("commit.coAuthors")}>{coAuthors.map((person) => <li key={person.email} title={`${person.name} <${person.email}>`}><AccountAvatar name={person.name} email={person.email} github={!!githubRepository} size={24} /><div><strong>{person.name}</strong><span>{person.email}</span></div><em>{t("commit.coAuthor")}</em></li>)}</ul>}
+        <div className="commit-identity"><AccountAvatar name={details.author} email={details.authorEmail} github={!!githubRepository} size={28} /><div><strong>{details.author || t("commit.unknownAuthor")}</strong><span>{details.authorEmail}</span><time dateTime={new Date(details.timestamp * 1000).toISOString()}>{fullDate.format(new Date(details.timestamp * 1000))}</time></div></div>
+        {coAuthors.length > 0 && <ul className="commit-coauthors" aria-label={t("commit.coAuthors")}>{coAuthors.map((person) => <li key={person.email} title={`${person.name} <${person.email}>`}><AccountAvatar name={person.name} email={person.email} github={!!githubRepository} size={20} /><div><strong>{person.name}</strong><span>{person.email}</span></div><em>{t("commit.coAuthor")}</em></li>)}</ul>}
       </div>
-      <h3>{details.subject || t("commit.noMessage")}</h3>
+      <h3 className="commit-subject">{details.subject || t("commit.noMessage")}</h3>
       {description && <pre className="commit-full-message">{description}</pre>}
-      <dl><div><dt>SHA</dt><dd><code>{details.id}</code><CopyButton value={details.id} label={t("commit.copySha")} /></dd></div><div><dt>{details.parents.length > 1 ? t("commit.parents") : t("commit.parent")}</dt><dd>{details.parents.length ? details.parents.map((id) => <code key={id}>{id}</code>) : t("commit.initial")}</dd></div></dl>
+      <dl className="commit-ids"><div><dt>SHA</dt><dd><CopyButton value={details.id} label={t("commit.copySha")}><code title={details.id}>{details.id.slice(0, 10)}</code><Icon name="copy" size={12} /></CopyButton></dd></div><div><dt>{details.parents.length > 1 ? t("commit.parents") : t("commit.parent")}</dt><dd>{details.parents.length ? details.parents.map((id) => <CopyButton key={id} value={id} label={t("commit.copySha")}><code title={id}>{id.slice(0, 10)}</code><Icon name="copy" size={12} /></CopyButton>) : t("commit.initial")}</dd></div></dl>
       {details.parents.length > 1 && <p className="commit-comparison">{t("commitDetails.mergeComparedWithFirstParent")}</p>}
     </div>
-    <div className="commit-files-heading"><Icon name="file" size={14} /><h3>{t("commitDetails.filesChanged")}{" "}<span>({details.files.length})</span></h3></div>
+    <div className="commit-files-heading"><h3>{t("commitDetails.filesChanged")}<span className="file-count">{details.files.length}</span></h3></div>
     <div className="commit-files-scroll" role="region" aria-label={t("commitDetails.filesChangedLabel")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey) return;
       if ((onRestore || onFileHistory) && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
@@ -64,7 +64,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={onRestore || onFileHistory ? (event) => {
         event.preventDefault(); onFile(file.path);
         setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
-      } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path">{file.path}</span>{file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}</button></li>)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
+      } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span>{file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}</button></li>)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
     </div>
     {menu && (onRestore || onFileHistory) && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("file.actions")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
       event.stopPropagation();
@@ -111,9 +111,7 @@ export default function CommitDetailsPanel({ onFileHistory, repositoryPath, comm
     return () => { active = false; };
   }, [repositoryPath, commitId, retry]);
   return <aside className="commit-details-panel changes-panel" aria-label={t("commitDetails.selectedLabel")} aria-busy={!details && !error}>
-    <header className="commit-details-heading"><Icon name="git-commit-horizontal" /><h2>{t("commitDetails.title")}</h2><button className="icon-button" onClick={onWorktree} title={t("commitDetails.returnToLocalChanges")} aria-label={t("commitDetails.returnToLocalChanges")}><Icon name="x" /></button></header>
-    {onCheckout && <button className="return-worktree" onClick={onCheckout}>{t("commit.checkout")}</button>}
-    <button className="return-worktree" onClick={onWorktree}><Icon name="square-pen" size={14} />{t("common.workingDirectory")}</button>
+    <header className="commit-details-heading"><h2>{t("commitDetails.title")}</h2>{onCheckout && <button className="commit-checkout" onClick={onCheckout}>{t("commit.checkout")}</button>}<button className="icon-button" onClick={onWorktree} title={t("commitDetails.returnToLocalChanges")} aria-label={t("commitDetails.returnToLocalChanges")}><Icon name="x" /></button></header>
     {error ? <div className="error changes-error" role="alert"><strong>{t("commitDetails.error.readFailed")}</strong><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("common.retry")}</button></div> : details ? <CommitDetailsContent onFileHistory={onFileHistory} details={details} selectedPath={selectedPath} onFile={onFile} githubRepository={githubRepository} onRestore={(file) => { setRestoreError(""); setRestoreFile(file); }} restoreDisabled={busy || !changes || changes.bare || changes.conflicts.length > 0} /> : <p className="files-empty" role="status">{t("commitDetails.loading")}</p>}
     <dialog ref={restoreDialog} className="discard-hunk-dialog" aria-labelledby={`${restoreId}-title`} onCancel={(event) => { event.preventDefault(); if (!restoring) setRestoreFile(null); }}>
       <h2 id={`${restoreId}-title`}>{t("commitDetails.restoreFileConfirm")}</h2>

@@ -13,6 +13,9 @@ button, [role="menuitem"], [role="option"], [role="tab"] { user-select: none; -w
 .app-shell { height: 100dvh; min-height: 0; min-width: 0; display: grid; grid-template-rows: 40px minmax(0, 1fr); overflow: hidden; }
 #root > .app-shell { flex: 1; height: auto; }
 button, input, textarea, select { font: inherit; }
+/* One bold weight and one monospace family everywhere, instead of browser defaults (700, generic monospace). */
+strong, b, th, h1, h2, h3, h4 { font-weight: 600; }
+code, kbd, pre, samp { font-family: var(--mono); }
 button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); padding: 11px 20px; font-weight: 600; }
 button:hover:enabled { background: var(--border); }
 button:disabled { opacity: .5; cursor: default; }
