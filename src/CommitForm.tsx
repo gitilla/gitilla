@@ -51,8 +51,10 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
     const id = ++generation.current;
     generatingRun.current = true; setGenerating(true); setGenerateError("");
     try {
-      const instructions = gitPreferences().commitMessagePrompt.trim() || defaultCommitMessagePrompt;
-      const result = await invoke<{ summary: string; description: string }>("repository_generate_commit_message", { path: repositoryPath, instructions, amend: !!amendHead });
+      const preferences = gitPreferences();
+      const instructions = preferences.commitMessagePrompt.trim() || defaultCommitMessagePrompt;
+      const ai = { provider: preferences.aiProvider, model: preferences.aiModel, reasoning: preferences.aiReasoning };
+      const result = await invoke<{ summary: string; description: string }>("repository_generate_commit_message", { path: repositoryPath, instructions, amend: !!amendHead, ai });
       if (id !== generation.current) return;
       setSummary(result.summary); setDescription(result.description);
       if (result.description) setDescriptionOpen(true);

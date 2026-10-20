@@ -1054,13 +1054,26 @@ async fn repository_generate_commit_message(
     path: String,
     instructions: String,
     amend: Option<bool>,
+    ai: Option<commit_message::AiChoice>,
 ) -> Result<commit_message::GeneratedMessage, String> {
     let messages = messages.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        messages.generate(&path, &instructions, amend.unwrap_or(false))
+        messages.generate(
+            &path,
+            &instructions,
+            amend.unwrap_or(false),
+            &ai.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|error| format!("Impossibile avviare Codex: {error}"))?
+}
+
+#[tauri::command]
+async fn ai_models(provider: String) -> Result<Vec<commit_message::AiModel>, String> {
+    tauri::async_runtime::spawn_blocking(move || commit_message::list_models(&provider))
+        .await
+        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?
 }
 
 #[tauri::command]
@@ -1131,6 +1144,7 @@ pub fn run() {
             repository_commit,
             repository_generate_commit_message,
             repository_cancel_commit_message,
+            ai_models,
             repository_reword_preview,
             repository_reword,
             repository_pull_info,

@@ -31,13 +31,16 @@
 .diff-table .number-column { width: 48px; }
 .diff-table td { padding: 0; height: 24px; vertical-align: top; }
 .diff-number { min-width: 48px; width: 48px; text-align: right; padding-right: 9px !important; color: var(--muted); background: var(--chrome); user-select: none; border-right: 1px solid var(--border); }
-.diff-code { white-space: var(--code-wrap); overflow-wrap: anywhere; min-width: 120px; color: var(--text); }
+.diff-code { white-space: pre; overflow-wrap: anywhere; min-width: 120px; color: var(--text); }
 .diff-sign { display: inline-block; width: 20px; text-align: center; color: var(--muted); user-select: none; }
 .diff-code.added { background: var(--green-bg); color: var(--green); }.diff-code.removed { background: var(--red-bg); color: var(--red); }
 .diff-code.added .diff-sign { color: var(--accent); }.diff-code.removed .diff-sign { color: var(--red); }
 .diff-code.gap { background: repeating-linear-gradient(135deg,var(--panel),var(--panel) 3px,var(--raised) 3px,var(--raised) 6px); }
 .diff-code.note { color: var(--yellow); font-style: italic; }
-.diff-table.split { table-layout: fixed; min-width: 560px; }.diff-table.split .diff-code { overflow: hidden; text-overflow: clip; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-table.split { min-width: 560px; }.diff-table.split:not(.wrap) { width: max-content; min-width: max(560px, 100%); }
+/* Wrapped lines grow their own table row, so both sides and the line numbers stay on the same row. */
+.diff-table.wrap .diff-code, .diff-table.wrap .diff-hunk td { white-space: pre-wrap; }
+.diff-table.split.wrap { table-layout: fixed; }.diff-table.split.wrap .diff-code { overflow: hidden; }
 .diff-table.split td:nth-child(3) { border-left: 1px solid var(--muted); }
 .diff-table.split:not(.has-line-numbers) td:nth-child(2) { border-left: 1px solid var(--muted); }
 .diff-hunk td { padding: 7px 12px !important; color: var(--muted); background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; white-space: pre; }

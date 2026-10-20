@@ -7,13 +7,16 @@ import { themes, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
-import { defaultCommitMessagePrompt, defaultGitPreferences, setGitPreferences, useGitPreferences } from "./gitPreferences";
+import { aiProviders, defaultCommitMessagePrompt, defaultGitPreferences, setGitPreferences, useGitPreferences, type AiProvider } from "./gitPreferences";
+import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
 import { modifierKey } from "./CommandPalette";
 import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
 import { matchesSearch, searchRanges } from "./settingsSearch";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
+
+type AiModel = { slug: string; name: string; description: string; defaultReasoning: string; reasoning: string[] };
 
 export type SettingsSection = "general" | "layout" | "graph" | "editor" | "git" | "accounts" | "gitlab";
 // Sections go from the whole app, to the repository window from top to bottom, to Git.
@@ -59,7 +62,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 }
 
 export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, panelPreferences = defaultPanelPreferences, onPanelPreferencesChange = () => {}, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, initialSection = "general", zoom = defaultZoom, onZoomChange = () => {} }: { open: boolean; onClose: () => void; selected: ThemePreference; onChange: (id: ThemePreference) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; panelPreferences?: PanelPreferences; onPanelPreferencesChange?: (value: PanelPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; initialSection?: SettingsSection; zoom?: number; onZoomChange?: (value: number) => void }) {
-  const { t, language, setLanguage } = useI18n();
+  const { t, language, setLanguage, message } = useI18n();
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [query, setQuery] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -84,6 +87,19 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const graph = useGraphPreferences();
   const graphRow = (key: keyof GraphPreferences, title: string, description: string, keywords: string): SettingRow => ({ id: `graph-${key}`, section: "graph", title, description, keywords, modified: graph[key] !== defaultGraphPreferences[key], onReset: () => setGraphPreferences({ [key]: defaultGraphPreferences[key] }), control: checkbox(graph[key], (value) => setGraphPreferences({ [key]: value }), title) });
   const gitOptions = useGitPreferences();
+  const [aiModels, setAiModels] = useState<{ provider: AiProvider; models: AiModel[]; error: string } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    const provider = gitOptions.aiProvider;
+    invoke<AiModel[]>("ai_models", { provider }).then((models) => { if (current) setAiModels({ provider, models, error: "" }); }, (error) => { if (current) setAiModels({ provider, models: [], error: String(error) }); });
+    return () => { current = false; };
+  }, [open, gitOptions.aiProvider]);
+  const providerName = aiProviders.find((item) => item.id === gitOptions.aiProvider)?.name ?? gitOptions.aiProvider;
+  const models = aiModels?.provider === gitOptions.aiProvider ? aiModels.models : [];
+  const selectedModel = models.find((model) => model.slug === gitOptions.aiModel);
+  const reasoningLevels = selectedModel ? selectedModel.reasoning : [...new Set(models.flatMap((model) => model.reasoning))];
+  const aiRow = (key: "aiProvider" | "aiModel" | "aiReasoning", title: string, control: ReactNode): SettingRow => ({ id: `git-${key}`, section: "git", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: gitOptions[key] !== defaultGitPreferences[key], onReset: () => setGitPreferences({ [key]: defaultGitPreferences[key] }), control });
   const rows: SettingRow[] = [
     { id: "gitlab", section: "gitlab", title: "settings.gitlab.label", description: "settings.gitlab.description", keywords: "settings.gitlab.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("gitlabSettings.title")}</button> },
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
@@ -103,6 +119,9 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     editorRow("tabWidth", "settings.editor.tabWidth", <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.editor.tabWidth")}>{tabWidths.map((width) => <button type="button" key={width} aria-pressed={editorPreferences.tabWidth === width} onClick={() => editor("tabWidth", width)}>{width}</button>)}</div>),
     editorRow("wordWrap", "settings.editor.wordWrap", checkbox(editorPreferences.wordWrap, (value) => editor("wordWrap", value), "settings.editor.wordWrap")),
     { id: "skip-hooks", section: "git", title: "settings.git.skipHooks", description: "settings.git.skipHooksDescription", keywords: "settings.git.skipHooksKeywords", modified: gitOptions.skipHooks !== defaultGitPreferences.skipHooks, onReset: () => setGitPreferences({ skipHooks: defaultGitPreferences.skipHooks }), control: checkbox(gitOptions.skipHooks, (value) => setGitPreferences({ skipHooks: value }), "settings.git.skipHooks") },
+    aiRow("aiProvider", "settings.git.aiProvider", <select className="settings-select" aria-label={t("settings.git.aiProvider")} value={gitOptions.aiProvider} onChange={(event) => setGitPreferences({ aiProvider: event.target.value as AiProvider, aiModel: "", aiReasoning: "" })}>{aiProviders.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}</select>),
+    aiRow("aiModel", "settings.git.aiModel", <span className="setting-stack"><select className="settings-select" aria-label={t("settings.git.aiModel")} value={gitOptions.aiModel} onChange={(event) => setGitPreferences({ aiModel: event.target.value, aiReasoning: "" })}><option value="">{t("settings.git.aiDefault", { provider: providerName })}</option>{models.map((model) => <option key={model.slug} value={model.slug} title={model.description}>{model.name}</option>)}{gitOptions.aiModel && !selectedModel && <option value={gitOptions.aiModel}>{gitOptions.aiModel}</option>}</select>{aiModels?.error && aiModels.provider === gitOptions.aiProvider && <small className="setting-error" role="alert">{t("settings.git.aiModelsUnavailable", { error: message(aiModels.error) })}</small>}</span>),
+    aiRow("aiReasoning", "settings.git.aiReasoning", <select className="settings-select" aria-label={t("settings.git.aiReasoning")} value={gitOptions.aiReasoning} onChange={(event) => setGitPreferences({ aiReasoning: event.target.value })}><option value="">{selectedModel?.defaultReasoning ? t("settings.git.aiDefaultLevel", { level: selectedModel.defaultReasoning }) : t("settings.git.aiDefault", { provider: providerName })}</option>{reasoningLevels.map((level) => <option key={level} value={level}>{level}</option>)}{gitOptions.aiReasoning && !reasoningLevels.includes(gitOptions.aiReasoning) && <option value={gitOptions.aiReasoning}>{gitOptions.aiReasoning}</option>}</select>),
     { id: "commit-message-prompt", section: "git", title: "settings.git.commitMessagePrompt", description: "settings.git.commitMessagePromptDescription", keywords: "settings.git.commitMessagePromptKeywords", wide: true, modified: gitOptions.commitMessagePrompt !== defaultGitPreferences.commitMessagePrompt, onReset: () => setGitPreferences({ commitMessagePrompt: defaultGitPreferences.commitMessagePrompt }), control: <textarea className="settings-textarea" aria-label={t("settings.git.commitMessagePrompt")} value={gitOptions.commitMessagePrompt} placeholder={defaultCommitMessagePrompt} rows={7} spellCheck={false} onChange={(event) => setGitPreferences({ commitMessagePrompt: event.target.value })} /> },
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
   ];

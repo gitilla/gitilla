@@ -1,5 +1,5 @@
 use crate::repository::{git_command, inspect_repository};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     io::Write,
@@ -19,6 +19,32 @@ pub struct CommitMessages {
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
+/// The AI provider, model and reasoning effort chosen in Gitilla's settings.
+/// Codex is the only provider for now; others (Claude, OpenCode) get their own
+/// arm in `run_provider` and `list_models`. Empty model and reasoning keep the
+/// provider's own configuration: the choice is passed as flags, so files like
+/// ~/.codex/config.toml are never changed.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChoice {
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub reasoning: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiModel {
+    slug: String,
+    name: String,
+    description: String,
+    default_reasoning: String,
+    reasoning: Vec<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct GeneratedMessage {
     pub summary: String,
@@ -29,7 +55,7 @@ const DIFF_LIMIT: usize = 60_000;
 const TIMEOUT: Duration = Duration::from_secs(180);
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 // Appended after the editable instructions so the reply can always be parsed.
-const OUTPUT_RULES: &str = "Reply with the commit message only: the summary on the first line, then a blank line and the optional description. No code fences, quotes or commentary. Do not run commands or edit files; everything you need is below.";
+const OUTPUT_RULES: &str = "Your whole reply is used verbatim as the commit message: the summary on the first line, then a blank line and the description. Do not add code fences, quotes, notes about what you checked or skipped, risks or next steps. Do not run commands or edit files; everything you need is below.";
 
 impl CommitMessages {
     pub fn cancel(&self, path: &str) {
@@ -43,6 +69,7 @@ impl CommitMessages {
         path: &str,
         instructions: &str,
         amend: bool,
+        choice: &AiChoice,
     ) -> Result<GeneratedMessage, String> {
         let cancelled = Arc::new(AtomicBool::new(false));
         if let Some(previous) = self
@@ -53,7 +80,7 @@ impl CommitMessages {
         {
             previous.store(true, Ordering::SeqCst);
         }
-        let result = generate(Path::new(path), instructions, amend, &cancelled);
+        let result = generate(Path::new(path), instructions, amend, choice, &cancelled);
         let mut running = self.running.lock().unwrap();
         if running
             .get(path)
@@ -69,8 +96,14 @@ fn generate(
     path: &Path,
     instructions: &str,
     amend: bool,
+    choice: &AiChoice,
     cancelled: &AtomicBool,
 ) -> Result<GeneratedMessage, String> {
+    for value in [&choice.provider, &choice.model, &choice.reasoning] {
+        if !value.is_empty() && !valid_name(value) {
+            return Err("Il modello AI scelto non è valido. Controlla le impostazioni.".into());
+        }
+    }
     let repository = inspect_repository(path)?;
     if repository.bare {
         return Err("Un repository bare non ha modifiche da descrivere.".into());
@@ -96,7 +129,7 @@ fn generate(
         "\n\n{}:\n<diff>\n{}\n</diff>\n",
         changes.label, changes.text
     ));
-    let reply = run_codex(&prompt, cancelled)?;
+    let reply = run_provider(&prompt, choice, cancelled)?;
     parse_message(&reply).ok_or_else(|| "Codex non ha restituito un messaggio di commit.".into())
 }
 
@@ -227,35 +260,19 @@ fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn run_codex(prompt: &str, cancelled: &AtomicBool) -> Result<String, String> {
-    static RUNS: AtomicU64 = AtomicU64::new(0);
-    let extra = search_dirs();
-    let executable = codex_executable(&extra).ok_or_else(|| {
-        String::from("Codex CLI non trovato. Installalo (ad esempio con brew install codex) ed esegui codex login, poi riprova.")
-    })?;
-    // An empty working folder keeps Codex from browsing the repository: the diff is in the prompt.
-    let workspace = std::env::temp_dir().join(format!(
-        "gitilla-commit-message-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::SeqCst)
-    ));
-    std::fs::create_dir_all(&workspace)
-        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
-    let result = run_in(&executable, &extra, &workspace, prompt, cancelled);
-    let _ = std::fs::remove_dir_all(&workspace);
-    result
+const CODEX_MISSING: &str = "Codex CLI non trovato. Installalo (ad esempio con brew install codex) ed esegui codex login, poi riprova.";
+
+fn valid_name(value: &str) -> bool {
+    value.len() <= 64
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c))
 }
 
-fn run_in(
-    executable: &Path,
-    extra: &[PathBuf],
-    workspace: &Path,
-    prompt: &str,
-    cancelled: &AtomicBool,
-) -> Result<String, String> {
-    let reply = workspace.join("message.txt");
-    let log = std::fs::File::create(workspace.join("codex.log"))
-        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
+/// Codex with a PATH that also works for apps opened from the Finder.
+fn codex_command() -> Result<Command, String> {
+    let extra = search_dirs();
+    let executable = codex_executable(&extra).ok_or_else(|| String::from(CODEX_MISSING))?;
     // Node-based installs need node, which usually sits next to codex.
     let mut dirs: Vec<PathBuf> = executable
         .parent()
@@ -265,8 +282,107 @@ fn run_in(
     dirs.extend(std::env::split_paths(
         &std::env::var_os("PATH").unwrap_or_default(),
     ));
-    dirs.extend(extra.iter().cloned());
+    dirs.extend(extra);
     let mut command = Command::new(executable);
+    command
+        .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
+        .env("NO_COLOR", "1");
+    Ok(command)
+}
+
+fn unsupported(provider: &str) -> String {
+    format!("Provider AI non supportato: {provider}")
+}
+
+fn run_provider(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String, String> {
+    match choice.provider.as_str() {
+        "" | "codex" => run_codex(prompt, choice, cancelled),
+        other => Err(unsupported(other)),
+    }
+}
+
+/// The models a provider offers in its own picker, for the settings menu.
+pub fn list_models(provider: &str) -> Result<Vec<AiModel>, String> {
+    match provider {
+        "" | "codex" => list_codex_models(),
+        other => Err(unsupported(other)),
+    }
+}
+
+fn list_codex_models() -> Result<Vec<AiModel>, String> {
+    let output = codex_command()?
+        .args(["debug", "models"])
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Impossibile leggere i modelli di Codex: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    parse_models(&output.stdout)
+        .ok_or_else(|| "Impossibile leggere i modelli di Codex: risposta non riconosciuta".into())
+}
+
+fn parse_models(json: &[u8]) -> Option<Vec<AiModel>> {
+    let catalog: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let text =
+        |value: &serde_json::Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
+    Some(
+        catalog["models"]
+            .as_array()?
+            .iter()
+            .filter(|model| model["visibility"].as_str() != Some("hide"))
+            .filter(|model| model["slug"].as_str().is_some_and(valid_name))
+            .map(|model| AiModel {
+                slug: text(model, "slug"),
+                name: model["display_name"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| text(model, "slug")),
+                description: text(model, "description"),
+                default_reasoning: text(model, "default_reasoning_level"),
+                reasoning: model["supported_reasoning_levels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|level| level["effort"].as_str())
+                    .filter(|effort| valid_name(effort))
+                    .map(str::to_owned)
+                    .collect(),
+            })
+            .collect(),
+    )
+}
+
+fn run_codex(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String, String> {
+    static RUNS: AtomicU64 = AtomicU64::new(0);
+    let command = codex_command()?;
+    // An empty working folder keeps Codex from browsing the repository: the diff is in the prompt.
+    let workspace = std::env::temp_dir().join(format!(
+        "gitilla-commit-message-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir_all(&workspace)
+        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
+    let result = run_in(command, &workspace, prompt, choice, cancelled);
+    let _ = std::fs::remove_dir_all(&workspace);
+    result
+}
+
+fn run_in(
+    mut command: Command,
+    workspace: &Path,
+    prompt: &str,
+    choice: &AiChoice,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
+    let reply = workspace.join("message.txt");
+    let log = std::fs::File::create(workspace.join("codex.log"))
+        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
     command
         .args([
             "exec",
@@ -278,11 +394,18 @@ fn run_in(
             "never",
             "--output-last-message",
         ])
-        .arg(&reply)
+        .arg(&reply);
+    if !choice.model.is_empty() {
+        command.args(["--model", &choice.model]);
+    }
+    if !choice.reasoning.is_empty() {
+        command
+            .arg("--config")
+            .arg(format!("model_reasoning_effort=\"{}\"", choice.reasoning));
+    }
+    command
         .arg("-")
         .current_dir(workspace)
-        .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
-        .env("NO_COLOR", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(log);
@@ -290,7 +413,7 @@ fn run_in(
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            "Codex CLI non trovato. Installalo (ad esempio con brew install codex) ed esegui codex login, poi riprova.".to_owned()
+            CODEX_MISSING.to_owned()
         } else {
             format!("Impossibile avviare Codex: {error}")
         }
@@ -408,6 +531,41 @@ mod tests {
         assert_eq!(message.summary, "Fix typo");
         assert_eq!(message.description, "");
         assert!(parse_message("\n```\n```\n").is_none());
+    }
+
+    #[test]
+    fn lists_visible_models_with_their_reasoning_levels() {
+        let models = parse_models(br#"{"models":[
+            {"slug":"gpt-a","display_name":"GPT A","description":"Fast","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}],"visibility":"list"},
+            {"slug":"internal","visibility":"hide"},
+            {"slug":"bad slug","visibility":"list"}
+        ]}"#).unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(
+            (
+                models[0].slug.as_str(),
+                models[0].name.as_str(),
+                models[0].default_reasoning.as_str()
+            ),
+            ("gpt-a", "GPT A", "medium")
+        );
+        assert_eq!(models[0].reasoning, ["low", "high"]);
+        assert!(parse_models(b"not json").is_none());
+    }
+
+    #[test]
+    fn rejects_choices_that_could_change_other_settings() {
+        assert!(valid_name("gpt-6.1-sol"));
+        assert!(!valid_name("low\" sandbox_mode=\"danger-full-access"));
+        assert!(!valid_name("a b"));
+    }
+
+    #[test]
+    fn unknown_providers_are_refused() {
+        assert_eq!(
+            list_models("other").unwrap_err(),
+            "Provider AI non supportato: other"
+        );
     }
 
     #[test]
