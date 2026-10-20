@@ -661,6 +661,13 @@ test('the commit form offers skipping hooks for a single commit, off unless set 
   assert.match(html, /<label class="amend-checkbox" title="[^"]*--no-verify[^"]*"><input type="checkbox"\/>Salta hook<\/label>/);
 });
 
+test('the sparkle button generates a message only when there is something to commit', async () => {
+  const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const render = (overrides) => renderToStaticMarkup(createElement(CommitForm, { branch: 'main', staged: 0, unstaged: 0, conflicts: 0, pending: false, loading: false, onCommit: async () => {}, ...overrides }));
+  for (const changes of [{ staged: 1 }, { unstaged: 2 }]) assert.match(render(changes), /<button type="button" class="generate-message" aria-label="Genera messaggio commit"[^>]*>/);
+  for (const blocked of [{}, { staged: 1, conflicts: 1 }, { staged: 1, pending: true }]) assert.match(render(blocked), /<button type="button" class="generate-message" disabled=""/);
+});
+
 test('commit guidance explains the next step in both languages without relying on hover', async () => {
   const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
   const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
@@ -696,7 +703,7 @@ test('main account selector displays the actual identity and keeps it visible af
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks'] };
+  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'commit-message-prompt'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));

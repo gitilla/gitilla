@@ -2,6 +2,7 @@ mod activity;
 mod branches;
 mod clone;
 mod commit;
+mod commit_message;
 mod commit_details;
 mod conflicts;
 mod diff;
@@ -1047,6 +1048,29 @@ async fn open_repository(
     .map_err(|error| format!("Impossibile completare l’apertura: {error}"))?
 }
 
+#[tauri::command]
+async fn repository_generate_commit_message(
+    messages: tauri::State<'_, std::sync::Arc<commit_message::CommitMessages>>,
+    path: String,
+    instructions: String,
+    amend: Option<bool>,
+) -> Result<commit_message::GeneratedMessage, String> {
+    let messages = messages.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        messages.generate(&path, &instructions, amend.unwrap_or(false))
+    })
+    .await
+    .map_err(|error| format!("Impossibile avviare Codex: {error}"))?
+}
+
+#[tauri::command]
+fn repository_cancel_commit_message(
+    messages: tauri::State<'_, std::sync::Arc<commit_message::CommitMessages>>,
+    path: String,
+) {
+    messages.cancel(&path);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1055,6 +1079,7 @@ pub fn run() {
         .manage(terminal::Terminals::default())
         .manage(gitlab::GitLab::new())
         .manage(undo::Journal::default())
+        .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window
@@ -1104,6 +1129,8 @@ pub fn run() {
             repository_restore_files,
             repository_hunk,
             repository_commit,
+            repository_generate_commit_message,
+            repository_cancel_commit_message,
             repository_reword_preview,
             repository_reword,
             repository_pull_info,

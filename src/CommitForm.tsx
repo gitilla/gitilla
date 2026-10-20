@@ -5,7 +5,7 @@ import { Icon, WipButton } from "./WorkspaceControls";
 import { invoke } from "@tauri-apps/api/core";
 import type { CommitDetails } from "./CommitDetailsPanel";
 import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
-import { useGitPreferences } from "./gitPreferences";
+import { defaultCommitMessagePrompt, gitPreferences, useGitPreferences } from "./gitPreferences";
 
 export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, branch, repositoryPath, head }: {
   repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) => Promise<void>;
@@ -17,6 +17,9 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const [error, setError] = useState("");
   const [amendHead, setAmendHead] = useState<string | null>(null);
   const [loadingMessage, setLoadingMessage] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState("");
+  const generation = useRef(0);
   // Starts from the Settings default and can be changed for the next commit only.
   const { skipHooks: skipHooksByDefault } = useGitPreferences();
   const [skipHooks, setSkipHooks] = useState(skipHooksByDefault);
@@ -30,9 +33,33 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const submitting = useRef(false);
   const length = Array.from(summary).length;
   const remaining = 72 - length;
-  const reason = pending ? t("commitForm.creating") : loading || loadingMessage ? t("commitForm.waitForRefresh") : amendHead && amendHead !== head ? t("commitForm.error.headChanged") : conflicts ? t("commitForm.resolveConflictsFirst") : !staged && !amendHead && !unstaged ? t("commitForm.stageFilesFirst") : !summary.trim() ? t("commitForm.enterSummary") : "";
+  const reason = pending ? t("commitForm.creating") : generating ? t("commitForm.generatingMessage") : loading || loadingMessage ? t("commitForm.waitForRefresh") : amendHead && amendHead !== head ? t("commitForm.error.headChanged") : conflicts ? t("commitForm.resolveConflictsFirst") : !staged && !amendHead && !unstaged ? t("commitForm.stageFilesFirst") : !summary.trim() ? t("commitForm.enterSummary") : "";
   const stageAll = !staged && unstaged > 0 && !amendHead;
   useEffect(() => () => { ++request.current; }, []);
+  const generateBlocked = pending || loading || loadingMessage || conflicts > 0 || (!staged && !unstaged && !amendHead);
+  const generatingRun = useRef(false);
+  function stopGenerating() {
+    if (!generatingRun.current) return;
+    ++generation.current; generatingRun.current = false; setGenerating(false);
+    void invoke("repository_cancel_commit_message", { path: repositoryPath }).catch(() => {});
+  }
+  // Stop Codex when the form goes away or shows another repository.
+  useEffect(() => stopGenerating, [repositoryPath]);
+  async function generateMessage() {
+    if (generating) { stopGenerating(); return; }
+    if (generateBlocked) return;
+    const id = ++generation.current;
+    generatingRun.current = true; setGenerating(true); setGenerateError("");
+    try {
+      const instructions = gitPreferences().commitMessagePrompt.trim() || defaultCommitMessagePrompt;
+      const result = await invoke<{ summary: string; description: string }>("repository_generate_commit_message", { path: repositoryPath, instructions, amend: !!amendHead });
+      if (id !== generation.current) return;
+      setSummary(result.summary); setDescription(result.description);
+      if (result.description) setDescriptionOpen(true);
+      title.current?.focus({ preventScroll: true });
+    } catch (cause) { if (id === generation.current) setGenerateError(String(cause)); }
+    finally { if (id === generation.current) { generatingRun.current = false; setGenerating(false); } }
+  }
   async function submit(stageAll: boolean) {
     if (reason || submitting.current) return;
     submitting.current = true; setError("");
@@ -73,15 +100,16 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   }}>
     <h2 id={`${formId}-commit-form-title`} className="sr-only">{t("commitForm.commitTo")} {branch}</h2>
     <fieldset disabled={pending || loadingMessage}>
-      <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("commitForm.summary")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} placeholder={t("commitForm.summary")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
+      <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("commitForm.summary")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} readOnly={generating} placeholder={generating ? t("commitForm.generatingMessage") : t("commitForm.summary")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); setDescriptionOpen(true); requestAnimationFrame(() => body.current?.focus()); }
-      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span><WipButton label={t("commitForm.generateMessage")} icon="sparkles" className="icon-only generate-message" /></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
+      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span><button type="button" className={`generate-message${generating ? " is-generating" : ""}`} disabled={!generating && generateBlocked} aria-label={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessage")} title={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessageHint")} onClick={() => void generateMessage()}><Icon name={generating ? "square" : "sparkles"} size={generating ? 9 : 16} /></button></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
       <LayoutDetails className="commit-description" section="commit:description" defaultOpen={false}>
         <summary><Icon name="chevron-down" size={14} /><span>{t("commitForm.description")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
-        <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("commitForm.description")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("commitForm.descriptionPlaceholder")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
+        <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("commitForm.description")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("commitForm.descriptionPlaceholder")} rows={3} readOnly={generating} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
       </LayoutDetails>
       <div className="commit-options"><span className="commit-checks"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label><label className="amend-checkbox" title={t("commitForm.skipHooksHint")}><input type="checkbox" checked={skipHooks} onChange={(event) => setSkipHooks(event.target.checked)} />{t("commitForm.skipHooks")}</label></span><WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" /></div>
       {amendHead && <p className="amend-warning">{t("commitForm.amendDescription")}</p>}
+      {generateError && <div className="commit-error" role="alert"><strong>{t("commitForm.error.messageNotGenerated")}</strong><p>{message(generateError)}</p></div>}
       {error && <div className="commit-error" role="alert"><strong>{t("commitForm.error.notCreated")}</strong><p>{message(error)}</p></div>}
       <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("commitForm.ready")}</p>
       <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("commitForm.stageAllAndCommitShortcut") : t("commitForm.createShortcut"))}><Icon name="check" />{pending ? t("commitForm.creating") : amendHead ? t("commitForm.amendLastCommitTitle") : stageAll ? t("commitForm.stageAllAndCommit") : t("common.commit")}<kbd aria-hidden="true">⌘↵</kbd></button>

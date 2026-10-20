@@ -7,7 +7,7 @@ import { themes, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
-import { defaultGitPreferences, setGitPreferences, useGitPreferences } from "./gitPreferences";
+import { defaultCommitMessagePrompt, defaultGitPreferences, setGitPreferences, useGitPreferences } from "./gitPreferences";
 import { Icon } from "./WorkspaceControls";
 import { modifierKey } from "./CommandPalette";
 import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
@@ -103,6 +103,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     editorRow("tabWidth", "settings.editor.tabWidth", <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.editor.tabWidth")}>{tabWidths.map((width) => <button type="button" key={width} aria-pressed={editorPreferences.tabWidth === width} onClick={() => editor("tabWidth", width)}>{width}</button>)}</div>),
     editorRow("wordWrap", "settings.editor.wordWrap", checkbox(editorPreferences.wordWrap, (value) => editor("wordWrap", value), "settings.editor.wordWrap")),
     { id: "skip-hooks", section: "git", title: "settings.git.skipHooks", description: "settings.git.skipHooksDescription", keywords: "settings.git.skipHooksKeywords", modified: gitOptions.skipHooks !== defaultGitPreferences.skipHooks, onReset: () => setGitPreferences({ skipHooks: defaultGitPreferences.skipHooks }), control: checkbox(gitOptions.skipHooks, (value) => setGitPreferences({ skipHooks: value }), "settings.git.skipHooks") },
+    { id: "commit-message-prompt", section: "git", title: "settings.git.commitMessagePrompt", description: "settings.git.commitMessagePromptDescription", keywords: "settings.git.commitMessagePromptKeywords", wide: true, modified: gitOptions.commitMessagePrompt !== defaultGitPreferences.commitMessagePrompt, onReset: () => setGitPreferences({ commitMessagePrompt: defaultGitPreferences.commitMessagePrompt }), control: <textarea className="settings-textarea" aria-label={t("settings.git.commitMessagePrompt")} value={gitOptions.commitMessagePrompt} placeholder={defaultCommitMessagePrompt} rows={7} spellCheck={false} onChange={(event) => setGitPreferences({ commitMessagePrompt: event.target.value })} /> },
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
   ];
   const searching = query.trim() !== "";

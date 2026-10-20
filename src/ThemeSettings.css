@@ -47,6 +47,9 @@
 .setting-row + .setting-row { border-top: 1px solid var(--divider); }
 .setting-row-wide { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .setting-row-wide .setting-control { display: block; }
+.setting-row-wide .setting-control:has(.settings-textarea) { display: flex; flex-direction: row-reverse; align-items: flex-start; }
+.settings-textarea { flex: 1; min-width: 0; min-height: 96px; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.settings-textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .setting-row.is-modified { box-shadow: inset 2px 0 var(--accent); }
 .setting-text { display: grid; gap: 3px; }
 .setting-text strong { font-size: 13px; font-weight: 600; }
