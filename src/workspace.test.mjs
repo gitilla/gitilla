@@ -1225,8 +1225,8 @@ test('word wrap toggle in the diff toolbar reflects the editor preference and wr
   const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'a.txt' }, refreshRevision: 0, mode: 'inline', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {}, onWordWrapChange() {} };
   for (const [language, label] of [['it', 'A capo'], ['en', 'Word wrap']]) {
     const render = (wordWrap, extra = {}) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, editorPreferences: { ...editorPreferences, wordWrap }, ...extra })));
-    assert.match(render(false), new RegExp(`class="diff-wrap" aria-pressed="false"[^>]*>${label}</button>`));
-    assert.match(render(true), new RegExp(`class="diff-wrap" aria-pressed="true"[^>]*>${label}</button>`));
+    assert.match(render(false), new RegExp(`class="diff-wrap icon-button" aria-label="${label}" aria-pressed="false"`));
+    assert.match(render(true), new RegExp(`class="diff-wrap icon-button" aria-label="${label}" aria-pressed="true"`));
     assert.match(render(false, { selection: null }), /class="diff-wrap"[^>]*disabled=""/);
   }
   const css = readFileSync(new URL('./DiffPanel.css', import.meta.url), 'utf8');
