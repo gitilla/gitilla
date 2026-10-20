@@ -124,6 +124,73 @@ pub fn push_branch(
     target_branch: &str,
     set_upstream: bool,
 ) -> Result<(), String> {
+    run_push(path, branch, remote, target_branch, set_upstream, None)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForcePushPreview {
+    /// Remote-tracking tip the force push may replace; `None` when it was never fetched.
+    pub expected: Option<String>,
+    /// Commits of the remote-tracking branch that the local branch doesn't contain.
+    pub lost: usize,
+}
+
+fn tracking_tip(root: &Path, remote: &str, target_branch: &str) -> Result<Option<String>, String> {
+    let reference = format!("refs/remotes/{remote}/{target_branch}");
+    let output = git(root, &["rev-parse", "--verify", "--quiet", &format!("{reference}^{{commit}}")])?;
+    Ok(output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
+}
+
+/// What a force push would overwrite, as far as the last fetch knows.
+pub fn force_push_preview(
+    path: &Path,
+    remote: &str,
+    target_branch: &str,
+) -> Result<ForcePushPreview, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let Some(expected) = tracking_tip(root, remote, target_branch)? else {
+        return Ok(ForcePushPreview { expected: None, lost: 0 });
+    };
+    let lost = read(root, &["rev-list", "--count", &format!("HEAD..{expected}")])?
+        .parse()
+        .unwrap_or(0);
+    Ok(ForcePushPreview { expected: Some(expected), lost })
+}
+
+/// Replaces the remote branch only if it still points where the confirmation said.
+pub fn force_push_branch(
+    path: &Path,
+    branch: &str,
+    remote: &str,
+    target_branch: &str,
+    set_upstream: bool,
+    expected: &str,
+    confirmed: bool,
+) -> Result<(), String> {
+    if !confirmed {
+        return Err("Il force push richiede una conferma esplicita.".into());
+    }
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    if tracking_tip(root, remote, target_branch)?.as_deref() != Some(expected) {
+        return Err("Il branch remoto è cambiato dopo la conferma. Riapri Push e riprova.".into());
+    }
+    run_push(path, branch, remote, target_branch, set_upstream, Some(expected))
+}
+
+fn run_push(
+    path: &Path,
+    branch: &str,
+    remote: &str,
+    target_branch: &str,
+    set_upstream: bool,
+    lease: Option<&str>,
+) -> Result<(), String> {
     let repository = inspect_repository(path)?;
     if repository.branch.as_deref() != Some(branch) {
         return Err(
@@ -157,6 +224,10 @@ pub fn push_branch(
     ]);
     if set_upstream {
         command.arg("--set-upstream");
+    }
+    // The lease names the exact commit the user saw, so newer remote work is never overwritten.
+    if let Some(expected) = lease {
+        command.arg(format!("--force-with-lease={destination}:{expected}"));
     }
     command.args(["--", remote, &format!("refs/heads/{branch}:{destination}")]);
     let output = crate::activity::output(root, non_interactive(root, &mut command)?)
@@ -374,6 +445,43 @@ mod tests {
         );
         assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), other);
         assert_eq!(f.run(&["rev-parse", "HEAD"]), local);
+    }
+
+    #[test]
+    fn force_push_requires_confirmation_and_a_matching_lease() {
+        let f = Fixture::new();
+        let remote = f.remote("origin");
+        push_branch(&f.work(), "main", "origin", "main", true).unwrap();
+        let base = f.run(&["rev-parse", "HEAD"]);
+        let other = f.commit("Remote history");
+        push_branch(&f.work(), "main", "origin", "main", false).unwrap();
+        f.run(&["reset", "--hard", &base]);
+        let local = f.commit("Local history");
+        assert!(push_branch(&f.work(), "main", "origin", "main", false).is_err());
+        let preview = force_push_preview(&f.work(), "origin", "main").unwrap();
+        assert_eq!(preview.expected.as_deref(), Some(other.as_str()));
+        assert_eq!(preview.lost, 1);
+        assert!(force_push_preview(&f.work(), "origin", "missing")
+            .unwrap()
+            .expected
+            .is_none());
+        let error =
+            force_push_branch(&f.work(), "main", "origin", "main", false, &other, false).unwrap_err();
+        assert!(error.contains("conferma"), "{error}");
+        assert!(
+            force_push_branch(&f.work(), "main", "origin", "main", false, &base, true)
+                .unwrap_err()
+                .contains("cambiato")
+        );
+        assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), other);
+        // Someone else pushes after our fetch: the lease refuses to overwrite their work.
+        let newer = f.at(&remote, &["commit-tree", "-p", &other, "-m", "Newer", &format!("{other}^{{tree}}")]);
+        f.at(&remote, &["update-ref", "refs/heads/main", &newer]);
+        assert!(force_push_branch(&f.work(), "main", "origin", "main", false, &other, true).is_err());
+        assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), newer);
+        f.run(&["fetch", "origin"]);
+        force_push_branch(&f.work(), "main", "origin", "main", false, &newer, true).unwrap();
+        assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), local);
     }
 
     #[cfg(unix)]

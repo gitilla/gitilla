@@ -606,6 +606,44 @@ async fn repository_push(
 }
 
 #[tauri::command]
+async fn repository_force_push_preview(
+    path: String,
+    remote: String,
+    target_branch: String,
+) -> Result<push::ForcePushPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        push::force_push_preview(std::path::Path::new(&path), &remote, &target_branch)
+    })
+    .await
+    .map_err(|error| format!("Impossibile preparare il push: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_force_push(
+    path: String,
+    branch: String,
+    remote: String,
+    target_branch: String,
+    set_upstream: bool,
+    expected: String,
+    confirmed: bool,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        push::force_push_branch(
+            std::path::Path::new(&path),
+            &branch,
+            &remote,
+            &target_branch,
+            set_upstream,
+            &expected,
+            confirmed,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile completare il push: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_commit(
     journal: tauri::State<'_, undo::Journal>,
     path: String,
@@ -948,6 +986,8 @@ pub fn run() {
             repository_group_status,
             find_repositories,
             repository_push,
+            repository_force_push_preview,
+            repository_force_push,
             repository_stashes,
             repository_stash_create,
             repository_stash_action,

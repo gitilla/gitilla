@@ -183,6 +183,7 @@ Reference: `UndoControls.tsx` (toolbar, palette, ⌘Z / ⇧⌘Z) and `src-tauri/
 - Red (`danger: true` in the palette, `--danger`/`--red` buttons), and always behind a confirmation dialog that says what will be lost and that it can't be undone (e.g. Discard all changes, hard reset, drop stash, restore file over local changes).
 - Disable them during conflicts, merges/rebases, running operations, or when there is nothing to act on.
 - The backend must refuse the destructive path without the explicit confirmation flag.
+- **Force push only after confirmation**: a push the remote rejects as non-fast-forward opens a `.git-dialog` (red `Force push`, Cancel focused) that counts the remote commits that would be lost. The force push uses `--force-with-lease` with the remote-tracking commit shown in the dialog, so newer remote work is never overwritten; without a fetched remote-tracking branch the rejection stays an error toast.
 
 ### Working directory file editor (GK-027)
 - Create, edit and delete are available in the file list context menu and command palette; the file toolbar also has a Create file button. A compact `.git-dialog` asks for a repository-relative path. Creating uses an existing parent directory and never overwrites an existing file.
