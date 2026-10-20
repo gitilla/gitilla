@@ -462,6 +462,32 @@ async fn repository_stash_action(
 }
 
 #[tauri::command]
+async fn repository_stash_remove_file(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    id: String,
+    file: String,
+) -> Result<String, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        let message = stash::read_stashes(path)?
+            .into_iter()
+            .find(|stash| stash.id == id)
+            .map(|stash| stash.message)
+            .unwrap_or_default();
+        journal.record(
+            path,
+            undo::Action::new("stash-edit", message, undo::Move::Soft).detail(file.clone()),
+            || stash::remove_stash_file(path, &id, &file),
+            |_| undo::Outcome::Done,
+        )
+    })
+    .await
+    .map_err(|e| format!("Impossibile togliere il file dallo stash: {e}"))?
+}
+
+#[tauri::command]
 async fn repository_commit_details(
     path: String,
     commit_id: String,
@@ -1098,6 +1124,7 @@ pub fn run() {
             repository_stashes,
             repository_stash_create,
             repository_stash_action,
+            repository_stash_remove_file,
             repository_git_account,
             repository_apply_git_account
         ])

@@ -8,7 +8,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    process::Output,
+    process::{Output, Stdio},
     sync::Mutex,
 };
 
@@ -314,6 +314,283 @@ pub fn stash_action(path: &Path, id: &str, action: &str) -> Result<StashResult, 
     Ok(StashResult { conflicts: false })
 }
 
+/// Replaces the commit of one stash entry, keeping its message and its position in the list.
+/// The entries above it are dropped and stored again, because Git only adds stashes on top.
+pub fn replace_stash_entry(
+    root: &Path,
+    index: usize,
+    expected: &str,
+    oid: &str,
+) -> Result<(), String> {
+    let stashes = read_stashes(root)?;
+    if stashes.get(index).map(|stash| stash.id.as_str()) != Some(expected) {
+        return Err("Lo stash non esiste più. Aggiorna l’elenco e riprova.".into());
+    }
+    let above = &stashes[..=index];
+    let store = |stash: &Stash, oid: &str| {
+        required(git(
+            root,
+            &["stash", "store", "-q", "-m", &stash.message, oid],
+        )?)
+        .map(|_| ())
+    };
+    for dropped in 0..above.len() {
+        if let Err(error) = required(git(root, &["stash", "drop", "-q", "stash@{0}"])?) {
+            for stash in above[..dropped].iter().rev() {
+                let _ = store(stash, &stash.id);
+            }
+            return Err(error);
+        }
+    }
+    let mut result = Ok(());
+    for (position, stash) in above.iter().enumerate().rev() {
+        let stored = if position == index {
+            store(stash, oid).or_else(|error| store(stash, &stash.id).and(Err(error)))
+        } else {
+            store(stash, &stash.id)
+        };
+        if result.is_ok() {
+            result = stored;
+        }
+    }
+    result
+}
+
+// A throwaway index used to edit the stash trees without touching the repository's own.
+struct ScratchIndex(PathBuf);
+impl Drop for ScratchIndex {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+        let _ = fs::remove_file(format!("{}.lock", self.0.display()));
+    }
+}
+impl ScratchIndex {
+    fn run(&self, root: &Path, args: &[&str]) -> Result<String, String> {
+        let output = required(
+            git_command(root)
+                .args(args)
+                .env("GIT_INDEX_FILE", &self.0)
+                .output()
+                .map_err(|e| format!("Impossibile eseguire Git: {e}"))?,
+        )?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned())
+    }
+    /// Loads `tree`, puts `paths` back as they are in `base` (or removes them) and writes the tree.
+    fn rewrite(
+        &self,
+        root: &Path,
+        tree: &str,
+        base: Option<&str>,
+        paths: &BTreeSet<String>,
+    ) -> Result<(String, bool), String> {
+        let _ = fs::remove_file(&self.0);
+        self.run(root, &["read-tree", tree])?;
+        for path in paths {
+            let mut entry = None;
+            if let Some(base) = base {
+                let listed = required(git(
+                    root,
+                    &["ls-tree", "-z", "--full-tree", base, "--", path],
+                )?)?;
+                entry = listed.stdout.split(|b| *b == 0).find_map(|record| {
+                    let record = std::str::from_utf8(record).ok()?;
+                    let (meta, name) = record.split_once('\t')?;
+                    let mut meta = meta.split(' ');
+                    let (mode, kind, oid) = (meta.next()?, meta.next()?, meta.next()?);
+                    (name == path && kind != "tree").then(|| format!("{mode},{oid},{path}"))
+                });
+            }
+            match entry {
+                Some(info) => self.run(root, &["update-index", "--add", "--cacheinfo", &info])?,
+                None => self.run(root, &["update-index", "--force-remove", "--", path])?,
+            };
+        }
+        let empty = self.run(root, &["ls-files", "-z"])?.is_empty();
+        Ok((self.run(root, &["write-tree"])?, empty))
+    }
+}
+
+/// Removes one file from a stash; returns the id of the rewritten stash.
+pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, String> {
+    let _guard = MUTATION.lock().map_err(|_| "Operazione stash occupata.")?;
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let index = read_stashes(root)?
+        .iter()
+        .position(|stash| stash.id == id)
+        .ok_or("Lo stash non esiste più. Aggiorna l’elenco e riprova.")?;
+    let commit = |format: &str, oid: &str| -> Result<String, String> {
+        let output = required(git(
+            root,
+            &[
+                "log",
+                "-1",
+                "--no-show-signature",
+                "--date=raw",
+                &format!("--format={format}"),
+                oid,
+                "--",
+            ],
+        )?)?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned())
+    };
+    let parents: Vec<String> = commit("%P", id)?
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    if parents.len() < 2 {
+        return Err("Questo commit non è uno stash.".into());
+    }
+    // The file and, for a rename, its original path go back to how they were before the stash.
+    let mut paths = BTreeSet::new();
+    let changed = required(git(
+        root,
+        &[
+            "diff-tree",
+            "-r",
+            "-z",
+            "--name-status",
+            "--find-renames",
+            &parents[0],
+            id,
+            "--",
+        ],
+    )?)?;
+    let mut fields = changed
+        .stdout
+        .split(|b| *b == 0)
+        .map(|field| String::from_utf8_lossy(field).into_owned());
+    while let Some(code) = fields.next().filter(|code| !code.is_empty()) {
+        let first = fields.next().unwrap_or_default();
+        let second =
+            matches!(code.as_bytes()[0], b'R' | b'C').then(|| fields.next().unwrap_or_default());
+        if second.as_deref().unwrap_or(&first) == file {
+            paths.insert(file.to_owned());
+            if code.starts_with('R') {
+                paths.insert(first);
+            }
+        }
+    }
+    let untracked = parents.get(2);
+    if let Some(untracked) = untracked {
+        let listed = required(git(
+            root,
+            &[
+                "ls-tree",
+                "-r",
+                "-z",
+                "--name-only",
+                "--full-tree",
+                untracked,
+                "--",
+                file,
+            ],
+        )?)?;
+        if listed
+            .stdout
+            .split(|b| *b == 0)
+            .any(|name| name == file.as_bytes())
+        {
+            paths.insert(file.to_owned());
+        }
+    }
+    if paths.is_empty() {
+        return Err(format!("Il file non fa parte dello stash: {file}"));
+    }
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let scratch = ScratchIndex(std::env::temp_dir().join(format!(
+        "gitilla-stash-edit-{}-{unique}",
+        std::process::id()
+    )));
+    let base = format!("{}^{{tree}}", parents[0]);
+    let base_tree = commit("%T", &parents[0])?;
+    let (tree, _) = scratch.rewrite(root, &format!("{id}^{{tree}}"), Some(&base), &paths)?;
+    let (index_tree, _) = scratch.rewrite(
+        root,
+        &format!("{}^{{tree}}", parents[1]),
+        Some(&base),
+        &paths,
+    )?;
+    let untracked_tree = untracked
+        .map(|oid| scratch.rewrite(root, &format!("{oid}^{{tree}}"), None, &paths))
+        .transpose()?;
+    if tree == base_tree
+        && index_tree == base_tree
+        && untracked_tree.as_ref().is_none_or(|(_, empty)| *empty)
+    {
+        return Err(
+            "È l’unico file dello stash: elimina lo stash invece di togliere il file.".into(),
+        );
+    }
+    // New commits keep the authors, dates and messages of the ones they replace.
+    let recommit = |original: &str, tree: &str, parents: &[&str]| -> Result<String, String> {
+        let meta = commit(
+            "%T%x00%P%x00%an%x00%ae%x00%ad%x00%cn%x00%ce%x00%cd",
+            original,
+        )?;
+        let meta: Vec<&str> = meta.splitn(8, '\0').collect();
+        if meta.len() != 8 {
+            return Err("Metadati dello stash non validi.".into());
+        }
+        if meta[0] == tree && meta[1].split_whitespace().eq(parents.iter().copied()) {
+            return Ok(original.to_owned());
+        }
+        // The message is copied byte for byte: `-m` would add a newline Git stash doesn't write.
+        let raw = required(git(root, &["cat-file", "commit", original])?)?.stdout;
+        let message = raw
+            .windows(2)
+            .position(|pair| pair == b"\n\n")
+            .map_or(&[][..], |start| &raw[start + 2..]);
+        let mut command = git_command(root);
+        command.args(["commit-tree", tree]);
+        for parent in parents {
+            command.args(["-p", parent]);
+        }
+        let keys = [
+            "GIT_AUTHOR_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_DATE",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_DATE",
+        ];
+        command.envs(keys.into_iter().zip(&meta[2..8]));
+        let failed = |e: std::io::Error| format!("Impossibile eseguire Git: {e}");
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(failed)?;
+        child
+            .stdin
+            .take()
+            .ok_or("Impossibile eseguire Git.")?
+            .write_all(message)
+            .map_err(failed)?;
+        let output = required(child.wait_with_output().map_err(failed)?)?;
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    let mut new_parents = vec![
+        parents[0].clone(),
+        recommit(&parents[1], &index_tree, &[&parents[0]])?,
+    ];
+    if let (Some(oid), Some((tree, false))) = (untracked, &untracked_tree) {
+        new_parents.push(recommit(oid, tree, &[])?);
+    }
+    let new_parents: Vec<&str> = new_parents.iter().map(String::as_str).collect();
+    let stash = recommit(id, &tree, &new_parents)?;
+    replace_stash_entry(root, index, id, &stash)?;
+    Ok(stash)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,5 +758,79 @@ mod tests {
             fs::read_to_string(f.0.join("a")).unwrap(),
             "do not overwrite\n"
         );
+    }
+
+    #[test]
+    fn removing_a_file_rewrites_the_stash_in_place() {
+        let f = Fixture::new();
+        f.write("a", "newest\n");
+        create_stash(&f.0, "newest", None).unwrap();
+        f.write("a", "remove me\n");
+        f.write("b", "staged\n");
+        f.run(&["add", "b"]);
+        f.write("b", "keep\n");
+        f.write("untracked", "keep\n");
+        create_stash(&f.0, "edited", None).unwrap();
+        f.write("old", "top\n");
+        create_stash(&f.0, "top", None).unwrap();
+        let before = read_stashes(&f.0).unwrap();
+        let id = before[1].id.clone();
+        let rewritten = remove_stash_file(&f.0, &id, "a").unwrap();
+        let after = read_stashes(&f.0).unwrap();
+        assert_eq!(after.len(), 3);
+        assert_eq!(
+            (after[0].id.as_str(), after[2].id.as_str()),
+            (before[0].id.as_str(), before[2].id.as_str())
+        );
+        assert_eq!(after[1].id, rewritten);
+        assert_eq!(
+            after.iter().map(|s| s.message.as_str()).collect::<Vec<_>>(),
+            before
+                .iter()
+                .map(|s| s.message.as_str())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            f.run(&["diff", "stash@{1}^", "stash@{1}", "--name-only"]),
+            "b\n"
+        );
+        assert_eq!(f.run(&["show", "stash@{1}^2:b"]), "staged\n");
+        assert_eq!(f.run(&["show", "stash@{1}^3:untracked"]), "keep\n");
+        assert_eq!(
+            f.run(&["log", "-1", "--format=%ad%n%B", "stash@{1}"]),
+            f.run(&["log", "-1", "--format=%ad%n%B", &id])
+        );
+        stash_action(&f.0, &rewritten, "apply").unwrap();
+        assert_eq!(fs::read_to_string(f.0.join("a")).unwrap(), "base\n");
+        assert_eq!(fs::read_to_string(f.0.join("b")).unwrap(), "keep\n");
+        assert_eq!(fs::read_to_string(f.0.join("untracked")).unwrap(), "keep\n");
+    }
+
+    #[test]
+    fn removing_renamed_and_untracked_files_and_refusing_the_last_one() {
+        let f = Fixture::new();
+        f.run(&["mv", "old", "renamed"]);
+        f.write("a", "changed\n");
+        f.write("untracked", "new\n");
+        create_stash(&f.0, "mixed", None).unwrap();
+        let id = remove_stash_file(&f.0, &f.id(), "renamed").unwrap();
+        assert_eq!(
+            f.run(&["diff", "stash@{0}^", "stash@{0}", "--name-only"]),
+            "a\n"
+        );
+        assert_eq!(
+            f.run(&["diff", "stash@{0}^", "stash@{0}^2", "--name-only"]),
+            ""
+        );
+        let id = remove_stash_file(&f.0, &id, "untracked").unwrap();
+        assert_eq!(
+            f.run(&["rev-list", "--parents", "-1", "stash@{0}"])
+                .split_whitespace()
+                .count(),
+            3
+        );
+        assert!(remove_stash_file(&f.0, &id, "a").is_err());
+        assert!(remove_stash_file(&f.0, &id, "b").is_err());
+        assert_eq!(f.id(), id);
     }
 }

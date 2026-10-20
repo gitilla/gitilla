@@ -19,7 +19,8 @@ export type CommitDetails = {
 };
 const statuses: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", typechanged: "fileStatus.typeChanged" };
 
-export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean }) {
+export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false, onRemoveFromStash }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean; onRemoveFromStash?: (file: ChangedFile) => void }) {
+  const fileMenu = !!(onRestore || onFileHistory || onRemoveFromStash);
   const { t, locale } = useI18n();
   const [menu, setMenu] = useState<{ x: number; y: number; file: ChangedFile; trigger: HTMLButtonElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -46,7 +47,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
     <div className="commit-files-heading"><h3>{t("commitDetails.filesChanged")}<span className="file-count">{details.files.length}</span></h3></div>
     <div className="commit-files-scroll" role="region" aria-label={t("commitDetails.filesChangedLabel")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey) return;
-      if ((onRestore || onFileHistory) && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+      if (fileMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
         const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".changed-file") : null;
         if (row) { event.preventDefault(); const bounds = row.getBoundingClientRect(); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: bounds.left, clientY: bounds.bottom })); }
         return;
@@ -61,12 +62,12 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       const row = event.currentTarget.querySelectorAll<HTMLButtonElement>(".changed-file")[next];
       row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "nearest" });
     }}>
-      {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={onRestore || onFileHistory ? (event) => {
+      {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={fileMenu ? (event) => {
         event.preventDefault(); onFile(file.path);
         setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
       } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span>{file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}</button></li>)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
     </div>
-    {menu && (onRestore || onFileHistory) && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("file.actions")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
+    {menu && fileMenu && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("file.actions")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); menu.trigger.focus(); setMenu(null); }
       if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
@@ -75,11 +76,11 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         buttons[event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : nextItemIndex(index, buttons.length, event.key === "ArrowUp")]?.focus();
       }
-    }}>{onFileHistory && ([['history', 'file.history'], ['blame', 'file.blame']] as const).map(([view, label]) => <button key={view} role="menuitem" onClick={() => { onFileHistory(menu.file.path, view); setMenu(null); }}>{t(label)}</button>)}{onRestore && <button role="menuitem" disabled={restoreDisabled || menu.file.status === "deleted"} title={menu.file.status === "deleted" ? t("commitDetails.fileDeletedInCommit") : undefined} onClick={() => { onRestore(menu.file); menu.trigger.focus(); setMenu(null); }}>{t("commitDetails.restoreFileFromCommit")}</button>}</div>}
+    }}>{onFileHistory && ([['history', 'file.history'], ['blame', 'file.blame']] as const).map(([view, label]) => <button key={view} role="menuitem" onClick={() => { onFileHistory(menu.file.path, view); setMenu(null); }}>{t(label)}</button>)}{onRestore && <button role="menuitem" disabled={restoreDisabled || menu.file.status === "deleted"} title={menu.file.status === "deleted" ? t("commitDetails.fileDeletedInCommit") : undefined} onClick={() => { onRestore(menu.file); menu.trigger.focus(); setMenu(null); }}>{t("commitDetails.restoreFileFromCommit")}</button>}{onRemoveFromStash && <button role="menuitem" disabled={restoreDisabled || details.files.length < 2} title={details.files.length < 2 ? t("stash.removeFileOnlyOne") : undefined} onClick={() => { onRemoveFromStash(menu.file); menu.trigger.focus(); setMenu(null); }}>{t("stash.removeFile")}</button>}</div>}
   </>;
 }
 
-export default function CommitDetailsPanel({ onFileHistory, repositoryPath, commitId, selectedPath, onFile, onWorktree, onCheckout, githubRepository, changes, operation, busy, onBusyChange, onRefresh }: { onFileHistory?: (path: string, view: "history" | "blame") => void; repositoryPath: string; commitId: string; selectedPath: string | null; onFile: (path: string) => void; onWorktree: () => void; onCheckout?: () => void; githubRepository?: string | null; changes: WorktreeChanges | null; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void }) {
+export default function CommitDetailsPanel({ stash = false, onStashRewritten, onFileHistory, repositoryPath, commitId, selectedPath, onFile, onWorktree, onCheckout, githubRepository, changes, operation, busy, onBusyChange, onRefresh }: { stash?: boolean; onStashRewritten?: (id: string) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; repositoryPath: string; commitId: string; selectedPath: string | null; onFile: (path: string) => void; onWorktree: () => void; onCheckout?: () => void; githubRepository?: string | null; changes: WorktreeChanges | null; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void }) {
   const { t, message } = useI18n();
   const [restoreFile, setRestoreFile] = useState<ChangedFile | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -99,6 +100,23 @@ export default function CommitDetailsPanel({ onFileHistory, repositoryPath, comm
     } catch (cause) { setRestoreError(String(cause)); }
     finally { operation.current = false; onBusyChange(false); setRestoring(false); onRefresh(); }
   }
+  // Removing a file from a stash rewrites it: the panel then follows the new stash commit.
+  const [removeFile, setRemoveFile] = useState<ChangedFile | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState("");
+  const removeDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (removeFile) removeDialog.current?.showModal(); else removeDialog.current?.close(); }, [removeFile]);
+  async function removeFromStash() {
+    if (!removeFile || operation.current) return;
+    operation.current = true; onBusyChange(true); setRemoving(true); setRemoveError("");
+    try {
+      const id = await invoke<string>("repository_stash_remove_file", { path: repositoryPath, id: commitId, file: removeFile.path });
+      showToast({ text: t("stash.fileRemoved") });
+      setRemoveFile(null);
+      onStashRewritten?.(id);
+    } catch (cause) { setRemoveError(String(cause)); }
+    finally { operation.current = false; onBusyChange(false); setRemoving(false); onRefresh(); }
+  }
   const [details, setDetails] = useState<CommitDetails | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -112,13 +130,20 @@ export default function CommitDetailsPanel({ onFileHistory, repositoryPath, comm
   }, [repositoryPath, commitId, retry]);
   return <aside className="commit-details-panel changes-panel" aria-label={t("commitDetails.selectedLabel")} aria-busy={!details && !error}>
     <header className="commit-details-heading"><h2 className="sr-only">{t("commitDetails.title")}</h2><CopyButton value={commitId} label={t("commit.copySha")}><code title={commitId}>{commitId.slice(0, 7)}</code><Icon name="copy" size={12} /></CopyButton>{onCheckout && <button className="commit-checkout" onClick={onCheckout}>{t("commit.checkoutShort")}</button>}<button className="icon-button" onClick={onWorktree} title={t("commitDetails.returnToLocalChanges")} aria-label={t("commitDetails.returnToLocalChanges")}><Icon name="x" /></button></header>
-    {error ? <div className="error changes-error" role="alert"><strong>{t("commitDetails.error.readFailed")}</strong><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("common.retry")}</button></div> : details ? <CommitDetailsContent onFileHistory={onFileHistory} details={details} selectedPath={selectedPath} onFile={onFile} githubRepository={githubRepository} onRestore={(file) => { setRestoreError(""); setRestoreFile(file); }} restoreDisabled={busy || !changes || changes.bare || changes.conflicts.length > 0} /> : <p className="files-empty" role="status">{t("commitDetails.loading")}</p>}
+    {error ? <div className="error changes-error" role="alert"><strong>{t("commitDetails.error.readFailed")}</strong><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("common.retry")}</button></div> : details ? <CommitDetailsContent onFileHistory={onFileHistory} details={details} selectedPath={selectedPath} onFile={onFile} githubRepository={githubRepository} onRestore={(file) => { setRestoreError(""); setRestoreFile(file); }} restoreDisabled={busy || !changes || changes.bare || changes.conflicts.length > 0} onRemoveFromStash={stash ? (file) => { setRemoveError(""); setRemoveFile(file); } : undefined} /> : <p className="files-empty" role="status">{t("commitDetails.loading")}</p>}
     <dialog ref={restoreDialog} className="discard-hunk-dialog" aria-labelledby={`${restoreId}-title`} onCancel={(event) => { event.preventDefault(); if (!restoring) setRestoreFile(null); }}>
       <h2 id={`${restoreId}-title`}>{t("commitDetails.restoreFileConfirm")}</h2>
       {restoreFile && <code>{restoreFile.path}</code>}
       <p>{localChanges ? t("commitDetails.restoreDescription", { commit: commitId.slice(0, 7) }) : t("commitDetails.restoreUnstagedDescription", { commit: commitId.slice(0, 7) })}</p>
       {restoreError && <div className="error" role="alert"><p>{message(restoreError)}</p></div>}
       <footer><button autoFocus disabled={restoring} onClick={() => setRestoreFile(null)}>{t("common.cancel")}</button><button className={localChanges ? "discard-hunk" : "primary"} disabled={restoring || (busy && !restoring)} onClick={() => void restore()}>{restoring ? t("operation.inProgress") : t("commitDetails.restoreFile")}</button></footer>
+    </dialog>
+    <dialog ref={removeDialog} className="discard-hunk-dialog" aria-labelledby={`${restoreId}-remove-title`} onCancel={(event) => { event.preventDefault(); if (!removing) setRemoveFile(null); }}>
+      <h2 id={`${restoreId}-remove-title`}>{t("stash.removeFileConfirm")}</h2>
+      {removeFile && <code>{removeFile.path}</code>}
+      <p>{t("stash.removeFileDescription")}</p>
+      {removeError && <div className="error" role="alert"><p>{message(removeError)}</p></div>}
+      <footer><button autoFocus disabled={removing} onClick={() => setRemoveFile(null)}>{t("common.cancel")}</button><button className="discard-hunk" disabled={removing || (busy && !removing)} onClick={() => void removeFromStash()}>{removing ? t("operation.inProgress") : t("stash.removeFile")}</button></footer>
     </dialog>
   </aside>;
 }

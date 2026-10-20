@@ -69,7 +69,7 @@ impl Action {
         self.kind == "reset" && self.detail.as_deref() == Some("hard")
     }
     fn touches_stash(&self) -> bool {
-        matches!(self.kind, "stash" | "stash-drop")
+        matches!(self.kind, "stash" | "stash-drop" | "stash-edit")
     }
 }
 
@@ -508,14 +508,19 @@ fn step(root: &Path, current: &Snapshot, entry: &Entry, undo: bool) -> Step {
         });
     }
     if action.touches_stash() {
-        let name = from
-            .stashes
-            .iter()
-            .chain(&to.stashes)
-            .find(|item| !from.stashes.contains(item) || !to.stashes.contains(item))
-            .map(|(_, subject)| subject.clone())
-            .unwrap_or_else(|| action.name.clone());
+        let name = if action.kind == "stash-edit" {
+            action.detail.clone().unwrap_or_default()
+        } else {
+            from.stashes
+                .iter()
+                .chain(&to.stashes)
+                .find(|item| !from.stashes.contains(item) || !to.stashes.contains(item))
+                .map(|(_, subject)| subject.clone())
+                .unwrap_or_else(|| action.name.clone())
+        };
         let kind = match (action.kind, undo) {
+            ("stash-edit", true) => "stash-file-restore",
+            ("stash-edit", false) => "stash-file-remove",
             ("stash", true) => "stash-apply",
             ("stash", false) => "stash-save",
             (_, true) => "stash-restore",
@@ -816,6 +821,20 @@ fn transition(
                 .find(|item| !from.stashes.contains(item))
                 .ok_or("Lo stash non è più disponibile.")?;
             run(root, &["stash", "store", "-m", subject, oid])?;
+        }
+        ("stash-edit", _) => {
+            let index = from
+                .stashes
+                .iter()
+                .zip(&to.stashes)
+                .position(|(before, after)| before != after)
+                .ok_or("Lo stash non esiste più.")?;
+            crate::stash::replace_stash_entry(
+                root,
+                index,
+                &from.stashes[index].0,
+                &to.stashes[index].0,
+            )?;
         }
         ("stash-drop", false) => {
             let index = from
@@ -1135,6 +1154,46 @@ mod tests {
         assert_eq!(f.run(&["rev-parse", "stash@{0}"]), stash);
         redo(&journal, &f);
         assert!(f.run(&["stash", "list"]).is_empty());
+    }
+
+    #[test]
+    fn undoes_removing_a_file_from_a_stash_in_place() {
+        let f = Fixture::new("undo-stash-file");
+        let journal = Journal::default();
+        f.write("a", "base");
+        f.write("b", "base");
+        f.commit("base");
+        f.write("a", "older");
+        crate::stash::create_stash(&f.0, "older", None).unwrap();
+        f.write("a", "work");
+        f.write("b", "work");
+        crate::stash::create_stash(&f.0, "edited", None).unwrap();
+        f.write("b", "newer");
+        crate::stash::create_stash(&f.0, "newer", None).unwrap();
+        let list = f.run(&["stash", "list", "--format=%H %gs"]);
+        let id = f.run(&["rev-parse", "stash@{1}"]);
+        journal
+            .record(
+                &f.0,
+                Action::new("stash-edit", "edited", Move::Soft).detail("a"),
+                || crate::stash::remove_stash_file(&f.0, &id, "a"),
+                |_| Outcome::Done,
+            )
+            .unwrap();
+        let edited = f.run(&["stash", "list", "--format=%H %gs"]);
+        assert_eq!(
+            f.run(&["diff", "--name-only", "stash@{1}^", "stash@{1}"]),
+            "b"
+        );
+        let step = journal.state(&f.0).unwrap().undo.unwrap();
+        assert_eq!(
+            (step.changes[0].kind, step.changes[0].name.as_str()),
+            ("stash-file-restore", "a")
+        );
+        undo(&journal, &f);
+        assert_eq!(f.run(&["stash", "list", "--format=%H %gs"]), list);
+        redo(&journal, &f);
+        assert_eq!(f.run(&["stash", "list", "--format=%H %gs"]), edited);
     }
 
     #[test]
