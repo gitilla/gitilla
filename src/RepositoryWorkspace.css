@@ -91,6 +91,11 @@
 .diff-fullscreen .diff-panel { position: absolute; inset: 0; }
 .sidebar-row:hover:enabled { background: var(--hover); }
 .reference-section > summary > .icon:first-child { transition: transform var(--motion-fast) var(--motion-ease); }
+.tag-sort-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; padding: 4px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); opacity: 0; }
+.tag-sort-toggle:hover { color: var(--accent); }
+.tag-sort-toggle + .graph-visibility-toggle { margin-left: 0; }
+/* Like hidden refs, a non-default order stays visible so the sidebar explains itself. */
+.reference-section > summary:hover > .tag-sort-toggle, .reference-section > summary:has(:focus-visible) > .tag-sort-toggle, .tag-sort-toggle[data-descending] { opacity: 1; }
 .graph-visibility-toggle { opacity: 0; }
 .reference-section > summary:hover > .graph-visibility-toggle, .reference-section > summary:has(:focus-visible) > .graph-visibility-toggle, .reference-row:hover > .graph-visibility-toggle, .reference-row:has(:focus-visible) > .graph-visibility-toggle, .graph-visibility-toggle[aria-pressed="false"] { opacity: 1; }
 @media (min-width: 1151px) {
@@ -115,7 +120,7 @@
 .commit-in-menu > .workspace-worktree, .commit-in-menu > .commit-details-panel { order: 1; }
 .commit-in-menu > .details-resizer { order: 2; }
 .commit-in-menu > .workspace-center { order: 3; } /* shortcut: Tab order stays DOM order, so the commit panel is reached after the graph; move the JSX if that matters. */
-@media (hover: none) { .graph-visibility-toggle { opacity: 1; } }
+@media (hover: none) { .graph-visibility-toggle, .tag-sort-toggle { opacity: 1; } }
 
 .git-actions-toolbar { flex-wrap: nowrap; }
 .git-actions { flex-shrink: 0; }

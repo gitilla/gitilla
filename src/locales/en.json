@@ -1302,6 +1302,7 @@
   "sidebar.showBranch": "Show branch {name}",
   "sidebar.showBranchesIn": "Show branches in {name}",
   "sidebar.stashesHeading": "STASHES",
+  "sidebar.sortTags": "Sort tags {direction}",
   "sidebar.tagsHeading": "TAGS",
   "sidebar.worktreesHeading": "WORKTREES",
   "staging.error.bareRepository": "A bare repository has no files to stage.",
