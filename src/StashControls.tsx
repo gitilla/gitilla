@@ -14,8 +14,8 @@ export type StashAction = "apply" | "pop" | "drop";
 type Action = StashAction;
 type Prompt = { kind: "create"; paths: string[] | null } | { kind: "drop"; stash: Stash };
 
-export function StashList({ stashes, busy, loading, error, onAction, onRefresh, showStashes = true, onToggleStashes }: {
-  showStashes?: boolean; onToggleStashes?: () => void;
+export function StashList({ stashes, busy, loading, error, onAction, onRefresh, showStashes = true, onToggleStashes, selected = null, onReveal }: {
+  showStashes?: boolean; onToggleStashes?: () => void; selected?: string | null; onReveal?: (stash: Stash) => void;
   stashes: Stash[]; busy: boolean; loading: boolean; error: string;
   onAction: (stash: Stash, action: Action) => void; onRefresh: () => void;
 }) {
@@ -34,12 +34,12 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
     <summary><Icon name="chevron-down" size={12} />{t("sidebar.stashesHeading")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("sidebar.hideAllStashes") : t("graph.showAllStashes")} onToggle={onToggleStashes} />}</summary>
     {loading && <Skeleton rows={2} label={t("stash.loading")} />}
     {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("common.retry")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("stash.empty")}</p>}
-    {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className="stash-entry" key={stash.id} onContextMenu={(event) => {
+    {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className={`stash-entry${selected === stash.id ? " stash-selected" : ""}`} key={stash.id} onContextMenu={(event) => {
       event.preventDefault(); event.currentTarget.open = true;
       const entry = event.currentTarget;
       requestAnimationFrame(() => entry.querySelector<HTMLButtonElement>("button")?.focus());
     }}>
-      <summary title={`${stash.selector} · ${stash.message}`}><Icon name="archive" size={14} /><span>{stash.message}</span><Icon name="chevron-down" size={12} /></summary>
+      <summary title={`${stash.selector} · ${stash.message}`} onClick={() => onReveal?.(stash)}><Icon name="archive" size={14} /><span>{stash.message}</span><Icon name="chevron-down" size={12} /></summary>
       <div className="stash-entry-actions" role="group" aria-label={t("stash.actionsFor", { name: stash.message })}>
         <small>{stash.selector} · {stash.id.slice(0, 7)}</small>
         <button disabled={busy || loading} onClick={() => onAction(stash, "apply")} title={t("stash.applyDescription")}><Icon name="archive-restore" size={14} />{t("stash.apply")}</button>
@@ -50,8 +50,8 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
   </LayoutDetails>;
 }
 
-export default function useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes, onToggleStashes, operation, busy, onBusyChange, onRefresh, onWorktree }: {
-  showStashes: boolean; onToggleStashes: () => void;
+export default function useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes, onToggleStashes, selected, onReveal, operation, busy, onBusyChange, onRefresh, onWorktree }: {
+  showStashes: boolean; onToggleStashes: () => void; selected: string | null; onReveal: (stash: Stash) => void;
   repositoryPath: string; refreshRevision: number; changes: WorktreeChanges | null; bare: boolean;
   operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void; onWorktree: () => void;
 }) {
@@ -142,6 +142,7 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
   useEffect(() => { if (latestDisabled) setMenuOpen(false); }, [latestDisabled]);
   function pickLatest(action: "apply" | "pop") { setMenuOpen(false); act(stashes[0], action); }
   return {
+    stashes,
     canCreate,
     canPop: !latestDisabled,
     create,
@@ -168,7 +169,7 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
         </div>}
       </div>
     </div>,
-    sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
+    sidebar: <StashList showStashes={showStashes} onToggleStashes={onToggleStashes} selected={selected} onReveal={onReveal} stashes={stashes} busy={busy || pending} loading={loading} error={loadError} onAction={act} onRefresh={onRefresh} />,
     dialogs: <>
       <dialog ref={dialog} className="stash-dialog" aria-labelledby={`${stashId}-title`} onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
         {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void run(prompt.kind === "create" ? "create" : "drop", prompt.kind === "drop" ? prompt.stash : undefined); }}>

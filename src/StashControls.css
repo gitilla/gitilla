@@ -11,6 +11,8 @@
 .stash-entry > summary > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stash-entry > summary .icon { color: var(--muted); }
 .stash-entry[open] > summary { background: var(--selected); color: var(--accent); }
+.stash-entry.stash-selected > summary { font-weight: 600; }
+.stash-entry.stash-selected > summary > .icon:first-child { color: var(--lane-0); }
 .stash-entry-actions { display: flex; flex-direction: column; padding: 4px 8px 8px 42px; }
 .stash-entry-actions small { padding: 6px; color: var(--muted); font-size: 11px; }
 .stash-entry-actions button { display: flex; align-items: center; gap: 7px; text-align: left; border: 0; background: transparent; padding: 7px 6px; font-size: 11px; }

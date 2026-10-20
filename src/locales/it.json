@@ -1389,6 +1389,8 @@
   "stash.removeFileDescription": "Le modifiche al file salvate nello stash andranno perse. Gli altri file, il messaggio e la posizione dello stash restano invariati.",
   "stash.removeFileOnlyOne": "È l’unico file dello stash: elimina lo stash.",
   "stash.removesLower": "rimuove lo stash",
+  "stash.revealHidden": "Gli stash sono nascosti nel grafo: i dettagli dello stash sono aperti a destra.",
+  "stash.revealNotShown": "Lo stash {name} non è nel grafo perché il suo branch è nascosto o il commit non è ancora caricato: i dettagli sono aperti a destra.",
   "stash.saveAll": "Salva tutte le modifiche in uno stash",
   "stash.saveAllDescription": "Salva tutte le modifiche, inclusi i file non tracciati, e pulisci la directory di lavoro.",
   "stash.saveSelectedDescription": "Salva le modifiche dei {count} file selezionati e rimuovile dalla directory di lavoro.",
