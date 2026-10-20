@@ -736,20 +736,21 @@ test('graph aids are one store shared by the graph menu and settings', async () 
   } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; }
 });
 
-test('workspace restores each repository layout independently including collapsed references', async () => {
+test('workspace restores each repository layout independently and collapses sidebar sections by default', async () => {
   const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const saved = JSON.stringify({ historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, sidebarOpen: true, sections: { 'refs:local': false, 'refs:stashes': false } });
+  const saved = JSON.stringify({ historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, sidebarOpen: true, sections: { 'refs:local': true, 'refs:stashes': false } });
   try {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.layout:/one' ? saved : null; } } });
     const render = path => renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: path, repositoryName: path, initialBranch: 'main', gitDir: path + '/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {} }));
     const restored = render('/one');
     assert.match(restored, /--repository-size:24%/); assert.match(restored, /--details-size:36%/); assert.match(restored, /aria-valuenow="55"/);
-    assert.doesNotMatch(restored.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
+    assert.match(restored.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
     assert.doesNotMatch(restored.match(/<details[^>]*data-layout-section="refs:stashes"[^>]*>/)[0], / open=/);
     const other = render('/two');
     assert.match(other, /--repository-size:18%/);
-    assert.match(other.match(/<details[^>]*data-layout-section="refs:local"[^>]*>/)[0], / open=/);
+    // Sidebar sections start collapsed until the user expands them.
+    for (const section of ['refs:local', 'refs:remote', 'refs:stashes', 'refs:tags']) assert.doesNotMatch(other.match(new RegExp(`<details[^>]*data-layout-section="${section}"[^>]*>`))[0], / open=/);
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage;
   }

@@ -20,7 +20,7 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
   onAction: (stash: Stash, action: Action) => void; onRefresh: () => void;
 }) {
   const { t, message } = useI18n();
-  return <LayoutDetails section="refs:stashes" className={`reference-section stash-section${showStashes ? "" : " graph-refs-hidden"}`} onKeyDown={(event) => {
+  return <LayoutDetails section="refs:stashes" defaultOpen={false} className={`reference-section stash-section${showStashes ? "" : " graph-refs-hidden"}`} onKeyDown={(event) => {
     const entry = event.target instanceof Element ? event.target.closest<HTMLDetailsElement>(".stash-entry") : null;
     if (!entry || !["Escape", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault(); event.stopPropagation();
