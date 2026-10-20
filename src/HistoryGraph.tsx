@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { toWindowPoint } from "./zoom";
-import { graphEdgePath, layoutGraph, firstParentIds, selectCommits, branchColorIndex, strandNames, remoteBranchName, type GraphVisibility } from "./graph";
+import { graphEdgePath, layoutGraph, firstParentIds, selectCommits, branchColorIndex, strandNames, remoteBranchName, branchVisibilityKeys, type GraphVisibility } from "./graph";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import "./HistoryGraph.css";
 import { Icon } from "./WorkspaceControls";
@@ -575,6 +575,38 @@ export function GraphOptions({ visibility, onChange }: { visibility: GraphVisibi
   </fieldset></details>;
 }
 
+// Lists what is hidden from the graph so it can be shown again without hunting for it in the sidebar.
+export function HiddenRefs({ visibility, refs, onChange }: { visibility: GraphVisibility; refs: readonly GitRef[]; onChange: (value: GraphVisibility) => void }) {
+  const { t } = useI18n();
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: PointerEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  const hidden = visibility.hiddenBranches ?? [];
+  const branches = refs.filter((reference) => (reference.kind === "local" || reference.kind === "remote") && hidden.includes(`${reference.kind}:${reference.name}`));
+  const count = branches.length + (visibility.tags ? 0 : 1) + (visibility.stashes ? 0 : 1);
+  if (!count) return null;
+  const show = (kind: "local" | "remote", name: string) => {
+    const keys = branchVisibilityKeys(kind, [name], refs);
+    onChange({ ...visibility, hiddenBranches: hidden.filter((key) => !keys.includes(key)) });
+  };
+  const label = t("graph.hiddenRefsCount", { count });
+  return <details ref={menu} className="graph-options hidden-refs" onKeyDown={(event) => {
+    event.stopPropagation();
+    if (event.key === "Escape") { event.preventDefault(); menu.current!.open = false; menu.current?.querySelector<HTMLElement>("summary")?.focus(); }
+  }}><summary aria-label={label} title={label}><Icon name="eye-off" size={14} /><span>{count}</span></summary><fieldset aria-label={t("graph.hiddenRefs")}>
+    <legend>{t("graph.hiddenRefs")}</legend>
+    <ul>
+      {!visibility.tags && <li><Icon name="tag" size={14} /><span>{t("graph.hiddenTags")}</span><button type="button" className="icon-button" aria-label={t("graph.showAllTags")} title={t("graph.showAllTags")} onClick={() => onChange({ ...visibility, tags: true })}><Icon name="eye" size={14} /></button></li>}
+      {!visibility.stashes && <li><Icon name="archive" size={14} /><span>{t("graph.hiddenStashes")}</span><button type="button" className="icon-button" aria-label={t("graph.showAllStashes")} title={t("graph.showAllStashes")} onClick={() => onChange({ ...visibility, stashes: true })}><Icon name="eye" size={14} /></button></li>}
+      {branches.map((reference) => <li key={`${reference.kind}:${reference.name}`}><Icon name={reference.kind === "local" ? "git-branch" : "cloud"} size={14} /><span title={reference.name}>{reference.name}</span><button type="button" className="icon-button" aria-label={t("sidebar.showBranch", { name: reference.name })} title={t("sidebar.showBranch", { name: reference.name })} onClick={() => show(reference.kind as "local" | "remote", reference.name)}><Icon name="eye" size={14} /></button></li>)}
+    </ul>
+    <button type="button" className="hidden-refs-show-all" onClick={() => { onChange({ ...visibility, tags: true, stashes: true, hiddenBranches: [] }); menu.current!.open = false; }}>{t("graph.showAllHidden")}</button>
+  </fieldset></details>;
+}
+
 export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutRef, onMerge, mergeItems, mergeDisabled, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, active = true, repositoryPath, refreshRevision, onRefresh, onHistory, onOpenSearch, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, commitOperationDisabled, branchDisabled, visibility, onVisibilityChange, filterRequest }: { filterRequest?: { query: string; advanced: boolean; id: number } | null; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; active?: boolean; visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; onOpenSearch?: () => void; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; onCherryPick: (commits: Commit[]) => void; onRevert: (commit: Commit) => void; onRebase: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; commitOperationDisabled: boolean; branchDisabled: boolean }) {
   const { t, message } = useI18n();
   const historyId = useId();
@@ -666,7 +698,7 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   }, [active, onOpenSearch]);
   const matches = useMemo(() => searchOpen && hasSearch && !searching && !searchError ? new Set(results.map((commit) => commit.id)) : null, [searchOpen, hasSearch, searching, searchError, results]);
   // Refresh and graph options share the row above the column headings with the selection hint.
-  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button><GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>;
+  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button>{history && <HiddenRefs visibility={visibility} refs={history.refs} onChange={onVisibilityChange} />}<GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>;
   const hit = results.findIndex((commit) => commit.id === selected);
   const jump = (step: number) => {
     if (!results.length) return;
