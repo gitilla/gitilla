@@ -1004,6 +1004,7 @@
   "push.error.noRemotes": "No remotes configured. Add a destination to the repository first.",
   "push.error.prepareFailed": "Could not prepare push: {error}",
   "push.error.remoteChangedSinceConfirmation": "The remote branch changed after the confirmation. Reopen Push and try again.",
+  "push.error.staleLease": "{destination} changed since the last fetch: the force push was not run. Fetch and review the new commits.",
   "push.failed": "Push failed",
   "push.force.completed": "Force push completed: {branch} → {remote}/{target}",
   "push.force.confirm": "Force push",

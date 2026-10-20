@@ -233,6 +233,11 @@ fn run_push(
     let output = crate::activity::output(root, non_interactive(root, &mut command)?)
         .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
     if !output.status.success() {
+        if lease.is_some() && String::from_utf8_lossy(&output.stdout).contains("[rejected] (stale info)") {
+            return Err(format!(
+                "{remote}/{target_branch} è cambiato dopo l’ultimo fetch: il force push non è stato eseguito. Fai un fetch e controlla i nuovi commit."
+            ));
+        }
         let mut details = format!(
             "{}\n{}",
             String::from_utf8_lossy(&output.stderr).trim(),
@@ -477,7 +482,9 @@ mod tests {
         // Someone else pushes after our fetch: the lease refuses to overwrite their work.
         let newer = f.at(&remote, &["commit-tree", "-p", &other, "-m", "Newer", &format!("{other}^{{tree}}")]);
         f.at(&remote, &["update-ref", "refs/heads/main", &newer]);
-        assert!(force_push_branch(&f.work(), "main", "origin", "main", false, &other, true).is_err());
+        let error =
+            force_push_branch(&f.work(), "main", "origin", "main", false, &other, true).unwrap_err();
+        assert!(error.contains("fetch"), "{error}");
         assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), newer);
         f.run(&["fetch", "origin"]);
         force_push_branch(&f.work(), "main", "origin", "main", false, &newer, true).unwrap();

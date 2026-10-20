@@ -121,6 +121,23 @@ function build() {
   git(r, ["push", "--quiet", "--follow-tags", "-u", "origin", "main", "feature/login", "feature/ricerca", "feature/vecchia-grafica", "conflitto/titolo"]);
   git(r, ["branch", "--quiet", "-D", "feature/vecchia-grafica"]);
 
+  // Force push examples. riscrittura/menu was pushed and then rewritten locally: pushing it is rejected
+  // and opens the force push confirmation, which counts the two remote commits it would remove.
+  git(r, ["switch", "--quiet", "-c", "riscrittura/menu", "main"]);
+  commit(r, giulia, 240, "Menu settimanale", { "menu.md": "# Menu della settimana\n\n- Lunedì: carbonara\n- Martedì: risotto\n" });
+  commit(r, giulia, 238, "Menu: aggiungi i dolci", { "menu.md": "# Menu della settimana\n\n- Lunedì: carbonara\n- Martedì: risotto\n\n## Dolci\n\n- Tiramisù\n" });
+  git(r, ["push", "--quiet", "-u", "origin", "riscrittura/menu"]);
+  git(r, ["reset", "--quiet", "--hard", "HEAD~2"]);
+  commit(r, you, 40, "Menu settimanale con i dolci", { "menu.md": "# Menu\n\n| Giorno | Piatto |\n|---|---|\n| Lunedì | Carbonara |\n| Martedì | Risotto |\n| Domenica | Tiramisù |\n" });
+  // riscrittura/prezzi is rewritten too, but a colleague pushes on it after the last fetch (below):
+  // the confirmation opens, then the lease refuses to overwrite the colleague's commit.
+  git(r, ["switch", "--quiet", "-c", "riscrittura/prezzi", "main"]);
+  commit(r, luca, 236, "Prezzi delle ricette", { "prezzi.md": "Carbonara 9 €\nRisotto 11 €\n" });
+  git(r, ["push", "--quiet", "-u", "origin", "riscrittura/prezzi"]);
+  git(r, ["reset", "--quiet", "--hard", "HEAD~1"]);
+  commit(r, you, 35, "Prezzi delle ricette, IVA inclusa", { "prezzi.md": "Carbonara 9,90 €\nRisotto 12,10 €\n" });
+  git(r, ["switch", "--quiet", "main"]);
+
   // Local commits not pushed yet, on main and feature/ricerca.
   commit(r, you, 30, "Tempo di preparazione delle ricette", { "src/ricette.js": recipes(["{ nome: \"Carbonara\", minuti: 20 }", "{ nome: \"Lasagne\", minuti: 90 }", "{ nome: \"Risotto\", minuti: 35 }"]) });
   git(r, ["switch", "--quiet", "feature/ricerca"]);
@@ -135,6 +152,14 @@ function build() {
   commit(colleague, marco, 12, "Ricetta del tiramisù", { "ricette/tiramisu.md": "# Tiramisù\n\n- mascarpone\n- savoiardi\n- caffè\n" });
   commit(colleague, giulia, 6, "Indice delle ricette", { "ricette/README.md": "Le ricette complete sono in questa cartella.\n" });
   git(colleague, ["push", "--quiet", "origin", "main"]);
+  git(colleague, ["switch", "--quiet", "-c", "riscrittura/prezzi", "origin/riscrittura/prezzi"]);
+  commit(colleague, luca, 4, "Prezzi: aggiungi le lasagne", { "prezzi.md": "Carbonara 9 €\nRisotto 11 €\nLasagne 12 €\n" });
+  git(colleague, ["push", "--quiet", "origin", "riscrittura/prezzi"]);
+  git(colleague, ["switch", "--quiet", "main"]);
+  // The colleague's commit is known locally, so the push is a plain non-fast-forward rejection, but
+  // origin/riscrittura/prezzi still shows the old tip: fetching from the clone keeps the remote-tracking branch as is.
+  git(r, ["fetch", "--quiet", colleague, "riscrittura/prezzi:refs/sandbox/prezzi"]);
+  git(r, ["update-ref", "-d", "refs/sandbox/prezzi"]);
 
   // A second working tree, opened as its own tab, stopped in the middle of a conflicted merge:
   // the main one has local changes, which block merges.
