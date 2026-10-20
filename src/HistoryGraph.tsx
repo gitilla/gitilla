@@ -328,6 +328,9 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       if (index < start || index >= end) return null;
       const row = layout.rows[index];
       const isWip = node.id === "work-in-progress";
+      // Hovering a node names its author and the branch its strand belongs to.
+      const branch = names.get(row.color);
+      const tooltip = [history.commits[index - (dirty ? 1 : 0)]?.author, branch !== undefined ? `${t("graph.ref.branch")}: ${branch}` : undefined].filter(Boolean).join("\n");
       const onContextMenu = (event: MouseEvent<SVGElement>) => {
         event.stopPropagation();
         if (isWip || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase)) return;
@@ -343,7 +346,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
         const auto = autoMerge.test(history.commits[index - (dirty ? 1 : 0)]?.subject ?? "");
         const radius = (avatars ? 11 : 7) - (auto ? 1 : 0), glyph = Math.round(radius * 1.3);
         return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onContextMenu={onContextMenu}>
-          <title>Merge</title>
+          <title>{`Merge\n${tooltip}`}</title>
           <circle r={radius} fill="currentColor" stroke="var(--bg)" strokeWidth="1.5" />
           <g transform={`translate(${-glyph / 2} ${-glyph / 2})`} style={{ color: "var(--bg)" }}><Icon name="git-merge" size={glyph} /></g>
         </g>;
@@ -351,11 +354,11 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       if (avatars && !isWip) {
         const commit = history.commits[index - (dirty ? 1 : 0)];
         return <g key={node.id} className="graph-avatar-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onContextMenu={onContextMenu}>
-          <title>{`${commit.author}${node.parents.length > 1 ? " · Merge" : ""}`}</title>
+          <title>{tooltip}</title>
           <GraphAvatar author={commit.author} url={authorAvatars[commit.authorEmail?.trim().toLowerCase() ?? ""]} />
         </g>;
       }
-      return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 6 : nodeRadius} stroke={paint(row.color)} strokeWidth={isWip ? 1.5 : 2} fill={isWip ? "var(--bg)" : paint(row.color)} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onContextMenu={onContextMenu} />;
+      return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 6 : nodeRadius} stroke={paint(row.color)} strokeWidth={isWip ? 1.5 : 2} fill={isWip ? "var(--bg)" : paint(row.color)} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onContextMenu={onContextMenu}>{!isWip && <title>{tooltip}</title>}</circle>;
     })}
   </svg>;
 
