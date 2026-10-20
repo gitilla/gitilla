@@ -122,3 +122,8 @@ test('job log sections become nested collapsible headers with durations', async 
     ['end', [], undefined],
   ]);
 });
+
+test('each job status offers the action GitLab shows next to it', async () => {
+  const { jobAction } = await import('./gitlab.ts');
+  assert.deepEqual(['manual', 'scheduled', 'running', 'pending', 'success', 'failed', 'canceled', 'skipped'].map(jobAction), ['play', 'play', 'cancel', 'cancel', 'retry', 'retry', 'retry', null]);
+});

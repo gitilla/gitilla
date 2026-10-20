@@ -8,7 +8,7 @@ import GitLabJobLog from "./GitLabJobLog";
 import ConfirmDialog from "./ConfirmDialog";
 import { showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
-import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, gitLabError, newPipelinePageUrl, pipelineStatuses, pipelineStatusKey, pollDelay, safeGitLabUrl, selectGitLabRemote, uncertainWrite, validVariables, type GitLabError, type JobLog, type PipelineJob, type GitLabProject, type GitLabRemote, type GitLabTarget, type Pipeline, type PipelineDetail, type PipelinePage, type PipelineVariable } from "./gitlab";
+import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, jobAction, gitLabError, newPipelinePageUrl, pipelineStatuses, pipelineStatusKey, pollDelay, safeGitLabUrl, selectGitLabRemote, uncertainWrite, validVariables, type GitLabError, type JobAction, type JobLog, type PipelineJob, type GitLabProject, type GitLabRemote, type GitLabTarget, type Pipeline, type PipelineDetail, type PipelinePage, type PipelineVariable } from "./gitlab";
 import { updateGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
 import "./GitLab.css";
 
@@ -93,6 +93,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   const [uncertain, setUncertain] = useState(false);
   const [newPipeline, setNewPipeline] = useState(false);
   const [cancel, setCancel] = useState<Pipeline | null>(null);
+  const [play, setPlay] = useState<PipelineJob | null>(null);
   const [mappingRemote, setMappingRemote] = useState("");
   const [mappingInstance, setMappingInstance] = useState("");
   const focused = useWindowFocus();
@@ -109,7 +110,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   // Only the repository tab in front, with this page open and the app focused, talks to GitLab.
   const enabled = visible && focused;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; queue.current.invalidate(); }; }, []);
-  useEffect(() => { if (!visible) { setNewPipeline(false); setCancel(null); } }, [visible]);
+  useEffect(() => { if (!visible) { setNewPipeline(false); setCancel(null); setPlay(null); } }, [visible]);
   useEffect(() => { if (!branch && filter === "branch") setFilter("all"); }, [branch, filter]);
   const instancesKey = JSON.stringify(preferences.connections.map((c) => c.instance));
   useEffect(() => {
@@ -212,10 +213,10 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   }, [enabled, connected, targetKey, listKey, chosen, logKey, tick]);
   const anyActive = !!list?.page.items.some((p) => activeStatus(p.status)) || (!!detail && activeStatus(detail.pipeline.status));
   useEffect(() => {
-    if (!enabled || !connected || newPipeline || cancel || readBusy) return;
+    if (!enabled || !connected || newPipeline || cancel || play || readBusy) return;
     const timer = window.setTimeout(() => { if (!writing.current && Date.now() >= retryAt.current) setTick((value) => value + 1); }, pollDelay(anyActive));
     return () => window.clearTimeout(timer);
-  }, [enabled, connected, newPipeline, cancel, readBusy, anyActive, tick]);
+  }, [enabled, connected, newPipeline, cancel, play, readBusy, anyActive, tick]);
   const busy = readBusy || writeBusy;
   const rateLimited = Date.now() < retryAt.current;
   function refreshNow() { if (!busy && Date.now() >= retryAt.current) { force.current = true; setTick((value) => value + 1); } }
@@ -223,13 +224,13 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   useEffect(() => {
     if (!visible) return;
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || newPipeline || cancel || document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || event.defaultPrevented || newPipeline || cancel || play || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       if (logJob) setLogSelection(null); else onClose();
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [visible, newPipeline, cancel, logJob, onClose]);
+  }, [visible, newPipeline, cancel, play, logJob, onClose]);
   function rememberRemote(name: string) {
     setPageNumber(1); setChosen(null); setError(null); setActionError(null); retryAt.current = 0;
     try { updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } })); } catch { setError({ code: "storage" }); }
@@ -255,6 +256,28 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
     } finally {
       writing.current = false;
       if (mounted.current) { setWriteBusy(false); force.current = true; setTick((value) => value + 1); }
+    }
+  }
+  async function actOnJob(action: JobAction, job: PipelineJob) {
+    if (writing.current || readBusy || !targetKey || !selected) return;
+    const pipelineId = selected;
+    writing.current = true; setWriteBusy(true); setError(null); setActionError(null);
+    try {
+      const result = await invoke<PipelineJob>("gitlab_job_action", { target: JSON.parse(targetKey), action, jobId: job.id });
+      if (!mounted.current) return;
+      finishedDetails.current.delete(`${targetKey}|${pipelineId}`);
+      finishedLogs.current.delete(`${targetKey}|${job.id}`);
+      // A retry is a new job: an open log follows it.
+      if (logJob?.id === job.id) setLogSelection({ target: targetKey, pipeline: pipelineId, job: result });
+      showToast({ text: t(`pipelines.job.${action}Requested`, { name: job.name }) });
+    } catch (cause) {
+      if (!mounted.current) return;
+      const failure = gitLabError(cause);
+      setActionError(failure);
+      if (failure.retryAfter) retryAt.current = Date.now() + failure.retryAfter * 1000;
+    } finally {
+      writing.current = false;
+      if (mounted.current) { setPlay(null); setWriteBusy(false); force.current = true; setTick((value) => value + 1); }
     }
   }
   const pipeline = detail?.pipeline ?? list?.page.items.find((p) => p.id === selected);
@@ -332,9 +355,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
               <h4>{stage}</h4>
               {jobs.map(({ job, trigger }) => trigger
                 ? <GitLabLink key={`trigger:${job.id}`} instance={instance!} url={job.downstream_pipeline?.web_url ?? job.web_url}><span className="pipeline-job" data-status={job.status}><Status status={job.downstream_pipeline?.status ?? job.status} compact /><span className="pipeline-job-name">{job.name}</span><small>{t("pipelines.downstream")}</small></span></GitLabLink>
-                : <button type="button" key={`job:${job.id}`} className="pipeline-job" aria-pressed={logJob?.id === job.id} title={t("pipelines.showJobLogs", { name: job.name })} onClick={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })}>
-                    <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("pipelines.job.allowedToFail")}</small> : null}
-                  </button>)}
+                : <JobRow key={`job:${job.id}`} job={job} selected={logJob?.id === job.id} disabled={busy || rateLimited} onSelect={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })} onAction={(action) => action === "play" ? setPlay(job) : void actOnJob(action, job)} />)}
             </section>)}
             {!stages.size && <p className="pipelines-empty">{t("pipelines.noJobs")}</p>}
           </div>
@@ -345,8 +366,20 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
       </div>
     </div>}
     {newPipeline && <NewPipeline branch={branch} busy={busy} error={actionError} projectUrl={project?.key === targetKey ? project.value.web_url : null} instance={instance!} onClose={() => setNewPipeline(false)} onRun={(ref, variables) => void act("create", null, ref, variables)} />}
+    {play && <ConfirmDialog title={t("pipelines.job.playConfirmTitle")} description={t("pipelines.job.playConfirm", { name: play.name, stage: play.stage })} confirm={t("pipelines.job.playConfirmAction")} busy={busy} onClose={() => setPlay(null)} onConfirm={() => void actOnJob("play", play)} />}
     {cancel && <ConfirmDialog title={t("pipelines.cancel")} description={t("pipelines.cancelConfirm", { id: cancel.iid ?? cancel.id, ref: cancel.ref })} confirm={t("pipelines.cancel")} busy={busy} onClose={() => setCancel(null)} onConfirm={() => void act("cancel", cancel.id)} />}
   </section>;
+}
+const jobActionIcons: Record<JobAction, string> = { play: "play", cancel: "square", retry: "refresh-cw" };
+function JobRow({ job, selected, disabled, onSelect, onAction }: { job: PipelineJob; selected: boolean; disabled: boolean; onSelect: () => void; onAction: (action: JobAction) => void }) {
+  const { t } = useI18n();
+  const action = jobAction(job.status);
+  return <div className="pipeline-job-row">
+    <button type="button" className="pipeline-job" aria-pressed={selected} title={t("pipelines.showJobLogs", { name: job.name })} onClick={onSelect}>
+      <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("pipelines.job.allowedToFail")}</small> : null}
+    </button>
+    {action && <button type="button" className="pipeline-job-action" data-action={action} disabled={disabled} aria-label={t(`pipelines.job.${action}`, { name: job.name })} title={t(`pipelines.job.${action}`, { name: job.name })} onClick={() => onAction(action)}><Icon name={jobActionIcons[action]} size={11} /></button>}
+  </div>;
 }
 function formatDuration(seconds: number) {
   const total = Math.round(seconds);

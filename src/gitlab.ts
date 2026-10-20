@@ -21,6 +21,14 @@ export type GitLabPreferences = {
 export const pipelineStatuses = ["created", "waiting_for_resource", "preparing", "pending", "running", "success", "failed", "canceled", "skipped", "manual", "scheduled"] as const;
 export function canCancelPipeline(status: string) { return ["created", "waiting_for_resource", "preparing", "pending", "running", "manual", "scheduled"].includes(status); }
 export function canRetryPipeline(status: string) { return status === "failed" || status === "canceled"; }
+export type JobAction = "play" | "cancel" | "retry";
+// The one action GitLab's pipeline graph offers next to a job in this status.
+export function jobAction(status: string): JobAction | null {
+  if (status === "manual" || status === "scheduled") return "play";
+  if (["created", "waiting_for_resource", "preparing", "pending", "running"].includes(status)) return "cancel";
+  if (["success", "failed", "canceled"].includes(status)) return "retry";
+  return null;
+}
 // Only these states can still change on their own; anything else is final and safe to cache.
 export function activeStatus(status: string) { return ["created", "waiting_for_resource", "preparing", "pending", "running"].includes(status); }
 export function pollDelay(active: boolean) { return active ? 15000 : 60000; }

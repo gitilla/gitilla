@@ -1022,6 +1022,13 @@ fn pipeline_action(
     let tail: Vec<_> = tail.iter().map(String::as_str).collect();
     decode(api.request("POST", &tail, &[], body.as_ref())?)
 }
+// play starts a manual or delayed job; retry answers with the new attempt, a different job.
+fn job_action(api: &ProjectApi, action: String, job_id: u64) -> Result<Job> {
+    if job_id == 0 || !matches!(action.as_str(), "play" | "cancel" | "retry") {
+        return Err(ApiError::new("invalid_request"));
+    }
+    decode(api.request("POST", &["jobs", &job_id.to_string(), &action], &[], None)?)
+}
 // The website's Run pipeline form sends this operation name, and GitLab records those pipelines
 // with the `web` source, so CI rules written for the website accept Gitilla too. Ok(None) means
 // the instance has no such mutation and nothing was created: the caller uses REST (`api` source).
@@ -1155,6 +1162,21 @@ pub async fn gitlab_pipeline_action(
             reference,
             variables,
         )
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_job_action(
+    app: tauri::AppHandle,
+    target: Target,
+    action: String,
+    job_id: u64,
+) -> Result<Job> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        job_action(&ProjectApi::new(&state, &target)?, action, job_id)
     })
     .await
     .map_err(|_| ApiError::new("internal"))?
@@ -1778,6 +1800,28 @@ exit 2
         assert!(response.truncated);
         assert_eq!(response.body.len(), LOG_LIMIT);
         assert!(response.body.ends_with(b"last failure\n"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_plays_cancels_and_retries_single_jobs() {
+        let (fixture, state) = mock_cli(vec![
+            (200, "", job(7, "deploy").to_string()),
+            (200, "", job(7, "deploy").to_string()),
+            (201, "", job(8, "deploy").to_string()),
+        ]);
+        for action in ["play", "cancel", "retry"] {
+            job_action(&api(&state), action.into(), 7).unwrap();
+        }
+        for (index, action) in [(1, "play"), (2, "cancel"), (3, "retry")] {
+            let args = std::fs::read_to_string(fixture.0.join(format!("args-{index}"))).unwrap();
+            assert!(args.contains(&format!("/jobs/7/{action}\n")));
+            assert!(args.contains("--method\nPOST"));
+        }
+        assert_eq!(
+            job_action(&api(&state), "erase".into(), 7).unwrap_err().code,
+            "invalid_request"
+        );
+        assert_eq!(std::fs::read_to_string(fixture.0.join("count")).unwrap(), "3");
     }
     #[cfg(unix)]
     #[test]

@@ -1070,6 +1070,7 @@ pub fn run() {
             gitlab::gitlab_pipeline_detail,
             gitlab::gitlab_job_log,
             gitlab::gitlab_pipeline_action,
+            gitlab::gitlab_job_action,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,
