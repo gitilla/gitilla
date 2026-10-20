@@ -282,6 +282,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const highlightedRows = [...pickedIds.filter((id) => positions.has(id)).map((id) => positions.get(id)!), ...(dirty && wipSelected ? [0] : [])].filter((row) => inView(row, row));
   const graphHighlights = [...[...new Set(highlightedRows)].map((row) => <span key={row} className="graph-row-highlight" style={{ top: (row - start) * rowHeight, height: rowHeight }} />),
     ...(hoverRow !== null && inView(hoverRow, hoverRow) && !highlightedRows.includes(hoverRow) ? [<span key="hover" className="graph-row-highlight graph-row-hover" style={{ top: (hoverRow - start) * rowHeight, height: rowHeight }} />] : [])];
+  function activateRow(index: number, event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
+    const id = nodes[index].id;
+    if (id === "work-in-progress") onWorktree?.(); else if (stashIds.has(id)) onSelect(id); else selectCommit(id, event);
+  }
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={(end - start) * rowHeight} viewBox={`0 ${start * rowHeight} ${graphWidth} ${(end - start) * rowHeight}`}>
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
       const startX = x(layout.rows[index].lane);
@@ -308,7 +312,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
         if (isWip || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase)) return;
         event.preventDefault(); void showCommitMenu(node.id, event.clientX, event.clientY);
       };
-      if (stashIds.has(node.id)) return <g key={node.id} className="graph-stash-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer" }} onClick={() => onSelect(node.id)} onContextMenu={onStashAction ? (event) => { event.preventDefault(); event.stopPropagation(); void showStashMenu(node.id, event.clientX, event.clientY); } : undefined}>
+      if (stashIds.has(node.id)) return <g key={node.id} className="graph-stash-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer" }} onContextMenu={onStashAction ? (event) => { event.preventDefault(); event.stopPropagation(); void showStashMenu(node.id, event.clientX, event.clientY); } : undefined}>
         <title>Stash</title>
         <rect x="-11" y="-11" width="22" height="22" rx="1" fill="var(--bg)" stroke={paint(row.color)} strokeWidth="2" strokeDasharray="1 3" strokeLinecap="round" />
         <path d="M-7 0l3-4h8l3 4v5H-7Zm0 0h4l1 2h4l1-2h4" fill="none" stroke={paint(row.color)} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
@@ -317,7 +321,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
         // Merges carry their own glyph so they stand out from ordinary commits (automatic merges a bit smaller).
         const auto = autoMerge.test(history.commits[index - (dirty ? 1 : 0)]?.subject ?? "");
         const radius = (avatars ? 11 : 7) - (auto ? 1 : 0), glyph = Math.round(radius * 1.3);
-        return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onClick={(event) => selectCommit(node.id, event)} onContextMenu={onContextMenu}>
+        return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onContextMenu={onContextMenu}>
           <title>Merge</title>
           <circle r={radius} fill="currentColor" stroke="var(--bg)" strokeWidth="1.5" />
           <g transform={`translate(${-glyph / 2} ${-glyph / 2})`} style={{ color: "var(--bg)" }}><Icon name="git-merge" size={glyph} /></g>
@@ -325,12 +329,12 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       }
       if (avatars && !isWip) {
         const commit = history.commits[index - (dirty ? 1 : 0)];
-        return <g key={node.id} className="graph-avatar-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onClick={(event) => selectCommit(node.id, event)} onContextMenu={onContextMenu}>
+        return <g key={node.id} className="graph-avatar-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onContextMenu={onContextMenu}>
           <title>{`${commit.author}${node.parents.length > 1 ? " · Merge" : ""}`}</title>
           <GraphAvatar author={commit.author} url={authorAvatars[commit.authorEmail?.trim().toLowerCase() ?? ""]} />
         </g>;
       }
-      return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 6 : nodeRadius} stroke={paint(row.color)} strokeWidth={isWip ? 1.5 : 2} fill={isWip ? "var(--bg)" : paint(row.color)} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onClick={(event) => isWip ? onWorktree?.() : selectCommit(node.id, event)} onContextMenu={onContextMenu} />;
+      return <circle key={node.id} opacity={nodeOpacity(node.id)} cx={x(row.lane)} cy={index * rowHeight + rowHeight / 2} r={isWip ? 6 : nodeRadius} stroke={paint(row.color)} strokeWidth={isWip ? 1.5 : 2} fill={isWip ? "var(--bg)" : paint(row.color)} strokeDasharray={isWip ? "3 2" : undefined} style={{ cursor: "pointer" }} onContextMenu={onContextMenu} />;
     })}
   </svg>;
 
@@ -500,13 +504,15 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
             if (isWip || stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || (event.target instanceof Element && event.target.closest(".graph-cell"))) return;
             event.preventDefault(); event.stopPropagation(); void showCommitMenu(node.id, event.clientX, event.clientY);
           }} onClick={(event) => {
-            if (event.target instanceof Element && !event.target.closest("button, .graph-cell")) {
-              if (isWip) onWorktree?.(); else if (stashIds.has(node.id)) onSelect(node.id); else selectCommit(node.id, event);
-            }
+            if (event.target instanceof Element && !event.target.closest("button, .graph-cell")) activateRow(index, event);
           }}>
             {visible.map((column) => {
               switch (column.id) {
-                case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start}>{graphHighlights}{graphSvg}</td> : null;
+                case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start} onClick={(event) => {
+                  // The graph cell spans every rendered row, so the clicked row comes from the pointer height.
+                  const row = start + Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
+                  if (row >= start && row < end) activateRow(row, event);
+                }}>{graphHighlights}{graphSvg}</td> : null;
                 case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} /></td>;
                 case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("common.workingDirectory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("graph.changesLower")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
