@@ -1218,6 +1218,21 @@ test('whitespace toggle exposes its state and localized read-only explanation in
     assert.match(render(false, undefined, { selection: null }), /class="diff-whitespace"[^>]*disabled=""/);
   }
 });
+test('word wrap toggle in the diff toolbar reflects the editor preference and wraps the diff table', async () => {
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const editorPreferences = { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false };
+  const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'a.txt' }, refreshRevision: 0, mode: 'inline', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {}, onWordWrapChange() {} };
+  for (const [language, label] of [['it', 'A capo'], ['en', 'Word wrap']]) {
+    const render = (wordWrap, extra = {}) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, editorPreferences: { ...editorPreferences, wordWrap }, ...extra })));
+    assert.match(render(false), new RegExp(`class="diff-wrap" aria-pressed="false"[^>]*>${label}</button>`));
+    assert.match(render(true), new RegExp(`class="diff-wrap" aria-pressed="true"[^>]*>${label}</button>`));
+    assert.match(render(false, { selection: null }), /class="diff-wrap"[^>]*disabled=""/);
+  }
+  const css = readFileSync(new URL('./DiffPanel.css', import.meta.url), 'utf8');
+  assert.match(css, /\.diff-table\.wrap \.diff-code[^{]*\{ white-space: pre-wrap; \}/);
+  assert.match(css, /\.diff-code \{ white-space: pre;/);
+});
 test('graph branch labels expose checkout without making Git tags or HEAD aliases actionable', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Main', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Feature', author: 'Test', timestamp: 1780000001 }], refs: [
