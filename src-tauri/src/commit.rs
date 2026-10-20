@@ -16,13 +16,15 @@ pub struct CommitResult {
 }
 
 /// Commit only the current index. Git owns its normal index/ref locks and runs
-/// the repository's configured hooks and signing; no path or -a flag is passed.
+/// the repository's configured hooks and signing, unless `skip_hooks` passes
+/// --no-verify; no path or -a flag is passed.
 pub fn create_commit(
     path: &Path,
     summary: &str,
     description: &str,
+    skip_hooks: bool,
 ) -> Result<CommitResult, String> {
-    commit(path, summary, description, None)
+    commit(path, summary, description, None, skip_hooks)
 }
 
 pub fn amend_commit(
@@ -30,9 +32,10 @@ pub fn amend_commit(
     summary: &str,
     description: &str,
     expected_head: &str,
+    skip_hooks: bool,
 ) -> Result<CommitResult, String> {
     crate::repository::ensure_idle(path)?;
-    commit(path, summary, description, Some(expected_head))
+    commit(path, summary, description, Some(expected_head), skip_hooks)
 }
 
 fn commit(
@@ -40,6 +43,7 @@ fn commit(
     summary: &str,
     description: &str,
     amend_head: Option<&str>,
+    skip_hooks: bool,
 ) -> Result<CommitResult, String> {
     let summary = summary.trim();
     if summary.is_empty() || summary.contains(['\n', '\r', '\0']) {
@@ -116,6 +120,9 @@ fn commit(
     } else {
         command.arg("-C").arg(root).arg("commit");
     }
+    if skip_hooks {
+        command.arg("--no-verify");
+    }
     command
         .args(["--cleanup=whitespace", "--file=-"])
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -188,7 +195,7 @@ mod amend_tests {
         let head = f.commit("next");
         f.write("untracked", "keep");
         let author = f.run(&["show", "-s", "--format=%an <%ae> %at", "HEAD"]);
-        let amended = amend_commit(&f.0, "renamed", "new body", &head).unwrap();
+        let amended = amend_commit(&f.0, "renamed", "new body", &head, false).unwrap();
         assert_ne!(amended.id, head);
         assert_eq!(f.run(&["rev-parse", "HEAD^"]), root);
         assert_eq!(
@@ -199,7 +206,7 @@ mod amend_tests {
         f.write("file", "staged");
         f.run(&["add", "file"]);
         f.write("file", "unstaged");
-        let updated = amend_commit(&f.0, "updated", "", &amended.id).unwrap();
+        let updated = amend_commit(&f.0, "updated", "", &amended.id, false).unwrap();
         assert_eq!(f.run(&["show", "HEAD:file"]), "staged");
         assert_eq!(
             std::fs::read_to_string(f.0.join("file")).unwrap(),
@@ -209,17 +216,17 @@ mod amend_tests {
             std::fs::read_to_string(f.0.join("untracked")).unwrap(),
             "keep"
         );
-        assert!(amend_commit(&f.0, "stale", "", &head).is_err());
+        assert!(amend_commit(&f.0, "stale", "", &head, false).is_err());
         f.write(".git/MERGE_HEAD", &root);
-        assert!(amend_commit(&f.0, "merge", "", &updated.id).is_err());
+        assert!(amend_commit(&f.0, "merge", "", &updated.id, false).is_err());
         assert_eq!(f.run(&["rev-parse", "HEAD"]), updated.id);
     }
     #[test]
     fn root_amend_and_hook_rejection() {
         let f = Fixture::new("amend-hook");
-        assert!(amend_commit(&f.0, "none", "", "").is_err());
+        assert!(amend_commit(&f.0, "none", "", "", false).is_err());
         let head = f.commit("root");
-        let amended = amend_commit(&f.0, "root changed", "", &head).unwrap();
+        let amended = amend_commit(&f.0, "root changed", "", &head, false).unwrap();
         assert_eq!(f.run(&["rev-list", "--count", "HEAD"]), "1");
         #[cfg(unix)]
         {
@@ -230,7 +237,7 @@ mod amend_tests {
                 std::fs::Permissions::from_mode(0o755),
             )
             .unwrap();
-            assert!(amend_commit(&f.0, "rejected", "", &amended.id).is_err());
+            assert!(amend_commit(&f.0, "rejected", "", &amended.id, false).is_err());
             assert_eq!(f.run(&["rev-parse", "HEAD"]), amended.id);
         }
     }
@@ -302,6 +309,7 @@ mod tests {
             &f.0,
             "  Primo è commit  ",
             "Descrizione è\nseconda riga\n\n# resta testo",
+            false,
         )
         .unwrap();
         assert_eq!(result.summary, "Primo è commit");
@@ -320,7 +328,7 @@ mod tests {
             " M file.txt\n?? untracked.txt\n"
         );
         f.run(&["add", "file.txt"]);
-        create_commit(&f.0, "Secondo", "").unwrap();
+        create_commit(&f.0, "Secondo", "", false).unwrap();
         assert_eq!(f.run(&["rev-list", "--count", "HEAD"]).trim(), "2");
     }
 
@@ -328,7 +336,7 @@ mod tests {
     fn invalid_message_no_stage_bare_and_active_operations_do_not_change_index() {
         let f = Fixture::new();
         assert!(
-            create_commit(&f.0, "Valid", "")
+            create_commit(&f.0, "Valid", "", false)
                 .unwrap_err()
                 .contains("stage")
         );
@@ -341,11 +349,11 @@ mod tests {
             ("bad\0", ""),
             ("valid", "bad\0"),
         ] {
-            assert!(create_commit(&f.0, summary, body).is_err());
+            assert!(create_commit(&f.0, summary, body, false).is_err());
         }
         fs::create_dir(f.0.join(".git/rebase-merge")).unwrap();
         assert!(
-            create_commit(&f.0, "Valid", "")
+            create_commit(&f.0, "Valid", "", false)
                 .unwrap_err()
                 .contains("rebase")
         );
@@ -354,7 +362,7 @@ mod tests {
         let bare = f.0.join("bare.git");
         f.run(&["init", "--bare", bare.to_str().unwrap()]);
         assert!(
-            create_commit(&bare, "Valid", "")
+            create_commit(&bare, "Valid", "", false)
                 .unwrap_err()
                 .contains("bare")
         );
@@ -364,20 +372,20 @@ mod tests {
     fn conflicts_are_rejected_without_changing_index_or_head() {
         let f = Fixture::new();
         f.staged();
-        create_commit(&f.0, "Initial", "").unwrap();
+        create_commit(&f.0, "Initial", "", false).unwrap();
         f.run(&["checkout", "-b", "other"]);
         f.write("file.txt", "other\n");
         f.run(&["add", "file.txt"]);
-        create_commit(&f.0, "Other", "").unwrap();
+        create_commit(&f.0, "Other", "", false).unwrap();
         f.run(&["checkout", "main"]);
         f.write("file.txt", "main\n");
         f.run(&["add", "file.txt"]);
-        create_commit(&f.0, "Main", "").unwrap();
+        create_commit(&f.0, "Main", "", false).unwrap();
         assert!(!git(&f.0, &["merge", "other"]).unwrap().status.success());
         let before = f.index();
         let head = f.run(&["rev-parse", "HEAD"]);
         assert!(
-            create_commit(&f.0, "Resolve", "")
+            create_commit(&f.0, "Resolve", "", false)
                 .unwrap_err()
                 .contains("conflitto")
         );
@@ -385,7 +393,7 @@ mod tests {
         assert_eq!(head, f.run(&["rev-parse", "HEAD"]));
         f.write("file.txt", "resolved\n");
         f.run(&["add", "file.txt"]);
-        create_commit(&f.0, "Resolve merge", "").unwrap();
+        create_commit(&f.0, "Resolve merge", "", false).unwrap();
         assert_eq!(
             f.run(&["rev-list", "--parents", "-n", "1", "HEAD"])
                 .split_whitespace()
@@ -400,7 +408,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let f = Fixture::new();
         f.staged();
-        create_commit(&f.0, "Initial", "").unwrap();
+        create_commit(&f.0, "Initial", "", false).unwrap();
         f.write("file.txt", "second\n");
         f.run(&["add", "file.txt"]);
         let before = f.run(&["ls-files", "--stage", "-z"]);
@@ -413,7 +421,7 @@ mod tests {
         .unwrap();
         fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(
-            create_commit(&f.0, "Rejected", "Body")
+            create_commit(&f.0, "Rejected", "Body", false)
                 .unwrap_err()
                 .contains("Hook refuses this commit")
         );
@@ -422,5 +430,9 @@ mod tests {
         assert_eq!(before, f.run(&["ls-files", "--stage", "-z"]));
         assert_eq!(head, f.run(&["rev-parse", "HEAD"]));
         assert_eq!(f.run(&["show", ":file.txt"]), "second\n");
+        // With hooks skipped the same commit goes through.
+        let skipped = create_commit(&f.0, "Skipped", "", true).unwrap();
+        assert_eq!(skipped.id, f.run(&["rev-parse", "HEAD"]).trim());
+        assert_eq!(f.run(&["show", "HEAD:file.txt"]), "second\n");
     }
 }

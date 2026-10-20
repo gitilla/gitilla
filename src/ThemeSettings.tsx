@@ -7,6 +7,7 @@ import { themes, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
+import { defaultGitPreferences, setGitPreferences, useGitPreferences } from "./gitPreferences";
 import { Icon } from "./WorkspaceControls";
 import { modifierKey } from "./CommandPalette";
 import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
@@ -14,13 +15,14 @@ import { matchesSearch, searchRanges } from "./settingsSearch";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
 
-export type SettingsSection = "general" | "layout" | "graph" | "editor" | "accounts" | "gitlab";
+export type SettingsSection = "general" | "layout" | "graph" | "editor" | "git" | "accounts" | "gitlab";
 // Sections go from the whole app, to the repository window from top to bottom, to Git.
 const settingsSections: { id: SettingsSection; group: string; label: string; description: string; icon: string }[] = [
   { id: "general", group: "settings.group.wholeApp", label: "settings.general.label", description: "settings.general.description", icon: "palette" },
   { id: "layout", group: "common.repository", label: "settings.layout.label", description: "settings.layout.description", icon: "panels-top-left" },
   { id: "graph", group: "common.repository", label: "common.graph", description: "settings.graph.description", icon: "git-fork" },
   { id: "editor", group: "common.repository", label: "settings.editor.label", description: "settings.editor.description", icon: "square-pen" },
+  { id: "git", group: "settings.group.git", label: "settings.git.label", description: "settings.git.description", icon: "git-commit-horizontal" },
   { id: "gitlab", group: "settings.group.git", label: "settings.gitlab.label", description: "settings.gitlab.description", icon: "workflow" },
   { id: "accounts", group: "settings.group.git", label: "accounts.title", description: "settings.accounts.description", icon: "user-round" },
 ];
@@ -81,6 +83,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const fontSize = editorPreferences.fontSize;
   const graph = useGraphPreferences();
   const graphRow = (key: keyof GraphPreferences, title: string, description: string, keywords: string): SettingRow => ({ id: `graph-${key}`, section: "graph", title, description, keywords, modified: graph[key] !== defaultGraphPreferences[key], onReset: () => setGraphPreferences({ [key]: defaultGraphPreferences[key] }), control: checkbox(graph[key], (value) => setGraphPreferences({ [key]: value }), title) });
+  const gitOptions = useGitPreferences();
   const rows: SettingRow[] = [
     { id: "gitlab", section: "gitlab", title: "settings.gitlab.label", description: "settings.gitlab.description", keywords: "settings.gitlab.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("gitlabSettings.title")}</button> },
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
@@ -99,6 +102,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     editorRow("fontSize", "settings.editor.fontSize", <div className="zoom-control" role="group" aria-label={t("settings.editor.fontSize")}><button type="button" className="icon-button" disabled={fontSize <= codeFontSizes[0]} onClick={() => editor("fontSize", stepCodeFontSize(fontSize, -1))} aria-label={t("settings.editor.smaller")} title={t("settings.editor.smaller")}><Icon name="minus" size={14} /></button><output aria-live="polite">{fontSize} px</output><button type="button" className="icon-button" disabled={fontSize >= codeFontSizes[codeFontSizes.length - 1]} onClick={() => editor("fontSize", stepCodeFontSize(fontSize, 1))} aria-label={t("settings.editor.larger")} title={t("settings.editor.larger")}><Icon name="plus" size={14} /></button></div>),
     editorRow("tabWidth", "settings.editor.tabWidth", <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.editor.tabWidth")}>{tabWidths.map((width) => <button type="button" key={width} aria-pressed={editorPreferences.tabWidth === width} onClick={() => editor("tabWidth", width)}>{width}</button>)}</div>),
     editorRow("wordWrap", "settings.editor.wordWrap", checkbox(editorPreferences.wordWrap, (value) => editor("wordWrap", value), "settings.editor.wordWrap")),
+    { id: "skip-hooks", section: "git", title: "settings.git.skipHooks", description: "settings.git.skipHooksDescription", keywords: "settings.git.skipHooksKeywords", modified: gitOptions.skipHooks !== defaultGitPreferences.skipHooks, onReset: () => setGitPreferences({ skipHooks: defaultGitPreferences.skipHooks }), control: checkbox(gitOptions.skipHooks, (value) => setGitPreferences({ skipHooks: value }), "settings.git.skipHooks") },
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
   ];
   const searching = query.trim() !== "";

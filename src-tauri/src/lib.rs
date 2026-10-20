@@ -591,6 +591,7 @@ async fn repository_push(
     remote: String,
     target_branch: String,
     set_upstream: bool,
+    skip_hooks: Option<bool>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         push::push_branch(
@@ -599,6 +600,7 @@ async fn repository_push(
             &remote,
             &target_branch,
             set_upstream,
+            skip_hooks.unwrap_or(false),
         )
     })
     .await
@@ -627,6 +629,7 @@ async fn repository_force_push(
     set_upstream: bool,
     expected: String,
     confirmed: bool,
+    skip_hooks: Option<bool>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         push::force_push_branch(
@@ -637,6 +640,7 @@ async fn repository_force_push(
             set_upstream,
             &expected,
             confirmed,
+            skip_hooks.unwrap_or(false),
         )
     })
     .await
@@ -650,8 +654,10 @@ async fn repository_commit(
     summary: String,
     description: String,
     amend_head: Option<String>,
+    skip_hooks: Option<bool>,
 ) -> Result<commit::CommitResult, String> {
     let journal = journal.inner().clone();
+    let skip_hooks = skip_hooks.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         let path = std::path::Path::new(&path);
         let kind = if amend_head.is_some() { "amend" } else { "commit" };
@@ -659,8 +665,8 @@ async fn repository_commit(
             path,
             undo::Action::new(kind, summary.as_str(), undo::Move::Soft),
             || match &amend_head {
-                Some(head) => commit::amend_commit(path, &summary, &description, head),
-                None => commit::create_commit(path, &summary, &description),
+                Some(head) => commit::amend_commit(path, &summary, &description, head, skip_hooks),
+                None => commit::create_commit(path, &summary, &description, skip_hooks),
             },
             |_| undo::Outcome::Done,
         )

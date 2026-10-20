@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
+import { gitPreferences } from "./gitPreferences";
 import "./RepositoryDialogs.css";
 import "./PushButton.css";
 
@@ -84,7 +85,7 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
   async function send(source: PushInfo, selectedRemote: string, target: string, upstream: boolean) {
     setPending(true); setError(""); setMessage("");
     try {
-      await invoke<void>("repository_push", { path: repositoryPath, branch: source.branch, remote: selectedRemote, targetBranch: target, setUpstream: upstream });
+      await invoke<void>("repository_push", { path: repositoryPath, branch: source.branch, remote: selectedRemote, targetBranch: target, setUpstream: upstream, skipHooks: gitPreferences().skipHooks });
       setMessage(`Push completato: ${source.branch} → ${selectedRemote}/${target}`);
       closeSetup();
     } catch (cause) {
@@ -102,7 +103,7 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
     operation.current = true;
     onBusyChange(true); setPending(true);
     try {
-      await invoke<void>("repository_force_push", { path: repositoryPath, branch: request.source.branch, remote: request.remote, targetBranch: request.target, setUpstream: request.upstream, expected: request.expected, confirmed: true });
+      await invoke<void>("repository_force_push", { path: repositoryPath, branch: request.source.branch, remote: request.remote, targetBranch: request.target, setUpstream: request.upstream, expected: request.expected, confirmed: true, skipHooks: gitPreferences().skipHooks });
       setMessage(t("push.force.completed", { branch: request.source.branch, remote: request.remote, target: request.target }));
       closeSetup();
     } catch (cause) { setError(String(cause)); }

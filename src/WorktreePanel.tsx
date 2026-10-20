@@ -9,6 +9,7 @@ import CommitForm from "./CommitForm";
 import ResizeHandle from "./ResizeHandle";
 import { Icon } from "./WorkspaceControls";
 import { requestUndo } from "./UndoControls";
+import { gitPreferences } from "./gitPreferences";
 import { runFileAction } from "./fileActions";
 import type { FileRequest } from "./FileEditor";
 import useFileMotion from "./useFileMotion";
@@ -168,7 +169,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     setCommitting(true); setActionError("");
     try {
       if (stageAll) await invoke<WorktreeChanges>("repository_stage", { path: repositoryPath, paths: null, action: "stage" });
-      const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description, amendHead });
+      const result = await invoke<{ id: string; summary: string }>("repository_commit", { path: repositoryPath, summary, description, amendHead, skipHooks: gitPreferences().skipHooks });
       setSelection(null);
       showToast({ text: t("commit.created", { id: result.id.slice(0, 8) }), action: amendHead ? undefined : { label: "commit.undo", run: () => requestUndo(repositoryPath, "commit") } });
     } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }

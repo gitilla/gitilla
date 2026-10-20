@@ -123,8 +123,9 @@ pub fn push_branch(
     remote: &str,
     target_branch: &str,
     set_upstream: bool,
+    skip_hooks: bool,
 ) -> Result<(), String> {
-    run_push(path, branch, remote, target_branch, set_upstream, None)
+    run_push(path, branch, remote, target_branch, set_upstream, None, skip_hooks)
 }
 
 #[derive(Debug, Serialize)]
@@ -171,6 +172,7 @@ pub fn force_push_branch(
     set_upstream: bool,
     expected: &str,
     confirmed: bool,
+    skip_hooks: bool,
 ) -> Result<(), String> {
     if !confirmed {
         return Err("Il force push richiede una conferma esplicita.".into());
@@ -180,7 +182,7 @@ pub fn force_push_branch(
     if tracking_tip(root, remote, target_branch)?.as_deref() != Some(expected) {
         return Err("Il branch remoto è cambiato dopo la conferma. Riapri Push e riprova.".into());
     }
-    run_push(path, branch, remote, target_branch, set_upstream, Some(expected))
+    run_push(path, branch, remote, target_branch, set_upstream, Some(expected), skip_hooks)
 }
 
 fn run_push(
@@ -190,6 +192,7 @@ fn run_push(
     target_branch: &str,
     set_upstream: bool,
     lease: Option<&str>,
+    skip_hooks: bool,
 ) -> Result<(), String> {
     let repository = inspect_repository(path)?;
     if repository.branch.as_deref() != Some(branch) {
@@ -224,6 +227,10 @@ fn run_push(
     ]);
     if set_upstream {
         command.arg("--set-upstream");
+    }
+    // Skips the pre-push hook only; a server-side hook can still refuse the push.
+    if skip_hooks {
+        command.arg("--no-verify");
     }
     // The lease names the exact commit the user saw, so newer remote work is never overwritten.
     if let Some(expected) = lease {
@@ -370,7 +377,7 @@ mod tests {
         fs::write(f.work().join("untracked.txt"), "keep").unwrap();
         let index = fs::read(f.work().join(".git/index")).unwrap();
         let before = f.run(&["status", "--porcelain"]);
-        push_branch(&f.work(), "main", "origin", "pubblicato/è", true).unwrap();
+        push_branch(&f.work(), "main", "origin", "pubblicato/è", true, false).unwrap();
         assert_eq!(
             f.at(&origin, &["rev-parse", "refs/heads/pubblicato/è"]),
             head
@@ -396,8 +403,8 @@ mod tests {
         );
         assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
         // Repeating an up-to-date push is successful and does not alter tracking when unchecked.
-        push_branch(&f.work(), "main", "origin", "pubblicato/è", false).unwrap();
-        push_branch(&f.work(), "main", "backup", "main", false).unwrap();
+        push_branch(&f.work(), "main", "origin", "pubblicato/è", false, false).unwrap();
+        push_branch(&f.work(), "main", "backup", "main", false, false).unwrap();
         assert_eq!(f.run(&["config", "branch.main.remote"]), "origin");
     }
 
@@ -406,21 +413,21 @@ mod tests {
         let f = Fixture::new();
         let remote = f.remote("origin");
         for target in ["", "main:refs/heads/other", "bad name", "../main"] {
-            assert!(push_branch(&f.work(), "main", "origin", target, false).is_err());
+            assert!(push_branch(&f.work(), "main", "origin", target, false, false).is_err());
         }
-        assert!(push_branch(&f.work(), "main", "--all", "main", false).is_err());
+        assert!(push_branch(&f.work(), "main", "--all", "main", false, false).is_err());
         f.run(&["checkout", "-b", "other"]);
         assert!(
-            push_branch(&f.work(), "main", "origin", "main", false)
+            push_branch(&f.work(), "main", "origin", "main", false, false)
                 .unwrap_err()
                 .contains("cambiato")
         );
         f.run(&["checkout", "--detach"]);
         assert!(read_push_info(&f.work()).unwrap_err().contains("separato"));
-        assert!(push_branch(&f.work(), "other", "origin", "main", false).is_err());
+        assert!(push_branch(&f.work(), "other", "origin", "main", false, false).is_err());
         f.run(&["checkout", "--orphan", "unborn"]);
         assert!(read_push_info(&f.work()).unwrap_err().contains("commit"));
-        assert!(push_branch(&f.work(), "unborn", "origin", "main", false).is_err());
+        assert!(push_branch(&f.work(), "unborn", "origin", "main", false, false).is_err());
         assert!(
             f.at(&remote, &["for-each-ref", "--format=%(refname)"])
                 .is_empty()
@@ -432,10 +439,10 @@ mod tests {
     fn rejects_non_fast_forward_without_overwriting_remote_history() {
         let f = Fixture::new();
         let remote = f.remote("origin");
-        push_branch(&f.work(), "main", "origin", "main", true).unwrap();
+        push_branch(&f.work(), "main", "origin", "main", true, false).unwrap();
         let base = f.run(&["rev-parse", "HEAD"]);
         let other = f.commit("Remote history");
-        push_branch(&f.work(), "main", "origin", "main", false).unwrap();
+        push_branch(&f.work(), "main", "origin", "main", false, false).unwrap();
         f.run(&["reset", "--hard", &base]);
         let local = f.commit("Local history");
         f.run(&[
@@ -443,7 +450,7 @@ mod tests {
             "remote.origin.push",
             "+refs/heads/main:refs/heads/main",
         ]);
-        let error = push_branch(&f.work(), "main", "origin", "main", false).unwrap_err();
+        let error = push_branch(&f.work(), "main", "origin", "main", false, false).unwrap_err();
         assert!(
             error.contains("rejected") || error.contains("respinto"),
             "{error}"
@@ -452,17 +459,35 @@ mod tests {
         assert_eq!(f.run(&["rev-parse", "HEAD"]), local);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn pre_push_hook_refuses_unless_hooks_are_skipped() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let remote = f.remote("origin");
+        let hook = f.work().join(".git/hooks/pre-push");
+        fs::write(&hook, "#!/bin/sh\necho 'Hook refuses this push' >&2\nexit 1\n").unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = push_branch(&f.work(), "main", "origin", "main", false, false).unwrap_err();
+        assert!(error.contains("Hook refuses this push"), "{error}");
+        push_branch(&f.work(), "main", "origin", "main", false, true).unwrap();
+        assert_eq!(
+            f.at(&remote, &["rev-parse", "refs/heads/main"]),
+            f.run(&["rev-parse", "HEAD"])
+        );
+    }
+
     #[test]
     fn force_push_requires_confirmation_and_a_matching_lease() {
         let f = Fixture::new();
         let remote = f.remote("origin");
-        push_branch(&f.work(), "main", "origin", "main", true).unwrap();
+        push_branch(&f.work(), "main", "origin", "main", true, false).unwrap();
         let base = f.run(&["rev-parse", "HEAD"]);
         let other = f.commit("Remote history");
-        push_branch(&f.work(), "main", "origin", "main", false).unwrap();
+        push_branch(&f.work(), "main", "origin", "main", false, false).unwrap();
         f.run(&["reset", "--hard", &base]);
         let local = f.commit("Local history");
-        assert!(push_branch(&f.work(), "main", "origin", "main", false).is_err());
+        assert!(push_branch(&f.work(), "main", "origin", "main", false, false).is_err());
         let preview = force_push_preview(&f.work(), "origin", "main").unwrap();
         assert_eq!(preview.expected.as_deref(), Some(other.as_str()));
         assert_eq!(preview.lost, 1);
@@ -471,10 +496,10 @@ mod tests {
             .expected
             .is_none());
         let error =
-            force_push_branch(&f.work(), "main", "origin", "main", false, &other, false).unwrap_err();
+            force_push_branch(&f.work(), "main", "origin", "main", false, &other, false, false).unwrap_err();
         assert!(error.contains("conferma"), "{error}");
         assert!(
-            force_push_branch(&f.work(), "main", "origin", "main", false, &base, true)
+            force_push_branch(&f.work(), "main", "origin", "main", false, &base, true, false)
                 .unwrap_err()
                 .contains("cambiato")
         );
@@ -483,11 +508,11 @@ mod tests {
         let newer = f.at(&remote, &["commit-tree", "-p", &other, "-m", "Newer", &format!("{other}^{{tree}}")]);
         f.at(&remote, &["update-ref", "refs/heads/main", &newer]);
         let error =
-            force_push_branch(&f.work(), "main", "origin", "main", false, &other, true).unwrap_err();
+            force_push_branch(&f.work(), "main", "origin", "main", false, &other, true, false).unwrap_err();
         assert!(error.contains("fetch"), "{error}");
         assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), newer);
         f.run(&["fetch", "origin"]);
-        force_push_branch(&f.work(), "main", "origin", "main", false, &newer, true).unwrap();
+        force_push_branch(&f.work(), "main", "origin", "main", false, &newer, true, false).unwrap();
         assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), local);
     }
 
@@ -504,7 +529,7 @@ mod tests {
         )
         .unwrap();
         fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-        let error = push_branch(&f.work(), "main", "origin", "main", true).unwrap_err();
+        let error = push_branch(&f.work(), "main", "origin", "main", true, false).unwrap_err();
         assert!(error.contains("Hook refuses this push"), "{error}");
         assert!(
             f.at(&remote, &["for-each-ref", "--format=%(refname)"])
@@ -528,7 +553,7 @@ mod tests {
         .unwrap();
         fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
         f.run(&["config", "core.sshCommand", &format!("'{}'", ssh.display())]);
-        let error = push_branch(&f.work(), "main", "origin", "main", false).unwrap_err();
+        let error = push_branch(&f.work(), "main", "origin", "main", false, false).unwrap_err();
         assert!(error.contains("Permission denied"), "{error}");
         assert!(!error.contains("fake-secret"), "{error}");
     }

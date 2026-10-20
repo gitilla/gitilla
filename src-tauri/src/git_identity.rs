@@ -315,7 +315,7 @@ mod tests {
         assert_eq!(work.run(&["config", "user.email"]), "test@example.invalid");
         personal.write("file", "content");
         personal.run(&["add", "file"]);
-        crate::commit::create_commit(&personal.0, "Profile commit", "").unwrap();
+        crate::commit::create_commit(&personal.0, "Profile commit", "", false).unwrap();
         assert_eq!(
             personal.run(&["log", "-1", "--format=%an <%ae>|%cn <%ce>"]),
             "Angelo <personal@example.invalid>|Angelo <personal@example.invalid>"

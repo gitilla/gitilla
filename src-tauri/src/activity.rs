@@ -351,7 +351,7 @@ mod tests {
         .unwrap();
         fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
         let before = fs::read(&hook).unwrap();
-        let result = crate::commit::create_commit(&f.0, "private message", "secret description");
+        let result = crate::commit::create_commit(&f.0, "private message", "secret description", false);
         assert!(result.is_err());
         let entries = read(&f.0).unwrap();
         let entry = entries
@@ -373,7 +373,7 @@ mod tests {
                 .contains("secret description")
         );
         fs::write(&hook, "#!/bin/sh\nexit 0\n").unwrap();
-        crate::commit::create_commit(&f.0, "success", "").unwrap();
+        crate::commit::create_commit(&f.0, "success", "", false).unwrap();
         let entries = read(&f.0).unwrap();
         let entry = entries
             .iter()
