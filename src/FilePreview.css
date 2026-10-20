@@ -1,7 +1,7 @@
-.file-view-table { width: 100%; border-collapse: collapse; font: 12px/24px var(--mono); tab-size: 4; }
+.file-view-table { width: 100%; border-collapse: collapse; font: var(--code-size)/calc(var(--code-size) * 2) var(--code-font); tab-size: var(--code-tab); }
 .file-view-table td { height: 24px; padding: 0; vertical-align: top; }
 .file-line-number { width: 1%; min-width: 44px; padding: 0 9px 0 6px !important; color: var(--muted); background: var(--chrome); text-align: right; user-select: none; border-right: 1px solid var(--border); }
-.file-code-line { padding-left: 12px !important; white-space: pre; color: var(--text); }
+.file-code-line { padding-left: 12px !important; white-space: var(--code-wrap); overflow-wrap: anywhere; color: var(--text); }
 .file-code-line code { font: inherit; }
 .file-view-table .hljs-keyword, .file-view-table .hljs-selector-tag, .file-view-table .hljs-literal, .file-view-table .hljs-doctag { color: var(--purple); }
 .file-view-table .hljs-string, .file-view-table .hljs-regexp, .file-view-table .hljs-template-tag, .file-view-table .hljs-template-variable { color: var(--green); }

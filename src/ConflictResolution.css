@@ -1,5 +1,5 @@
 /* Merge tool: a large dialog with the app's header, toolbar and diff density. */
-.merge-view { --merge-ours: var(--blue); --merge-theirs: var(--purple); --merge-ours-bg: color-mix(in srgb, var(--merge-ours) 9%, var(--bg)); --merge-theirs-bg: color-mix(in srgb, var(--merge-theirs) 9%, var(--bg)); --merge-ours-picked: color-mix(in srgb, var(--merge-ours) 20%, var(--bg)); --merge-theirs-picked: color-mix(in srgb, var(--merge-theirs) 20%, var(--bg)); --merge-row: 22px;
+.merge-view { --merge-ours: var(--blue); --merge-theirs: var(--purple); --merge-ours-bg: color-mix(in srgb, var(--merge-ours) 9%, var(--bg)); --merge-theirs-bg: color-mix(in srgb, var(--merge-theirs) 9%, var(--bg)); --merge-ours-picked: color-mix(in srgb, var(--merge-ours) 20%, var(--bg)); --merge-theirs-picked: color-mix(in srgb, var(--merge-theirs) 20%, var(--bg)); --merge-row: calc(var(--code-size) * 11 / 6); --merge-output-row: calc(var(--code-size) * 5 / 3);
   display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 .merge-view button { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .merge-view .icon-button { min-height: 28px; min-width: 28px; padding: 0; }
@@ -63,8 +63,8 @@
 .merge-line .merge-toggle input:disabled + .merge-toggle-mark { opacity: .15; }
 
 .merge-cell { min-width: 0; background: var(--bg); }
-.merge-cell pre { margin: 0; padding: 8px 12px; font: 12px/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.merge-line { position: relative; display: flex; align-items: flex-start; min-height: var(--merge-row); margin: 0; font: 12px/var(--merge-row) var(--mono); tab-size: 4; font-variant-ligatures: none; }
+.merge-cell pre { margin: 0; padding: 8px 12px; font: var(--code-size)/1.7 var(--code-font); tab-size: var(--code-tab); white-space: pre-wrap; overflow-wrap: anywhere; }
+.merge-line { position: relative; display: flex; align-items: flex-start; min-height: var(--merge-row); margin: 0; font: var(--code-size)/var(--merge-row) var(--code-font); tab-size: var(--code-tab); font-variant-ligatures: none; }
 .merge-line code { flex: 1; min-width: 0; padding: 0 12px 0 10px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .merge-check { flex: 0 0 30px; display: grid; place-items: center; height: var(--merge-row); }
 .merge-number { flex: 0 0 40px; padding-right: 8px; text-align: right; color: var(--muted); background: var(--chrome); border-right: 1px solid var(--divider); user-select: none; font-variant-numeric: tabular-nums; }
@@ -107,12 +107,12 @@
 .conflict-reset-manual { margin-left: auto; }
 .merge-output-editor { position: relative; display: flex; flex: 1; min-height: 0; }
 .merge-output-editor:has(textarea:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent); }
-.merge-output-gutter { flex: 0 0 68px; overflow: hidden; padding: 8px 0; background: var(--chrome); border-right: 1px solid var(--divider); color: var(--muted); font: 12px/20px var(--mono); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
+.merge-output-gutter { flex: 0 0 68px; overflow: hidden; padding: 8px 0; background: var(--chrome); border-right: 1px solid var(--divider); color: var(--muted); font: var(--code-size)/var(--merge-output-row) var(--code-font); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
 .merge-output-gutter span { display: block; padding-right: 8px; }
 .merge-output-code { position: relative; flex: 1; min-width: 0; }
-.merge-output-mirror, .merge-output-code textarea { margin: 0; padding: 8px 12px; font: 12px/20px var(--mono); tab-size: 4; white-space: pre; overflow-wrap: normal; font-variant-ligatures: none; letter-spacing: 0; }
+.merge-output-mirror, .merge-output-code textarea { margin: 0; padding: 8px 12px; font: var(--code-size)/var(--merge-output-row) var(--code-font); tab-size: var(--code-tab); white-space: pre; overflow-wrap: normal; font-variant-ligatures: none; letter-spacing: 0; }
 .merge-output-mirror { position: absolute; inset: 0; overflow: hidden; color: var(--text); pointer-events: none; }
-.merge-output-mirror > span { position: relative; display: block; min-height: 20px; width: max-content; min-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; }
+.merge-output-mirror > span { position: relative; display: block; min-height: var(--merge-output-row); width: max-content; min-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; }
 .merge-output-mirror > span::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; }
 .merge-output-mirror .is-ours { background: var(--merge-ours-picked); }
 .merge-output-mirror .is-ours::before { background: var(--merge-ours); }

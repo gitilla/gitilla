@@ -4,7 +4,7 @@ import GitAccountSettings from "./GitAccountSettings";
 import GitLabSettings from "./GitLabSettings";
 import { useI18n, type Language } from "./i18n";
 import { themes, type ThemePreference } from "./themes";
-import { defaultEditorPreferences, type EditorPreferences } from "./editorPreferences";
+import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
 import { Icon } from "./WorkspaceControls";
@@ -77,6 +77,8 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const checkbox = (checked: boolean, onToggle: (value: boolean) => void, label: string) => <input type="checkbox" aria-label={t(label)} checked={checked} onChange={(event) => onToggle(event.target.checked)} />;
   const panel = <K extends keyof PanelPreferences>(key: K, value: PanelPreferences[K]) => onPanelPreferencesChange({ ...panelPreferences, [key]: value });
   const editor = <K extends keyof EditorPreferences>(key: K, value: EditorPreferences[K]) => onEditorPreferencesChange({ ...editorPreferences, [key]: value });
+  const editorRow = <K extends keyof EditorPreferences>(key: K, title: string, control: ReactNode): SettingRow => ({ id: `editor-${key}`, section: "editor", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: editorPreferences[key] !== defaultEditorPreferences[key], onReset: () => editor(key, defaultEditorPreferences[key]), control });
+  const fontSize = editorPreferences.fontSize;
   const graph = useGraphPreferences();
   const graphRow = (key: keyof GraphPreferences, title: string, description: string, keywords: string): SettingRow => ({ id: `graph-${key}`, section: "graph", title, description, keywords, modified: graph[key] !== defaultGraphPreferences[key], onReset: () => setGraphPreferences({ [key]: defaultGraphPreferences[key] }), control: checkbox(graph[key], (value) => setGraphPreferences({ [key]: value }), title) });
   const rows: SettingRow[] = [
@@ -93,6 +95,10 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     graphRow("fuseRemotes", "settings.graph.fuseRemotes", "settings.graph.fuseRemotesDescription", "settings.graph.fuseRemotesKeywords"),
     { id: "syntax-highlighting", section: "editor", title: "settings.editor.syntaxHighlighting", description: "settings.editor.syntaxHighlightingDescription", keywords: "settings.editor.syntaxHighlightingKeywords", modified: editorPreferences.syntaxHighlighting !== defaultEditorPreferences.syntaxHighlighting, onReset: () => editor("syntaxHighlighting", defaultEditorPreferences.syntaxHighlighting), control: checkbox(editorPreferences.syntaxHighlighting, (value) => editor("syntaxHighlighting", value), "settings.editor.syntaxHighlighting") },
     { id: "line-numbers", section: "editor", title: "settings.editor.lineNumbers", description: "settings.editor.lineNumbersDescription", keywords: "settings.editor.lineNumbersKeywords", modified: editorPreferences.lineNumbers !== defaultEditorPreferences.lineNumbers, onReset: () => editor("lineNumbers", defaultEditorPreferences.lineNumbers), control: checkbox(editorPreferences.lineNumbers, (value) => editor("lineNumbers", value), "settings.editor.lineNumbers") },
+    editorRow("fontFamily", "settings.editor.font", <select className="settings-select" aria-label={t("settings.editor.font")} value={editorPreferences.fontFamily} onChange={(event) => editor("fontFamily", event.target.value as CodeFont)}>{codeFonts.map((font) => <option key={font} value={font} style={{ fontFamily: codeFontStack(font) }}>{font === "system" ? t("settings.editor.systemFont") : font}</option>)}</select>),
+    editorRow("fontSize", "settings.editor.fontSize", <div className="zoom-control" role="group" aria-label={t("settings.editor.fontSize")}><button type="button" className="icon-button" disabled={fontSize <= codeFontSizes[0]} onClick={() => editor("fontSize", stepCodeFontSize(fontSize, -1))} aria-label={t("settings.editor.smaller")} title={t("settings.editor.smaller")}><Icon name="minus" size={14} /></button><output aria-live="polite">{fontSize} px</output><button type="button" className="icon-button" disabled={fontSize >= codeFontSizes[codeFontSizes.length - 1]} onClick={() => editor("fontSize", stepCodeFontSize(fontSize, 1))} aria-label={t("settings.editor.larger")} title={t("settings.editor.larger")}><Icon name="plus" size={14} /></button></div>),
+    editorRow("tabWidth", "settings.editor.tabWidth", <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.editor.tabWidth")}>{tabWidths.map((width) => <button type="button" key={width} aria-pressed={editorPreferences.tabWidth === width} onClick={() => editor("tabWidth", width)}>{width}</button>)}</div>),
+    editorRow("wordWrap", "settings.editor.wordWrap", checkbox(editorPreferences.wordWrap, (value) => editor("wordWrap", value), "settings.editor.wordWrap")),
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
   ];
   const searching = query.trim() !== "";

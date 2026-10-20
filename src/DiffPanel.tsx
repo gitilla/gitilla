@@ -12,7 +12,7 @@ import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
 import FilePreview, { type FileContent } from "./FilePreview";
 import FileHistoryPanel, { FileBlameView } from "./FileHistoryPanel";
-import type { EditorPreferences } from "./editorPreferences";
+import { defaultEditorPreferences, type EditorPreferences } from "./editorPreferences";
 
 type HunkAction = "stage" | "unstage" | "discard";
 const groupLabels = { staged: "changes.group.staged", unstaged: "changes.group.unstaged", conflicts: "changes.group.conflicts" };
@@ -43,7 +43,7 @@ function CodeCell({ line, side, syntax, lineNumbers }: { line: DiffLine | null; 
   return <>{lineNumbers && <td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td>}<td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
 }
 
-export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh, historyRequest, onHistoryRequestHandled, onSelectCommit, historyEnabled = true, initialView = "diff", head, embedded = false, ignoreWhitespace = false, onIgnoreWhitespaceChange, editorPreferences = { syntaxHighlighting: true, lineNumbers: true } }: {
+export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh, historyRequest, onHistoryRequestHandled, onSelectCommit, historyEnabled = true, initialView = "diff", head, embedded = false, ignoreWhitespace = false, onIgnoreWhitespaceChange, editorPreferences = defaultEditorPreferences }: {
   ignoreWhitespace?: boolean; onIgnoreWhitespaceChange: (value: boolean) => void;
   onHistoryRequestHandled?: () => void;
   historyRequest?: { path: string; view: "history" | "blame" };

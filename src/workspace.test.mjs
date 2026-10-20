@@ -472,7 +472,7 @@ test('editor preferences restore defaults safely and accept independent saved to
   const { defaultEditorPreferences, readEditorPreferences } = await server.ssrLoadModule('/src/editorPreferences.ts');
   assert.deepEqual(readEditorPreferences(null), defaultEditorPreferences);
   assert.deepEqual(readEditorPreferences('{broken'), defaultEditorPreferences);
-  assert.deepEqual(readEditorPreferences('{"syntaxHighlighting":false,"lineNumbers":true}'), { syntaxHighlighting: false, lineNumbers: true });
+  assert.deepEqual(readEditorPreferences('{"syntaxHighlighting":false,"lineNumbers":true}'), { ...defaultEditorPreferences, syntaxHighlighting: false, lineNumbers: true });
 });
 
 test('hunk actions offer Stage and Discard for unstaged changes and Unstage for staged changes', async () => {
@@ -664,8 +664,8 @@ test('main account selector displays the actual identity and keeps it visible af
 
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
-  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers'] };
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
@@ -693,7 +693,7 @@ test('graph aids are one store shared by the graph menu and settings', async () 
     setGraphPreferences({ hover: false });
     assert.equal(store.get('gitilla.graphAids'), '{"hover":false,"fuseRemotes":true,"refLinks":true}');
     assert.equal(graphPreferences().hover, false);
-    const html = renderToStaticMarkup(createElement(ThemeSettings, { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true }, onEditorPreferencesChange() {}, initialSection: 'graph' }));
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {}, initialSection: 'graph' }));
     const row = html.match(/<div class="setting-row[^"]*" data-setting="graph-hover">.*?<\/div>/)[0];
     assert.match(row, /is-modified/);
     assert.doesNotMatch(row, /checked=""/);

@@ -205,7 +205,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     panes.current?.querySelector(`[data-conflict="${target}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
     // The output follows, so the picked lines are visible below.
     const line = composed.findIndex((entry) => entry.part === blocks[target - 1]);
-    if (editor.current && line >= 0 && !manual && choice === "result") editor.current.scrollTop = Math.max(0, (line - 2) * 20);
+    if (editor.current && line >= 0 && !manual && choice === "result") editor.current.scrollTop = Math.max(0, (line - 2) * (parseFloat(getComputedStyle(editor.current).lineHeight) || 20));
   }
   function findNext(direction: 1 | -1) {
     const found = [...panes.current?.querySelectorAll<HTMLElement>(".merge-line.is-match") ?? []];

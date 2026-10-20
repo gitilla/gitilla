@@ -20,7 +20,7 @@ import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortc
 import RepositoryTabs from "./RepositoryTabs";
 import { GroupDialog, GroupPanel, GroupSwitcher } from "./RepoGroupViews";
 import { activeGroup, deleteRepoGroup, followActivePath, groupShortcut, groupTargetPath, isGrouped, readRepoGroups, saveRepoGroup, visibleTabs, type RepoGroup, type RepoGroups } from "./repoGroups";
-import { defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
+import { codeStyleProperties, defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, readPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
 import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
@@ -47,6 +47,9 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem("gitilla.editorPreferences", JSON.stringify(editorPreferences)); }
     catch { /* Editor settings also work without storage. */ }
+  }, [editorPreferences]);
+  useEffect(() => {
+    for (const [name, value] of Object.entries(codeStyleProperties(editorPreferences))) document.documentElement.style.setProperty(name, value);
   }, [editorPreferences]);
   const [panelPreferences, setPanelPreferences] = useState<PanelPreferences>(() => {
     try { return readPanelPreferences(localStorage.getItem("gitilla.panelPreferences")); }

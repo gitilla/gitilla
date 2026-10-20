@@ -60,6 +60,9 @@
 .settings-segments button { padding: 4px 12px; font-size: 12px; }
 .settings-button { padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 12px; }
 .settings-button:hover { background: var(--hover); }
+.settings-select { min-width: 170px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 12px; cursor: pointer; }
+.settings-select:hover { background: var(--hover); }
+.settings-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .zoom-control { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: var(--bg); }
 .zoom-control .icon-button { width: 24px; height: 22px; border-radius: var(--radius-s); }
 .zoom-control .icon-button:hover:enabled { background: var(--hover); color: var(--text); }

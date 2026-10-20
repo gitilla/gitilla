@@ -49,8 +49,8 @@ export function FileDialog({ request, repositoryPath, operation, onBusyChange, o
   </dialog>;
 }
 
-export default function FileEditor({ draft, repositoryPath, active, operation, onBusyChange, onClose, onSaved }: {
-  draft: FileDraft; repositoryPath: string; active: boolean; operation: { current: boolean }; onBusyChange: (busy: boolean) => void; onClose: () => void; onSaved: () => void;
+export default function FileEditor({ draft, repositoryPath, active, operation, onBusyChange, onClose, onSaved, wordWrap = false }: {
+  wordWrap?: boolean; draft: FileDraft; repositoryPath: string; active: boolean; operation: { current: boolean }; onBusyChange: (busy: boolean) => void; onClose: () => void; onSaved: () => void;
 }) {
   const { t, message } = useI18n();
   const id = useId(), editor = useRef<HTMLTextAreaElement>(null);
@@ -83,7 +83,7 @@ export default function FileEditor({ draft, repositoryPath, active, operation, o
   }, [active, text, pending, dirty]);
   return <section className="diff-panel file-editor" aria-labelledby={id} aria-busy={pending}>
     <header className="diff-header"><Icon name="square-pen" size={14} /><h2 id={id} title={draft.path}>{draft.path}</h2><span className="diff-group">{t(draft.original === null ? "fileEditor.newFile" : "diff.workingDirectory")}{dirty ? ` · ${t("fileEditor.unsavedChanges")}` : ""}</span><button className="icon-button" disabled={pending} aria-label={t("fileEditor.close")} title={t("fileEditor.close")} onClick={close}><Icon name="x" size={14} /></button></header>
-    <textarea ref={editor} className="file-editor-input" aria-label={t("diff.fileContents")} value={text} disabled={pending} spellCheck={false} wrap="off" onChange={(event) => {
+    <textarea ref={editor} className="file-editor-input" aria-label={t("diff.fileContents")} value={text} disabled={pending} spellCheck={false} wrap={wordWrap ? "soft" : "off"} onChange={(event) => {
       setText(editedFileText(event.target.value, draft.original ?? ""));
     }} />
     <footer className="file-editor-footer"><span className="dialog-hint">{t("common.save")} <kbd>{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}+S</kbd></span><span className="dialog-spacer" /><button disabled={pending} onClick={close}>{t("common.cancel")}</button><button className="primary" disabled={pending || (draft.original !== null && !dirty)} onClick={() => void save()}>{t(draft.original === null ? "fileEditor.createFile" : "common.save")}</button></footer>

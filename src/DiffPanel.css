@@ -27,11 +27,11 @@
 .diff-counts { display: flex; gap: 8px; margin-right: 12px; }
 .diff-counts b { color: var(--green); font-weight: 400; }.diff-counts i { color: var(--red); font-style: normal; }
 .diff-scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.diff-table { border-collapse: collapse; width: 100%; font: 12px/24px var(--mono); tab-size: 4; }
+.diff-table { border-collapse: collapse; width: 100%; font: var(--code-size)/calc(var(--code-size) * 2) var(--code-font); tab-size: var(--code-tab); }
 .diff-table .number-column { width: 48px; }
 .diff-table td { padding: 0; height: 24px; vertical-align: top; }
 .diff-number { min-width: 48px; width: 48px; text-align: right; padding-right: 9px !important; color: var(--muted); background: var(--chrome); user-select: none; border-right: 1px solid var(--border); }
-.diff-code { white-space: pre; min-width: 120px; color: var(--text); }
+.diff-code { white-space: var(--code-wrap); overflow-wrap: anywhere; min-width: 120px; color: var(--text); }
 .diff-sign { display: inline-block; width: 20px; text-align: center; color: var(--muted); user-select: none; }
 .diff-code.added { background: var(--green-bg); color: var(--green); }.diff-code.removed { background: var(--red-bg); color: var(--red); }
 .diff-code.added .diff-sign { color: var(--accent); }.diff-code.removed .diff-sign { color: var(--red); }
