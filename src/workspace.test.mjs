@@ -471,7 +471,7 @@ test('diff navigation exposes hunk count, boundary controls and the Hunk view', 
   const html = renderToStaticMarkup(createElement(DiffPanel, { repositoryPath: '/example', selection: null, refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {} }));
   assert.match(html, /aria-pressed="true" title="Vista per hunk">Hunk/);
   // Whitespace stays visible unless the user opts in.
-  assert.match(html, /class="diff-whitespace"[^>]*aria-pressed="false"[^>]*disabled=""[^>]*>Ignora spazi/);
+  assert.match(html, /<input class="diff-whitespace" type="checkbox" disabled=""\/>Ignora spazi/);
   assert.match(html, /aria-label="Diff per hunk"/);
 });
 
@@ -1207,11 +1207,11 @@ test('whitespace toggle exposes its state and localized read-only explanation in
   const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
   const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'spazio è 名.txt' }, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {} };
   for (const language of ['it', 'en']) {
-    const label = language === 'it' ? 'Ignora whitespace' : 'Ignore whitespace';
+    const label = language === 'it' ? 'Ignora spazi' : 'Ignore whitespace';
     const render = (ignoreWhitespace, commitId, extra = {}) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, ignoreWhitespace, commitId, ...extra })));
-    assert.match(render(false), new RegExp(`class="diff-whitespace" aria-label="${label}" aria-pressed="false"`));
+    assert.match(render(false), new RegExp(`<input class="diff-whitespace" type="checkbox"/>${label}</label>`));
     const enabled = render(true);
-    assert.match(enabled, new RegExp(`class="diff-whitespace" aria-label="${label}" aria-pressed="true"`));
+    assert.match(enabled, new RegExp(`<input class="diff-whitespace" type="checkbox" checked=""/>${label}</label>`));
     assert.match(enabled, language === 'it' ? /Disattiva il filtro per aggiungere/ : /Turn off the filter to stage/);
     assert.doesNotMatch(render(true, 'a'.repeat(40)), /Disattiva il filtro per aggiungere|Turn off the filter to stage/);
     assert.match(render(false, undefined, { externalBusy: true }), /class="diff-whitespace"[^>]*disabled=""/);
@@ -1223,10 +1223,12 @@ test('word wrap toggle in the diff toolbar reflects the editor preference and wr
   const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
   const editorPreferences = { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false };
   const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'a.txt' }, refreshRevision: 0, mode: 'inline', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {}, onWordWrapChange() {} };
-  for (const [language, label] of [['it', 'A capo'], ['en', 'Word wrap']]) {
+  for (const [language, label] of [['it', 'A capo automatico'], ['en', 'Word wrap']]) {
     const render = (wordWrap, extra = {}) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, editorPreferences: { ...editorPreferences, wordWrap }, ...extra })));
-    assert.match(render(false), new RegExp(`class="diff-wrap icon-button" aria-label="${label}" aria-pressed="false"`));
-    assert.match(render(true), new RegExp(`class="diff-wrap icon-button" aria-label="${label}" aria-pressed="true"`));
+    assert.match(render(false), new RegExp(`<input class="diff-wrap" type="checkbox"/>${label}<kbd>Alt\\+Z</kbd>`));
+    assert.match(render(true), /<input class="diff-wrap" type="checkbox" checked=""\/>/);
+    assert.match(render(true), /class="diff-options-dot"/);
+    assert.doesNotMatch(render(false), /class="diff-options-dot"/);
     assert.match(render(false, { selection: null }), /class="diff-wrap"[^>]*disabled=""/);
   }
   const css = readFileSync(new URL('./DiffPanel.css', import.meta.url), 'utf8');
