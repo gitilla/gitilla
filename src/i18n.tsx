@@ -28,6 +28,7 @@ messagePatterns.sort((a, b) => b.pattern.source.length - a.pattern.source.length
 
 // Translate application messages only; paths, Git diagnostics and repository content stay intact.
 export function localizeMessage(language: Language, raw: string, depth = 0): string {
+  if (!raw) return raw;
   const key = aliases.get(raw);
   if (key) return translate(language, key);
   if (depth >= 8) return raw;
