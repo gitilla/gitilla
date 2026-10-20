@@ -31,6 +31,9 @@ pub struct GitRef {
     pub kind: String,
     pub target: String,
     pub current: bool,
+    /// Tags only: the tag is an object with its own message, not just a name for the commit.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub annotated: bool,
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -162,6 +165,7 @@ pub fn read_filtered_history(
             kind: kind.into(),
             target,
             current: kind == "local" && repository.branch.as_deref() == Some(name),
+            annotated: kind == "tag" && fields[3] == "tag",
         });
     }
     if let Some(head) = &repository.head {
@@ -170,6 +174,7 @@ pub fn read_filtered_history(
             kind: "head".into(),
             target: head.clone(),
             current: true,
+            annotated: false,
         });
     }
     let stashes = if show_stashes {
@@ -182,6 +187,7 @@ pub fn read_filtered_history(
         kind: "stash".into(),
         target: stash.id.clone(),
         current: false,
+        annotated: false,
     }));
     let roots: Vec<_> = refs
         .iter()
@@ -950,7 +956,13 @@ mod tests {
             history
                 .refs
                 .iter()
-                .any(|r| r.name == "annotated" && r.kind == "tag" && r.target == feature)
+                .any(|r| r.name == "annotated" && r.kind == "tag" && r.target == feature && r.annotated)
+        );
+        assert!(
+            history
+                .refs
+                .iter()
+                .any(|r| r.name == "light" && r.kind == "tag" && !r.annotated)
         );
         assert!(
             history

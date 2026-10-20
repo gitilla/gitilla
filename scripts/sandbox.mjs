@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "gitilla-sandbox-")));
-const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), origin = join(root, "origin.git"), colleague = join(root, "collega");
+const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), origin = join(root, "origin.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
 // An empty global config: the user's signing, hooks and templates must not affect the fake history.
 const config = join(root, ".gitconfig");
 writeFileSync(config, "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n");
@@ -120,6 +120,18 @@ function build() {
 
   git(r, ["push", "--quiet", "--follow-tags", "-u", "origin", "main", "feature/login", "feature/ricerca", "feature/vecchia-grafica", "conflitto/titolo"]);
   git(r, ["branch", "--quiet", "-D", "feature/vecchia-grafica"]);
+
+  // Tags. A second remote, backup, has the two releases too: deleting v0.1.0 "from every remote"
+  // removes it from both. v0.2.1 is on origin with its old message and was re-annotated locally:
+  // pushing it is refused until "replace" is chosen. v0.3.0-rc and prova-locale were never pushed.
+  git(root, ["init", "--quiet", "--bare", "--initial-branch=main", backup]);
+  git(r, ["remote", "add", "backup", backup]);
+  git(r, ["push", "--quiet", "backup", "v0.1.0", "v0.2.0"]);
+  git(r, ["tag", "-a", "v0.2.1", "-m", "Correzioni", "main~1"], luca, 300);
+  git(r, ["push", "--quiet", "origin", "v0.2.1"]);
+  git(r, ["tag", "-f", "-a", "v0.2.1", "-m", "Correzioni al README e al carrello", "main~1"], luca, 290);
+  git(r, ["tag", "-a", "v0.3.0-rc", "-m", "Candidata per la versione 0.3.0", "feature/ricerca"], marco, 280);
+  git(r, ["tag", "prova-locale", "main~3"]);
 
   // Force push examples. riscrittura/menu was pushed and then rewritten locally: pushing it is rejected
   // and opens the force push confirmation, which counts the two remote commits it would remove.

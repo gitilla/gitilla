@@ -538,6 +538,9 @@ fn step(root: &Path, current: &Snapshot, entry: &Entry, undo: bool) -> Step {
         ("branch-delete", Some("remote"), true) => Some(
             "Tornano solo i branch locali: quelli eliminati sul remoto restano eliminati.".into(),
         ),
+        ("tag-delete", Some("remote"), true) => Some(
+            "Torna solo il tag locale: sui remote resta eliminato.".into(),
+        ),
         _ => None,
     };
     Step {

@@ -22,6 +22,7 @@ mod reword;
 mod sequencer;
 mod staging;
 mod stash;
+mod tags;
 mod terminal;
 #[cfg(test)]
 mod test_support;
@@ -557,6 +558,91 @@ async fn repository_fetch(
 }
 
 #[tauri::command]
+async fn repository_tag(path: String, name: String) -> Result<tags::TagDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || tags::read_tag(std::path::Path::new(&path), &name))
+        .await
+        .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_tag_remotes(path: String) -> Result<tags::TagRemotes, String> {
+    tauri::async_runtime::spawn_blocking(move || tags::read_remotes(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_create_tag(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    commit: String,
+    name: String,
+    message: String,
+    replace: bool,
+) -> Result<Repository, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        let kind = if replace { "tag-edit" } else { "tag" };
+        journal.record(
+            path,
+            undo::Action::new(kind, name.as_str(), undo::Move::Checkout),
+            || tags::create_tag(path, &commit, &name, &message, replace),
+            |_| undo::Outcome::Done,
+        )
+    })
+    .await
+    .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_push_tags(
+    path: String,
+    remote: String,
+    names: Vec<String>,
+    force: bool,
+    skip_hooks: Option<bool>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tags::push_tags(
+            std::path::Path::new(&path),
+            &remote,
+            &names,
+            force,
+            skip_hooks.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile completare il push: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_delete_tag(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    name: String,
+    remotes: Vec<String>,
+    confirmed: bool,
+) -> Result<Repository, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        let mut action = undo::Action::new("tag-delete", name.as_str(), undo::Move::Checkout);
+        if !remotes.is_empty() {
+            action = action.detail("remote");
+        }
+        journal.record(
+            path,
+            action,
+            || tags::delete_tag(path, &name, &remotes, confirmed),
+            |_| undo::Outcome::Done,
+        )
+    })
+    .await
+    .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+}
+
+#[tauri::command]
 async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
     tauri::async_runtime::spawn_blocking(move || push::read_push_info(std::path::Path::new(&path)))
         .await
@@ -1004,6 +1090,11 @@ pub fn run() {
             repository_push,
             repository_force_push_preview,
             repository_force_push,
+            repository_tag,
+            repository_tag_remotes,
+            repository_create_tag,
+            repository_push_tags,
+            repository_delete_tag,
             repository_stashes,
             repository_stash_create,
             repository_stash_action,

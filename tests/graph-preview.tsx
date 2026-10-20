@@ -74,7 +74,7 @@ mockIPC(async (command, args) => {
     if (!confirmed) throw "Conferma la terminazione del terminale.";
     terminals.get(id)?.onmessage({ kind: "exit" }); terminals.delete(id); return;
   }
-  const values = args as { path?: string | null; limit?: number; showTags?: boolean; hiddenBranches?: string[]; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null };
+  const values = args as { path?: string | null; limit?: number; showTags?: boolean; hiddenBranches?: string[]; showStashes?: boolean; commitId?: string; filePath?: string; mode?: "merge" | "ff-only" | "rebase"; group?: "staged" | "unstaged" | "conflicts"; paths?: string[] | null; action?: string; index?: number; expectedPatch?: string; id?: string; message?: string; summary?: string; description?: string; branch?: string; remote?: string; targetBranch?: string; setUpstream?: boolean; kind?: string; name?: string; newName?: string; url?: string; parent?: string; query?: string; amendHead?: string | null; force?: boolean; names?: string[] };
   const key = values.path ?? "";
   if (command === "repository_file_history") return { anchor: values.commitId ?? null, hasMore: false, revisions: commits.slice(0, 10).map((item) => ({ id: item.id, author: item.author, authorEmail: item.authorEmail, timestamp: item.timestamp, subject: item.subject, path: values.filePath ?? "", originalPath: null, deleted: false })) };
   if (command === "repository_file_blame") return { message: null, lines: Array.from({ length: 40 }, (_, index) => ({ commitId: commits[index % 3].id, author: commits[index % 3].author, timestamp: commits[index % 3].timestamp, subject: commits[index % 3].subject, line: index + 1, content: `riga ${index + 1} di ${values.filePath}` })) };
@@ -230,6 +230,14 @@ mockIPC(async (command, args) => {
     const renamed = values.filePath === "nuovo nome.txt", binary = values.filePath === "immagine.png";
     return { path: values.filePath, originalPath: renamed ? "vecchio nome.txt" : null, status: renamed ? "renamed" : "modified", group: "commit", conflict: false, binary, truncated: false, message: null, patch: renamed || binary ? "" : `@@ -1,2 +1,3 @@\n-versione del genitore\n+versione nel commit ${values.commitId.slice(-7)}\n+const storico = true;\n fine\n` };
   }
+  if (command === "repository_tag") return { name: values.name, target: sha(1), annotated: values.name === "v1.0", message: values.name === "v1.0" ? "Prima versione pubblica" : "", tagger: values.name === "v1.0" ? "Giulia Rossi <giulia@example.test>" : null, date: values.name === "v1.0" ? 1780000000 : null };
+  if (command === "repository_tag_remotes") return values.path === "/fixture/push-no-remote" ? { remotes: [], defaultRemote: null } : { remotes: ["origin", "backup"], defaultRemote: "origin" };
+  if (command === "repository_create_tag" || command === "repository_delete_tag") return { branch: branchNames.get(key) ?? "main", head: sha(4) };
+  if (command === "repository_push_tags") {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (!values.force && values.names?.includes("v1.0")) throw "Tag già presenti su origin con un contenuto diverso: v1.0";
+    return null;
+  }
   if (command === "repository_push_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del push: HEAD è separato.";
     if (values.path === "/fixture/empty") throw "Crea almeno un commit prima del push.";
@@ -320,7 +328,8 @@ mockIPC(async (command, args) => {
       refs: empty ? [] : [
         ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main") })),
         { name: "origin/main", kind: "remote", target: sha(4), current: false },
-        { name: "v1.0", kind: "tag", target: sha(1), current: false },
+        { name: "v1.0", kind: "tag", target: sha(1), current: false, annotated: true },
+        { name: "prova", kind: "tag", target: sha(3), current: false },
         { name: "HEAD", kind: "head", target: head, current: true },
         ...stashEntries.map((entry, index) => ({ name: `stash@{${index}}`, kind: "stash", target: entry.id, current: false })),
       ],

@@ -1336,3 +1336,36 @@ test('job logs render as escaped text with refresh, follow and truncation contro
   assert.match(html, /Segui output/);
   assert.match(html, /Aggiorna log/);
 });
+
+test('tag dialogs offer lightweight and annotated tags, tag pushes and scoped deletion in both languages', async () => {
+  const { TagDialog, PushTagsDialog, DeleteTagDialog } = await server.ssrLoadModule('/src/TagControls.tsx');
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const { I18nProvider, catalogs } = await server.ssrLoadModule('/src/i18n.tsx');
+  const props = { repositoryPath: '/example/project', busy: false, operation: { current: false }, onBusyChange() {}, onClose() {}, onRefresh() {} };
+  const commit = 'c'.repeat(40);
+  for (const language of ['it', 'en']) {
+    const render = (component, extra) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(component, { ...props, ...extra })));
+    const create = render(TagDialog, { request: { action: 'create', commit } });
+    assert.match(create, /<code>cccccccc<\/code>/);
+    assert.equal((create.match(/name="tag-kind"/g) ?? []).length, 2);
+    assert.match(create, language === 'it' ? /Semplice.*Annotato/ : /Lightweight.*Annotated/);
+    assert.doesNotMatch(create, /<textarea/);
+    assert.match(create, /class="primary" disabled/);
+    // Editing waits for the tag's current message before enabling the form.
+    assert.match(render(TagDialog, { request: { action: 'edit', name: 'v1.0.0' } }), /<fieldset disabled/);
+    const push = render(PushTagsDialog, { name: 'v1.0.0', count: 3 });
+    assert.match(push, language === 'it' ? /Solo v1\.0\.0.*Tutti i tag \(3\)/ : /Only v1\.0\.0.*All tags \(3\)/);
+    assert.match(push, /type="checkbox"/);
+    assert.doesNotMatch(render(PushTagsDialog, { name: null, count: 3 }), /aria-pressed/);
+    const deletion = render(DeleteTagDialog, { name: 'v1.0.0', target: commit });
+    assert.match(deletion, /name="tag-delete-scope"[^>]*checked/);
+    assert.match(deletion, /class="dialog-danger"/);
+    assert.match(deletion, language === 'it' ? /Elimina il tag v1\.0\.0/ : /Delete tag v1\.0\.0/);
+  }
+  const source = readFileSync(new URL('./TagControls.tsx', import.meta.url), 'utf8');
+  for (const [, key] of source.matchAll(/"((?:tag|common|push)\.[\w.]+)"/g)) for (const language of ['it', 'en']) assert.ok(catalogs[language][key], `${language}: ${key}`);
+  const id = 'd'.repeat(40);
+  const history = { commits: [{ id, parents: [], subject: 'Release', author: 'Test', timestamp: 1780000000 }], refs: [{ name: 'v1', kind: 'tag', target: id, current: false, annotated: true }], wip: null, hasMore: false };
+  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onTagMenu() {} }));
+  assert.match(html, /class="ref-badge ref-tag/);
+});
