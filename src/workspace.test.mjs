@@ -655,6 +655,12 @@ test('with nothing staged the commit button says it stages everything', async ()
   assert.doesNotMatch(ready, /staged file/);
 });
 
+test('the commit form offers skipping hooks for a single commit, off unless set by default', async () => {
+  const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const html = renderToStaticMarkup(createElement(CommitForm, { branch: 'main', staged: 1, conflicts: 0, pending: false, loading: false, onCommit: async () => {} }));
+  assert.match(html, /<label class="amend-checkbox" title="[^"]*--no-verify[^"]*"><input type="checkbox"\/>Salta hook<\/label>/);
+});
+
 test('commit guidance explains the next step in both languages without relying on hover', async () => {
   const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
   const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');

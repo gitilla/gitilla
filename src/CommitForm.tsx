@@ -5,9 +5,10 @@ import { Icon, WipButton } from "./WorkspaceControls";
 import { invoke } from "@tauri-apps/api/core";
 import type { CommitDetails } from "./CommitDetailsPanel";
 import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
+import { useGitPreferences } from "./gitPreferences";
 
 export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, branch, repositoryPath, head }: {
-  repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll?: boolean) => Promise<void>;
+  repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) => Promise<void>;
 }) {
   const { t, message } = useI18n();
   const [summary, setSummary] = useState("");
@@ -16,6 +17,10 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const [error, setError] = useState("");
   const [amendHead, setAmendHead] = useState<string | null>(null);
   const [loadingMessage, setLoadingMessage] = useState(false);
+  // Starts from the Settings default and can be changed for the next commit only.
+  const { skipHooks: skipHooksByDefault } = useGitPreferences();
+  const [skipHooks, setSkipHooks] = useState(skipHooksByDefault);
+  useEffect(() => setSkipHooks(skipHooksByDefault), [skipHooksByDefault]);
   const draft = useRef<{ summary: string; description: string; descriptionOpen: boolean } | null>(null);
   const request = useRef(0);
   const formId = useId();
@@ -31,7 +36,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   async function submit(stageAll: boolean) {
     if (reason || submitting.current) return;
     submitting.current = true; setError("");
-    try { await onCommit(summary, description, amendHead, stageAll); setSummary(""); setDescription(""); setAmendHead(null); draft.current = null; title.current?.focus({ preventScroll: true }); }
+    try { await onCommit(summary, description, amendHead, stageAll, skipHooks); setSummary(""); setDescription(""); setAmendHead(null); setSkipHooks(skipHooksByDefault); draft.current = null; title.current?.focus({ preventScroll: true }); }
     catch (cause) { setError(String(cause)); }
     finally { submitting.current = false; }
   }
@@ -75,7 +80,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
         <summary><Icon name="chevron-down" size={14} /><span>{t("commitForm.description")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
         <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("commitForm.description")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("commitForm.descriptionPlaceholder")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
       </LayoutDetails>
-      <div className="commit-options"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label><WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" /></div>
+      <div className="commit-options"><span className="commit-checks"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label><label className="amend-checkbox" title={t("commitForm.skipHooksHint")}><input type="checkbox" checked={skipHooks} onChange={(event) => setSkipHooks(event.target.checked)} />{t("commitForm.skipHooks")}</label></span><WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" /></div>
       {amendHead && <p className="amend-warning">{t("commitForm.amendDescription")}</p>}
       {error && <div className="commit-error" role="alert"><strong>{t("commitForm.error.notCreated")}</strong><p>{message(error)}</p></div>}
       <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("commitForm.ready")}</p>
