@@ -34,7 +34,7 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
     <summary><Icon name="chevron-down" size={12} />{t("sidebar.stashesHeading")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("sidebar.hideAllStashes") : t("graph.showAllStashes")} onToggle={onToggleStashes} />}</summary>
     {loading && <Skeleton rows={2} label={t("stash.loading")} />}
     {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("common.retry")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("stash.empty")}</p>}
-    {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className={`stash-entry${selected === stash.id ? " stash-selected" : ""}`} key={stash.id} onContextMenu={(event) => {
+    {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className={`stash-entry${selected === stash.id ? " stash-entry-selected" : ""}`} key={stash.id} onContextMenu={(event) => {
       event.preventDefault(); event.currentTarget.open = true;
       const entry = event.currentTarget;
       requestAnimationFrame(() => entry.querySelector<HTMLButtonElement>("button")?.focus());
