@@ -7,7 +7,9 @@ import { branchColorIndex, remoteBranchName } from "./graph";
 import { fuzzyMatch } from "./fuzzy";
 import "./RepositoryDialogs.css";
 
-export type BranchRequest = { action: "create" | "checkout" | "rename" | "tag" | "reset"; kind: string; name: string };
+export const resetModeNames = ["soft", "mixed", "hard"] as const;
+export type ResetMode = typeof resetModeNames[number];
+export type BranchRequest = { action: "create" | "checkout" | "rename" | "tag" | "reset"; kind: string; name: string; mode?: ResetMode };
 type Action = BranchRequest["action"];
 type Choice = { kind: string; name: string; current?: boolean };
 
@@ -17,8 +19,8 @@ const resetModes = { soft: ["Soft", "reset.softHint"], mixed: ["Mixed", "reset.m
 const keyOf = (choice: Choice) => `${choice.kind}:${choice.name}`;
 const laneOf = (choice: Choice) => choice.kind === "local" ? `var(--lane-${branchColorIndex(choice.name)})` : choice.kind === "remote" ? `var(--lane-${branchColorIndex(remoteBranchName(choice.name))})` : "var(--lane-muted)";
 
-export default function BranchDialog({ request, references, repositoryPath, busy, operation, onBusyChange, onClose, onRefresh, onCheckout }: {
-  request: BranchRequest; references: GitRef[]; repositoryPath: string; busy: boolean; operation: { current: boolean };
+export default function BranchDialog({ request, references, repositoryPath, busy, operation, localChanges = 0, onBusyChange, onClose, onRefresh, onCheckout }: {
+  request: BranchRequest; references: GitRef[]; repositoryPath: string; busy: boolean; operation: { current: boolean }; localChanges?: number;
   onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onCheckout: () => void;
 }) {
   const { t, message } = useI18n();
@@ -32,7 +34,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   const [action, setAction] = useState<Action>(request.action);
   // Opening checkout on the current branch preselects the next one, so Enter does something useful.
   const [source, setSource] = useState(() => request.action === "checkout" && request.kind === "local" && request.name === currentBranch?.name ? keyOf(choices.find((ref) => !(ref.kind === "local" && ref.current)) ?? request) : `${request.kind}:${request.name}`);
-  const [name, setName] = useState(request.action === "reset" ? "mixed" : "");
+  const [name, setName] = useState<string>(request.action === "reset" ? request.mode ?? "mixed" : "");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const commitOnly = action === "tag" || action === "reset";
@@ -64,7 +66,8 @@ export default function BranchDialog({ request, references, repositoryPath, busy
       event.preventDefault(); if (operation.current || busy) return;
       operation.current = true; onBusyChange(true); setError("");
       try {
-        await invoke("repository_branch", { path: repositoryPath, action, kind, name: reference, newName: name });
+        // Choosing Hard and pressing the danger button is the confirmation the backend asks for.
+        await invoke("repository_branch", { path: repositoryPath, action, kind, name: reference, newName: name, confirmed: danger });
         if (action !== "rename" && action !== "tag") onCheckout();
         onClose();
       } catch (cause) { setError(String(cause)); }
@@ -92,7 +95,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
           </div>
         </div>}
         {action === "reset" && <div className="reset-modes" role="radiogroup" aria-label={t("reset.mode")}>{Object.entries(resetModes).map(([value, [label, hint]]) => <label key={value} className={`reset-mode${value === "hard" ? " is-danger" : ""}`}><input type="radio" name="reset-mode" value={value} checked={name === value} onChange={() => setName(value)} /><span><strong>{label}</strong><small>{t(hint)}</small></span></label>)}</div>}
-        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} />{t("reset.hardWarning")}</p>}
+        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} /><span>{localChanges > 0 && <>{localChanges === 1 ? t("reset.hardChangesOne") : t("reset.hardChanges", { count: localChanges })} </>}{t("reset.hardWarning")}</span></p>}
         {action === "tag" && <label className="dialog-field">{t("tag.name")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="v1.0.0" /></label>}
         {action === "rename" && nameField}
         {action === "checkout" && (kind === "tag" || kind === "commit") && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("branch.detachedHeadWarning")}</p>}

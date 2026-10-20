@@ -282,10 +282,15 @@ async fn repository_branch(
     kind: String,
     name: String,
     new_name: String,
+    confirmed: Option<bool>,
 ) -> Result<Repository, String> {
     let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let path = std::path::Path::new(&path);
+        let hard = action == "reset" && new_name == "hard";
+        if hard && confirmed != Some(true) {
+            return Err("Conferma il reset hard: le modifiche locali verranno scartate.".into());
+        }
         let run = || branches::update_branch(path, &action, &kind, &name, &new_name);
         let entry = match action.as_str() {
             "create" => undo::Action::new("branch-create", new_name.as_str(), undo::Move::Checkout),
@@ -305,7 +310,12 @@ async fn repository_branch(
                     _ => undo::Move::Keep,
                 },
             )
-            .detail(new_name.as_str()),
+            .detail(new_name.as_str())
+            .saved(if hard {
+                undo::save_local_changes(path)?
+            } else {
+                None
+            }),
             _ => return run(),
         };
         journal.record(path, entry, run, |_| undo::Outcome::Done)

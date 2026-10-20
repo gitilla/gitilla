@@ -26,6 +26,7 @@ const changeTexts: Record<string, string> = {
   move: "undo.change.moveRef", checkout: "undo.action.checkout", create: "undo.change.createBranch", delete: "undo.change.deleteBranch",
   "create-tag": "undo.change.createTag", "delete-tag": "undo.change.deleteTag", "stash-apply": "undo.change.applyStash",
   "stash-save": "undo.change.saveStash", "stash-restore": "undo.change.restoreStash", "stash-drop": "undo.change.deleteStash",
+  "restore-changes": "undo.change.restoreChanges", "discard-changes": "undo.change.discardChanges",
 };
 
 export default function useUndo({ repositoryPath, refreshRevision, active, bare, operation, busy, onBusyChange, onRefresh }: {

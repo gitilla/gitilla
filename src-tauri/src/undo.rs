@@ -36,6 +36,8 @@ pub struct Action {
     mode: Move,
     /// Message and paths used to create the stash again on redo.
     stash: Option<(String, Option<Vec<String>>)>,
+    /// Commit made by `git stash create` with the tracked changes a hard reset discarded.
+    saved: Option<String>,
 }
 
 impl Action {
@@ -46,6 +48,7 @@ impl Action {
             detail: None,
             mode,
             stash: None,
+            saved: None,
         }
     }
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
@@ -56,6 +59,14 @@ impl Action {
         let mut action = Self::new("stash", message.trim(), Move::Soft);
         action.stash = Some((message.into(), paths));
         action
+    }
+    /// A hard reset keeps the local changes it discards, so undo can bring them back.
+    pub fn saved(mut self, saved: Option<String>) -> Self {
+        self.saved = saved;
+        self
+    }
+    fn hard_reset(&self) -> bool {
+        self.kind == "reset" && self.detail.as_deref() == Some("hard")
     }
     fn touches_stash(&self) -> bool {
         matches!(self.kind, "stash" | "stash-drop")
@@ -108,6 +119,12 @@ fn required(root: &Path, args: &[&str]) -> Result<String, String> {
 
 fn run(root: &Path, args: &[&str]) -> Result<(), String> {
     required(root, args).map(|_| ())
+}
+
+/// Records staged and unstaged changes to tracked files as a dangling stash commit, without
+/// touching the working directory or the stash list; `None` when there is nothing to keep.
+pub fn save_local_changes(path: &Path) -> Result<Option<String>, String> {
+    Ok(text(path, &["stash", "create", "gitilla: hard reset"])?.filter(|oid| !oid.is_empty()))
 }
 
 fn snapshot(root: &Path) -> Result<Snapshot, String> {
@@ -360,9 +377,14 @@ impl Journal {
                 }
                 transition(&root, from, to, &entry.action, undo)
             });
-            if let Err(error) = result {
-                stack.push(entry);
-                return Err(error);
+            match result {
+                Err(error) => {
+                    stack.push(entry);
+                    return Err(error);
+                }
+                // Redoing a hard reset discards what is local now: that is what undo brings back.
+                Ok(saved) if !undo && entry.action.hard_reset() => entry.action.saved = saved,
+                Ok(_) => {}
             }
             // The new state is what the opposite step must find (a stash created again has a new id).
             let now = snapshot(&root)?;
@@ -383,7 +405,8 @@ fn push(next: &mut u64, stacks: &mut Stacks, root: &Path, action: Action, before
         return;
     };
     stacks.pending = None;
-    if after.same_state(&before) {
+    // A hard reset to HEAD only discards local changes: it is recorded to bring them back.
+    if after.same_state(&before) && action.saved.is_none() {
         return;
     }
     *next += 1;
@@ -465,6 +488,25 @@ fn step(root: &Path, current: &Snapshot, entry: &Entry, undo: bool) -> Step {
             to: abbrev(to.refs.get(name)),
         });
     }
+    if action.saved.is_some() {
+        changes.push(Change {
+            kind: if undo {
+                "restore-changes"
+            } else {
+                "discard-changes"
+            },
+            name: String::new(),
+            from: None,
+            to: None,
+        });
+    } else if action.hard_reset() && !undo {
+        changes.push(Change {
+            kind: "discard-changes",
+            name: String::new(),
+            from: None,
+            to: None,
+        });
+    }
     if action.touches_stash() {
         let name = from
             .stashes
@@ -493,9 +535,6 @@ fn step(root: &Path, current: &Snapshot, entry: &Entry, undo: bool) -> Step {
         Vec::new()
     };
     let note = match (action.kind, action.detail.as_deref(), undo) {
-        ("reset", Some("hard"), true) => {
-            Some("Le modifiche locali scartate dal reset hard non tornano.".into())
-        }
         ("branch-delete", Some("remote"), true) => Some(
             "Tornano solo i branch locali: quelli eliminati sul remoto restano eliminati.".into(),
         ),
@@ -558,6 +597,16 @@ fn check(
     }
     if matches!(action.mode, Move::Mixed | Move::Keep) && from.oid != to.oid && to.oid.is_none() {
         return Err("Non si può tornare a prima del primo commit con questa operazione.".into());
+    }
+    if action.saved.is_some() && undo {
+        let changes = read_worktree_changes(root)?;
+        let tracked = |file: &crate::worktree::ChangedFile| file.status != "untracked";
+        if changes.staged.iter().chain(&changes.unstaged).any(tracked) {
+            return Err(
+                "Hai nuove modifiche locali: salvale o scartale prima di annullare il reset hard."
+                    .into(),
+            );
+        }
     }
     if action.kind == "stash" && undo {
         let (stash, _) = from.stashes.first().ok_or(changed)?;
@@ -661,7 +710,7 @@ fn transition(
     to: &Snapshot,
     action: &Action,
     undo: bool,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let message = format!(
         "gitilla: {} {}",
         if undo { "undo" } else { "redo" },
@@ -692,7 +741,12 @@ fn transition(
             run(root, &["config", &format!("branch.{branch}.merge"), merge])?;
         }
     }
-    if action.mode == Move::Checkout {
+    let mut saved = None;
+    if action.hard_reset() && !undo {
+        saved = save_local_changes(root)?;
+        let oid = to.oid.as_deref().ok_or("HEAD non valido.")?;
+        run(root, &["reset", "--hard", "-q", oid, "--"])?;
+    } else if action.mode == Move::Checkout {
         if from.head != to.head || from.oid != to.oid {
             match (&to.head, &to.oid) {
                 (Some(head), _) => run(
@@ -734,6 +788,9 @@ fn transition(
             _ => return Err("Questa operazione non si può annullare in sicurezza.".into()),
         }
     }
+    if undo && let Some(changes) = &action.saved {
+        run(root, &["stash", "apply", "--index", "-q", changes])?;
+    }
     for name in affected.iter().filter(|name| !to.refs.contains_key(**name)) {
         match name.strip_prefix("refs/heads/") {
             Some(branch) => run(root, &["branch", "-D", "--", branch])?,
@@ -770,7 +827,7 @@ fn transition(
         }
         _ => {}
     }
-    Ok(())
+    Ok(saved)
 }
 
 #[cfg(test)]
@@ -927,7 +984,7 @@ mod tests {
     }
 
     #[test]
-    fn asks_before_undoing_pushed_commits_and_notes_hard_resets() {
+    fn asks_before_undoing_pushed_commits_and_hard_resets() {
         let f = Fixture::new("undo-pushed");
         let remote = Fixture::new("undo-pushed-remote");
         remote.run(&["init", "-q", "--bare", "origin.git"]);
@@ -970,9 +1027,73 @@ mod tests {
             &["reset", "-q", "--hard", "origin/main"],
         );
         let step = journal.state(&f.0).unwrap().undo.unwrap();
-        assert!(step.note.is_some());
+        // Untracked files survive a hard reset: there is nothing to bring back.
+        assert!(
+            step.changes
+                .iter()
+                .all(|change| change.kind != "restore-changes")
+        );
         // Going back from origin/main to the older local commit drops a pushed commit locally.
         assert_eq!(step.pushed, ["origin/main"]);
+    }
+
+    #[test]
+    fn undoing_a_hard_reset_brings_back_the_discarded_changes() {
+        let f = Fixture::new("undo-hard-reset");
+        let journal = Journal::default();
+        f.write("a", "one");
+        let base = f.commit("base");
+        f.write("a", "two");
+        let tip = f.commit("tip");
+        f.write("a", "staged");
+        f.run(&["add", "a"]);
+        f.write("a", "unstaged");
+        f.write("b", "untracked");
+        let hard = |target: &str| {
+            let saved = save_local_changes(&f.0).unwrap();
+            let action = Action::new("reset", "base", Move::Keep)
+                .detail("hard")
+                .saved(saved);
+            act(&journal, &f, action, &["reset", "-q", "--hard", target]);
+        };
+        hard(&base);
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "one");
+        let step = journal.state(&f.0).unwrap().undo.unwrap();
+        assert!(step.note.is_none());
+        assert!(
+            step.changes
+                .iter()
+                .any(|change| change.kind == "restore-changes")
+        );
+        f.write("a", "new work");
+        assert!(journal.state(&f.0).unwrap().undo.unwrap().blocked.is_some());
+        f.run(&["checkout", "--", "a"]);
+
+        undo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), tip);
+        assert_eq!(f.run(&["show", ":a"]), "staged");
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "unstaged");
+        assert_eq!(std::fs::read_to_string(f.0.join("b")).unwrap(), "untracked");
+
+        let step = journal.state(&f.0).unwrap().redo.unwrap();
+        assert!(
+            step.changes
+                .iter()
+                .any(|change| change.kind == "discard-changes")
+        );
+        redo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), base);
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "one");
+        undo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), tip);
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "unstaged");
+
+        // A hard reset to HEAD only discards changes, and is recorded so they can come back.
+        hard("HEAD");
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "two");
+        undo(&journal, &f);
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "unstaged");
+        assert_eq!(f.run(&["show", ":a"]), "staged");
     }
 
     #[test]
