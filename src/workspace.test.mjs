@@ -321,7 +321,7 @@ test('graph visibility controls hide badges without altering branch merge links'
   assert.doesNotMatch(toggle, /disabled|wip-control/);
 });
 
-test('stash graph labels show saved messages while preserving selectors and escaping markup', async () => {
+test('stash graph labels show names without selectors or branch prefixes and escape markup', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const base = 'a'.repeat(40), stash = 'b'.repeat(40);
   const history = {
@@ -329,13 +329,21 @@ test('stash graph labels show saved messages while preserving selectors and esca
     refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }, { kind: 'stash', name: 'stash@{1}', target: base, current: false }],
     wip: null, hasMore: false,
   };
-  const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {} }));
-  const badge = html.match(/<span[^>]*class="ref-badge ref-stash [^]*?<\/td>/)[0];
-  assert.match(badge, /title="Stash: stash@\{0\}: On main: lavoro &lt;salvato&gt;"/);
-  assert.match(badge.replace(/<[^>]*>/g, ''), /stash@\{0\}: On main: lavoro &lt;salvato&gt;/);
-  assert.match(html, /title="Stash: stash@\{1\}"/);
-  assert.equal(history.refs[0].name, 'stash@{0}');
-  assert.doesNotMatch(html, /undefined|<salvato>/);
+  for (const [subject, label] of [
+    ['On main: lavoro <salvato>', 'lavoro &lt;salvato&gt;'],
+    ['On (no branch): Feedback: da valutare', 'Feedback: da valutare'],
+    ['Security Plan', 'Security Plan'],
+    ['WIP on main: abc123 commit', 'WIP on main: abc123 commit'],
+  ]) {
+    history.commits[0].subject = subject;
+    const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {} }));
+    const badge = html.match(/<span[^>]*class="ref-badge ref-stash [^]*?<\/td>/)[0];
+    assert.ok(badge.includes(`title="Stash: ${label}"`));
+    assert.equal(badge.replace(/<[^>]*>/g, ''), `Stash: ${label}`);
+    assert.doesNotMatch(badge, /stash@|<salvato>/);
+    assert.match(html, /title="Stash: stash@\{1\}"/);
+    assert.equal(history.refs[0].name, 'stash@{0}');
+  }
 });
 
 test('stash graph nodes use a dotted square and tray with a dotted parent link', async () => {

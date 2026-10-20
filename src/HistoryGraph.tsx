@@ -261,7 +261,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     if (reference.kind === "head" && reference.target === currentBranchTarget) continue;
     const refs = refsByTarget.get(reference.target) ?? [];
     const subject = reference.kind === "stash" ? subjects.get(reference.target) : undefined;
-    const displayReference = subject ? { ...reference, name: `${reference.name}: ${subject}` } : reference;
+    const displayReference = subject ? { ...reference, name: subject.replace(/^On [^:]+: /, "") || subject } : reference;
     if (reference.current) refs.unshift(displayReference); else refs.push(displayReference);
     refsByTarget.set(reference.target, refs);
   }
