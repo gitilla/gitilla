@@ -78,8 +78,8 @@ test('off-page common ancestors keep separate branch continuations until loaded'
 });
 
 test('SVG joins bend at the parent and terminate at its actual node coordinates', () => {
-  assert.equal(graphEdgePath({ x: 52, y: 51 }, 52, { x: 24, y: 153 }, 17), 'M 52 51 V 136 C 52 144.5, 24 144.5, 24 153');
-  assert.equal(graphEdgePath({ x: 24, y: 17 }, 52, { x: 52, y: 51 }, 17), 'M 24 17 C 24 25.5, 52 25.5, 52 34 V 51');
+  assert.equal(graphEdgePath({ x: 52, y: 51 }, 52, { x: 24, y: 153 }, 17), 'M 52 51 V 136 Q 52 153, 35 153 H 24');
+  assert.equal(graphEdgePath({ x: 24, y: 17 }, 52, { x: 52, y: 51 }, 17), 'M 24 17 H 35 Q 52 17, 52 34 V 51');
   assert.equal(graphEdgePath({ x: 24, y: 17 }, 24, { x: 24, y: 153 }, 17), 'M 24 17 V 153');
 });
 

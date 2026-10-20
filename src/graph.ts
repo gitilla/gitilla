@@ -82,10 +82,12 @@ export function remoteBranchName(name: string, remotes: readonly string[] = ["or
   return remote ? name.slice(remote.length + 1) : name.slice(name.indexOf("/") + 1);
 }
 
+// Edges leave and enter a commit horizontally and turn on a quarter circle, so forks and merges read like rails.
 export function graphEdgePath(start: { x: number; y: number }, viaX: number, end: { x: number; y: number }, bend: number): string {
+  const radius = Math.min(bend, ...[start.x, end.x].filter((value) => value !== viaX).map((value) => Math.abs(viaX - value)));
   let path = `M ${start.x} ${start.y}`;
-  if (start.x !== viaX) path += ` C ${start.x} ${start.y + bend / 2}, ${viaX} ${start.y + bend / 2}, ${viaX} ${start.y + bend}`;
-  if (viaX !== end.x) return `${path} V ${end.y - bend} C ${viaX} ${end.y - bend / 2}, ${end.x} ${end.y - bend / 2}, ${end.x} ${end.y}`;
+  if (start.x !== viaX) path += ` H ${viaX - Math.sign(viaX - start.x) * radius} Q ${viaX} ${start.y}, ${viaX} ${start.y + radius}`;
+  if (viaX !== end.x) return `${path} V ${end.y - radius} Q ${viaX} ${end.y}, ${viaX + Math.sign(end.x - viaX) * radius} ${end.y} H ${end.x}`;
   return `${path} V ${end.y}`;
 }
 
