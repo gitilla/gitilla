@@ -66,7 +66,27 @@
 .gitlab-job-log > header label { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .gitlab-job-log > header button { padding: 4px 8px; font-size: 11px; }
 .gitlab-job-log > .gitlab-error, .gitlab-job-log > .pipeline-job-hint { margin: 8px 12px 0; border: 0; padding: 0; }
-.gitlab-job-log pre { flex: 1; min-height: 160px; overflow: auto; padding: 12px 16px; margin: 0; background: var(--bg); color: var(--text); font: 11px/1.6 var(--mono); tab-size: 4; white-space: pre; }
+.gitlab-job-log pre { flex: 1; min-height: 160px; overflow: auto; padding: 12px 16px 12px 0; margin: 0; background: var(--bg); color: var(--text); font: 11px/1.6 var(--mono); tab-size: 4; white-space: pre; cursor: text; user-select: text; -webkit-user-select: text; }
+.gitlab-job-log pre:focus-visible { outline: none; }
+.log-line { --log-gutter: 56px; }
+.log-line::before { content: attr(data-line); display: inline-block; width: var(--log-gutter); padding-right: 12px; box-sizing: border-box; color: var(--muted); opacity: .6; text-align: right; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.log-section-header { font-weight: 600; }
+.log-section-header::before { width: calc(var(--log-gutter) - 16px); padding-right: 0; }
+.log-section-toggle { display: inline-flex; vertical-align: -2px; width: 16px; height: 14px; padding: 0 !important; border: 0; background: none; color: var(--muted); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.log-section-toggle:hover { color: var(--text); }
+.log-section-toggle .icon { transition: transform var(--motion-fast) var(--motion-ease); }
+.log-section-toggle[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+.log-section-duration::after { content: attr(data-duration); margin-left: 12px; padding: 0 6px; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font-weight: 400; user-select: none; -webkit-user-select: none; }
+.log-bold { font-weight: 700; }
+.log-dim { opacity: .7; }
+.log-italic { font-style: italic; }
+.log-underline { text-decoration: underline; }
+.log-fg-0 { color: color-mix(in srgb, var(--muted) 70%, var(--bg)); } .log-fg-1 { color: var(--red); } .log-fg-2 { color: var(--green); } .log-fg-3 { color: var(--yellow); }
+.log-fg-4 { color: var(--blue); } .log-fg-5 { color: var(--purple); } .log-fg-6 { color: var(--cyan); } .log-fg-7 { color: var(--text); }
+.log-fg-8 { color: var(--muted); } .log-fg-9 { color: color-mix(in srgb, var(--red) 80%, var(--text)); } .log-fg-10 { color: color-mix(in srgb, var(--green) 80%, var(--text)); } .log-fg-11 { color: color-mix(in srgb, var(--yellow) 80%, var(--text)); }
+.log-fg-12 { color: color-mix(in srgb, var(--blue) 80%, var(--text)); } .log-fg-13 { color: color-mix(in srgb, var(--purple) 80%, var(--text)); } .log-fg-14 { color: color-mix(in srgb, var(--cyan) 80%, var(--text)); } .log-fg-15 { color: var(--text); }
+.log-bg-0, .log-bg-8 { background: color-mix(in srgb, var(--muted) 25%, transparent); } .log-bg-1, .log-bg-9 { background: var(--red-bg); } .log-bg-2, .log-bg-10 { background: var(--green-bg); } .log-bg-3, .log-bg-11 { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
+.log-bg-4, .log-bg-12 { background: var(--blue-bg); } .log-bg-5, .log-bg-13 { background: var(--purple-bg); } .log-bg-6, .log-bg-14 { background: color-mix(in srgb, var(--cyan) 18%, transparent); } .log-bg-7, .log-bg-15 { background: color-mix(in srgb, var(--text) 18%, transparent); }
 @media (max-width: 900px) { .pipelines-body { grid-template-columns: minmax(200px, 40%) minmax(0, 1fr); } .pipelines-filter { margin-left: 0; } }
 @media (max-width: 760px) { .workspace-root .repository-content.pipelines-open.pipelines-open { --rail-width: 44px; } .pipelines-body { display: block; overflow: auto; } .pipelines-list { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--divider); } .pipeline-detail { overflow: visible; } }
 .gitlab-pipelines[hidden] { display: none; }

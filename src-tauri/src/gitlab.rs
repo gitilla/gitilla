@@ -121,6 +121,7 @@ pub struct Detail {
     pipeline: Pipeline,
     jobs: Vec<Job>,
     triggers: Vec<Job>,
+    stages: Vec<String>,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Variable {
@@ -818,16 +819,15 @@ fn page<T: DeserializeOwned>(response: Response) -> Result<Page<T>> {
         next_page,
     })
 }
-fn all_jobs(api: &ProjectApi, pipeline: &str, kind: &str) -> Result<Vec<Job>> {
+fn all_jobs(api: &ProjectApi, pipeline: &str, kind: &str, include_retried: bool) -> Result<Vec<Job>> {
     let mut jobs = Vec::new();
     let mut current = 1;
     loop {
-        let result: Page<Job> = page(api.request(
-            "GET",
-            &["pipelines", pipeline, kind],
-            &[("per_page", "100".into()), ("page", current.to_string())],
-            None,
-        )?)?;
+        let mut query = vec![("per_page", "100".into()), ("page", current.to_string())];
+        if include_retried {
+            query.push(("include_retried", "true".into()));
+        }
+        let result: Page<Job> = page(api.request("GET", &["pipelines", pipeline, kind], &query, None)?)?;
         jobs.extend(result.items);
         match result.next_page {
             Some(next) if next > current => current = next,
@@ -929,9 +929,9 @@ fn pipeline_detail(api: &ProjectApi, pipeline_id: u64) -> Result<Detail> {
     // Each request starts a glab process; running the three together costs one round trip, not three.
     let (pipeline, jobs, triggers) = thread::scope(|scope| {
         let pipeline = scope.spawn(|| decode(api.request("GET", &["pipelines", &id], &[], None)?));
-        let jobs = scope.spawn(|| all_jobs(api, &id, "jobs"));
-        let triggers = match all_jobs(api, &id, "trigger_jobs") {
-            Err(e) if e.code == "not_found" => all_jobs(api, &id, "bridges"),
+        let jobs = scope.spawn(|| all_jobs(api, &id, "jobs", true));
+        let triggers = match all_jobs(api, &id, "trigger_jobs", false) {
+            Err(e) if e.code == "not_found" => all_jobs(api, &id, "bridges", false),
             result => result,
         };
         let join = |_: Box<dyn std::any::Any + Send>| ApiError::new("internal");
@@ -942,11 +942,33 @@ fn pipeline_detail(api: &ProjectApi, pipeline_id: u64) -> Result<Detail> {
         )
     });
     let (pipeline, jobs, triggers) = (pipeline?, jobs?, triggers?);
+    let stages = stage_order(jobs.iter().chain(&triggers));
     Ok(Detail {
         pipeline,
-        jobs,
+        jobs: latest_attempts(jobs),
         triggers,
+        stages,
     })
+}
+// The REST API has no stage index, but GitLab creates a pipeline's jobs stage by stage, so the
+// lowest job id of each stage (retried attempts included) follows the .gitlab-ci.yml order.
+fn stage_order<'a>(jobs: impl Iterator<Item = &'a Job>) -> Vec<String> {
+    let mut first: Vec<(u64, &str)> = Vec::new();
+    for job in jobs {
+        match first.iter_mut().find(|(_, stage)| *stage == job.stage) {
+            Some(entry) => entry.0 = entry.0.min(job.id),
+            None => first.push((job.id, &job.stage)),
+        }
+    }
+    first.sort_by_key(|(id, _)| *id);
+    first.into_iter().map(|(_, stage)| stage.to_owned()).collect()
+}
+// include_retried also returns superseded attempts; keep only the newest attempt of each job.
+fn latest_attempts(mut jobs: Vec<Job>) -> Vec<Job> {
+    jobs.sort_by(|a, b| b.id.cmp(&a.id));
+    let mut seen = std::collections::HashSet::new();
+    jobs.retain(|job| seen.insert((job.stage.clone(), job.name.clone())));
+    jobs
 }
 fn pipeline_action(
     api: &ProjectApi,
@@ -1548,13 +1570,13 @@ exit 2
         let (_fixture, state) = mock_routes(vec![
             ("/pipelines/42 ", 200, "", pipeline().to_string()),
             (
-                "/jobs?per_page=100&page=1 ",
+                "/jobs?per_page=100&page=1&include_retried=true ",
                 200,
                 "X-Next-Page: 2\r\n",
                 serde_json::json!([job(1, "build")]).to_string(),
             ),
             (
-                "/jobs?per_page=100&page=2 ",
+                "/jobs?per_page=100&page=2&include_retried=true ",
                 200,
                 "",
                 serde_json::json!([job(2, "test")]).to_string(),
@@ -1565,10 +1587,21 @@ exit 2
         // Keep the fixture alive until the subprocesses finish.
         let detail = pipeline_detail(&api(&state), 42).unwrap();
         assert_eq!(detail.jobs.len(), 2);
+        assert_eq!(detail.stages, ["build", "test", "deploy"]);
         assert_eq!(
             detail.triggers[0].downstream_pipeline.as_ref().unwrap().id,
             99
         );
+    }
+    #[test]
+    fn stages_follow_creation_order_even_when_early_jobs_are_retried() {
+        let mut retried = job(9, "build");
+        retried["name"] = "job-1".into();
+        // GitLab lists the newest jobs first.
+        let jobs: Vec<Job> = serde_json::from_value(serde_json::json!([job(3, "deploy_int"), retried, job(2, "build"), job(1, "build")])).unwrap();
+        assert_eq!(stage_order(jobs.iter()), ["build", "deploy_int"]);
+        let latest: Vec<u64> = latest_attempts(jobs).iter().map(|job| job.id).collect();
+        assert_eq!(latest, [9, 3, 2]);
     }
     #[cfg(unix)]
     #[test]

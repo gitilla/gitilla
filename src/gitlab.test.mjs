@@ -95,7 +95,30 @@ test('hiding a view invalidates queued polling and suppresses late failures', as
 });
 
 test('job logs remove terminal control sequences and section metadata without interpreting content', async () => {
-  const { cleanJobLog } = await import('./gitlab.ts');
+  const { parseJobLog, jobLogText } = await import('./gitlab.ts');
   const text = '\x1b[32mBuild OK\x1b[0m\r\n\x1b[0Ksection_start:123:build\r\x1b[0KCompile\n\x1b]8;;https://evil.test\x07link\x1b]8;;\x07\n<script>alert(1)</script>\x00';
-  assert.equal(cleanJobLog(text), 'Build OK\nCompile\nlink\n<script>alert(1)</script>');
+  assert.equal(jobLogText(parseJobLog(text)), 'Build OK\nCompile\nlink\n<script>alert(1)</script>');
+});
+
+test('job logs keep ANSI styles as spans across lines', async () => {
+  const { parseJobLog } = await import('./gitlab.ts');
+  const lines = parseJobLog('\x1b[1;32mok\nstill\x1b[0m plain\n\x1b[38;5;196mred\x1b[38;2;1;2;3m rgb\x1b[39;44m bg');
+  assert.deepEqual(lines.map((line) => line.spans), [
+    [{ text: 'ok', style: { bold: true, fg: 2 } }],
+    [{ text: 'still', style: { bold: true, fg: 2 } }, { text: ' plain', style: null }],
+    [{ text: 'red', style: { fg: 'rgb(255,0,0)' } }, { text: ' rgb', style: { fg: 'rgb(1,2,3)' } }, { text: ' bg', style: { bg: 4 } }],
+  ]);
+});
+
+test('job log sections become nested collapsible headers with durations', async () => {
+  const { parseJobLog } = await import('./gitlab.ts');
+  const text = 'start\nsection_start:100:outer[collapsed=true]\r\x1b[0K\x1b[36mOuter\x1b[0m\nsection_start:101:inner\r\x1b[0K\nline\nsection_end:104:inner\r\x1b[0Ksection_end:160:outer\r\x1b[0K\nend\n';
+  const lines = parseJobLog(text);
+  assert.deepEqual(lines.map((line) => [line.spans.map((span) => span.text).join(''), line.sections, line.header && [line.header.name, line.header.end - line.header.start, line.header.collapsed]]), [
+    ['start', [], undefined],
+    ['Outer', [], ['outer', 60, true]],
+    ['inner', [0], ['inner', 3, false]],
+    ['line', [0, 1], undefined],
+    ['end', [], undefined],
+  ]);
 });

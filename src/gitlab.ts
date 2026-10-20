@@ -11,7 +11,7 @@ export type PipelineJob = {
   id: number; name: string; stage: string; status: string; web_url: string | null; duration: number | null; allow_failure: boolean;
   downstream_pipeline: { id: number; status: string; web_url: string } | null;
 };
-export type PipelineDetail = { pipeline: Pipeline; jobs: PipelineJob[]; triggers: PipelineJob[] };
+export type PipelineDetail = { pipeline: Pipeline; jobs: PipelineJob[]; triggers: PipelineJob[]; stages: string[] };
 export type PipelinePage = { items: Pipeline[]; nextPage: number | null };
 export type PipelineVariable = { key: string; value: string };
 export type GitLabPreferences = {
@@ -102,11 +102,104 @@ export function createGitLabQueue() {
 }
 
 export type JobLog = { text: string; truncated: boolean };
-export function cleanJobLog(text: string): string {
-  return text
-    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
-    .replace(/section_(?:start|end):\d+:[^\r\n]*(?:\r|\n|$)/g, "")
-    .replace(/\r\n?/g, "\n")
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+export type LogColor = number | string;
+export type LogStyle = { fg?: LogColor; bg?: LogColor; bold?: boolean; dim?: boolean; italic?: boolean; underline?: boolean };
+export type LogSpan = { text: string; style: LogStyle | null };
+export type LogSection = { id: number; name: string; start: number; end: number | null; collapsed: boolean };
+// sections: enclosing section ids, outermost first. header: the section this line opens.
+export type LogLine = { spans: LogSpan[]; sections: number[]; header?: LogSection };
+
+const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const CSI = /\x1b\[([0-?]*)([ -/]*)([@-~])/g;
+const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+const SECTION = /section_(start|end):(\d+):([^\r\n[]+?)(?:\[([^\]\r\n]*)\])?\r(?:\x1b\[0K)?/g;
+
+function colorFrom256(index: number): LogColor {
+  if (index < 16) return index;
+  if (index >= 232) { const level = 8 + (index - 232) * 10; return `rgb(${level},${level},${level})`; }
+  const cube = index - 16, steps = [0, 95, 135, 175, 215, 255];
+  return `rgb(${steps[Math.floor(cube / 36)]},${steps[Math.floor(cube / 6) % 6]},${steps[cube % 6]})`;
 }
+
+function applySgr(style: LogStyle, params: string): LogStyle {
+  const codes = params === "" ? [0] : params.split(/[;:]/).map((value) => Number(value) || 0);
+  let next = { ...style };
+  for (let i = 0; i < codes.length; i++) {
+    const code = codes[i];
+    if (code === 0) next = {};
+    else if (code === 1) next.bold = true;
+    else if (code === 2) next.dim = true;
+    else if (code === 3) next.italic = true;
+    else if (code === 4) next.underline = true;
+    else if (code === 22) { delete next.bold; delete next.dim; }
+    else if (code === 23) delete next.italic;
+    else if (code === 24) delete next.underline;
+    else if (code >= 30 && code <= 37) next.fg = code - 30;
+    else if (code >= 90 && code <= 97) next.fg = code - 82;
+    else if (code === 39) delete next.fg;
+    else if (code >= 40 && code <= 47) next.bg = code - 40;
+    else if (code >= 100 && code <= 107) next.bg = code - 92;
+    else if (code === 49) delete next.bg;
+    else if (code === 38 || code === 48) {
+      const key = code === 38 ? "fg" : "bg";
+      if (codes[i + 1] === 5) { next[key] = colorFrom256(Math.min(255, codes[i + 2] ?? 0)); i += 2; }
+      else if (codes[i + 1] === 2) { next[key] = `rgb(${codes.slice(i + 2, i + 5).map((v) => Math.min(255, v ?? 0)).join(",")})`; i += 4; }
+    }
+  }
+  return next;
+}
+
+const hasStyle = (style: LogStyle) => Object.keys(style).length > 0;
+
+// Turns a raw GitLab trace into styled lines: ANSI colors become spans, collapsible
+// section markers become headers. Text is never interpreted as markup.
+export function parseJobLog(raw: string): LogLine[] {
+  const lines: LogLine[] = [];
+  const sections: LogSection[] = [];
+  const open: LogSection[] = [];
+  let style: LogStyle = {};
+  let header: LogSection | undefined;
+  const emit = (text: string) => {
+    for (const piece of text.split("\r")) {
+      const spans: LogSpan[] = [];
+      let last = 0;
+      const push = (value: string) => { const clean = value.replace(CONTROL, ""); if (clean) spans.push({ text: clean, style: hasStyle(style) ? style : null }); };
+      for (const match of piece.matchAll(CSI)) {
+        push(piece.slice(last, match.index));
+        if (match[3] === "m" && !match[2]) style = applySgr(style, match[1]);
+        last = match.index! + match[0].length;
+      }
+      push(piece.slice(last));
+      if (header && !spans.length) spans.push({ text: header.name, style: null });
+      lines.push({ spans, sections: open.filter((section) => section !== header).map((section) => section.id), header });
+      header = undefined;
+    }
+  };
+  for (const line of raw.replace(OSC, "").split(/\r?\n/)) {
+    let last = 0, pending = "", markers = false;
+    for (const match of line.matchAll(SECTION)) {
+      pending += line.slice(last, match.index);
+      last = match.index! + match[0].length;
+      markers = true;
+      if (pending.replace(CSI, "").replace(CONTROL, "")) emit(pending);
+      pending = "";
+      if (header) emit("");
+      const [, kind, time, name, options] = match;
+      if (kind === "start") {
+        const section = { id: sections.length, name, start: Number(time), end: null, collapsed: /(?:^|,)collapsed=true(?:,|$)/.test(options ?? "") };
+        sections.push(section); open.push(section); header = section;
+      } else {
+        let index = open.length - 1;
+        while (index >= 0 && open[index].name !== name) index--;
+        if (index >= 0) { open[index].end = Number(time); open.splice(index); }
+      }
+    }
+    pending += line.slice(last);
+    if (!markers || header || pending.replace(CSI, "").replace(CONTROL, "")) emit(pending);
+  }
+  if (header) emit("");
+  while (lines.length && !lines[lines.length - 1].spans.length && !lines[lines.length - 1].header) lines.pop();
+  return lines;
+}
+
+export const jobLogText = (lines: LogLine[]) => lines.map((line) => line.spans.map((span) => span.text).join("")).join("\n");

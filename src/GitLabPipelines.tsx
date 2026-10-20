@@ -261,9 +261,9 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   const displayedError = actionError ?? error;
   const supported = (remotes ?? []).filter((r) => r.instance || saved?.bindings[r.name]);
   const stages = new Map<string, { job: PipelineJob; trigger: boolean }[]>();
-  for (const [jobs, trigger] of [[detail?.jobs ?? [], false], [detail?.triggers ?? [], true]] as const) {
-    for (const job of jobs) { const stage = stages.get(job.stage) ?? []; stage.push({ job, trigger }); stages.set(job.stage, stage); }
-  }
+  for (const stage of detail?.stages ?? []) stages.set(stage, []);
+  const pipelineJobs = [...(detail?.jobs ?? []).map((job) => ({ job, trigger: false })), ...(detail?.triggers ?? []).map((job) => ({ job, trigger: true }))].sort((a, b) => a.job.id - b.job.id);
+  for (const entry of pipelineJobs) { const stage = stages.get(entry.job.stage) ?? []; stage.push(entry); stages.set(entry.job.stage, stage); }
   const mapping = remotes && remotes.length > 0 && <details className="pipeline-mapping"><summary>{t("pipelines.mapRemoteTitle")}</summary><form onSubmit={(event) => {
     event.preventDefault(); if (!mappingRemote || !mappingInstance) return;
     try {
@@ -330,7 +330,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
             {[...stages].map(([stage, jobs], index) => <section className="pipeline-stage" key={stage} aria-label={stage}>
               {index > 0 && <span className="pipeline-stage-link" aria-hidden="true" />}
               <h4>{stage}</h4>
-              {jobs.sort((a, b) => a.job.id - b.job.id).map(({ job, trigger }) => trigger
+              {jobs.map(({ job, trigger }) => trigger
                 ? <GitLabLink key={`trigger:${job.id}`} instance={instance!} url={job.downstream_pipeline?.web_url ?? job.web_url}><span className="pipeline-job" data-status={job.status}><Status status={job.downstream_pipeline?.status ?? job.status} compact /><span className="pipeline-job-name">{job.name}</span><small>{t("pipelines.downstream")}</small></span></GitLabLink>
                 : <button type="button" key={`job:${job.id}`} className="pipeline-job" aria-pressed={logJob?.id === job.id} title={t("pipelines.showJobLogs", { name: job.name })} onClick={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })}>
                     <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("pipelines.job.allowedToFail")}</small> : null}
