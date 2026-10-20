@@ -2,7 +2,7 @@ use crate::repository::git;
 use serde::Serialize;
 use std::path::Path;
 
-/// Stato riassuntivo di un repository nella vista Gruppo: una sola chiamata `git status`.
+/// Summary status of a repository in the group view: a single `git status` call.
 #[derive(Debug, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupRepositoryStatus {
@@ -79,8 +79,8 @@ pub fn read_group_status(path: &str) -> GroupRepositoryStatus {
     }
 }
 
-/// Repository diretti in una cartella (anche la cartella stessa), ordinati per nome.
-/// Non scende oltre il primo livello, così una cartella di microservizi si legge in un attimo.
+/// Repositories directly inside a folder (the folder itself included), sorted by name.
+/// Does not descend past the first level, so a folder of microservices is read in no time.
 pub fn find_repositories(folder: &Path) -> Result<Vec<FoundRepository>, String> {
     let folder = folder
         .canonicalize()

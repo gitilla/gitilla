@@ -40,12 +40,12 @@ const autoMerge = /^Merge (branch|branches|remote-tracking branch|pull request|t
 
 function RefBadge({ reference, lane, synced, drag, onCheckout, disabled = false }: { reference: GitRef; lane?: string; synced?: string; drag?: HTMLAttributes<HTMLSpanElement>; onCheckout?: () => void; disabled?: boolean }) {
   const { t } = useI18n();
-  const label = reference.kind === "tag" ? "Tag" : reference.kind === "stash" ? "Stash" : reference.kind === "remote" ? t("Remoto") : reference.kind === "head" ? "HEAD" : "Branch";
+  const label = reference.kind === "tag" ? "Tag" : reference.kind === "stash" ? "Stash" : reference.kind === "remote" ? t("graph.ref.remote") : reference.kind === "head" ? "HEAD" : "Branch";
   const unavailable = disabled || reference.current;
   const checkout = () => { if (!unavailable) onCheckout?.(); };
-  return <span {...drag} role={onCheckout ? "button" : undefined} tabIndex={onCheckout && !unavailable ? 0 : undefined} aria-disabled={onCheckout ? unavailable : undefined} onClick={onCheckout ? (event) => { if (event.detail !== 2) return; event.preventDefault(); event.stopPropagation(); checkout(); } : undefined} onKeyDown={onCheckout ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); checkout(); } } : undefined} className={`ref-badge${onCheckout ? " ref-checkout" : ""} ref-${reference.kind} ${reference.current ? "ref-current" : ""}${drag ? " ref-draggable" : ""}`} style={lane ? { "--lane": lane } as CSSProperties : undefined} title={`${label}: ${reference.name}${reference.current ? t(" · corrente") : ""}${drag ? t(" · Trascina sul branch corrente per il merge") : ""}${onCheckout && !reference.current ? t(disabled ? " · Checkout non disponibile" : " · Doppio clic per passare al branch") : ""}`}>
+  return <span {...drag} role={onCheckout ? "button" : undefined} tabIndex={onCheckout && !unavailable ? 0 : undefined} aria-disabled={onCheckout ? unavailable : undefined} onClick={onCheckout ? (event) => { if (event.detail !== 2) return; event.preventDefault(); event.stopPropagation(); checkout(); } : undefined} onKeyDown={onCheckout ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); checkout(); } } : undefined} className={`ref-badge${onCheckout ? " ref-checkout" : ""} ref-${reference.kind} ${reference.current ? "ref-current" : ""}${drag ? " ref-draggable" : ""}`} style={lane ? { "--lane": lane } as CSSProperties : undefined} title={`${label}: ${reference.name}${reference.current ? t("graph.ref.currentSuffix") : ""}${drag ? t("graph.ref.dragToMergeSuffix") : ""}${onCheckout && !reference.current ? t(disabled ? "graph.ref.checkoutUnavailableSuffix" : "graph.ref.doubleClickSuffix") : ""}`}>
     <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "stash" ? "archive" : reference.kind === "remote" ? "cloud" : "git-branch"} size={11} />
-    <span className="sr-only">{label}: </span><RefName name={reference.name} />{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("corrente")}</span>}{synced && <span className="ref-synced" title={t("Allineato con {remote}", { remote: `${synced}/${reference.name}` })}>= {synced}</span>}
+    <span className="sr-only">{label}: </span><RefName name={reference.name} />{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("branch.currentLower")}</span>}{synced && <span className="ref-synced" title={t("graph.ref.inSyncWith", { remote: `${synced}/${reference.name}` })}>= {synced}</span>}
   </span>;
 }
 
@@ -87,12 +87,12 @@ function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; wid
   const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
   return <div className="commit-refs" title={refs.map((reference) => reference.name).join(" · ")}>
     {refs.slice(0, count).map(renderBadge)}
-    {hidden.length > 0 && <button ref={chip} type="button" className="ref-more" aria-haspopup="dialog" aria-expanded={menu !== null} aria-label={t("Altri {count} riferimenti", { count: hidden.length })} title={hidden.map((reference) => reference.name).join("\n")} onClick={(event) => { event.stopPropagation(); if (menu) setMenu(null); else open(); }}>+{hidden.length}</button>}
-    {menu && hidden.length > 0 && createPortal(<div ref={popover} className="ref-overflow" role="dialog" aria-label={t("Riferimenti su questo commit")} tabIndex={-1} style={menu} onClick={stop} onDoubleClick={stop} onContextMenu={stop} onKeyDown={(event) => {
+    {hidden.length > 0 && <button ref={chip} type="button" className="ref-more" aria-haspopup="dialog" aria-expanded={menu !== null} aria-label={t("graph.ref.moreRefs", { count: hidden.length })} title={hidden.map((reference) => reference.name).join("\n")} onClick={(event) => { event.stopPropagation(); if (menu) setMenu(null); else open(); }}>+{hidden.length}</button>}
+    {menu && hidden.length > 0 && createPortal(<div ref={popover} className="ref-overflow" role="dialog" aria-label={t("graph.ref.refsOnCommit")} tabIndex={-1} style={menu} onClick={stop} onDoubleClick={stop} onContextMenu={stop} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape") { event.preventDefault(); setMenu(null); chip.current?.focus(); }
     }}>
-      <p>{t("Riferimenti su questo commit")}</p>
+      <p>{t("graph.ref.refsOnCommit")}</p>
       {refs.map(renderBadge)}
     </div>, document.body)}
   </div>;
@@ -136,7 +136,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   function moveColumn(source: GraphColumnId, target: GraphColumnId, after: boolean) {
     const next = reorderGraphColumns(columnOrder, source, target, after);
     setColumnOrder(next);
-    setColumnAnnouncement(t("Colonna {name} spostata alla posizione {position}", { name: t(graphColumns.find((column) => column.id === source)!.label), position: next.filter((id) => columns[id].visible).indexOf(source) + 1 }));
+    setColumnAnnouncement(t("graph.column.moved", { name: t(graphColumns.find((column) => column.id === source)!.label), position: next.filter((id) => columns[id].visible).indexOf(source) + 1 }));
     requestAnimationFrame(() => headerRef.current?.querySelector<HTMLElement>(`th[data-column="${source}"]`)?.focus({ preventScroll: true }));
   }
   const [picked, setPicked] = useState<{ ids: string[]; anchor: string } | null>(null);
@@ -172,7 +172,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   }
   const currentRef = history.refs.find((reference) => reference.kind === "local" && reference.current);
   const mergeable = (reference: GitRef) => !!currentRef && ((reference.kind === "local" && !reference.current) || (reference.kind === "remote" && !reference.name.endsWith("/HEAD")));
-  const refDragHandlers = (reference: GitRef): HTMLAttributes<HTMLSpanElement> | undefined => onMerge && !mergeDisabled && mergeable(reference) ? branchDragHandlers(t("Merge {source} in {branch}", { source: reference.name, branch: currentRef!.name }), (x, y) => onMerge(reference, x, y)) : undefined;
+  const refDragHandlers = (reference: GitRef): HTMLAttributes<HTMLSpanElement> | undefined => onMerge && !mergeDisabled && mergeable(reference) ? branchDragHandlers(t("merge.sourceIntoBranch", { source: reference.name, branch: currentRef!.name }), (x, y) => onMerge(reference, x, y)) : undefined;
   function showCommitMenu(id: string, left: number, top: number) {
     if (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) return;
     const ids = pickedIds.includes(id) ? pickedIds : [id];
@@ -181,41 +181,41 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     const commit = history.commits.find((item) => item.id === id);
     const github = history.githubRepository;
     return showMenu([
-      ...(onCheckoutCommit ? [{ id: "checkout-commit", text: t("Checkout di questo commit"), enabled: !branchDisabled && commits.length === 1, action: () => onCheckoutCommit(id) }] : []),
-      ...(onCreateBranch ? [{ id: "create-branch-here", text: t("Create branch here"), enabled: !branchDisabled, action: () => onCreateBranch(id) }] : []),
-      ...(onTag ? [{ id: "create-tag-here", text: t("Crea tag qui…"), enabled: !branchDisabled && commits.length === 1, action: () => onTag(id) }] : []),
+      ...(onCheckoutCommit ? [{ id: "checkout-commit", text: t("graph.menu.checkoutCommit"), enabled: !branchDisabled && commits.length === 1, action: () => onCheckoutCommit(id) }] : []),
+      ...(onCreateBranch ? [{ id: "create-branch-here", text: t("graph.menu.createBranchHere"), enabled: !branchDisabled, action: () => onCreateBranch(id) }] : []),
+      ...(onTag ? [{ id: "create-tag-here", text: t("graph.menu.createTagHere"), enabled: !branchDisabled && commits.length === 1, action: () => onTag(id) }] : []),
       { item: "Separator" as const },
-      ...(onCherryPick ? [{ id: "cherry-pick", text: commits.length > 1 ? t("Cherry pick {count} commits", { count: commits.length }) : t("Cherry pick commit"), enabled: !commitOperationDisabled && commits.length > 0 && commits.every((commit) => commit.parents.length < 2), action: () => onCherryPick(commits) }] : []),
-      ...(onRevert ? [{ id: "revert-commit", text: t("Revert commit"), enabled: !commitOperationDisabled && commits.length === 1, action: () => onRevert(commits[0]) }] : []),
-      ...(onRebase ? [{ id: "rebase", text: t("Rebase current branch onto this commit…"), enabled: !commitOperationDisabled && commits.length === 1 && commits[0].parents.length < 2, action: () => onRebase(id, false) }, { id: "interactive-rebase", text: t("Interactive rebase…"), enabled: !commitOperationDisabled && commits.length === 1 && commits[0].parents.length < 2, action: () => onRebase(id, true) }] : []),
+      ...(onCherryPick ? [{ id: "cherry-pick", text: commits.length > 1 ? t("graph.menu.cherryPickCount", { count: commits.length }) : t("graph.menu.cherryPickCommit"), enabled: !commitOperationDisabled && commits.length > 0 && commits.every((commit) => commit.parents.length < 2), action: () => onCherryPick(commits) }] : []),
+      ...(onRevert ? [{ id: "revert-commit", text: t("revert.commit"), enabled: !commitOperationDisabled && commits.length === 1, action: () => onRevert(commits[0]) }] : []),
+      ...(onRebase ? [{ id: "rebase", text: t("graph.menu.rebaseOnto"), enabled: !commitOperationDisabled && commits.length === 1 && commits[0].parents.length < 2, action: () => onRebase(id, false) }, { id: "interactive-rebase", text: t("graph.menu.interactiveRebase"), enabled: !commitOperationDisabled && commits.length === 1 && commits[0].parents.length < 2, action: () => onRebase(id, true) }] : []),
       ...(mergeItems ? history.refs.filter((reference) => reference.target === id && mergeable(reference)).flatMap(mergeItems) : []),
-      ...(onReset ? [{ id: "reset-here", text: t("Reset del branch corrente a questo commit…"), enabled: !commitOperationDisabled && commits.length === 1, action: () => onReset(id) }] : []),
+      ...(onReset ? [{ id: "reset-here", text: t("graph.menu.resetTo"), enabled: !commitOperationDisabled && commits.length === 1, action: () => onReset(id) }] : []),
       { item: "Separator" as const },
-      { id: "copy-sha", text: t("Copia SHA"), action: () => void navigator.clipboard.writeText(id).then(() => showToast({ text: t("SHA copiato") }), () => showToast({ text: t("Impossibile copiare lo SHA"), error: true })) },
-      ...(commit ? [{ id: "copy-message", text: t("Copia messaggio"), action: () => void navigator.clipboard.writeText(commit.subject).then(() => showToast({ text: t("Messaggio copiato") }), () => showToast({ text: t("Impossibile copiare il messaggio"), error: true })) }] : []),
-      { id: "open-github", text: t("Apri su GitHub"), enabled: !!github, action: () => void openUrl(`https://github.com/${github}/commit/${id}`).catch((cause) => showToast({ text: String(cause), error: true })) },
-    ], left, top, t("Impossibile aprire il menu commit"));
+      { id: "copy-sha", text: t("commit.copySha"), action: () => void navigator.clipboard.writeText(id).then(() => showToast({ text: t("graph.shaCopied") }), () => showToast({ text: t("graph.error.copySha"), error: true })) },
+      ...(commit ? [{ id: "copy-message", text: t("graph.menu.copyMessage"), action: () => void navigator.clipboard.writeText(commit.subject).then(() => showToast({ text: t("graph.messageCopied") }), () => showToast({ text: t("graph.error.copyMessage"), error: true })) }] : []),
+      { id: "open-github", text: t("graph.openOnGithub"), enabled: !!github, action: () => void openUrl(`https://github.com/${github}/commit/${id}`).catch((cause) => showToast({ text: String(cause), error: true })) },
+    ], left, top, t("graph.error.commitMenu"));
   }
   function showStashMenu(id: string, left: number, top: number) {
     if (!onStashAction) return;
     onSelect(id);
     return showMenu([
-      { id: "apply-stash", text: t("Apply Stash"), enabled: !stashDisabled, action: () => onStashAction(id, "apply") },
-      { id: "pop-stash", text: t("Pop Stash"), enabled: !stashDisabled, action: () => onStashAction(id, "pop") },
+      { id: "apply-stash", text: t("stash.apply"), enabled: !stashDisabled, action: () => onStashAction(id, "apply") },
+      { id: "pop-stash", text: t("stash.pop"), enabled: !stashDisabled, action: () => onStashAction(id, "pop") },
       { item: "Separator" as const },
-      { id: "delete-stash", text: t("Delete Stash"), enabled: !stashDisabled, action: () => onStashAction(id, "drop") },
-    ], left, top, t("Impossibile aprire il menu stash"));
+      { id: "delete-stash", text: t("stash.delete"), enabled: !stashDisabled, action: () => onStashAction(id, "drop") },
+    ], left, top, t("graph.error.stashMenu"));
   }
   function showColumnMenu(left: number, top: number) {
     return showMenu([
       ...columnMenuItems(columns, t, (id) => setColumns((current) => ({ ...current, [id]: { ...current[id], visible: !current[id].visible } })), () => { setColumns(readGraphColumns(null)); setColumnOrder(readGraphColumnOrder(null)); }),
       { item: "Separator" as const },
-      ...(onToggleAvatars ? [{ id: "author-photos", text: t("Foto degli autori nei nodi"), checked: avatars, action: onToggleAvatars }] : []),
-      { id: "time-separators", text: t("Separatori di tempo"), checked: timeSeparators, action: () => toggleAid("timeSeparators") },
-      { id: "aid-hover", text: t("Evidenzia il branch al passaggio"), checked: aids.hover, action: () => toggleAid("hover") },
-      { id: "aid-ref-links", text: t("Collega le etichette ai nodi"), checked: aids.refLinks, action: () => toggleAid("refLinks") },
-      { id: "aid-fuse-remotes", text: t("Unisci branch locale e remoto"), checked: aids.fuseRemotes, action: () => toggleAid("fuseRemotes") },
-    ], left, top, t("Impossibile aprire il menu colonne"));
+      ...(onToggleAvatars ? [{ id: "author-photos", text: t("settings.graph.authorAvatars"), checked: avatars, action: onToggleAvatars }] : []),
+      { id: "time-separators", text: t("settings.graph.timeSeparators"), checked: timeSeparators, action: () => toggleAid("timeSeparators") },
+      { id: "aid-hover", text: t("settings.graph.hoverHighlight"), checked: aids.hover, action: () => toggleAid("hover") },
+      { id: "aid-ref-links", text: t("settings.graph.refLinks"), checked: aids.refLinks, action: () => toggleAid("refLinks") },
+      { id: "aid-fuse-remotes", text: t("settings.graph.fuseRemotes"), checked: aids.fuseRemotes, action: () => toggleAid("fuseRemotes") },
+    ], left, top, t("graph.error.columnMenu"));
   }
   const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
   const wip = history.wip;
@@ -293,7 +293,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       const path = graphEdgePath({ x: startX, y: startY }, x(parent.via), { x: endX, y: endY }, rowHeight / 2);
       return <path key={`${node.id}:${parentIndex}`} d={path} stroke={paint(parent.color)} strokeWidth="1.5" fill="none" opacity={hoverStrand !== null ? parent.color === hoverStrand ? 1 : .2 : !focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : .55} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
     }))}
-    {head && positions.has(head) && <circle className="graph-head-ring" cx={x(layout.rows[positions.get(head)!].lane)} cy={positions.get(head)! * rowHeight + rowHeight / 2} r={avatars ? Math.min(9, rowHeight / 2 - 4) : 6.5} fill="none" stroke={paint(layout.rows[positions.get(head)!].color)} strokeWidth="1.5" opacity={nodeOpacity(head)}><title>{t("Sei qui")}</title></circle>}
+    {head && positions.has(head) && <circle className="graph-head-ring" cx={x(layout.rows[positions.get(head)!].lane)} cy={positions.get(head)! * rowHeight + rowHeight / 2} r={avatars ? Math.min(9, rowHeight / 2 - 4) : 6.5} fill="none" stroke={paint(layout.rows[positions.get(head)!].color)} strokeWidth="1.5" opacity={nodeOpacity(head)}><title>{t("graph.youAreHere")}</title></circle>}
     {refsBesideGraph && nodes.map((node, index) => {
       if (index < start || index >= end || !refsByTarget.get(node.id)?.some((reference) => reference.kind !== "tag")) return null;
       const cy = index * rowHeight + rowHeight / 2;
@@ -392,10 +392,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   }
 
   return <>
-    {(onCherryPick || tools) && <div className="commit-graph-bar">{onCherryPick && <p className="commit-selection-hint">{t("Seleziona più commit con ⌘/Ctrl o Shift, poi fai clic destro.")}{pickedIds.length > 1 && ` · ${t("{count} commit selezionati", { count: pickedIds.length })}`}</p>}{tools}</div>}
+    {(onCherryPick || tools) && <div className="commit-graph-bar">{onCherryPick && <p className="commit-selection-hint">{t("graph.multiSelectHint")}{pickedIds.length > 1 && ` · ${t("graph.selectedCount", { count: pickedIds.length })}`}</p>}{tools}</div>}
     <span className="sr-only" role="status" aria-live="polite">{columnAnnouncement}</span>
     {menuError && <div className="error" role="alert"><strong>{menuError.title}</strong><p>{message(menuError.detail)}</p></div>}
-    {nodes.length ? <div ref={graphScroll} className="graph-scroll" style={{ "--graph-row": `${rowHeight}px` } as CSSProperties} onScroll={(event) => { const element = event.currentTarget; measure(); if (onLoadMore && element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20) onLoadMore(); }} role="region" aria-label={t("Grafo della cronologia")} tabIndex={0} onKeyDown={(event) => {
+    {nodes.length ? <div ref={graphScroll} className="graph-scroll" style={{ "--graph-row": `${rowHeight}px` } as CSSProperties} onScroll={(event) => { const element = event.currentTarget; measure(); if (onLoadMore && element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20) onLoadMore(); }} role="region" aria-label={t("graph.historyGraph")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey || !nodes.length) return;
       const key = event.key.toLowerCase();
       const first = key === "home" || (event.metaKey && key === "arrowup");
@@ -409,13 +409,13 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       pendingFocus.current = nodes[next].id;
       revealRow(next);
     }}>
-      {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("Torna alla punta di {name}", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
+      {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("graph.backToTip", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
       <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
         <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
-        <caption className="sr-only">{t("Commit in ordine topologico, con branch, tag e collegamenti ai genitori.")}</caption>
+        <caption className="sr-only">{t("graph.description")}</caption>
         <thead ref={headerRef} onContextMenu={(event) => {
           event.preventDefault(); event.stopPropagation(); void showColumnMenu(event.clientX, event.clientY);
-        }}><tr>{visible.map((column) => <th key={column.id} scope="col" data-column={column.id} tabIndex={0} aria-haspopup="menu" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title={`${t("Trascina per riordinare · Alt+← / →")} · ${t("Tasto destro: colonne e foto degli autori")}`} className={columnDrag?.id === column.id ? "column-dragging" : columnDrag?.target === column.id ? columnDrag.after ? "column-drop-after" : "column-drop-before" : undefined} onPointerDown={(event) => {
+        }}><tr>{visible.map((column) => <th key={column.id} scope="col" data-column={column.id} tabIndex={0} aria-haspopup="menu" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title={`${t("graph.column.reorderHint")} · ${t("graph.column.headerHint")}`} className={columnDrag?.id === column.id ? "column-dragging" : columnDrag?.target === column.id ? columnDrag.after ? "column-drop-after" : "column-drop-before" : undefined} onPointerDown={(event) => {
           if (event.button !== 0 || (event.target instanceof Element && event.target.closest(".graph-column-resizer"))) return;
           event.currentTarget.focus({ preventScroll: true });
           dragging.current = { id: column.id, pointer: event.pointerId, x: event.clientX, active: false, target: null, after: false };
@@ -461,7 +461,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
             event.preventDefault(); event.stopPropagation(); const bounds = event.currentTarget.getBoundingClientRect();
             void showColumnMenu(bounds.left, bounds.bottom);
           }
-        }}>{t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("Ridimensiona colonna {name}", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
+        }}>{t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("graph.column.resize", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault(); event.stopPropagation();
           const widths = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th")).map((cell) => [cell.dataset.column as GraphColumnId, cell.getBoundingClientRect().width] as const);
@@ -481,7 +481,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           event.preventDefault(); event.stopPropagation();
           const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, columns[column.id].width + (event.key === "ArrowLeft" ? -10 : 10));
           setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width } }));
-        }} title={column.id === "refs" ? t("Doppio clic per adattare la colonna alle etichette") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}</tr></thead>
+        }} title={column.id === "refs" ? t("graph.column.fitHint") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}</tr></thead>
         <tbody onMouseMove={(event) => {
           const row = Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
           const hovered = row >= start && row < end ? row : null;
@@ -494,7 +494,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           const previous = index - (dirty ? 1 : 0) > 0 ? history.commits[index - (dirty ? 1 : 0) - 1] : null;
           const period = timeSeparators && commit ? timePeriod(commit.timestamp * 1000, locale) : null;
           const periodStart = period && (!previous || timePeriod(previous.timestamp * 1000, locale).key !== period.key) ? period : null;
-          const periodLabel = periodStart && (periodStart.label ?? t(periodStart.unit === "today" ? "Oggi" : periodStart.unit === "yesterday" ? "Ieri" : "Ultimi 7 giorni"));
+          const periodLabel = periodStart && (periodStart.label ?? t(periodStart.unit === "today" ? "graph.period.today" : periodStart.unit === "yesterday" ? "graph.period.yesterday" : "graph.period.last7Days"));
           return <tr key={node.id} data-node={node.id} className={`${pickedIds.includes(node.id) || (isWip && wipSelected) ? "selected-commit" : index === hoverRow ? "hovered-row" : ""} ${isWip ? "wip-row" : ""}${periodStart ? index === 0 ? " period-start period-first" : " period-start" : ""}${hoverStrand !== null && !litIds.has(node.id) ? " graph-dimmed" : ""}${matches && !isWip && !matches.has(node.id) ? " graph-filtered-out" : ""}`} data-merge-target={onMerge && node.id === currentRef?.target ? "" : undefined} onContextMenu={(event) => {
             if (stashIds.has(node.id) && onStashAction && !(event.target instanceof Element && event.target.closest(".graph-cell"))) { event.preventDefault(); event.stopPropagation(); void showStashMenu(node.id, event.clientX, event.clientY); return; }
             if (isWip || stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || (event.target instanceof Element && event.target.closest(".graph-cell"))) return;
@@ -508,21 +508,21 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
               switch (column.id) {
                 case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start}>{graphHighlights}{graphSvg}</td> : null;
                 case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} /></td>;
-                case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("Working directory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("changes")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
+                case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("common.workingDirectory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("graph.changesLower")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)} aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();
               const bounds = event.currentTarget.getBoundingClientRect();
               void showCommitMenu(node.id, bounds.left, bounds.bottom);
-            }} aria-pressed={pickedIds.includes(node.id)} title={commit!.subject}>{periodLabel && <span className="period-label">{periodLabel}</span>}<span className={`commit-message${autoMerge.test(commit!.subject) ? " auto-merge" : ""}`}>{commit!.subject || t("(senza messaggio)")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>;
+            }} aria-pressed={pickedIds.includes(node.id)} title={commit!.subject}>{periodLabel && <span className="period-label">{periodLabel}</span>}<span className={`commit-message${autoMerge.test(commit!.subject) ? " auto-merge" : ""}`}>{commit!.subject || t("commit.noMessage")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>;
                 case "author": return <td key="author" data-column="author" className="commit-author-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>;
-                case "sha": return <td key="sha" data-column="sha" className="commit-sha-column">{commit ? <CopyButton value={commit.id} label={t("Copia SHA")}><code className="commit-sha">{commit.id.slice(0, 7)}</code></CopyButton> : "—"}</td>;
-                case "date": return <td key="date" data-column="date" className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale) : t("now")}</div></td>;
+                case "sha": return <td key="sha" data-column="sha" className="commit-sha-column">{commit ? <CopyButton value={commit.id} label={t("commit.copySha")}><code className="commit-sha">{commit.id.slice(0, 7)}</code></CopyButton> : "—"}</td>;
+                case "date": return <td key="date" data-column="date" className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale) : t("time.now")}</div></td>;
               }
             })}
           </tr>;
         })}{end < nodes.length && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: (nodes.length - end) * rowHeight }} /></tr>}</tbody>
       </table>
-    </div> : <div className="history-empty">{t(history.refs.length ? "Nessun commit visibile con i filtri attuali." : "Nessun commit ancora. La cronologia comparirà qui dopo il primo commit.")}</div>}
+    </div> : <div className="history-empty">{t(history.refs.length ? "graph.emptyFiltered" : "graph.emptyRepository")}</div>}
   </>;
 }
 
@@ -537,10 +537,10 @@ export function GraphOptions({ visibility, onChange }: { visibility: GraphVisibi
   return <details ref={menu} className="graph-options" onKeyDown={(event) => {
     event.stopPropagation();
     if (event.key === "Escape") { event.preventDefault(); menu.current!.open = false; menu.current?.querySelector<HTMLElement>("summary")?.focus(); }
-  }}><summary aria-label={t("History options")} title={t("History options")}><Icon name="ellipsis" /></summary><fieldset aria-label={t("Visibilità nel grafo")}>
-    <legend>{t("Visibilità nel grafo")}</legend>
-    <label><input type="checkbox" checked={visibility.tags} onChange={(event) => onChange({ ...visibility, tags: event.target.checked })} />{t("Mostra tutti i tag")}</label>
-    <label><input type="checkbox" checked={visibility.stashes} onChange={(event) => onChange({ ...visibility, stashes: event.target.checked })} />{t("Mostra tutti gli stash")}</label>
+  }}><summary aria-label={t("graph.options")} title={t("graph.options")}><Icon name="ellipsis" /></summary><fieldset aria-label={t("graph.visibility")}>
+    <legend>{t("graph.visibility")}</legend>
+    <label><input type="checkbox" checked={visibility.tags} onChange={(event) => onChange({ ...visibility, tags: event.target.checked })} />{t("graph.showAllTags")}</label>
+    <label><input type="checkbox" checked={visibility.stashes} onChange={(event) => onChange({ ...visibility, stashes: event.target.checked })} />{t("graph.showAllStashes")}</label>
   </fieldset></details>;
 }
 
@@ -635,7 +635,7 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   }, [active, onOpenSearch]);
   const matches = useMemo(() => searchOpen && hasSearch && !searching && !searchError ? new Set(results.map((commit) => commit.id)) : null, [searchOpen, hasSearch, searching, searchError, results]);
   // Refresh and graph options share the row above the column headings with the selection hint.
-  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("Aggiorna cronologia")} title={t("Aggiorna cronologia")}><Icon name="refresh-cw" size={14} /></button><GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>;
+  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button><GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>;
   const hit = results.findIndex((commit) => commit.id === selected);
   const jump = (step: number) => {
     if (!results.length) return;
@@ -645,24 +645,24 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   };
 
   return <section ref={panel} className="history-panel" aria-labelledby={`${historyId}-title`} aria-busy={busy}>
-    <h2 id={`${historyId}-title`} className="sr-only">{t("Commit graph")}</h2>
+    <h2 id={`${historyId}-title`} className="sr-only">{t("graph.commitGraph")}</h2>
     {searchOpen && <div className="commit-search" onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") setSearchOpen(false); }}><div className="commit-search-bar">
-      <Icon name="list-filter" size={14} /><label className="sr-only" htmlFor={`${historyId}-query`}>{t("Filtra per messaggio, autore o SHA")}</label>
-      <input ref={searchInput} id={`${historyId}-query`} type="text" autoCorrect="off" autoCapitalize="none" autoComplete="off" spellCheck={false} value={query} onChange={(event) => { setQuery(event.target.value); setResults([]); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); jump(event.shiftKey ? -1 : 1); } }} placeholder={t("Filtra per messaggio, autore o SHA")} maxLength={1000} />
-      <span className="commit-search-count" role="status" aria-busy={searching}>{!hasSearch || searchError ? "" : searching ? t("Ricerca…") : results.length ? t("{current} di {count}", { current: hit < 0 ? "–" : hit + 1, count: results.length === 100 ? "100+" : results.length }) : t("Nessun risultato")}</span>
-      <button type="button" className="icon-button commit-search-prev" disabled={!results.length} aria-label={t("Risultato precedente")} title={t("Risultato precedente · ⇧↵")} onClick={() => jump(-1)}><Icon name="chevron-down" size={14} /></button>
-      <button type="button" className="icon-button" disabled={!results.length} aria-label={t("Risultato successivo")} title={t("Risultato successivo · ↵")} onClick={() => jump(1)}><Icon name="chevron-down" size={14} /></button>
-      <button type="button" className="commit-search-advanced" aria-pressed={advanced} onClick={() => { setAdvanced(!advanced); setResults([]); }}>{t("Avanzata")}</button>
-      <button type="button" className="icon-button" aria-label={t("Chiudi filtro")} title={t("Chiudi filtro · esc")} onClick={() => setSearchOpen(false)}><Icon name="x" size={14} /></button></div>
-      {advanced && <div className="search-filters" role="group" aria-label={t("Ricerca avanzata")}>{([["author", "Autore"], ["message", "Messaggio"], ["path", "File o cartella"], ["code", "Codice"]] as const).map(([key, label]) => <label key={key}><span>{t(label)}</span><input type="text" autoCorrect="off" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={1000} placeholder={key === "code" ? t("Testo aggiunto o rimosso") : undefined} value={filters[key]} onChange={(event) => { setFilters({ ...filters, [key]: event.target.value }); setResults([]); }} /></label>)}
-        <div className="search-filter-dates"><label><span>{t("Dal")}</span><input type="date" value={filters.since} onChange={(event) => { setFilters({ ...filters, since: event.target.value }); setResults([]); }} /></label>
-        <label><span>{t("Al")}</span><input type="date" value={filters.until} onChange={(event) => { setFilters({ ...filters, until: event.target.value }); setResults([]); }} /></label></div>
-        <label><span>{t("Branch")}</span><select value={filters.branch} onChange={(event) => { setFilters({ ...filters, branch: event.target.value }); setResults([]); }}><option value="">{t("Tutti i branch")}</option>{history?.refs.filter((ref) => (ref.kind === "local" || ref.kind === "remote") && !ref.name.endsWith("/HEAD")).map((ref) => <option key={`${ref.kind}:${ref.name}`} value={ref.kind === "remote" ? `refs/remotes/${ref.name}` : `refs/heads/${ref.name}`}>{ref.name}</option>)}</select></label>
-        {filtering && <button type="button" className="search-filters-reset" onClick={() => { setFilters(emptyFilters); setResults([]); }}>{t("Azzera filtri")}</button>}</div>}
+      <Icon name="list-filter" size={14} /><label className="sr-only" htmlFor={`${historyId}-query`}>{t("graph.search.filterPlaceholder")}</label>
+      <input ref={searchInput} id={`${historyId}-query`} type="text" autoCorrect="off" autoCapitalize="none" autoComplete="off" spellCheck={false} value={query} onChange={(event) => { setQuery(event.target.value); setResults([]); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); jump(event.shiftKey ? -1 : 1); } }} placeholder={t("graph.search.filterPlaceholder")} maxLength={1000} />
+      <span className="commit-search-count" role="status" aria-busy={searching}>{!hasSearch || searchError ? "" : searching ? t("graph.search.searching") : results.length ? t("graph.search.position", { current: hit < 0 ? "–" : hit + 1, count: results.length === 100 ? "100+" : results.length }) : t("common.noResults")}</span>
+      <button type="button" className="icon-button commit-search-prev" disabled={!results.length} aria-label={t("graph.search.previousResult")} title={t("graph.search.previousResultShortcut")} onClick={() => jump(-1)}><Icon name="chevron-down" size={14} /></button>
+      <button type="button" className="icon-button" disabled={!results.length} aria-label={t("graph.search.nextResult")} title={t("graph.search.nextResultShortcut")} onClick={() => jump(1)}><Icon name="chevron-down" size={14} /></button>
+      <button type="button" className="commit-search-advanced" aria-pressed={advanced} onClick={() => { setAdvanced(!advanced); setResults([]); }}>{t("graph.search.advancedShort")}</button>
+      <button type="button" className="icon-button" aria-label={t("graph.search.close")} title={t("graph.search.closeEsc")} onClick={() => setSearchOpen(false)}><Icon name="x" size={14} /></button></div>
+      {advanced && <div className="search-filters" role="group" aria-label={t("graph.search.advanced")}>{([["author", "graph.column.author"], ["message", "graph.search.message"], ["path", "graph.search.fileOrFolder"], ["code", "diff.view.code"]] as const).map(([key, label]) => <label key={key}><span>{t(label)}</span><input type="text" autoCorrect="off" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={1000} placeholder={key === "code" ? t("graph.search.textAddedOrRemoved") : undefined} value={filters[key]} onChange={(event) => { setFilters({ ...filters, [key]: event.target.value }); setResults([]); }} /></label>)}
+        <div className="search-filter-dates"><label><span>{t("graph.from")}</span><input type="date" value={filters.since} onChange={(event) => { setFilters({ ...filters, since: event.target.value }); setResults([]); }} /></label>
+        <label><span>{t("graph.to")}</span><input type="date" value={filters.until} onChange={(event) => { setFilters({ ...filters, until: event.target.value }); setResults([]); }} /></label></div>
+        <label><span>{t("graph.ref.branch")}</span><select value={filters.branch} onChange={(event) => { setFilters({ ...filters, branch: event.target.value }); setResults([]); }}><option value="">{t("graph.allBranches")}</option>{history?.refs.filter((ref) => (ref.kind === "local" || ref.kind === "remote") && !ref.name.endsWith("/HEAD")).map((ref) => <option key={`${ref.kind}:${ref.name}`} value={ref.kind === "remote" ? `refs/remotes/${ref.name}` : `refs/heads/${ref.name}`}>{ref.name}</option>)}</select></label>
+        {filtering && <button type="button" className="search-filters-reset" onClick={() => { setFilters(emptyFilters); setResults([]); }}>{t("graph.search.clearFilters")}</button>}</div>}
       {searchError && <p className="error" role="alert">{message(searchError)}</p>}</div>}
-    {error && <div className="error" role="alert"><strong>{history ? t("Cronologia non aggiornata") : t("Impossibile caricare la cronologia")}</strong><p>{message(error)}</p></div>}
-    {history ? <CommitGraph matches={matches} tools={tools} onStashAction={onStashAction} stashDisabled={stashDisabled} onCheckoutRef={onCheckoutRef} avatars={avatars} authorAvatars={authorAvatars} onToggleAvatars={() => setAvatars((value) => !value)} active={active} key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} hiddenBranches={visibility.hiddenBranches} history={history} selected={selected} worktreeSelected={worktreeSelected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} onRevert={onRevert} onRebase={onRebase} compact={compact} onCheckoutCommit={onCheckoutCommit} onTag={onTag} onReset={onReset} onLoadMore={history.hasMore && !busy && limit < maxCommits ? () => setLimit((value) => Math.min(value + 500, maxCommits)) : undefined} commitOperationDisabled={commitOperationDisabled} branchDisabled={branchDisabled} onMerge={onMerge} mergeItems={mergeItems} mergeDisabled={mergeDisabled} /> : busy ? <>{tools}<Skeleton rows={12} className="graph-skeleton" label={t("Lettura dei commit e dei riferimenti…")} /></> : <>{tools}<p className="history-empty" role="status">{t("Riprova con Aggiorna.")}</p></>}
-    {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("commits ·")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("local branches")}</span><span>{t("Date order · children first")}</span></div>}
-    {history?.hasMore && <div className="graph-pagination"><span>{t("La cronologia continua oltre i commit caricati.")}</span>{limit < maxCommits ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 500, maxCommits))}>{busy ? t("Caricamento…") : t("Carica altri commit")}</button> : <span>{t("Mostrati i primi {count} commit.", { count: maxCommits })}</span>}</div>}
+    {error && <div className="error" role="alert"><strong>{history ? t("graph.outOfDate") : t("graph.error.loadFailed")}</strong><p>{message(error)}</p></div>}
+    {history ? <CommitGraph matches={matches} tools={tools} onStashAction={onStashAction} stashDisabled={stashDisabled} onCheckoutRef={onCheckoutRef} avatars={avatars} authorAvatars={authorAvatars} onToggleAvatars={() => setAvatars((value) => !value)} active={active} key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} hiddenBranches={visibility.hiddenBranches} history={history} selected={selected} worktreeSelected={worktreeSelected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} onRevert={onRevert} onRebase={onRebase} compact={compact} onCheckoutCommit={onCheckoutCommit} onTag={onTag} onReset={onReset} onLoadMore={history.hasMore && !busy && limit < maxCommits ? () => setLimit((value) => Math.min(value + 500, maxCommits)) : undefined} commitOperationDisabled={commitOperationDisabled} branchDisabled={branchDisabled} onMerge={onMerge} mergeItems={mergeItems} mergeDisabled={mergeDisabled} /> : busy ? <>{tools}<Skeleton rows={12} className="graph-skeleton" label={t("graph.loading")} /></> : <>{tools}<p className="history-empty" role="status">{t("graph.tryRefreshing")}</p></>}
+    {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("graph.commitsSeparatorLower")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("graph.localBranchesLower")}</span><span>{t("graph.dateOrder")}</span></div>}
+    {history?.hasMore && <div className="graph-pagination"><span>{t("graph.moreCommitsAvailable")}</span>{limit < maxCommits ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 500, maxCommits))}>{busy ? t("common.loading") : t("graph.loadMore")}</button> : <span>{t("graph.showingFirstCount", { count: maxCommits })}</span>}</div>}
   </section>;
 }

@@ -212,7 +212,7 @@ function App() {
     let active = true, stop: (() => void) | undefined;
     void getCurrentWindow().onCloseRequested((event) => {
       if (terminalCounts.current.size) { event.preventDefault(); setPendingClose({}); }
-      else if (operations.current.size) { event.preventDefault(); showToast({ text: t("Completa o annulla l’operazione in corso prima di chiudere la finestra."), error: true }); }
+      else if (operations.current.size) { event.preventDefault(); showToast({ text: t("window.finishOperationBeforeClose"), error: true }); }
     }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch((error) => showToast({ text: String(error), error: true }));
     return () => { active = false; stop?.(); };
   }, [desktop]);
@@ -237,7 +237,7 @@ function App() {
         const failures = results.flatMap((result, index) => result.status === "rejected" ? [`${missing[index]}: ${message(String(result.reason))}`] : []);
         tabsNow = [...tabsNow, ...opened.filter((repository) => !tabsNow.some((tab) => tab.repository.path === repository.path)).map((repository) => ({ repository, revision: 0 }))];
         setSession((current) => opened.reduce((state, repository) => state.tabs.some((tab) => tab.repository.path === repository.path) ? state : { ...state, tabs: [...state.tabs, { repository, revision: 0 }] }, current));
-        if (failures.length) showToast({ error: true, title: t("Alcuni repository del gruppo non sono disponibili."), text: failures.join("\n") });
+        if (failures.length) showToast({ error: true, title: t("groups.someRepositoriesUnavailable"), text: failures.join("\n") });
       } finally { opening.current = false; setOpeningBusy(false); }
     }
     const next = { ...groups, activeId: group?.id ?? null };
@@ -261,7 +261,7 @@ function App() {
   function deleteGroup(group: RepoGroup) {
     const before = groups;
     setGroups(deleteRepoGroup(groups, group.id));
-    showToast({ text: t("Gruppo {name} eliminato. I repository restano aperti.", { name: group.name }), action: { label: "Annulla", run: () => setGroups(before) } });
+    showToast({ text: t("groups.deleted", { name: group.name }), action: { label: "common.cancel", run: () => setGroups(before) } });
   }
   const [pendingGroup, setPendingGroup] = useState<{ id: string | null } | null>(null);
   useEffect(() => { if (pendingGroup) { setPendingGroup(null); void switchGroup(pendingGroup.id); } }, [pendingGroup]);
@@ -288,17 +288,17 @@ function App() {
     return () => { active = false; stop?.(); setDropping(false); };
   }, [desktop, showOpen, busy]);
 
-  const viewGroup = t("Vista");
+  const viewGroup = t("menu.view");
   const paletteCommands: Command[] = [
-    { id: "zoom-in", label: t("Aumenta zoom"), group: viewGroup, icon: "plus", shortcut: [modifierKey, "+"], disabled: zoom >= zoomLevels[zoomLevels.length - 1], disabledReason: t("Lo zoom è già al massimo."), run: () => setZoom((current) => stepZoom(current, 1)) },
-    { id: "zoom-out", label: t("Riduci zoom"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("Lo zoom è già al minimo."), run: () => setZoom((current) => stepZoom(current, -1)) },
-    { id: "zoom-reset", label: t("Ripristina zoom"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("Lo zoom è già al 100%."), run: () => setZoom(defaultZoom) },
-    ...(repository ? [{ id: "close", label: t("Chiudi repository {name}", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
-    { id: "group-new", label: t("Nuovo gruppo di repository…"), group: t("Gruppi"), icon: "layers", disabled: busy, run: () => setGroupDialog({ group: null }) },
-    ...(activeGroup(groups) ? [{ id: "group-edit", label: t("Modifica gruppo {name}…", { name: activeGroup(groups)!.name }), group: t("Gruppi"), icon: "square-pen", disabled: busy, run: () => setGroupDialog({ group: activeGroup(groups) }) }] : []),
-    { id: "group-view", label: groupViewOpen ? t("Nascondi vista gruppo") : t("Mostra vista gruppo"), group: viewGroup, icon: "layers", disabled: !repository, disabledReason: t("Apri un repository per vedere la vista gruppo."), run: () => setGroupViewOpen((value) => !value) },
-    ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("Passa al gruppo {name}", { name: group.name }), group: t("Gruppi"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
-    ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("Passa a {name}", { name: tab.repository.name }), group: t("Vai a"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
+    { id: "zoom-in", label: t("zoom.in"), group: viewGroup, icon: "plus", shortcut: [modifierKey, "+"], disabled: zoom >= zoomLevels[zoomLevels.length - 1], disabledReason: t("zoom.alreadyMax"), run: () => setZoom((current) => stepZoom(current, 1)) },
+    { id: "zoom-out", label: t("zoom.out"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("zoom.alreadyMin"), run: () => setZoom((current) => stepZoom(current, -1)) },
+    { id: "zoom-reset", label: t("zoom.reset"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("zoom.alreadyDefault"), run: () => setZoom(defaultZoom) },
+    ...(repository ? [{ id: "close", label: t("tabs.closeRepository", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
+    { id: "group-new", label: t("groups.newEllipsis"), group: t("groups.title"), icon: "layers", disabled: busy, run: () => setGroupDialog({ group: null }) },
+    ...(activeGroup(groups) ? [{ id: "group-edit", label: t("groups.editEllipsis", { name: activeGroup(groups)!.name }), group: t("groups.title"), icon: "square-pen", disabled: busy, run: () => setGroupDialog({ group: activeGroup(groups) }) }] : []),
+    { id: "group-view", label: groupViewOpen ? t("groups.hideView") : t("groups.showView"), group: viewGroup, icon: "layers", disabled: !repository, disabledReason: t("groups.openRepositoryForView"), run: () => setGroupViewOpen((value) => !value) },
+    ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("groups.switchTo", { name: group.name }), group: t("groups.title"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
+    ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("tabs.switchTo", { name: tab.repository.name }), group: t("menu.goTo"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
   ];
 
   // On macOS the window has no title bar: tabs and actions share one row beside the traffic lights.
@@ -310,43 +310,43 @@ function App() {
         <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
         {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
         {tabs.length ? <RepositoryTabs tabs={tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} /> : <strong className="app-wordmark">gitilla</strong>}
-        <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("Torna al repository") : t("Apri repository")} title={showOpen && repository ? t("Torna al repository") : t("Apri repository")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
+        <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value)} aria-label={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")} title={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
-        {(!repository || showOpen) && <button className="icon-button" aria-label={t("Settings")} title={t("Settings")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
+        {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>
-        {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("Alcuni repository non sono disponibili.")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
+        {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("session.someRepositoriesUnavailable")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("common.close")} title={t("common.close")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
         {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
-          <div className="open-tabs" role="group" aria-label={t("Repository")}><button disabled={busy} aria-pressed={openMode === "open"} onClick={() => setOpenMode("open")}>{t("Apri")}</button><button disabled={busy} aria-pressed={openMode === "clone"} onClick={() => setOpenMode("clone")}>{t("Clona da URL")}</button><button disabled={busy} aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}>{t("Inizializza")}</button></div>
-          <h1 id="open-title">{t(openMode === "init" ? "Inizializza un repository locale" : openMode === "clone" ? "Clona da URL" : "Apri un repository locale")}</h1>
-          {restoring ? <p className="intro" role="status">{t("Ripristino dei repository aperti…")}</p> : openMode !== "open" ? <CloneForm key={openMode} mode={openMode} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
-          {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("Repository recenti")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong>{(entry.branch || entry.openedAt) && <small className="recent-repository-meta">{entry.branch && <em>{entry.branch}</em>}{entry.branch && entry.openedAt ? " · " : ""}{entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""}</small>}<small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("Rimuovi {name} dai recenti", { name: entry.name })} title={t("Rimuovi {name} dai recenti", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
-          <p className="intro">{t("Scegli una cartella Git già presente sul tuo computer per iniziare.")}</p>
+          <div className="open-tabs" role="group" aria-label={t("common.repository")}><button disabled={busy} aria-pressed={openMode === "open"} onClick={() => setOpenMode("open")}>{t("common.open")}</button><button disabled={busy} aria-pressed={openMode === "clone"} onClick={() => setOpenMode("clone")}>{t("clone.fromUrl")}</button><button disabled={busy} aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}>{t("init.action")}</button></div>
+          <h1 id="open-title">{t(openMode === "init" ? "init.title" : openMode === "clone" ? "clone.fromUrl" : "repository.openLocal")}</h1>
+          {restoring ? <p className="intro" role="status">{t("session.restoring")}</p> : openMode !== "open" ? <CloneForm key={openMode} mode={openMode} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
+          {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("repository.recent")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong>{(entry.branch || entry.openedAt) && <small className="recent-repository-meta">{entry.branch && <em>{entry.branch}</em>}{entry.branch && entry.openedAt ? " · " : ""}{entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""}</small>}<small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("repository.removeFromRecent", { name: entry.name })} title={t("repository.removeFromRecent", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
+          <p className="intro">{t("welcome.chooseFolderHint")}</p>
           <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>
-            <Icon name="folder-open" /> {busy ? t("Apertura in corso…") : t("Sfoglia cartelle…")}
+            <Icon name="folder-open" /> {busy ? t("repository.opening") : t("repository.browseFolders")}
           </button>
-          <div className="separator"><span>{t("oppure inserisci il percorso")}</span></div>
+          <div className="separator"><span>{t("repository.orEnterPath")}</span></div>
           <form onSubmit={(event) => { event.preventDefault(); void openRepository(false); }}>
-            <label htmlFor="repository-path">{t("Percorso del repository")}</label>
+            <label htmlFor="repository-path">{t("repository.path")}</label>
             <div className="path-row">
               <input id="repository-path" value={path} onChange={(event) => setPath(event.target.value)}
                 placeholder="/percorso/al/repository" autoComplete="off" spellCheck={false}
                 disabled={busy || !desktop} aria-describedby={error ? "open-error" : "path-hint"} />
-              <button type="submit" disabled={busy || !desktop || !path.trim()}>{t("Apri")}</button>
+              <button type="submit" disabled={busy || !desktop || !path.trim()}>{t("common.open")}</button>
             </div>
-            <p className="hint" id="path-hint">{t("La cartella verrà verificata prima dell’apertura.")} {desktop && t("Puoi anche trascinarla nella finestra.")}</p>
+            <p className="hint" id="path-hint">{t("repository.folderWillBeChecked")} {desktop && t("repository.dragHint")}</p>
           </form>
-          {!desktop && <p className="notice">{t("Apri Gitilla come applicazione desktop per accedere ai repository locali.")}</p>}
-          {error && <div className="error" id="open-error" role="alert"><strong>{t("Apertura non riuscita")}</strong><p>{message(error)}</p></div>}
+          {!desktop && <p className="notice">{t("repository.openDesktopAppHint")}</p>}
+          {error && <div className="error" id="open-error" role="alert"><strong>{t("repository.error.openFailed")}</strong><p>{message(error)}</p></div>}
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
           <RepositoryWorkspace groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} />
         </div>)}
         {groupDialog && <GroupDialog group={groupDialog.group} tabs={session.tabs} onSave={saveGroup} onClose={() => setGroupDialog(null)} />}
-        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("Nessun repository aperto")}</h2><p>{t("Apri una cartella Git o clonane una da URL per vedere qui branch, commit e modifiche.")}</p></aside>}
+        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("repository.noneOpen")}</h2><p>{t("welcome.description")}</p></aside>}
       </main>
-      {pendingClose && <ConfirmDialog title={t("Terminare i terminali e chiudere?")} description={t("I processi dei terminali verranno interrotti e l’output delle sessioni chiuse verrà perso. L’operazione non può essere annullata.")} confirm={t("Termina e chiudi")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
+      {pendingClose && <ConfirmDialog title={t("window.terminateTerminalsTitle")} description={t("window.terminateTerminalsDescription")} confirm={t("window.terminateAndClose")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
       <Toasts />
     </div>
   );

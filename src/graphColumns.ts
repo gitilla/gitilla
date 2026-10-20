@@ -1,10 +1,10 @@
 export const graphColumns = [
-  { id: "graph", label: "Graph", width: 112, min: 48 },
-  { id: "refs", label: "Branch / Tag", width: 200, min: 120 },
-  { id: "commit", label: "Commit", width: 360, min: 180 },
-  { id: "author", label: "Author", width: 130, min: 70 },
+  { id: "graph", label: "graph.column.graph", width: 112, min: 48 },
+  { id: "refs", label: "graph.column.branchTagLabel", width: 200, min: 120 },
+  { id: "commit", label: "common.commit", width: 360, min: 180 },
+  { id: "author", label: "graph.column.authorLabel", width: 130, min: 70 },
   { id: "sha", label: "SHA", width: 90, min: 65 },
-  { id: "date", label: "When", width: 100, min: 70 },
+  { id: "date", label: "graph.column.when", width: 100, min: 70 },
 ] as const;
 export type GraphColumnId = typeof graphColumns[number]["id"];
 export type GraphColumns = Record<GraphColumnId, { width: number; visible: boolean }>;
@@ -27,7 +27,7 @@ export function columnMenuItems(columns: GraphColumns, translate: (label: string
       action: () => { if (column.id !== "commit") onToggle(column.id); },
     })),
     { item: "Separator" as const },
-    { id: "reset-columns", text: translate("Ripristina colonne"), action: onReset },
+    { id: "reset-columns", text: translate("graph.column.reset"), action: onReset },
   ];
 }
 

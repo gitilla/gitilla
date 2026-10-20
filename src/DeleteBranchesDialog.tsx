@@ -34,19 +34,19 @@ export default function DeleteBranchesDialog({ branches, repositoryPath, busy, o
         if (text.startsWith(unmergedPrefix)) setUnmerged(text.slice(unmergedPrefix.length).split(", "));
         else setError(text);
       } finally { operation.current = false; onBusyChange(false); onRefresh(); }
-      if (deleted) { showToast({ text: t("Branch eliminati: {count}", { count: branches.length }) }); onClose(true); }
+      if (deleted) { showToast({ text: t("branchDelete.deletedCount", { count: branches.length }) }); onClose(true); }
     }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><div>
-        <h2 id={titleId}>{branches.length === 1 ? t("Elimina branch") : t("Elimina {count} branch", { count: branches.length })}</h2>
-        <p>{t("L’operazione non si può annullare.")}</p>
+        <h2 id={titleId}>{branches.length === 1 ? t("branchDelete.title") : t("branchDelete.titleMany", { count: branches.length })}</h2>
+        <p>{t("common.cannotBeUndone")}</p>
       </div></header>
       <fieldset disabled={busy}>
-        <ul className="branch-delete-list">{branches.map((key) => { const [kind, ...parts] = key.split(":"); const name = parts.join(":"); return <li key={key}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(name) : name)})` } as CSSProperties} /><span className="ref-name">{name}</span>{kind === "remote" && <small>{t("remoto")}</small>}</li>; })}</ul>
-        {remote && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("I branch remoti verranno eliminati anche sul server per tutti.")}</p>}
-        {unmerged.length > 0 && <p className="dialog-note is-danger" role="alert"><Icon name="info" size={14} />{unmerged.length === 1 ? t("{name} non è unito nel branch corrente: i suoi commit potrebbero andare persi.", { name: unmerged[0] }) : t("{names} non sono uniti nel branch corrente: i loro commit potrebbero andare persi.", { names: unmerged.join(", ") })}</p>}
-        {unmerged.length > 0 && <label className="reset-mode is-danger"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} /><span>{t(unmerged.length === 1 ? "Elimina comunque" : "Elimina comunque i branch non uniti")}</span></label>}
+        <ul className="branch-delete-list">{branches.map((key) => { const [kind, ...parts] = key.split(":"); const name = parts.join(":"); return <li key={key}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(name) : name)})` } as CSSProperties} /><span className="ref-name">{name}</span>{kind === "remote" && <small>{t("common.remoteLower")}</small>}</li>; })}</ul>
+        {remote && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("branchDelete.remoteWarning")}</p>}
+        {unmerged.length > 0 && <p className="dialog-note is-danger" role="alert"><Icon name="info" size={14} />{unmerged.length === 1 ? t("branchDelete.unmergedOne", { name: unmerged[0] }) : t("branchDelete.unmergedMany", { names: unmerged.join(", ") })}</p>}
+        {unmerged.length > 0 && <label className="reset-mode is-danger"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} /><span>{t(unmerged.length === 1 ? "branchDelete.deleteAnyway" : "branchDelete.deleteUnmergedAnyway")}</span></label>}
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer><span className="dialog-spacer" /><button type="button" onClick={() => onClose(false)}>{t("Annulla")}</button><button className="dialog-danger" autoFocus disabled={unmerged.length > 0 && !force}>{busy ? t("Attendi…") : t("Elimina")}</button></footer>
+        <footer><span className="dialog-spacer" /><button type="button" onClick={() => onClose(false)}>{t("common.cancel")}</button><button className="dialog-danger" autoFocus disabled={unmerged.length > 0 && !force}>{busy ? t("common.pleaseWait") : t("common.delete")}</button></footer>
       </fieldset>
     </form>
   </dialog>;

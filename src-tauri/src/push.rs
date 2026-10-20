@@ -94,7 +94,7 @@ pub fn read_sync_status(path: &Path) -> Result<Option<SyncStatus>, String> {
     }))
 }
 
-/// Rete senza prompt: credenziali e SSH falliscono invece di bloccare l’app.
+/// Network without prompts: credentials and SSH fail instead of blocking the app.
 pub(crate) fn non_interactive<'a>(
     root: &Path,
     command: &'a mut std::process::Command,
@@ -146,7 +146,7 @@ pub fn push_branch(
     }
     let urls = read(root, &["remote", "get-url", "--push", "--all", remote])?;
     let mut command = git_command(root);
-    // Un push dalla UI riguarda un solo branch anche con configurazioni mirror o push personalizzate.
+    // A push from the UI covers a single branch, even with mirror or custom push configurations.
     command.args([
         "-c",
         &format!("remote.{remote}.mirror=false"),

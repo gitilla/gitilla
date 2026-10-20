@@ -45,7 +45,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
   const blocks = parts.flatMap((part, index) => part.kind === "conflict" ? [index] : []);
   const set = (index: number, side: Side, lines: number[]) => {
     const selected = choices[index] ?? { ours: [], theirs: [] }, next = { ...selected, [side]: lines }, rest = { ...choices };
-    // Unticking every line puts the block back to unresolved; "Nessuna delle due" is the explicit empty choice.
+    // Unticking every line puts the block back to unresolved; "Neither" is the explicit empty choice.
     if (next.ours.length || next.theirs.length) rest[index] = next; else delete rest[index];
     onChange(rest);
   };
@@ -61,14 +61,14 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
   const counts = (side: Side) => blocks.reduce(([picked, total], index) => [picked + (choices[index]?.[side].length ?? 0), total + (parts[index] as Conflict)[side].length], [0, 0]);
   const number = { ours: 0, theirs: 0 };
   const code = (side: Side, n: number, line: string) => html?.[side][n] ?? escapeHtml(plain(line));
-  return <div className="merge-panes" role="group" aria-label={t("Risolvi conflitto")}>
+  return <div className="merge-panes" role="group" aria-label={t("conflicts.resolve")}>
     {sides.map((side) => {
       const [picked, total] = counts(side);
       return <div key={side} className={`merge-pane-head ${side}`}>
-        <PickBox checked={total > 0 && picked === total} mixed={picked > 0 && picked < total} disabled={disabled || total === 0} label={t("Prendi tutti i blocchi da {side}", { side: letter(side) })} onChange={(checked) => sideAll(side, checked)} />
+        <PickBox checked={total > 0 && picked === total} mixed={picked > 0 && picked < total} disabled={disabled || total === 0} label={t("conflicts.takeAllFromSide", { side: letter(side) })} onChange={(checked) => sideAll(side, checked)} />
         <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
-        <span className="merge-pane-title"><strong>{t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}</strong><BranchName name={labels[side]} /></span>
-        {onWhole && <button type="button" className="merge-ghost" disabled={wholeDisabled} aria-pressed={whole === side} title={t(side === "ours" ? "Usa intera versione corrente (A)" : "Usa intera versione in arrivo (B)")} onClick={() => onWhole(side)}>{t("Usa file intero")}{missing?.[side] && ` · ${t("Elimina file")}`}</button>}
+        <span className="merge-pane-title"><strong>{t(side === "ours" ? "conflicts.currentVersion" : "conflicts.incomingVersion")}</strong><BranchName name={labels[side]} /></span>
+        {onWhole && <button type="button" className="merge-ghost" disabled={wholeDisabled} aria-pressed={whole === side} title={t(side === "ours" ? "conflicts.useWholeCurrent" : "conflicts.useWholeIncoming")} onClick={() => onWhole(side)}>{t("conflicts.useWholeFile")}{missing?.[side] && ` · ${t("file.delete")}`}</button>}
       </div>;
     })}
     {parts.map((part, index) => {
@@ -85,15 +85,15 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
           {sides.map((side) => {
             const lines = part[side], chosen = selected?.[side] ?? [];
             return <div key={side} className="merge-hunk-half">
-              {side === "ours" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("Conflitto {number}", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("Risolto") : t("Da risolvere")}</span></span>}
+              {side === "ours" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("conflicts.number", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("conflicts.resolved") : t("conflicts.unresolved")}</span></span>}
               <label className="merge-block-pick">
-                <PickBox checked={lines.length > 0 && chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled || lines.length === 0} label={t("Prendi il blocco {block} da {side}", { block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? lines.map((_, i) => i) : [])} />
+                <PickBox checked={lines.length > 0 && chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled || lines.length === 0} label={t("conflicts.takeBlockFromSide", { block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? lines.map((_, i) => i) : [])} />
                 <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
-                <span className="merge-block-label">{lines.length ? <><strong>{t("Prendi blocco {side}", { side: letter(side) })}</strong><span>{lines.length === 1 ? t("1 riga") : t("{count} righe", { count: lines.length })}</span></> : t("Nessuna riga in questa versione")}</span>
+                <span className="merge-block-label">{lines.length ? <><strong>{t("conflicts.takeSide", { side: letter(side) })}</strong><span>{lines.length === 1 ? t("conflicts.oneLine") : t("conflicts.lineCount", { count: lines.length })}</span></> : t("conflicts.noLinesInVersion")}</span>
               </label>
               {side === "theirs" && <span className="merge-hunk-actions">
-                {both && <button type="button" className="merge-ghost" disabled={disabled} title={t("Inverti l’ordine delle righe di A e B nel risultato")} onClick={() => onChange({ ...choices, [index]: { ...selected!, theirsFirst: !selected!.theirsFirst } })}>{selected!.theirsFirst ? t("Prima B, poi A") : t("Prima A, poi B")}</button>}
-                <button type="button" className="merge-ghost" disabled={disabled} aria-pressed={!!selected && !selected.ours.length && !selected.theirs.length} onClick={() => onChange({ ...choices, [index]: { ours: [], theirs: [] } })}>{t("Nessuna delle due")}</button>
+                {both && <button type="button" className="merge-ghost" disabled={disabled} title={t("conflicts.swapOrder")} onClick={() => onChange({ ...choices, [index]: { ...selected!, theirsFirst: !selected!.theirsFirst } })}>{selected!.theirsFirst ? t("conflicts.orderBThenA") : t("conflicts.orderAThenB")}</button>}
+                <button type="button" className="merge-ghost" disabled={disabled} aria-pressed={!!selected && !selected.ours.length && !selected.theirs.length} onClick={() => onChange({ ...choices, [index]: { ours: [], theirs: [] } })}>{t("conflicts.neither")}</button>
               </span>}
             </div>;
           })}
@@ -105,7 +105,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
               const span = other[i] === undefined ? null : changedSpan(line, other[i]);
               const markup = span ? markHtml(code(side, start[side] + i, line), span.start, side === "ours" ? span.endA : span.endB, "merge-word") : code(side, start[side] + i, line);
               return <label className={`merge-line is-change${chosen.includes(i) ? " is-picked" : ""}${matches(line, query) ? " is-match" : ""}`} key={i}>
-                <span className="merge-check"><PickBox checked={chosen.includes(i)} mixed={false} disabled={disabled} label={t("Includi riga {line} del blocco {block}, versione {side}", { line: i + 1, block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((n) => n !== i))} /></span>
+                <span className="merge-check"><PickBox checked={chosen.includes(i)} mixed={false} disabled={disabled} label={t("conflicts.includeLine", { line: i + 1, block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? [...chosen, i].sort((a, b) => a - b) : chosen.filter((n) => n !== i))} /></span>
                 <span className="merge-number">{start[side] + i + 1}</span><code dangerouslySetInnerHTML={{ __html: markup || " " }} />
               </label>;
             })}
@@ -127,7 +127,7 @@ function OutputEditor({ value, sources, path, query, disabled, editor, onChange 
     <div ref={gutter} className="merge-output-gutter" aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
     <div className="merge-output-code">
       <pre ref={mirror} className="merge-output-mirror" aria-hidden="true">{lines.map((line, i) => <span key={i} className={`${sources?.[i] ? `is-${sources[i]}` : ""}${matches(raw[i] ?? "", query) ? " is-match" : ""}`} dangerouslySetInnerHTML={{ __html: line || " " }} />)}</pre>
-      <textarea ref={editor} id="conflict-result" aria-label={t("Risultato della risoluzione")} value={value} disabled={disabled} spellCheck={false} wrap="off"
+      <textarea ref={editor} id="conflict-result" aria-label={t("conflicts.outputLabel")} value={value} disabled={disabled} spellCheck={false} wrap="off"
         onScroll={(event) => { const { scrollTop, scrollLeft } = event.currentTarget; if (mirror.current) { mirror.current.scrollTop = scrollTop; mirror.current.scrollLeft = scrollLeft; } if (gutter.current) gutter.current.scrollTop = scrollTop; }}
         onChange={(event) => onChange(event.target.value)} />
     </div>
@@ -237,52 +237,52 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     catch (cause) { setError(String(cause)); }
     finally { setPending(false); }
   }
-  const status = !snapshot ? null : deleted ? t("Il file verrà eliminato e la cancellazione sarà aggiunta allo stage.") : unresolved ? (open && !manual && choice === "result" ? t("Da risolvere: {count}", { count: open }) : t("Rimuovi i marcatori di conflitto dal risultato.")) : t("Pronto: il salvataggio aggiunge il file allo stage senza creare un commit.");
+  const status = !snapshot ? null : deleted ? t("conflicts.fileWillBeDeleted") : unresolved ? (open && !manual && choice === "result" ? t("conflicts.unresolvedCount", { count: open }) : t("conflicts.removeMarkers")) : t("conflicts.readyToSave");
   return <section className="merge-view" aria-labelledby="conflict-title" onKeyDown={keys}>
     <header className="merge-header">
       <span className="dialog-glyph"><Icon name="git-merge" size={14} /></span>
-      <div className="merge-heading"><h2 id="conflict-title">{t("Risolvi conflitto")}</h2><code>{filePath}</code></div>
-      {blocks.length > 0 && <div className="merge-nav" role="group" aria-label={t("Conflitto precedente / successivo")}>
-        <button type="button" className="icon-button merge-prev" aria-label={t("Conflitto precedente")} title={`${t("Conflitto precedente")} (↑)`} disabled={current <= 1} onClick={() => goTo(current - 1)}><Icon name="chevron-down" size={14} /></button>
-        <span className="merge-counter">{t("Conflitto {current} di {total}", { current, total: blocks.length })}</span>
-        <button type="button" className="icon-button" aria-label={t("Conflitto successivo")} title={`${t("Conflitto successivo")} (↓)`} disabled={current >= blocks.length} onClick={() => goTo(current + 1)}><Icon name="chevron-down" size={14} /></button>
+      <div className="merge-heading"><h2 id="conflict-title">{t("conflicts.resolve")}</h2><code>{filePath}</code></div>
+      {blocks.length > 0 && <div className="merge-nav" role="group" aria-label={t("conflicts.previousNext")}>
+        <button type="button" className="icon-button merge-prev" aria-label={t("conflicts.previous")} title={`${t("conflicts.previous")} (↑)`} disabled={current <= 1} onClick={() => goTo(current - 1)}><Icon name="chevron-down" size={14} /></button>
+        <span className="merge-counter">{t("conflicts.position", { current, total: blocks.length })}</span>
+        <button type="button" className="icon-button" aria-label={t("conflicts.next")} title={`${t("conflicts.next")} (↓)`} disabled={current >= blocks.length} onClick={() => goTo(current + 1)}><Icon name="chevron-down" size={14} /></button>
       </div>}
       <div className="merge-header-tools">
-        <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("Cerca nel file")} aria-label={t("Cerca nel file")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
-        <button type="button" className="icon-button" aria-label={t("Annulla scelta")} title={`${t("Annulla scelta")} (⌘Z)`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
-        <button type="button" className="icon-button merge-redo" aria-label={t("Ripeti scelta")} title={`${t("Ripeti scelta")} (⇧⌘Z)`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
-        <button type="button" className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" size={14} /></button>
+        <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("conflicts.searchInFile")} aria-label={t("conflicts.searchInFile")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
+        <button type="button" className="icon-button" aria-label={t("conflicts.undoChoice")} title={`${t("conflicts.undoChoice")} (⌘Z)`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button merge-redo" aria-label={t("conflicts.redoChoice")} title={`${t("conflicts.redoChoice")} (⇧⌘Z)`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" size={14} /></button>
       </div>
     </header>
-    {closing && <ConfirmDialog title={t(closing === "close" ? "Chiudere senza salvare?" : "Ricaricare le versioni?")} description={t(closing === "close" ? "Le righe scelte e le modifiche al risultato andranno perse. Il file resta in conflitto." : "Le righe scelte e le modifiche al risultato andranno perse e le due versioni verranno rilette dal repository.")} confirm={t(closing === "close" ? "Scarta e chiudi" : "Scarta e ricarica")} busy={false} onClose={() => setClosing(null)} onConfirm={() => { if (closing === "close") onClose(); else { setClosing(null); setReload((n) => n + 1); } }} />}
+    {closing && <ConfirmDialog title={t(closing === "close" ? "conflicts.closeWithoutSavingTitle" : "conflicts.reloadVersionsTitle")} description={t(closing === "close" ? "conflicts.closeDescription" : "conflicts.reloadDescription")} confirm={t(closing === "close" ? "conflicts.discardAndClose" : "conflicts.discardAndReload")} busy={false} onClose={() => setClosing(null)} onConfirm={() => { if (closing === "close") onClose(); else { setClosing(null); setReload((n) => n + 1); } }} />}
     <>
       {error && <div className="error" role="alert">{message(error)}</div>}
-      {loading ? <p className="merge-loading" role="status">{t("Caricamento delle versioni in conflitto…")}</p> : snapshot && <>
+      {loading ? <p className="merge-loading" role="status">{t("conflicts.loading")}</p> : snapshot && <>
         <div className="merge-body">
           <div className="merge-scroll" ref={panes} onScroll={track}>
             {parts && blocks.length ? <ConflictChoices parts={parts} choices={choices} disabled={pending || manual} wholeDisabled={pending} labels={conflictLabels(parts, snapshot.markerSize)} whole={choice === "result" ? null : choice} missing={{ ours: snapshot.ours === null, theirs: snapshot.theirs === null }} html={html} query={query}
               onWhole={(side) => { setChoice(side); setDirty(true); setManual(false); }} onChange={pick} />
-              : <div className="merge-panes">{sides.map((side) => <div key={side} className={`merge-pane-head ${side}`}><span className="merge-side-tag" aria-hidden="true">{letter(side)}</span><span className="merge-pane-title"><strong>{t(side === "ours" ? "Versione corrente (A)" : "Versione in arrivo (B)")}</strong></span><button type="button" className="merge-ghost" disabled={pending} aria-pressed={choice === side} onClick={() => { setChoice(side); setDirty(true); setManual(false); }}>{t("Usa file intero")}{snapshot[side] === null && ` · ${t("Elimina file")}`}</button></div>)}
-                {sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}><pre>{snapshot[side]?.text ?? t("File assente in questa versione")}</pre></div>)}</div>}
+              : <div className="merge-panes">{sides.map((side) => <div key={side} className={`merge-pane-head ${side}`}><span className="merge-side-tag" aria-hidden="true">{letter(side)}</span><span className="merge-pane-title"><strong>{t(side === "ours" ? "conflicts.currentVersion" : "conflicts.incomingVersion")}</strong></span><button type="button" className="merge-ghost" disabled={pending} aria-pressed={choice === side} onClick={() => { setChoice(side); setDirty(true); setManual(false); }}>{t("conflicts.useWholeFile")}{snapshot[side] === null && ` · ${t("file.delete")}`}</button></div>)}
+                {sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}><pre>{snapshot[side]?.text ?? t("conflicts.fileAbsentInVersion")}</pre></div>)}</div>}
           </div>
           {blocks.length > 0 && <div className="merge-ruler" aria-hidden="true">{ruler.map((top, i) => <button type="button" tabIndex={-1} key={i} className={`${choices[blocks[i]] ? "is-resolved" : "is-open"}${current === i + 1 ? " is-current" : ""}`} style={{ top: `${top * 100}%` }} onClick={() => goTo(i + 1)} />)}</div>}
         </div>
         <section className="conflict-output" aria-labelledby="conflict-output-title">
           <div className="merge-output-head">
-            <label id="conflict-output-title" htmlFor="conflict-result">{t("Risultato")}</label>
-            {sources && <span className="merge-legend"><span><i className="ours">A</i>{t("corrente")}</span><span><i className="theirs">B</i>{t("in arrivo")}</span>{open > 0 && choice === "result" && <span><i className="conflict" />{t("da risolvere")}</span>}</span>}
-            {manual && <span className="merge-manual-note">{t("Modifica manuale: le caselle sono disattivate.")}</span>}
-            {manual && blocks.length > 0 && <button className="merge-ghost conflict-reset-manual" disabled={pending} onClick={() => { setText(composeConflict(parts ?? [], choices)); setManual(false); }}>{t("Scarta modifiche manuali e torna alle righe")}</button>}
+            <label id="conflict-output-title" htmlFor="conflict-result">{t("conflicts.output")}</label>
+            {sources && <span className="merge-legend"><span><i className="ours">A</i>{t("branch.currentLower")}</span><span><i className="theirs">B</i>{t("conflicts.incomingLower")}</span>{open > 0 && choice === "result" && <span><i className="conflict" />{t("conflicts.unresolvedLower")}</span>}</span>}
+            {manual && <span className="merge-manual-note">{t("conflicts.manualEditActive")}</span>}
+            {manual && blocks.length > 0 && <button className="merge-ghost conflict-reset-manual" disabled={pending} onClick={() => { setText(composeConflict(parts ?? [], choices)); setManual(false); }}>{t("conflicts.discardManualEdits")}</button>}
           </div>
-          {deleted ? <p className="notice">{t("Il file verrà eliminato e la cancellazione sarà aggiunta allo stage.")}</p> : <OutputEditor value={output} sources={sources} path={filePath} query={query} disabled={pending} editor={editor} onChange={(value) => { setText(editedConflictText(value, snapshot.worktree ?? output)); setChoice("result"); setDirty(true); setManual(true); }} />}
+          {deleted ? <p className="notice">{t("conflicts.fileWillBeDeleted")}</p> : <OutputEditor value={output} sources={sources} path={filePath} query={query} disabled={pending} editor={editor} onChange={(value) => { setText(editedConflictText(value, snapshot.worktree ?? output)); setChoice("result"); setDirty(true); setManual(true); }} />}
         </section>
       </>}
       <footer>
-        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflitti")} · <kbd>⌘F</kbd> {t("cerca")} · <kbd>⌘Z</kbd> {t("annulla scelta")} · <kbd>⌘S</kbd> {t("salva")}</p>
+        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflicts.conflictsLower")} · <kbd>⌘F</kbd> {t("conflicts.searchLower")} · <kbd>⌘Z</kbd> {t("conflicts.undoChoiceLower")} · <kbd>⌘S</kbd> {t("conflicts.saveLower")}</p>
         {status && <span className={`conflict-state${unresolved ? " is-open" : " is-ready"}`} role="status"><Icon name={unresolved ? "info" : "circle-check"} size={13} />{status}</span>}
-        <button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("Ricarica versioni")}</button>
-        <button disabled={pending} onClick={close}>{t("Annulla")}</button>
-        <button className="primary" disabled={!snapshot || loading || pending || unresolved} onClick={() => void save()}>{pending ? t("Salvataggio…") : t("Salva e segna risolto")}</button>
+        <button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("conflicts.reloadVersions")}</button>
+        <button disabled={pending} onClick={close}>{t("common.cancel")}</button>
+        <button className="primary" disabled={!snapshot || loading || pending || unresolved} onClick={() => void save()}>{pending ? t("common.saving") : t("conflicts.saveAndMarkResolved")}</button>
       </footer>
     </>
   </section>;

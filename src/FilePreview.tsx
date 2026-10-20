@@ -39,14 +39,14 @@ function MarkdownPreview({ source }: { source: string }) {
 export default function FilePreview({ path, file, syntaxHighlighting, lineNumbers, codeOnly = false }: { path: string; file: FileContent; syntaxHighlighting: boolean; lineNumbers: boolean; codeOnly?: boolean }) {
   const { t } = useI18n();
   const extension = path.split(".").pop()?.toLowerCase();
-  if (file.tooLarge) return <p className="diff-message">{t("File troppo grande per l’anteprima. Aprilo nel Finder o nel tuo editor.")}</p>;
-  if (!codeOnly && file.image && file.dataUrl) return <div className="image-preview"><img src={file.dataUrl} alt={t("Anteprima di {path}", { path })} /></div>;
-  if (file.binary || file.content === null) return <p className="diff-message">{t("Anteprima non disponibile per questo file. Aprilo nel Finder o nel tuo editor.")}</p>;
-  if (!codeOnly && (extension === "html" || extension === "htm")) return <iframe className="html-preview" title={t("Anteprima di {path}", { path })} sandbox="" srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">${file.content}`} />;
+  if (file.tooLarge) return <p className="diff-message">{t("filePreview.tooLarge")}</p>;
+  if (!codeOnly && file.image && file.dataUrl) return <div className="image-preview"><img src={file.dataUrl} alt={t("filePreview.label", { path })} /></div>;
+  if (file.binary || file.content === null) return <p className="diff-message">{t("filePreview.unavailable")}</p>;
+  if (!codeOnly && (extension === "html" || extension === "htm")) return <iframe className="html-preview" title={t("filePreview.label", { path })} sandbox="" srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">${file.content}`} />;
   if (!codeOnly && (extension === "md" || extension === "markdown")) return <MarkdownPreview source={file.content} />;
-  if (!codeOnly) return <p className="diff-message">{t("Anteprima non disponibile per questo tipo di file. Apri la scheda Codice per leggerne il contenuto.")}</p>;
+  if (!codeOnly) return <p className="diff-message">{t("filePreview.unsupportedType")}</p>;
   const language = languageForPath(path);
   const sourceLines = file.content.split(/\r?\n/);
   const highlighted = syntaxHighlighting && language && file.content.length <= 100_000 && sourceLines.length <= 10_000 ? highlightedLines(file.content, language) : null;
-  return <table className={`file-view-table${lineNumbers ? " has-line-numbers" : ""}`} aria-label={t("Contenuto del file")}><tbody>{sourceLines.map((line, index) => <tr key={index}>{lineNumbers && <td className="file-line-number">{index + 1}</td>}<td className="file-code-line"><code>{highlighted ? <span dangerouslySetInnerHTML={{ __html: highlighted[index] ?? "" }} /> : line || " "}</code></td></tr>)}</tbody></table>;
+  return <table className={`file-view-table${lineNumbers ? " has-line-numbers" : ""}`} aria-label={t("diff.fileContents")}><tbody>{sourceLines.map((line, index) => <tr key={index}>{lineNumbers && <td className="file-line-number">{index + 1}</td>}<td className="file-code-line"><code>{highlighted ? <span dangerouslySetInnerHTML={{ __html: highlighted[index] ?? "" }} /> : line || " "}</code></td></tr>)}</tbody></table>;
 }

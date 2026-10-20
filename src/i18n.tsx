@@ -53,7 +53,7 @@ export function I18nProvider({ children, initialLanguage }: { children: ReactNod
   useEffect(() => {
     document.documentElement.lang = language;
     try { localStorage.setItem("gitilla.language", language); }
-    catch { /* Il cambio lingua funziona anche quando lo storage non è disponibile. */ }
+    catch { /* Switching language still works when storage is unavailable. */ }
   }, [language]);
   const value = useMemo(() => ({ language, locale: language === "it" ? "it-IT" : "en-US", setLanguage, t: (key: string, parameters?: Parameters) => translate(language, key, parameters), message: (raw: string) => localizeMessage(language, raw) }), [language]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -62,7 +62,7 @@ export const useI18n = () => useContext(I18nContext);
 
 export function LanguageSelector() {
   const { language, setLanguage, t } = useI18n();
-  return <select className="language-selector" aria-label={t("lingua")} title={t("lingua")} value={language} onChange={(event) => setLanguage(resolveLanguage(event.target.value))}>
+  return <select className="language-selector" aria-label={t("language.label")} title={t("language.label")} value={language} onChange={(event) => setLanguage(resolveLanguage(event.target.value))}>
     <option value="it" lang="it">Italiano</option><option value="en" lang="en">English</option>
   </select>;
 }

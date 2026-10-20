@@ -71,7 +71,7 @@ export function GroupSwitcher({ state, tabs, busy, onSwitch, onSelectTab, onNew,
   useEffect(() => { if (busy) setOpen(false); }, [busy]);
   const close = () => { setOpen(false); trigger.current?.focus(); };
   const pick = (run: () => void) => { setOpen(false); run(); };
-  const label = group ? t("Gruppo {name}", { name: group.name }) : t("Gruppi di repository");
+  const label = group ? t("groups.named", { name: group.name }) : t("groups.repositoryGroups");
   return <div ref={control} className="group-switch-control">
     <button ref={trigger} className={`group-switch${group ? "" : " is-empty"}`} disabled={busy} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} aria-label={label} title={label}
       onKeyDown={(event) => { if (["ArrowDown", "Enter", " "].includes(event.key)) openedByKeyboard.current = true; }}
@@ -81,21 +81,21 @@ export function GroupSwitcher({ state, tabs, busy, onSwitch, onSelectTab, onNew,
       {group && <><span className="group-switch-name">{group.name}</span><span className="group-switch-count">{group.paths.length}</span></>}
       <Icon name="chevron-down" size={12} />
     </button>
-    {open && <div ref={menu} id={menuId} className="pull-menu group-menu" role="menu" tabIndex={-1} aria-label={t("Gruppi di repository")} onKeyDown={(event) => menuKeys(event, close)}>
-      <p>{state.groups.length ? t("Passa a un gruppo: le tab degli altri restano aperte.") : t("Un gruppo apre insieme repository legati, come i microservizi di un progetto.")}</p>
+    {open && <div ref={menu} id={menuId} className="pull-menu group-menu" role="menu" tabIndex={-1} aria-label={t("groups.repositoryGroups")} onKeyDown={(event) => menuKeys(event, close)}>
+      <p>{state.groups.length ? t("groups.switchHint") : t("groups.emptyHint")}</p>
       {state.groups.map((entry, index) => { const summary = groupSummary(entry, statuses); return <button key={entry.id} role="menuitem" className={`group-menu-item${entry.id === state.activeId ? " is-active" : ""}`} aria-current={entry.id === state.activeId || undefined} onClick={() => pick(() => onSwitch(entry.id))}>
         <span className="group-menu-glyph"><Icon name="layers" size={14} /></span>
         <span className="group-menu-text"><strong>{entry.name}</strong><small>{entry.paths.map((path) => nameOf(path, tabs)).join(", ")}</small></span>
-        <span className="group-menu-meta">{summary.behind > 0 && <span className="group-behind">↓{summary.behind}</span>}{summary.dirty > 0 && <span className="group-dirty">{t("{count} con modifiche", { count: summary.dirty })}</span>}{index < 9 && <kbd>{ctrl(index)}</kbd>}</span>
+        <span className="group-menu-meta">{summary.behind > 0 && <span className="group-behind">↓{summary.behind}</span>}{summary.dirty > 0 && <span className="group-dirty">{t("groups.withChangesCount", { count: summary.dirty })}</span>}{index < 9 && <kbd>{ctrl(index)}</kbd>}</span>
       </button>; })}
       {ungrouped.length > 0 && <>
         <hr />
-        <button role="menuitem" className={`group-menu-heading${state.activeId === null ? " is-active" : ""}`} onClick={() => pick(() => onSwitch(null))}><span>{t("Senza gruppo")}</span>{state.groups.length < 9 && <kbd>{ctrl(state.groups.length)}</kbd>}</button>
+        <button role="menuitem" className={`group-menu-heading${state.activeId === null ? " is-active" : ""}`} onClick={() => pick(() => onSwitch(null))}><span>{t("groups.ungrouped")}</span>{state.groups.length < 9 && <kbd>{ctrl(state.groups.length)}</kbd>}</button>
         {ungrouped.map((tab) => <button key={tab.repository.path} role="menuitem" title={tab.repository.path} onClick={() => pick(() => onSelectTab(tab.repository.path))}><Icon name="folder-git-2" size={14} /><span>{tab.repository.name}</span>{tab.repository.branch && <small className="group-branch">{tab.repository.branch}</small>}</button>)}
       </>}
       <hr />
-      <button role="menuitem" onClick={() => pick(onNew)}><Icon name="plus" size={14} /><span>{t("Nuovo gruppo…")}</span></button>
-      <button role="menuitem" disabled={!group} title={group ? undefined : t("Nessun gruppo attivo da modificare.")} onClick={() => group && pick(() => onEdit(group))}><Icon name="square-pen" size={14} /><span>{t("Modifica gruppo…")}</span></button>
+      <button role="menuitem" onClick={() => pick(onNew)}><Icon name="plus" size={14} /><span>{t("groups.newMenu")}</span></button>
+      <button role="menuitem" disabled={!group} title={group ? undefined : t("groups.noActiveGroup")} onClick={() => group && pick(() => onEdit(group))}><Icon name="square-pen" size={14} /><span>{t("groups.editMenu")}</span></button>
     </div>}
   </div>;
 }
@@ -129,42 +129,42 @@ export function GroupPanel({ state, tabs, activePath, busyPaths, revision, onSel
     paths.forEach((path) => { onOperation(path, false); if (open.has(path)) onRefreshPath(path); });
     const failed = results.flatMap((result, index) => result.status === "rejected" ? [{ path: paths[index], error: String(result.reason) }] : []);
     const done = paths.length - failed.length;
-    if (done) showToast({ text: kind === "fetch" ? t("Fetch completato in {count} repository", { count: done }) : t("Pull completato in {count} repository", { count: done }) });
-    for (const failure of failed) showToast({ error: true, title: t(kind === "fetch" ? "Fetch non completato in {name}" : "Pull non completato in {name}", { name: nameOf(failure.path, tabs) }), text: message(failure.error.replace(/^Error: /, "")) });
+    if (done) showToast({ text: kind === "fetch" ? t("groups.fetchCompleted", { count: done }) : t("groups.pullCompleted", { count: done }) });
+    for (const failure of failed) showToast({ error: true, title: t(kind === "fetch" ? "groups.fetchFailedIn" : "groups.pullFailedIn", { name: nameOf(failure.path, tabs) }), text: message(failure.error.replace(/^Error: /, "")) });
     setLocalRevision((value) => value + 1);
     setPending(null);
   }
 
   const groupLinks = <>
-    {(others.length > 0 || (group && hasUngrouped)) && <div className="sidebar-section-title">{t(group ? "ALTRI GRUPPI" : "GRUPPI")}</div>}
+    {(others.length > 0 || (group && hasUngrouped)) && <div className="sidebar-section-title">{t(group ? "groups.otherGroupsHeading" : "groups.groupsHeading")}</div>}
     {others.map((entry) => <button key={entry.id} className="sidebar-row" onClick={() => onSwitch(entry.id)}><Icon name="layers" /><span>{entry.name}</span><span className="sidebar-count">{entry.paths.length}</span></button>)}
-    {group && hasUngrouped && <button className="sidebar-row" onClick={() => onSwitch(null)}><Icon name="folder-git-2" /><span>{t("Senza gruppo")}</span></button>}
-    <button className="sidebar-row group-new" onClick={onNew}><Icon name="plus" /><span>{t("Nuovo gruppo…")}</span></button>
+    {group && hasUngrouped && <button className="sidebar-row" onClick={() => onSwitch(null)}><Icon name="folder-git-2" /><span>{t("groups.ungrouped")}</span></button>}
+    <button className="sidebar-row group-new" onClick={onNew}><Icon name="plus" /><span>{t("groups.newMenu")}</span></button>
   </>;
   if (!group) return <div className="sidebar-scroll group-panel">
-    <div className="sidebar-heading">{t("Gruppo")}</div>
-    <p className="sidebar-empty group-empty">{t("Stai guardando i repository senza gruppo. Crea un gruppo per aprire insieme repository legati e vederne lo stato qui.")}</p>
+    <div className="sidebar-heading">{t("groups.group")}</div>
+    <p className="sidebar-empty group-empty">{t("groups.ungroupedHint")}</p>
     {groupLinks}
   </div>;
   return <div className="sidebar-scroll group-panel" aria-busy={!!pending}>
-    <div className="sidebar-heading"><span className="group-heading">{t("Gruppo")} <strong title={group.name}>{group.name}</strong></span><div className="sidebar-heading-actions">
-      <button className="icon-button" onClick={() => onEdit(group)} title={t("Modifica gruppo…")} aria-label={t("Modifica gruppo…")}><Icon name="square-pen" size={14} /></button>
-      <button className="icon-button" onClick={() => onDelete(group)} title={t("Elimina gruppo")} aria-label={t("Elimina gruppo")}><Icon name="trash-2" size={14} /></button>
+    <div className="sidebar-heading"><span className="group-heading">{t("groups.group")} <strong title={group.name}>{group.name}</strong></span><div className="sidebar-heading-actions">
+      <button className="icon-button" onClick={() => onEdit(group)} title={t("groups.editMenu")} aria-label={t("groups.editMenu")}><Icon name="square-pen" size={14} /></button>
+      <button className="icon-button" onClick={() => onDelete(group)} title={t("groups.delete")} aria-label={t("groups.delete")}><Icon name="trash-2" size={14} /></button>
     </div></div>
     <div className="group-actions">
-      <button disabled={!!pending} title={t("Fetch di tutti i remote in ogni repository del gruppo")} onClick={() => void runAll("fetch", group.paths.filter((path) => !busyPaths.has(path)))}><Icon name="refresh-cw" size={14} />{pending === "fetch" ? t("Fetch…") : t("Fetch")}</button>
-      <button disabled={!!pending || !pullable.length} title={pullable.length ? t("Pull solo fast-forward dei repository indietro rispetto al remoto") : t("Nessun repository del gruppo è indietro rispetto al remoto.")} onClick={() => void runAll("pull", pullable)}><Icon name="arrow-down-to-line" size={14} />{pending === "pull" ? t("Pull…") : t("Pull")}{behind > 0 && <span className="group-behind">{behind}</span>}</button>
+      <button disabled={!!pending} title={t("groups.fetchAllDescription")} onClick={() => void runAll("fetch", group.paths.filter((path) => !busyPaths.has(path)))}><Icon name="refresh-cw" size={14} />{pending === "fetch" ? t("groups.fetching") : t("fetch.title")}</button>
+      <button disabled={!!pending || !pullable.length} title={pullable.length ? t("groups.pullDescription") : t("groups.noneBehind")} onClick={() => void runAll("pull", pullable)}><Icon name="arrow-down-to-line" size={14} />{pending === "pull" ? t("pull.pendingLabel") : t("pull.title")}{behind > 0 && <span className="group-behind">{behind}</span>}</button>
     </div>
-    <ul className="group-repos" aria-label={t("Repository del gruppo")}>
+    <ul className="group-repos" aria-label={t("groups.repositoriesInGroup")}>
       {group.paths.map((path) => {
         const status = statuses.get(path);
         const branch = status?.branch ?? tabs.find((tab) => tab.repository.path === path)?.repository.branch ?? null;
-        const sync = !status ? "" : status.error ? null : !status.upstream ? t("nessun upstream") : !status.ahead && !status.behind ? t("aggiornato") : null;
+        const sync = !status ? "" : status.error ? null : !status.upstream ? t("groups.noUpstreamLower") : !status.ahead && !status.behind ? t("groups.upToDateLower") : null;
         return <li key={path}><button className={`group-repo${path === activePath ? " sidebar-selected" : ""}${open.has(path) ? "" : " is-closed"}`} aria-current={path === activePath || undefined} title={path} onClick={() => onSelect(path)}>
           <span className="group-repo-name"><Icon name="folder-git-2" size={14} /><span>{nameOf(path, tabs)}</span></span>
-          <span className="group-repo-branch" style={{ "--lane": branch ? `var(--lane-${branchColorIndex(branch)})` : "var(--lane-muted)" } as CSSProperties}>{status?.error ? <span className="group-error">{t("non disponibile")}</span> : <><Icon name="git-branch" size={12} /><span>{branch ?? t("HEAD separato")}</span></>}</span>
-          <span className="group-repo-sync">{status && !status.error && <>{status.ahead > 0 && <span className="group-ahead" title={t("{count} commit da inviare", { count: status.ahead })}>↑{status.ahead}</span>}{status.behind > 0 && <span className="group-behind" title={t("{count} commit da ricevere", { count: status.behind })}>↓{status.behind}</span>}{sync}</>}</span>
-          <span className="group-repo-changes">{!open.has(path) ? t("chiuso") : status && !status.error ? status.conflicts ? <span className="group-conflicts">{t("{count} conflitti", { count: status.conflicts })}</span> : status.changes ? <span className="group-dirty">{t("{count} modifiche", { count: status.changes })}</span> : t("pulito") : null}</span>
+          <span className="group-repo-branch" style={{ "--lane": branch ? `var(--lane-${branchColorIndex(branch)})` : "var(--lane-muted)" } as CSSProperties}>{status?.error ? <span className="group-error">{t("groups.unavailableLower")}</span> : <><Icon name="git-branch" size={12} /><span>{branch ?? t("branch.detachedHead")}</span></>}</span>
+          <span className="group-repo-sync">{status && !status.error && <>{status.ahead > 0 && <span className="group-ahead" title={t("push.commitsToPush", { count: status.ahead })}>↑{status.ahead}</span>}{status.behind > 0 && <span className="group-behind" title={t("pull.commitsToPull", { count: status.behind })}>↓{status.behind}</span>}{sync}</>}</span>
+          <span className="group-repo-changes">{!open.has(path) ? t("groups.closedLower") : status && !status.error ? status.conflicts ? <span className="group-conflicts">{t("groups.conflictsCount", { count: status.conflicts })}</span> : status.changes ? <span className="group-dirty">{t("groups.changesCount", { count: status.changes })}</span> : t("groups.cleanLower") : null}</span>
         </button></li>;
       })}
     </ul>
@@ -196,7 +196,7 @@ export function GroupDialog({ group, tabs, onSave, onClose }: { group: RepoGroup
       setFolder({ path, repositories });
       setChecked(new Set(repositories.map((repository) => repository.path)));
       if (!name.trim()) setName(baseName(path));
-      if (!repositories.length) setError(t("Nessun repository Git trovato in questa cartella."));
+      if (!repositories.length) setError(t("groups.noRepositoryInFolder"));
     } catch (cause) { setError(String(cause)); }
     finally { setSearching(false); }
   }
@@ -204,21 +204,21 @@ export function GroupDialog({ group, tabs, onSave, onClose }: { group: RepoGroup
   return <dialog ref={dialog} className="git-dialog group-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <form onSubmit={(event) => { event.preventDefault(); if (!name.trim() || !selected.length) return; onSave({ id: group?.id, name, paths: selected }); }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="layers" size={14} /></span><div>
-        <h2 id={titleId}>{group ? t("Modifica gruppo") : t("Nuovo gruppo")}</h2>
-        <p>{mode === "folder" && folder ? <>{t("Da")} <code>{folder.path}</code> · {t("{count} repository trovati", { count: folder.repositories.length })}</> : t("I repository scelti si aprono insieme e hanno una barra delle tab tutta loro.")}</p>
+        <h2 id={titleId}>{group ? t("groups.edit") : t("groups.new")}</h2>
+        <p>{mode === "folder" && folder ? <>{t("branch.from")} <code>{folder.path}</code> · {t("groups.repositoriesFound", { count: folder.repositories.length })}</> : t("groups.openTogetherHint")}</p>
       </div></header>
       <fieldset disabled={searching}>
-        <div className="dialog-segments" role="group" aria-label={t("Origine")}><button type="button" aria-pressed={mode === "tabs"} onClick={() => switchMode("tabs")}>{t("Dalle tab aperte")}</button><button type="button" aria-pressed={mode === "folder"} onClick={() => switchMode("folder")}>{t("Da una cartella")}</button></div>
-        <label className="dialog-field">{t("Nome")}<input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder={t("es. shop")} /></label>
-        {mode === "folder" && <button type="button" className="group-folder" onClick={() => void chooseFolder()}><Icon name="folder-open" size={14} /><span>{folder ? folder.path : t("Scegli cartella…")}</span>{searching && <small>{t("Ricerca…")}</small>}</button>}
-        {candidates.length > 0 && <div className="ref-picker"><span className="ref-picker-label">{t("Repository")}</span><ul className="group-candidates">
+        <div className="dialog-segments" role="group" aria-label={t("groups.source")}><button type="button" aria-pressed={mode === "tabs"} onClick={() => switchMode("tabs")}>{t("groups.fromOpenTabs")}</button><button type="button" aria-pressed={mode === "folder"} onClick={() => switchMode("folder")}>{t("groups.fromFolder")}</button></div>
+        <label className="dialog-field">{t("common.name")}<input required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder={t("groups.namePlaceholder")} /></label>
+        {mode === "folder" && <button type="button" className="group-folder" onClick={() => void chooseFolder()}><Icon name="folder-open" size={14} /><span>{folder ? folder.path : t("groups.chooseFolder")}</span>{searching && <small>{t("graph.search.searching")}</small>}</button>}
+        {candidates.length > 0 && <div className="ref-picker"><span className="ref-picker-label">{t("common.repository")}</span><ul className="group-candidates">
           {candidates.map((candidate) => <li key={candidate.path}><label title={candidate.path}><input type="checkbox" checked={checked.has(candidate.path)} onChange={(event) => setChecked((current) => { const next = new Set(current); if (event.target.checked) next.add(candidate.path); else next.delete(candidate.path); return next; })} /><Icon name="folder-git-2" size={14} /><span className="ref-name">{candidate.name}</span><small>{candidate.path}</small></label></li>)}
         </ul></div>}
-        {mode === "tabs" && !candidates.length && <p className="dialog-note"><Icon name="info" size={14} />{t("Non ci sono tab aperte: scegli una cartella che contiene i repository.")}</p>}
-        <p className="dialog-note"><Icon name="info" size={14} />{t("Il gruppo ricorda solo quali repository aprire insieme: nessun file viene scritto nei repository.")}</p>
+        {mode === "tabs" && !candidates.length && <p className="dialog-note"><Icon name="info" size={14} />{t("groups.noTabsOpenHint")}</p>}
+        <p className="dialog-note"><Icon name="info" size={14} />{t("groups.rememberOnlyHint")}</p>
         {error && <p className="dialog-note is-warning" role="alert"><Icon name="info" size={14} />{message(error)}</p>}
       </fieldset>
-      <footer><span className="dialog-hint"><kbd>↵</kbd> {group ? t("salva") : t("crea")}</span><button type="button" onClick={onClose}>{t("Annulla")}</button><button type="submit" className="primary" disabled={!name.trim() || !selected.length}>{group ? t("Salva gruppo") : t("Crea gruppo")}</button></footer>
+      <footer><span className="dialog-hint"><kbd>↵</kbd> {group ? t("conflicts.saveLower") : t("groups.createLower")}</span><button type="button" onClick={onClose}>{t("common.cancel")}</button><button type="submit" className="primary" disabled={!name.trim() || !selected.length}>{group ? t("groups.save") : t("groups.create")}</button></footer>
     </form>
   </dialog>;
 }

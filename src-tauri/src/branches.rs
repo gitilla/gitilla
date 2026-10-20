@@ -231,7 +231,7 @@ pub fn delete_branches(
         }
     }
     if !locals.is_empty() {
-        // L’unione è già stata verificata rispetto a HEAD: -D evita il controllo di git sull’upstream.
+        // The merge has already been checked against HEAD: -D skips git's upstream check.
         let mut args = vec!["branch", "-D", "--"];
         args.extend(&locals);
         run(root, &args)?;
@@ -408,7 +408,7 @@ mod tests {
         f.run(&["checkout", "-q", "-b", "unmerged"]);
         f.commit("extra");
         f.run(&["checkout", "-q", "main"]);
-        // Remote bare locale, creato dopo i commit perché `add --all` non lo includa.
+        // Local bare remote, created after the commits so that `add --all` does not include it.
         let remote = f.0.join("remote.git");
         f.run(&["init", "-q", "--bare", remote.to_str().unwrap()]);
         f.run(&["remote", "add", "origin", remote.to_str().unwrap()]);

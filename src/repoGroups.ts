@@ -61,7 +61,7 @@ export function groupTargetPath(group: RepoGroup | null, state: RepoGroups, tabs
   return group.paths.find((path) => open.has(path)) ?? null;
 }
 
-/** ⌃1…⌃9 picks a group in the switcher's order; the slot after the last group is "Senza gruppo". */
+/** ⌃1…⌃9 picks a group in the switcher's order; the slot after the last group is the ungrouped one. */
 export function groupShortcut(event: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "code">): number | null {
   if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
   const match = /^Digit([1-9])$/.exec(event.code);

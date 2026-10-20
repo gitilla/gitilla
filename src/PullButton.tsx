@@ -9,10 +9,10 @@ export type PullMode = "fetch-all" | "merge" | "ff-only" | "rebase";
 export type PullInfo = { branch: string; remotes: string[]; upstreamRemote: string | null; upstreamBranch: string | null };
 type PullResult = { status: "completed" | "conflicts"; message: string };
 export const pullModes: { id: PullMode; label: string; description: string }[] = [
-  { id: "fetch-all", label: "Fetch All", description: "Aggiorna i branch remoti di tutti i remote senza modificare il branch corrente." },
-  { id: "merge", label: "Pull (fast-forward if possible)", description: "Avanza il branch quando possibile; altrimenti crea un merge." },
-  { id: "ff-only", label: "Pull (fast-forward only)", description: "Aggiorna soltanto se non ci sono cronologie divergenti." },
-  { id: "rebase", label: "Pull (rebase)", description: "Riapplica i commit locali sopra gli aggiornamenti remoti." },
+  { id: "fetch-all", label: "pull.mode.fetchAll", description: "pull.mode.fetchAllDescription" },
+  { id: "merge", label: "pull.mode.merge", description: "pull.mode.mergeDescription" },
+  { id: "ff-only", label: "pull.mode.ffOnly", description: "pull.mode.ffOnlyDescription" },
+  { id: "rebase", label: "pull.mode.rebase", description: "pull.mode.rebaseDescription" },
 ];
 export function readPullMode(value: string | null): PullMode {
   return pullModes.find((mode) => mode.id === value)?.id ?? "merge";
@@ -22,9 +22,9 @@ export function readPullMode(value: string | null): PullMode {
 export function PullMenu({ mode, disabled, pullDisabled = false, onPull, onDefault }: { mode: PullMode; disabled: boolean; pullDisabled?: boolean; onPull: (mode: PullMode) => void; onDefault: (mode: PullMode) => void }) {
   const { t } = useI18n();
   return <>
-    <p>{t("Select a default pull/fetch operation to execute when clicking this button")}</p>
+    <p>{t("pull.defaultModeHint")}</p>
     {pullModes.map((item) => { const off = disabled || (pullDisabled && item.id !== "fetch-all"); return <div className={`pull-menu-row${mode === item.id ? " is-default" : ""}`} key={item.id} role="none">
-      <button className="pull-default" role="menuitem" disabled={off} aria-label={t("Imposta {mode} come predefinito{current}", { mode: t(item.label), current: mode === item.id ? t(" (attuale)") : "" })} title={mode === item.id ? t("Modalità predefinita") : t("Imposta come predefinito")} onClick={() => onDefault(item.id)}><span className={`pull-default-dot${mode === item.id ? " checked" : ""}`} /></button>
+      <button className="pull-default" role="menuitem" disabled={off} aria-label={t("pull.setModeAsDefault", { mode: t(item.label), current: mode === item.id ? t("pull.currentSuffix") : "" })} title={mode === item.id ? t("pull.defaultMode") : t("pull.setAsDefault")} onClick={() => onDefault(item.id)}><span className={`pull-default-dot${mode === item.id ? " checked" : ""}`} /></button>
       <button role="menuitem" disabled={off} title={t(item.description)} onClick={() => onPull(item.id)}><span>{t(item.label)}</span></button>
     </div>; })}
   </>;
@@ -77,8 +77,8 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   useEffect(() => { if (busy) setOpen(false); }, [busy]);
   useEffect(() => {
     if (!feedback) return;
-    const title = feedback.kind === "conflicts" ? t("Pull interrotto da conflitti") : feedback.kind === "error" ? t("Pull non completato") : t("Pull completato");
-    showToast({ title, text: feedback.message, error: feedback.kind !== "success", action: feedback.kind === "conflicts" ? { label: "Mostra file in conflitto", run: onConflicts } : undefined });
+    const title = feedback.kind === "conflicts" ? t("pull.stoppedByConflicts") : feedback.kind === "error" ? t("pull.failed") : t("pull.completed");
+    showToast({ title, text: feedback.message, error: feedback.kind !== "success", action: feedback.kind === "conflicts" ? { label: "pull.showConflictedFiles", run: onConflicts } : undefined });
     setFeedback(null);
   }, [feedback, onConflicts, t]);
 
@@ -110,7 +110,7 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
       }
       if (!info || info.branch !== current.branch || info.upstreamRemote !== current.upstreamRemote || info.upstreamBranch !== current.upstreamBranch) {
         setInfo(current);
-        throw new Error("Il branch o l’upstream è cambiato. Controlla la destinazione nel pulsante Pull e riprova.");
+        throw new Error("pull.error.targetChanged");
       }
       await receive(current, selectedMode);
     } catch (cause) { if (mounted.current) setFeedback({ kind: "error", message: String(cause) }); }
@@ -118,9 +118,9 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   }
   const label = t(pullModes.find((item) => item.id === mode)!.label);
   return <div ref={control} className="pull-control">
-    {!setupOpen && <><button ref={trigger} className={`pull-trigger${pending ? " pull-pending" : ""}`} aria-label="Pull" aria-busy={pending} title={mode === "fetch-all" ? label : message(availabilityError) || `${label}${info?.upstreamRemote && info.upstreamBranch ? ` · ${info.upstreamRemote}/${info.upstreamBranch} → ${info.branch}` : t(" · Configura l’upstream")}`} disabled={busy || loading || (!info && mode !== "fetch-all")} onClick={() => void pull(mode)}><Icon name={pending ? "refresh-cw" : "arrow-down-to-line"} /><span className="control-label">{pending ? "Pull…" : "Pull"}</span>{!pending && count !== undefined && <span className="sync-count" aria-label={t("{count} commit da ricevere", { count })}>{count}</span>}</button>
-    <button className="icon-button pull-options" disabled={busy || loading} aria-label={t("Opzioni pull")} aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} title={t("Modalità pull")} onClick={(event) => { openedByKeyboard.current = event.detail === 0; setOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); openedByKeyboard.current = true; setOpen(true); } }}><Icon name="chevron-down" size={12} /></button></>}
-    {open && <div ref={menu} className="pull-menu" id={menuId} role="menu" tabIndex={-1} aria-label={t("Modalità pull")} onKeyDown={(event) => {
+    {!setupOpen && <><button ref={trigger} className={`pull-trigger${pending ? " pull-pending" : ""}`} aria-label="Pull" aria-busy={pending} title={mode === "fetch-all" ? label : message(availabilityError) || `${label}${info?.upstreamRemote && info.upstreamBranch ? ` · ${info.upstreamRemote}/${info.upstreamBranch} → ${info.branch}` : t("pull.configureUpstreamSuffix")}`} disabled={busy || loading || (!info && mode !== "fetch-all")} onClick={() => void pull(mode)}><Icon name={pending ? "refresh-cw" : "arrow-down-to-line"} /><span className="control-label">{pending ? "Pull…" : "Pull"}</span>{!pending && count !== undefined && <span className="sync-count" aria-label={t("pull.commitsToPull", { count })}>{count}</span>}</button>
+    <button className="icon-button pull-options" disabled={busy || loading} aria-label={t("pull.options")} aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} title={t("pull.mode.label")} onClick={(event) => { openedByKeyboard.current = event.detail === 0; setOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); openedByKeyboard.current = true; setOpen(true); } }}><Icon name="chevron-down" size={12} /></button></>}
+    {open && <div ref={menu} className="pull-menu" id={menuId} role="menu" tabIndex={-1} aria-label={t("pull.mode.label")} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape" || event.key === "Tab") { setOpen(false); if (event.key === "Escape") { event.preventDefault(); trigger.current?.focus(); } return; }
       if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
@@ -128,8 +128,8 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
       const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
       const index = rows.indexOf(document.activeElement as HTMLButtonElement);
       rows[event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowUp" ? rows.length - 1 : 1)) % rows.length]?.focus();
-    }}><PullMenu mode={mode} disabled={busy} pullDisabled={!info} onPull={(value) => void pull(value)} onDefault={(value) => { setMode(value); try { localStorage.setItem("gitilla.pullMode", value); } catch { /* La preferenza resta valida per questa sessione. */ } }} /></div>}
-    {setupOpen && setupInfo && <form className="pull-setup" aria-label={t("Configura upstream per pull")} aria-busy={pending} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); } }} onSubmit={async (event) => {
+    }}><PullMenu mode={mode} disabled={busy} pullDisabled={!info} onPull={(value) => void pull(value)} onDefault={(value) => { setMode(value); try { localStorage.setItem("gitilla.pullMode", value); } catch { /* The preference stays valid for this session. */ } }} /></div>}
+    {setupOpen && setupInfo && <form className="pull-setup" aria-label={t("pull.configureUpstream")} aria-busy={pending} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); } }} onSubmit={async (event) => {
       event.preventDefault();
       if (operation.current || !remote || !targetBranch.trim()) return;
       operation.current = true; onBusyChange(true); setPending(true); setFeedback(null);
@@ -141,9 +141,9 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
       } catch (cause) { if (mounted.current) setFeedback({ kind: "error", message: String(cause) }); }
       finally { operation.current = false; onBusyChange(false); if (mounted.current) { setPending(false); onRefresh(); } }
     }}>
-      <span>{t("Imposta l’upstream di")}{" "}<code>{setupInfo.branch}</code></span>
-      {setupInfo.remotes.length ? <fieldset disabled={busy || loading}><select ref={remoteSelect} aria-label={t("Remote per pull")} value={remote} onChange={(event) => setRemote(event.target.value)}>{setupInfo.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select><span aria-hidden="true">/</span><input aria-label={t("Branch upstream")} value={targetBranch} placeholder={setupInfo.branch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} /></fieldset> : <span className="pull-empty">{t("Nessun remote configurato. Aggiungi un remote al repository prima del pull.")}</span>}
-      <button className="primary" type="submit" disabled={busy || loading || !remote || !targetBranch.trim()}>{pending ? t("Pull in corso…") : t("Imposta upstream e pull")}</button><button type="button" disabled={pending} onClick={closeSetup}>{t("Annulla")}</button>
+      <span>{t("pull.setUpstreamFor")}{" "}<code>{setupInfo.branch}</code></span>
+      {setupInfo.remotes.length ? <fieldset disabled={busy || loading}><select ref={remoteSelect} aria-label={t("pull.remote")} value={remote} onChange={(event) => setRemote(event.target.value)}>{setupInfo.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select><span aria-hidden="true">/</span><input aria-label={t("pull.upstreamBranch")} value={targetBranch} placeholder={setupInfo.branch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} /></fieldset> : <span className="pull-empty">{t("pull.error.noRemotes")}</span>}
+      <button className="primary" type="submit" disabled={busy || loading || !remote || !targetBranch.trim()}>{pending ? t("pull.pulling") : t("pull.setUpstreamAndPull")}</button><button type="button" disabled={pending} onClick={closeSetup}>{t("common.cancel")}</button>
     </form>}
   </div>;
 }

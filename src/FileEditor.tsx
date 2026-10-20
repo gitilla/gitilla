@@ -9,7 +9,7 @@ import "./FileEditor.css";
 
 export type FileRequest = { action: "create" | "edit" | "delete"; path: string };
 export type FileDraft = { path: string; original: string | null };
-const labels = { create: "Crea file", edit: "Modifica file", delete: "Elimina file" };
+const labels = { create: "fileEditor.createFile", edit: "fileEditor.editFile", delete: "file.delete" };
 const icons = { create: "plus", edit: "square-pen", delete: "trash-2" };
 
 export function FileDialog({ request, repositoryPath, operation, onBusyChange, onDraft, onClose, onDeleted }: {
@@ -32,19 +32,19 @@ export function FileDialog({ request, repositoryPath, operation, onBusyChange, o
     try {
       const original = await invoke<string | null>("repository_file", { path: repositoryPath, filePath: path, action: request.action === "edit" ? "read" : "delete", confirmed: request.action === "delete" });
       if (request.action === "edit") {
-        if (original === null) throw new Error(t("Contenuto del file non disponibile."));
+        if (original === null) throw new Error(t("fileEditor.contentUnavailable"));
         onDraft({ path, original });
-      } else { showToast({ text: t("File eliminato.") }); onDeleted(); }
-    } catch (cause) { showToast({ title: t("Operazione sul file non riuscita"), text: message(String(cause)), error: true }); }
+      } else { showToast({ text: t("fileEditor.deleted") }); onDeleted(); }
+    } catch (cause) { showToast({ title: t("fileEditor.error.operationFailed"), text: message(String(cause)), error: true }); }
     finally { operation.current = false; onBusyChange(false); setPending(false); }
   }
   return <dialog className="git-dialog" ref={dialog} aria-labelledby={id} onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}>
     <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <header className="dialog-header"><span className="dialog-glyph"><Icon name={icons[request.action]} size={14} /></span><div><h2 id={id}>{t(labels[request.action])}</h2><p>{t("Directory di lavoro")}</p></div></header>
-      <fieldset disabled={pending}><label>{t("Percorso relativo al repository")}<input autoFocus={request.action !== "delete" || !request.path} required value={path} onChange={(event) => setPath(event.target.value)} spellCheck={false} autoComplete="off" placeholder="src/file.txt" /></label>
-        <p className={`dialog-note${request.action === "delete" ? " is-danger" : ""}`}><Icon name="info" size={14} />{t(request.action === "delete" ? "Il file sarà eliminato definitivamente. Git non può recuperare i file non tracciati o le modifiche non salvate in un commit. Lo stage resta invariato. L’operazione non si può annullare." : request.action === "create" ? "Indica una cartella esistente. Il file verrà creato quando salvi nell’editor, senza sovrascrivere file esistenti." : "Apri la versione nella directory di lavoro, anche se il file è già in stage.")}</p>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name={icons[request.action]} size={14} /></span><div><h2 id={id}>{t(labels[request.action])}</h2><p>{t("diff.workingDirectory")}</p></div></header>
+      <fieldset disabled={pending}><label>{t("fileEditor.relativePath")}<input autoFocus={request.action !== "delete" || !request.path} required value={path} onChange={(event) => setPath(event.target.value)} spellCheck={false} autoComplete="off" placeholder="src/file.txt" /></label>
+        <p className={`dialog-note${request.action === "delete" ? " is-danger" : ""}`}><Icon name="info" size={14} />{t(request.action === "delete" ? "fileEditor.deleteDescription" : request.action === "create" ? "fileEditor.createDescription" : "fileEditor.editDescription")}</p>
       </fieldset>
-      <footer><button type="button" autoFocus={request.action === "delete" && !!request.path} disabled={pending} onClick={onClose}>{t("Annulla")}</button><button className={request.action === "delete" ? "dialog-danger" : "primary"} disabled={pending || !path}>{t(request.action === "delete" ? "Elimina file" : "Apri editor")}</button></footer>
+      <footer><button type="button" autoFocus={request.action === "delete" && !!request.path} disabled={pending} onClick={onClose}>{t("common.cancel")}</button><button className={request.action === "delete" ? "dialog-danger" : "primary"} disabled={pending || !path}>{t(request.action === "delete" ? "file.delete" : "fileEditor.openEditor")}</button></footer>
     </form>
   </dialog>;
 }
@@ -68,8 +68,8 @@ export default function FileEditor({ draft, repositoryPath, active, operation, o
     setPending(true);
     try {
       await invoke("repository_file", { path: repositoryPath, filePath: draft.path, action: draft.original === null ? "create" : "save", content: text, expected: draft.original });
-      showToast({ text: t(draft.original === null ? "File creato." : "File salvato.") }); onSaved();
-    } catch (cause) { showToast({ title: t("Salvataggio non riuscito"), text: message(String(cause)), error: true }); }
+      showToast({ text: t(draft.original === null ? "fileEditor.created" : "fileEditor.saved") }); onSaved();
+    } catch (cause) { showToast({ title: t("fileEditor.error.saveFailed"), text: message(String(cause)), error: true }); }
     finally { setPending(false); }
   }
   useEffect(() => {
@@ -82,11 +82,11 @@ export default function FileEditor({ draft, repositoryPath, active, operation, o
     return () => window.removeEventListener("keydown", keys);
   }, [active, text, pending, dirty]);
   return <section className="diff-panel file-editor" aria-labelledby={id} aria-busy={pending}>
-    <header className="diff-header"><Icon name="square-pen" size={14} /><h2 id={id} title={draft.path}>{draft.path}</h2><span className="diff-group">{t(draft.original === null ? "Nuovo file" : "Directory di lavoro")}{dirty ? ` · ${t("Modifiche non salvate")}` : ""}</span><button className="icon-button" disabled={pending} aria-label={t("Chiudi editor")} title={t("Chiudi editor")} onClick={close}><Icon name="x" size={14} /></button></header>
-    <textarea ref={editor} className="file-editor-input" aria-label={t("Contenuto del file")} value={text} disabled={pending} spellCheck={false} wrap="off" onChange={(event) => {
+    <header className="diff-header"><Icon name="square-pen" size={14} /><h2 id={id} title={draft.path}>{draft.path}</h2><span className="diff-group">{t(draft.original === null ? "fileEditor.newFile" : "diff.workingDirectory")}{dirty ? ` · ${t("fileEditor.unsavedChanges")}` : ""}</span><button className="icon-button" disabled={pending} aria-label={t("fileEditor.close")} title={t("fileEditor.close")} onClick={close}><Icon name="x" size={14} /></button></header>
+    <textarea ref={editor} className="file-editor-input" aria-label={t("diff.fileContents")} value={text} disabled={pending} spellCheck={false} wrap="off" onChange={(event) => {
       setText(editedFileText(event.target.value, draft.original ?? ""));
     }} />
-    <footer className="file-editor-footer"><span className="dialog-hint">{t("Salva")} <kbd>{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}+S</kbd></span><span className="dialog-spacer" /><button disabled={pending} onClick={close}>{t("Annulla")}</button><button className="primary" disabled={pending || (draft.original !== null && !dirty)} onClick={() => void save()}>{t(draft.original === null ? "Crea file" : "Salva")}</button></footer>
-    {closing && <ConfirmDialog title={t("Scartare le modifiche all’editor?")} description={t("Le modifiche non salvate andranno perse. Il file sul disco resta invariato.")} confirm={t("Scarta e chiudi")} busy={pending} onClose={() => setClosing(false)} onConfirm={onClose} />}
+    <footer className="file-editor-footer"><span className="dialog-hint">{t("common.save")} <kbd>{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}+S</kbd></span><span className="dialog-spacer" /><button disabled={pending} onClick={close}>{t("common.cancel")}</button><button className="primary" disabled={pending || (draft.original !== null && !dirty)} onClick={() => void save()}>{t(draft.original === null ? "fileEditor.createFile" : "common.save")}</button></footer>
+    {closing && <ConfirmDialog title={t("fileEditor.discardTitle")} description={t("fileEditor.discardDescription")} confirm={t("conflicts.discardAndClose")} busy={pending} onClose={() => setClosing(false)} onConfirm={onClose} />}
   </section>;
 }

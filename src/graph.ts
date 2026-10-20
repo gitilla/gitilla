@@ -1,7 +1,7 @@
 export type GraphNode = { id: string; parents: string[] };
 export type GraphRow = { lane: number; color: number; incoming: boolean; parents: { lane: number; via: number; color: number }[] };
 
-// Le corsie restano ferme tra righe: una convergenza libera la corsia senza spostare le altre.
+// Lanes stay fixed between rows: a convergence frees its lane without shifting the others.
 // Pinned ids (HEAD's first parents) always use lane 0 and one shared color, so the current branch never looks like a side branch.
 export function layoutGraph(nodes: GraphNode[], pinned: ReadonlySet<string> = new Set()): { rows: GraphRow[]; lanes: number } {
   const active: ({ id: string; color: number } | null)[] = [];

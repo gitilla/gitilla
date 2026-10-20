@@ -33,6 +33,6 @@ export default function Toasts() {
   return <ToastSlot><div className="toast-list" role="status" aria-live="polite">{toasts.map((toast) => <div key={toast.id} className={`toast${toast.error ? " toast-error" : ""}${toast.title ? " toast-detailed" : ""}`} role={toast.error ? "alert" : undefined}>
     <Icon name={toast.error ? "info" : "circle-check"} size={14} />{toast.title ? <div className="toast-body"><strong>{message(toast.title)}</strong><p>{message(toast.text)}</p></div> : <span>{message(toast.text)}</span>}
     {toast.action && <button className="toast-action" onClick={() => { dismissToast(toast.id); toast.action!.run(); }}>{t(toast.action.label)}</button>}
-    <button className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} onClick={() => dismissToast(toast.id)}><Icon name="x" size={12} /></button>
+    <button className="icon-button" aria-label={t("common.close")} title={t("common.close")} onClick={() => dismissToast(toast.id)}><Icon name="x" size={12} /></button>
   </div>)}</div></ToastSlot>;
 }

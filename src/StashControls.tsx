@@ -31,20 +31,20 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
     const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : nextItemIndex(index, buttons.length, event.key === "ArrowUp");
     buttons[next]?.focus();
   }}>
-    <summary><Icon name="chevron-down" size={12} />{t("STASHES")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("Nascondi tutti gli stash") : t("Mostra tutti gli stash")} onToggle={onToggleStashes} />}</summary>
-    {loading && <Skeleton rows={2} label={t("Caricamento stash…")} />}
-    {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("Riprova")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("Nessuno stash")}</p>}
+    <summary><Icon name="chevron-down" size={12} />{t("sidebar.stashesHeading")} <span>{stashes.length}</span>{onToggleStashes && <GraphVisibilityButton visible={showStashes} label={showStashes ? t("sidebar.hideAllStashes") : t("graph.showAllStashes")} onToggle={onToggleStashes} />}</summary>
+    {loading && <Skeleton rows={2} label={t("stash.loading")} />}
+    {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("common.retry")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("stash.empty")}</p>}
     {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className="stash-entry" key={stash.id} onContextMenu={(event) => {
       event.preventDefault(); event.currentTarget.open = true;
       const entry = event.currentTarget;
       requestAnimationFrame(() => entry.querySelector<HTMLButtonElement>("button")?.focus());
     }}>
       <summary title={`${stash.selector} · ${stash.message}`}><Icon name="archive" size={14} /><span>{stash.message}</span><Icon name="chevron-down" size={12} /></summary>
-      <div className="stash-entry-actions" role="group" aria-label={t("Azioni stash {name}", { name: stash.message })}>
+      <div className="stash-entry-actions" role="group" aria-label={t("stash.actionsFor", { name: stash.message })}>
         <small>{stash.selector} · {stash.id.slice(0, 7)}</small>
-        <button disabled={busy || loading} onClick={() => onAction(stash, "apply")} title={t("Applica le modifiche e conserva lo stash")}><Icon name="archive-restore" size={14} />{t("Apply Stash")}</button>
-        <button disabled={busy || loading} onClick={() => onAction(stash, "pop")} title={t("Applica e rimuovi lo stash solo se riesce")}><Icon name="archive-restore" size={14} />{t("Pop Stash")}</button>
-        <button className="stash-delete" disabled={busy || loading} onClick={() => onAction(stash, "drop")}><Icon name="x" size={14} />{t("Delete Stash")}</button>
+        <button disabled={busy || loading} onClick={() => onAction(stash, "apply")} title={t("stash.applyDescription")}><Icon name="archive-restore" size={14} />{t("stash.apply")}</button>
+        <button disabled={busy || loading} onClick={() => onAction(stash, "pop")} title={t("stash.popDescription")}><Icon name="archive-restore" size={14} />{t("stash.pop")}</button>
+        <button className="stash-delete" disabled={busy || loading} onClick={() => onAction(stash, "drop")}><Icon name="x" size={14} />{t("stash.delete")}</button>
       </div>
     </LayoutDetails>)}
   </LayoutDetails>;
@@ -89,7 +89,7 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     else dialog.current?.close();
   }, [prompt]);
   useEffect(() => { if (notice) { showToast({ text: notice }); setNotice(""); } }, [notice]);
-  useEffect(() => { if (error && !prompt) { showToast({ error: true, title: t("Operazione stash non riuscita"), text: error }); setError(""); } }, [error, prompt, t]);
+  useEffect(() => { if (error && !prompt) { showToast({ error: true, title: t("stash.error.failed"), text: error }); setError(""); } }, [error, prompt, t]);
 
   function close() {
     setPrompt(null); setError("");
@@ -110,10 +110,10 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
       if (action === "create") {
         if (prompt?.kind !== "create") return;
         await invoke("repository_stash_create", { path: repositoryPath, message: summary.trim(), paths: prompt.paths });
-        setNotice(t("Stash creato."));
+        setNotice(t("stash.created"));
       } else {
         const result = await invoke<{ conflicts: boolean }>("repository_stash_action", { path: repositoryPath, id: stash!.id, action });
-        setNotice(result.conflicts ? t("Conflitti da risolvere: lo stash è stato conservato.") : action === "drop" ? t("Stash eliminato.") : action === "pop" ? t("Stash applicato e rimosso.") : t("Stash applicato e conservato."));
+        setNotice(result.conflicts ? t("stash.conflictsKept") : action === "drop" ? t("stash.deleted") : action === "pop" ? t("stash.popped") : t("stash.applied"));
       }
       close();
     } catch (cause) { setError(String(cause)); }
@@ -149,11 +149,11 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     stashDisabled: unavailable || bare,
     actOn: (id: string, action: StashAction) => { const stash = stashes.find((item) => item.id === id); if (stash) act(stash, action); },
     toolbar: <div className="stash-toolbar">
-      <button className="stash-trigger" aria-label={t("Salva tutte le modifiche in uno stash")} disabled={!canCreate} onClick={() => create(null)} title={t("Salva tutte le modifiche in uno stash")}><Icon name="archive" /><span className="control-label">Stash</span></button>
+      <button className="stash-trigger" aria-label={t("stash.saveAll")} disabled={!canCreate} onClick={() => create(null)} title={t("stash.saveAll")}><Icon name="archive" /><span className="control-label">Stash</span></button>
       <div ref={menuControl} className="stash-pop-control">
-        <button className="stash-trigger stash-pop" aria-label={t("Applica e rimuovi lo stash più recente")} disabled={latestDisabled} onClick={() => act(stashes[0], "pop")} title={t("Applica e rimuovi lo stash più recente")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
-        <button type="button" ref={menuTrigger} className="icon-button stash-options" aria-label={t("Altre azioni stash")} aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={`${stashId}-menu`} title={latestDisabled && !stashes.length ? t("Nessuno stash") : t("Apply o Pop dello stash più recente")} disabled={latestDisabled} onClick={(event) => { menuByKeyboard.current = event.detail === 0; setMenuOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); menuByKeyboard.current = true; setMenuOpen(true); } }}><Icon name="chevron-down" size={12} /></button>
-        {menuOpen && stashes[0] && <div ref={menuRef} className="pull-menu stash-menu" id={`${stashId}-menu`} role="menu" tabIndex={-1} aria-label={t("Stash più recente")} onKeyDown={(event) => {
+        <button className="stash-trigger stash-pop" aria-label={t("stash.popLatest")} disabled={latestDisabled} onClick={() => act(stashes[0], "pop")} title={t("stash.popLatest")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
+        <button type="button" ref={menuTrigger} className="icon-button stash-options" aria-label={t("stash.moreActions")} aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={`${stashId}-menu`} title={latestDisabled && !stashes.length ? t("stash.empty") : t("stash.applyOrPopLatest")} disabled={latestDisabled} onClick={(event) => { menuByKeyboard.current = event.detail === 0; setMenuOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); menuByKeyboard.current = true; setMenuOpen(true); } }}><Icon name="chevron-down" size={12} /></button>
+        {menuOpen && stashes[0] && <div ref={menuRef} className="pull-menu stash-menu" id={`${stashId}-menu`} role="menu" tabIndex={-1} aria-label={t("stash.latest")} onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Escape" || event.key === "Tab") { setMenuOpen(false); if (event.key === "Escape") { event.preventDefault(); menuTrigger.current?.focus(); } return; }
           if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
@@ -162,9 +162,9 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
           const index = rows.indexOf(document.activeElement as HTMLButtonElement);
           rows[event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowUp" ? rows.length - 1 : 1)) % rows.length]?.focus();
         }}>
-          <p title={`${stashes[0].selector} · ${stashes[0].message}`}>{t("Stash più recente")}: {stashes[0].message}</p>
-          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("apply")}><Icon name="archive-restore" size={14} /><span>Apply Stash</span><small>{t("conserva lo stash")}</small></button>
-          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("pop")}><Icon name="archive-restore" size={14} /><span>Pop Stash</span><small>{t("rimuove lo stash")}</small></button>
+          <p title={`${stashes[0].selector} · ${stashes[0].message}`}>{t("stash.latest")}: {stashes[0].message}</p>
+          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("apply")}><Icon name="archive-restore" size={14} /><span>Apply Stash</span><small>{t("stash.keepsLower")}</small></button>
+          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("pop")}><Icon name="archive-restore" size={14} /><span>Pop Stash</span><small>{t("stash.removesLower")}</small></button>
         </div>}
       </div>
     </div>,
@@ -172,14 +172,14 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     dialogs: <>
       <dialog ref={dialog} className="stash-dialog" aria-labelledby={`${stashId}-title`} onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
         {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); void run(prompt.kind === "create" ? "create" : "drop", prompt.kind === "drop" ? prompt.stash : undefined); }}>
-          <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("Crea stash") : t("Elimina stash")}</h2><button type="button" className="icon-button" aria-label={t("Chiudi")} title={t("Chiudi")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
+          <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("stash.create") : t("stash.deleteTitle")}</h2><button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
           {prompt.kind === "create" ? <>
-            <p>{prompt.paths ? t("Salva le modifiche dei {count} file selezionati e rimuovile dalla directory di lavoro.", { count: prompt.paths.length }) : t("Salva tutte le modifiche, inclusi i file non tracciati, e pulisci la directory di lavoro.")}</p>
+            <p>{prompt.paths ? t("stash.saveSelectedDescription", { count: prompt.paths.length }) : t("stash.saveAllDescription")}</p>
             {prompt.paths && <ul className="stash-paths">{prompt.paths.map((path) => <li key={path}>{path}</li>)}</ul>}
-            <label htmlFor={`${stashId}-message`}>{t("Messaggio stash (facoltativo)")}</label><input autoFocus id={`${stashId}-message`} value={summary} disabled={pending} onChange={(event) => setSummary(event.target.value)} placeholder={t("WIP sul branch corrente")} />
-          </> : <><p>{t("Eliminare questo stash? Le modifiche salvate non saranno più disponibili nell’elenco.")}</p><blockquote>{prompt.stash.message}<small>{prompt.stash.selector} · {prompt.stash.id.slice(0, 7)}</small></blockquote></>}
+            <label htmlFor={`${stashId}-message`}>{t("stash.messagePlaceholder")}</label><input autoFocus id={`${stashId}-message`} value={summary} disabled={pending} onChange={(event) => setSummary(event.target.value)} placeholder={t("stash.wipOnCurrentBranch")} />
+          </> : <><p>{t("stash.deleteConfirm")}</p><blockquote>{prompt.stash.message}<small>{prompt.stash.selector} · {prompt.stash.id.slice(0, 7)}</small></blockquote></>}
           {error && <div className="stash-dialog-error" role="alert">{message(error)}</div>}
-          <footer><button type="button" disabled={pending} onClick={close}>{t("Annulla")}</button><button className={prompt.kind === "drop" ? "stash-danger" : "primary"} disabled={pending} type="submit">{pending ? t("Operazione in corso…") : prompt.kind === "drop" ? t("Delete Stash") : t("Crea stash")}</button></footer>
+          <footer><button type="button" disabled={pending} onClick={close}>{t("common.cancel")}</button><button className={prompt.kind === "drop" ? "stash-danger" : "primary"} disabled={pending} type="submit">{pending ? t("operation.inProgress") : prompt.kind === "drop" ? t("stash.delete") : t("stash.create")}</button></footer>
         </form>}
       </dialog>
     </>,

@@ -25,7 +25,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const submitting = useRef(false);
   const length = Array.from(summary).length;
   const remaining = 72 - length;
-  const reason = pending ? t("Creazione commit…") : loading || loadingMessage ? t("Attendi l’aggiornamento") : amendHead && amendHead !== head ? t("Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.") : conflicts ? t("Risolvi i conflitti prima del commit") : !staged && !amendHead && !unstaged ? t("Aggiungi file allo stage") : !summary.trim() ? t("Scrivi un riepilogo") : "";
+  const reason = pending ? t("commitForm.creating") : loading || loadingMessage ? t("commitForm.waitForRefresh") : amendHead && amendHead !== head ? t("commitForm.error.headChanged") : conflicts ? t("commitForm.resolveConflictsFirst") : !staged && !amendHead && !unstaged ? t("commitForm.stageFilesFirst") : !summary.trim() ? t("commitForm.enterSummary") : "";
   const stageAll = !staged && unstaged > 0 && !amendHead;
   useEffect(() => () => { ++request.current; }, []);
   async function submit(stageAll: boolean) {
@@ -66,20 +66,20 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
     event.preventDefault();
     await submit(stageAll);
   }}>
-    <h2 id={`${formId}-commit-form-title`} className="sr-only">{t("Commit to")} {branch}</h2>
+    <h2 id={`${formId}-commit-form-title`} className="sr-only">{t("commitForm.commitTo")} {branch}</h2>
     <fieldset disabled={pending || loadingMessage}>
-      <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("Riepilogo del commit")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} placeholder={t("Riepilogo del commit")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
+      <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("commitForm.summary")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} placeholder={t("commitForm.summary")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); setDescriptionOpen(true); requestAnimationFrame(() => body.current?.focus()); }
-      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("72 caratteri consigliati; puoi superarli")}>{remaining}</span><WipButton label={t("Generate commit message")} icon="sparkles" className="icon-only generate-message" /></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
+      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span><WipButton label={t("commitForm.generateMessage")} icon="sparkles" className="icon-only generate-message" /></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
       <LayoutDetails className="commit-description" section="commit:description" defaultOpen={false}>
-        <summary><Icon name="chevron-down" size={14} /><span>{t("Descrizione del commit")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
-        <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("Descrizione del commit")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("Add an optional description…")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
+        <summary><Icon name="chevron-down" size={14} /><span>{t("commitForm.description")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
+        <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("commitForm.description")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("commitForm.descriptionPlaceholder")} rows={3} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
       </LayoutDetails>
-      <div className="commit-options"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("Amend last commit")}</label><WipButton label={t("Signed commit")} icon="shield-check" className="signed-commit" /></div>
-      {amendHead && <p className="amend-warning">{t("Riscrive l’ultimo commit e include lo stage. Se è già pubblicato, coordina la modifica con chi collabora.")}</p>}
-      {error && <div className="commit-error" role="alert"><strong>{t("Commit non creato")}</strong><p>{message(error)}</p></div>}
-      <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("Pronto per il commit")}</p>
-      <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("Mette in stage tutte le modifiche e crea il commit (⌘/Ctrl+Invio)") : t("Crea commit (⌘/Ctrl+Invio)"))}><Icon name="check" />{pending ? t("Creazione commit…") : amendHead ? t("Amend ultimo commit") : stageAll ? t("Stage di tutto e commit") : t("Commit")}<kbd aria-hidden="true">⌘↵</kbd></button>
+      <div className="commit-options"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label><WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" /></div>
+      {amendHead && <p className="amend-warning">{t("commitForm.amendDescription")}</p>}
+      {error && <div className="commit-error" role="alert"><strong>{t("commitForm.error.notCreated")}</strong><p>{message(error)}</p></div>}
+      <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("commitForm.ready")}</p>
+      <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("commitForm.stageAllAndCommitShortcut") : t("commitForm.createShortcut"))}><Icon name="check" />{pending ? t("commitForm.creating") : amendHead ? t("commitForm.amendLastCommitTitle") : stageAll ? t("commitForm.stageAllAndCommit") : t("common.commit")}<kbd aria-hidden="true">⌘↵</kbd></button>
     </fieldset>
   </form>;
 }

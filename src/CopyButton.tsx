@@ -8,7 +8,7 @@ export default function CopyButton({ value, label, children }: { value: string; 
   useEffect(() => { if (!feedback) return; const timer = window.setTimeout(() => setFeedback(""), 3000); return () => window.clearTimeout(timer); }, [feedback]);
   return <><button type="button" className={children ? "copy-value" : "icon-button copy-button"} aria-label={label} title={label} onClick={async (event) => {
     event.stopPropagation();
-    try { await navigator.clipboard.writeText(value); setFeedback(t("Copiato")); }
-    catch { setFeedback(t("Copia non riuscita")); }
+    try { await navigator.clipboard.writeText(value); setFeedback(t("fileStatus.copied")); }
+    catch { setFeedback(t("copy.failed")); }
   }}>{children ?? <Icon name="copy" size={12} />}</button>{feedback && <span className="sr-only" role="status">{feedback}</span>}</>;
 }

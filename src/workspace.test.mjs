@@ -177,10 +177,11 @@ test('Italian and English catalogs cover UI keys with matching placeholders', as
   const { catalogs, translate, resolveLanguage } = await server.ssrLoadModule('/src/i18n.tsx');
   assert.deepEqual(Object.keys(catalogs.it).sort(), Object.keys(catalogs.en).sort());
   for (const key of Object.keys(catalogs.it)) {
+    assert.match(key, /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9_]*)+$/, `translation keys must be semantic English identifiers: ${key}`);
     for (const language of ['it', 'en']) {
       assert.equal(typeof catalogs[language][key], 'string');
       assert(catalogs[language][key].length > 0, key);
-      assert.deepEqual([...catalogs[language][key].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(), [...key.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(), key);
+      assert.deepEqual([...catalogs[language][key].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(), [...catalogs.it[key].matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(), key);
     }
   }
   for (const file of readdirSync(new URL('.', import.meta.url)).filter(name => name.endsWith('.tsx') && name !== 'i18n.tsx')) {
@@ -189,8 +190,8 @@ test('Italian and English catalogs cover UI keys with matching placeholders', as
       assert(Object.hasOwn(catalogs.it, key), `${file}: missing translation: ${key}`);
     }
   }
-  assert.equal(translate('en', 'Stash {count} file selezionati', { count: 3 }), 'Stash 3 selected files');
-  assert.equal(translate('it', 'Stash {count} file selezionati', { count: 3 }), 'Stash 3 file selezionati');
+  assert.equal(translate('en', 'changes.stashSelected', { count: 3 }), 'Stash 3 selected files');
+  assert.equal(translate('it', 'changes.stashSelected', { count: 3 }), 'Stash 3 file selezionati');
   assert.equal(translate('en', 'unknown message'), 'unknown message');
   assert.equal(translate('en', '__proto__'), '__proto__');
   assert.equal(resolveLanguage('it', 'en-US'), 'it');
@@ -766,7 +767,7 @@ test('native column menu exposes checked states, preserves Commit and resets pre
   const items = columnMenuItems(columns, label => `translated:${label}`, id => toggled.push(id), () => reset++);
   assert.equal(items.length, graphColumns.length + 2);
   const refs = items.find(item => item.id === 'column-refs');
-  assert.equal(refs.text, 'translated:Branch / Tag');
+  assert.equal(refs.text, 'translated:graph.column.branchTagLabel');
   assert.equal(refs.checked, false);
   assert.equal(refs.enabled, true);
   refs.action();

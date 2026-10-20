@@ -30,19 +30,19 @@ export function MergeDialog({ request, busy, error, onClose, onSubmit }: { reque
   const selectedIndex = sources.findIndex((item) => item.ref === source);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && source) onSubmit(source); }}>
-      <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("Merge")}</h2><p>{t("Sei su")} <code style={{ "--lane": `var(--lane-${branchColorIndex(request.branch)})` } as CSSProperties}>{request.branch}</code></p></div></header>
-      <fieldset disabled={busy}><div className="ref-picker"><label className="ref-filter"><Icon name="search" size={14} /><input role="combobox" aria-label={t("Branch da unire")} aria-expanded="true" aria-controls={listId} aria-activedescendant={selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined} placeholder={t("Cerca branch o tag…")} value={filter} autoComplete="off" spellCheck={false} onChange={(event) => { setFilter(event.target.value); const first = (request.sources ?? []).find((item) => fuzzyMatch(item.name, event.target.value)); setSource(first?.ref ?? ""); }} onKeyDown={(event) => {
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("merge.title")}</h2><p>{t("branch.youAreOn")} <code style={{ "--lane": `var(--lane-${branchColorIndex(request.branch)})` } as CSSProperties}>{request.branch}</code></p></div></header>
+      <fieldset disabled={busy}><div className="ref-picker"><label className="ref-filter"><Icon name="search" size={14} /><input role="combobox" aria-label={t("merge.branchToMerge")} aria-expanded="true" aria-controls={listId} aria-activedescendant={selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined} placeholder={t("branch.searchPlaceholder")} value={filter} autoComplete="off" spellCheck={false} onChange={(event) => { setFilter(event.target.value); const first = (request.sources ?? []).find((item) => fuzzyMatch(item.name, event.target.value)); setSource(first?.ref ?? ""); }} onKeyDown={(event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
         const next = nextItemIndex(selectedIndex, sources.length, event.key === "ArrowUp");
         if (sources[next]) { setSource(sources[next].ref); document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" }); }
-      }} /></label><div className="ref-list" id={listId} role="listbox" aria-label={t("Branch da unire")}>
-        {[false, true].map((remote) => sources.some((item) => item.remote === remote) && <div role="group" aria-label={t(remote ? "Remoti" : "Locali")} key={String(remote)}><div className="ref-group" aria-hidden="true">{t(remote ? "Remoti" : "Locali")}</div>{sources.map((item, index) => item.remote === remote && <div id={`${listId}-${index}`} key={item.ref} className="ref-option" role="option" aria-selected={source === item.ref} onClick={() => { if (!busy) setSource(item.ref); }} onDoubleClick={() => { if (!busy) onSubmit(item.ref); }}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(item.remote ? remoteBranchName(item.name) : item.name)})` } as CSSProperties} /><span className="ref-name">{[...item.name].map((char, position) => item.match.marks.includes(position) ? <mark key={position}>{char}</mark> : char)}</span></div>)}</div>)}
-        {!sources.length && <p className="ref-empty">{t("Nessun risultato per “{query}”", { query: filter })}</p>}
+      }} /></label><div className="ref-list" id={listId} role="listbox" aria-label={t("merge.branchToMerge")}>
+        {[false, true].map((remote) => sources.some((item) => item.remote === remote) && <div role="group" aria-label={t(remote ? "branch.remote" : "branch.local")} key={String(remote)}><div className="ref-group" aria-hidden="true">{t(remote ? "branch.remote" : "branch.local")}</div>{sources.map((item, index) => item.remote === remote && <div id={`${listId}-${index}`} key={item.ref} className="ref-option" role="option" aria-selected={source === item.ref} onClick={() => { if (!busy) setSource(item.ref); }} onDoubleClick={() => { if (!busy) onSubmit(item.ref); }}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(item.remote ? remoteBranchName(item.name) : item.name)})` } as CSSProperties} /><span className="ref-name">{[...item.name].map((char, position) => item.match.marks.includes(position) ? <mark key={position}>{char}</mark> : char)}</span></div>)}</div>)}
+        {!sources.length && <p className="ref-empty">{t("common.noResultsFor", { query: filter })}</p>}
       </div></div></fieldset>
-      <p className="hint">{t("Avanza il branch quando possibile; altrimenti crea un commit di merge. La directory di lavoro deve essere pulita.")}</p>
+      <p className="hint">{t("merge.fastForwardDescription")}</p>
       {error && <p className="error" role="alert">{message(error)}</p>}
-      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={!source}>{busy ? t("Attendi…") : t("Merge")}</button></footer></fieldset>
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button><button className="primary" disabled={!source}>{busy ? t("common.pleaseWait") : t("merge.title")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -65,11 +65,11 @@ export function MergeBlockedDialog({ blocked, busy, error, onClose, onShowChange
   const source = shortRef(blocked.request.onto ?? "");
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); onStashAndMerge(); }}>
-      <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("Merge non avviato")}</h2><p><code style={{ "--lane": `var(--lane-${branchColorIndex(source)})` } as CSSProperties}>{source}</code> {t("in")} <code style={{ "--lane": `var(--lane-${branchColorIndex(blocked.request.branch)})` } as CSSProperties}>{blocked.request.branch}</code></p></div></header>
-      <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("Ci sono modifiche locali non salvate in un commit. Git non avvia il merge finché la directory di lavoro non è pulita.")}</p>
-      <p className="hint">{t("Stash e merge mette da parte tutte le modifiche, inclusi i file non tracciati, e poi esegue il merge. Dopo potrai riapplicarle con Pop.")}</p>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("merge.notStarted")}</h2><p><code style={{ "--lane": `var(--lane-${branchColorIndex(source)})` } as CSSProperties}>{source}</code> {t("merge.intoLower")} <code style={{ "--lane": `var(--lane-${branchColorIndex(blocked.request.branch)})` } as CSSProperties}>{blocked.request.branch}</code></p></div></header>
+      <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("merge.dirtyWorkingTreeDescription")}</p>
+      <p className="hint">{t("merge.stashAndMergeDescription")}</p>
       {error && <p className="error" role="alert">{message(error)}</p>}
-      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button type="button" onClick={onShowChanges}>{t("Mostra modifiche")}</button><button className="primary">{busy ? t("Attendi…") : t("Stash e merge")}</button></footer></fieldset>
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button><button type="button" onClick={onShowChanges}>{t("operation.showChanges")}</button><button className="primary">{busy ? t("common.pleaseWait") : t("merge.stashAndMerge")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -91,13 +91,13 @@ export function CommitOperationDialog({ request, busy, error, onClose, onSubmit 
   }, []);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && (!parents.length || parent)) onSubmit(parents.length ? Number(parent) : null, commits); }}>
-      <header className="dialog-header"><span className="dialog-glyph"><Icon name={rebasing ? "git-branch" : reverting ? "undo-2" : "git-commit-horizontal"} size={14} /></span><h2 id={titleId}>{rebasing ? t(request.interactive ? "Rebase interattivo di {branch}" : "Rebase di {branch}", { branch: request.branch }) : reverting ? t("Revert su {branch}", { branch: request.branch }) : t("Cherry-pick su {branch}", { branch: request.branch })}</h2></header>
-      <p>{rebasing ? t("I commit verranno riscritti a partire da {onto}:", { onto: request.onto?.slice(0, 7) ?? "" }) : reverting ? t("Un nuovo commit annullerà le modifiche del commit selezionato:") : t("I commit saranno copiati sul branch corrente in questo ordine:")}</p>
-      <ol className="cherry-pick-commits">{commits.map((commit, index) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}{rebasing && request.interactive && <span><button type="button" disabled={busy || index === 0} aria-label={t("Sposta commit in alto")} title={t("Sposta commit in alto")} onClick={() => setCommits((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}><Icon name="arrow-up-from-line" size={14} /></button><button type="button" disabled={busy || index === commits.length - 1} aria-label={t("Sposta commit in basso")} title={t("Sposta commit in basso")} onClick={() => setCommits((items) => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })}><Icon name="arrow-down-to-line" size={14} /></button></span>}</li>)}</ol>
-      <p className="hint">{rebasing ? t("Il rebase riscrive gli SHA dei commit selezionati. La directory di lavoro deve essere pulita.") : reverting ? t("La cronologia esistente resta invariata. La directory di lavoro deve essere pulita.") : t("Il branch sorgente resta invariato. La directory di lavoro deve essere pulita.")}</p>
-      {parents.length > 0 && <fieldset disabled={busy}><div className="reset-modes" role="radiogroup" aria-label={t("Genitore di riferimento del merge")}>{parents.map((id, index) => <label className="reset-mode" key={id}><input type="radio" name={`${titleId}-parent`} value={index + 1} checked={parent === String(index + 1)} onChange={(event) => setParent(event.target.value)} /><span>{t("Genitore {number}", { number: index + 1 })} · <code>{id.slice(0, 7)}</code></span></label>)}</div><p>{t("Il revert annulla le modifiche introdotte dal merge rispetto al genitore scelto. Questo influisce anche sui merge futuri.")}</p></fieldset>}
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name={rebasing ? "git-branch" : reverting ? "undo-2" : "git-commit-horizontal"} size={14} /></span><h2 id={titleId}>{rebasing ? t(request.interactive ? "rebase.interactiveTitle" : "rebase.branchTitle", { branch: request.branch }) : reverting ? t("revert.onBranch", { branch: request.branch }) : t("cherryPick.ontoBranch", { branch: request.branch })}</h2></header>
+      <p>{rebasing ? t("rebase.rewriteFrom", { onto: request.onto?.slice(0, 7) ?? "" }) : reverting ? t("revert.intro") : t("cherryPick.commitOrderIntro")}</p>
+      <ol className="cherry-pick-commits">{commits.map((commit, index) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}{rebasing && request.interactive && <span><button type="button" disabled={busy || index === 0} aria-label={t("rebase.moveCommitUp")} title={t("rebase.moveCommitUp")} onClick={() => setCommits((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}><Icon name="arrow-up-from-line" size={14} /></button><button type="button" disabled={busy || index === commits.length - 1} aria-label={t("rebase.moveCommitDown")} title={t("rebase.moveCommitDown")} onClick={() => setCommits((items) => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })}><Icon name="arrow-down-to-line" size={14} /></button></span>}</li>)}</ol>
+      <p className="hint">{rebasing ? t("rebase.rewritesIdsHint") : reverting ? t("operation.historyUnchangedHint") : t("merge.sourceUnchangedHint")}</p>
+      {parents.length > 0 && <fieldset disabled={busy}><div className="reset-modes" role="radiogroup" aria-label={t("revert.mainlineParent")}>{parents.map((id, index) => <label className="reset-mode" key={id}><input type="radio" name={`${titleId}-parent`} value={index + 1} checked={parent === String(index + 1)} onChange={(event) => setParent(event.target.value)} /><span>{t("revert.parentNumber", { number: index + 1 })} · <code>{id.slice(0, 7)}</code></span></label>)}</div><p>{t("revert.mergeDescription")}</p></fieldset>}
       {error && <p className="error" role="alert">{message(error)}</p>}
-      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("Annulla")}</button><button className="primary" disabled={(parents.length > 0 && !parent) || !commits.length}>{busy ? t("Attendi…") : rebasing ? t("Avvia rebase") : reverting ? t("Revert commit") : t("Cherry-pick")}</button></footer></fieldset>
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button><button className="primary" disabled={(parents.length > 0 && !parent) || !commits.length}>{busy ? t("common.pleaseWait") : rebasing ? t("rebase.start") : reverting ? t("revert.commit") : t("cherryPick.title")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -107,17 +107,17 @@ export function CommitOperationProgress({ state, busy, onAction, onWorktree }: {
   const reverting = state.kind === "revert";
   const rebasing = state.kind === "rebase";
   const merging = state.kind === "merge";
-  const title = merging ? t("Merge in corso") : rebasing ? t("Rebase in corso") : reverting ? t("Revert in corso") : t("Cherry-pick in corso");
-  const abortHelp = merging ? t("Annulla riporta il branch allo stato precedente al merge.") : rebasing ? t("Annulla riporta il branch allo stato precedente al rebase. Salta esclude il commit corrente.") : reverting ? t("Annulla ripristina il branch prima del revert. Salta scarta le modifiche del commit corrente.") : t("Annulla ripristina il branch prima della sequenza. Salta scarta le modifiche del commit corrente.");
+  const title = merging ? t("merge.inProgress") : rebasing ? t("rebase.inProgress") : reverting ? t("revert.inProgress") : t("cherryPick.inProgress");
+  const abortHelp = merging ? t("merge.abortHint") : rebasing ? t("rebase.abortSkipHint") : reverting ? t("revert.abortSkipHint") : t("sequence.abortSkipHint");
   // A state bar, not a message: it stays while the operation is open and holds its actions.
   return <section className={`operation-bar${state.conflicts ? " is-conflicted" : ""}`} aria-label={title}>
     <span className="dialog-glyph"><Icon name={merging ? "git-merge" : "git-branch"} size={14} /></span>
     <div className="operation-bar-text">
-      <strong>{title}{state.conflicts > 0 && <span className="operation-bar-count">{t("Conflitti: {count}", { count: state.conflicts })}</span>}</strong>
-      <p>{state.conflicts ? t("Seleziona i file in conflitto e risolvili nell’app. Poi premi Continua.") : merging ? t("Controlla lo stage, poi premi Continua per creare il commit di merge.") : t("Controlla lo stage prima di continuare. Se il commit è vuoto o già applicato, premi Salta commit.")}</p>
+      <strong>{title}{state.conflicts > 0 && <span className="operation-bar-count">{t("conflicts.count", { count: state.conflicts })}</span>}</strong>
+      <p>{state.conflicts ? t("conflicts.resolveInAppHint") : merging ? t("merge.reviewStageHint") : t("cherryPick.checkIndexHint")}</p>
       {state.detail && <p className="operation-bar-detail" role="alert">{message(state.detail)}</p>}
     </div>
-    <div className="operation-bar-actions"><button disabled={busy} onClick={onWorktree}>{t("Mostra modifiche")}</button>{!merging && <button disabled={busy} title={abortHelp} onClick={() => onAction("skip")}>{t("Salta commit")}</button>}<button disabled={busy} title={abortHelp} onClick={() => onAction("abort")}>{merging ? t("Annulla merge") : rebasing ? t("Annulla rebase") : reverting ? t("Annulla revert") : t("Annulla cherry-pick")}</button><button className="primary" title={state.conflicts ? t("Risolvi prima i conflitti") : undefined} disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("Continua")}</button></div>
+    <div className="operation-bar-actions"><button disabled={busy} onClick={onWorktree}>{t("operation.showChanges")}</button>{!merging && <button disabled={busy} title={abortHelp} onClick={() => onAction("skip")}>{t("operation.skipCommit")}</button>}<button disabled={busy} title={abortHelp} onClick={() => onAction("abort")}>{merging ? t("merge.abort") : rebasing ? t("rebase.abort") : reverting ? t("revert.abort") : t("cherryPick.abort")}</button><button className="primary" title={state.conflicts ? t("conflicts.resolveFirst") : undefined} disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("common.continue")}</button></div>
   </section>;
 }
 
@@ -136,7 +136,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     let active = true; setChecking(true);
     invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action: "status", kind: "cherry-pick", mainline: null, ids: [], expectedHead: "", expectedBranch: "", onto: null, interactive: false })
       .then((value) => { if (active) setState(value); })
-      .catch((cause) => { if (active) { setState(null); showToast({ error: true, title: t("Stato dell’operazione non disponibile"), text: String(cause) }); } })
+      .catch((cause) => { if (active) { setState(null); showToast({ error: true, title: t("operation.statusUnavailable"), text: String(cause) }); } })
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [repositoryPath, refreshRevision, bare]);
@@ -150,9 +150,9 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? req?.commits)?.map((commit) => commit.id) ?? [], expectedHead: req?.head ?? "", expectedBranch: req?.branch ?? "", onto: onto ?? req?.onto ?? null, interactive: req?.interactive ?? false });
       setState(result); setRequest(null);
       if (!result.active && result.detail) fail(kind, result.detail);
-      else if (!result.active) showToast({ text: kind === "merge" ? action === "abort" ? t("Merge annullato.") : action === "fast-forward" ? t("Fast-forward completato.") : t("Merge completato.") : kind === "rebase" ? action === "abort" ? t("Rebase annullato.") : t("Rebase completato.") : kind === "revert"
-        ? action === "abort" ? t("Revert annullato.") : action === "skip" ? t("Revert saltato.") : t("Revert completato.")
-        : action === "abort" ? t("Cherry-pick annullato.") : t("Cherry-pick completato.") });
+      else if (!result.active) showToast({ text: kind === "merge" ? action === "abort" ? t("merge.aborted") : action === "fast-forward" ? t("merge.fastForwardCompleted") : t("merge.completed") : kind === "rebase" ? action === "abort" ? t("rebase.aborted") : t("rebase.completed") : kind === "revert"
+        ? action === "abort" ? t("revert.aborted") : action === "skip" ? t("revert.skipped") : t("revert.completed")
+        : action === "abort" ? t("cherryPick.aborted") : t("cherryPick.completed") });
       onWorktree();
     } catch (cause) {
       // A dirty working directory is the common, fixable case: show the dedicated dialog instead of a bare error line.
@@ -164,7 +164,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
   }
   // Failures outside a dialog become a titled error toast that stays until closed.
   function fail(kind: CommitOperationKind, cause: string) {
-    const title = kind === "merge" ? t("Merge non completato") : kind === "rebase" ? t("Rebase non completato") : kind === "revert" ? t("Revert non completato") : t("Cherry-pick non completato");
+    const title = kind === "merge" ? t("merge.notCompleted") : kind === "rebase" ? t("rebase.notCompleted") : kind === "revert" ? t("revert.notCompleted") : t("cherryPick.notCompleted");
     showToast({ error: true, title, text: cause.replace(/^[^:\n]+ non completato:\s*/, "") });
   }
   async function stashAndMerge() {
@@ -172,10 +172,10 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     const { request: req, mode } = blocked;
     operation.current = true; onBusyChange(true); setError("");
     try {
-      await invoke("repository_stash_create", { path: repositoryPath, message: t("Prima del merge di {source}", { source: shortRef(req.onto ?? "") }), paths: null });
+      await invoke("repository_stash_create", { path: repositoryPath, message: t("merge.beforeMerging", { source: shortRef(req.onto ?? "") }), paths: null });
     } catch (cause) { setError(String(cause)); operation.current = false; onBusyChange(false); onRefresh(); return; }
     operation.current = false; onBusyChange(false); setBlocked(null);
-    showToast({ text: t("Modifiche locali messe in stash. Riapplicale con Pop quando il merge è finito.") });
+    showToast({ text: t("merge.changesStashed") });
     await run(mode, null, [], req.onto, req);
   }
   return {

@@ -25,34 +25,34 @@ export default function GitLabSettings() {
     try {
       const user = await invoke<GitLabUser>("gitlab_connection", { instance: url });
       updateGitLabPreferences((value) => ({ ...value, connections: [...value.connections.filter((c) => c.instance !== url), { instance: url, ...user }] }));
-      if (mounted.current) setFeedback({ error: false, text: "Connessione GitLab verificata." });
+      if (mounted.current) setFeedback({ error: false, text: "gitlabSettings.verified" });
     } catch (error) { if (mounted.current) setFeedback({ error: true, text: `gitlab.error.${gitLabError(error).code}` }); }
     finally { if (mounted.current) setBusy(false); }
   }
   function disconnect(url: string) {
     try {
       updateGitLabPreferences((value) => ({ ...value, connections: value.connections.filter((c) => c.instance !== url) }));
-      setFeedback({ error: false, text: "GitLab scollegato." });
+      setFeedback({ error: false, text: "gitlabSettings.disconnected" });
     } catch { setFeedback({ error: true, text: "gitlab.error.storage" }); }
   }
   return <div className="gitlab-settings">
-    <div className="settings-page-heading"><h3>GitLab</h3><p>{t("Collega GitLab.com o la tua istanza aziendale per gestire le pipeline.")}</p></div>
-    <p>{t("Gitilla usa l’accesso gestito da GitLab CLI (glab): legge il token da glab e lo tiene solo in memoria, senza salvarlo. Installa glab e accedi una volta dal terminale.")}</p>
+    <div className="settings-page-heading"><h3>GitLab</h3><p>{t("gitlabSettings.description")}</p></div>
+    <p>{t("gitlabSettings.glabLoginExplanation")}</p>
     <form onSubmit={(event) => { event.preventDefault(); void verify(instance); }}>
       <fieldset disabled={busy}>
-        <label>{t("URL istanza HTTPS")}<input type="url" required value={instance} onChange={(event) => setInstance(event.target.value)} placeholder="https://gitlab.example.com" autoComplete="off" /></label>
-        {login && <div className="gitlab-login-command"><code>{login}</code><CopyButton value={login} label={t("Copia comando di accesso glab")} /></div>}
-        <p>{t("Esegui il comando nel terminale e completa l’accesso nel browser, poi verifica qui la connessione.")}</p>
-        <button type="submit" className="primary">{t(busy ? "Connessione…" : "Verifica e collega glab")}</button>
+        <label>{t("gitlabSettings.instanceUrl")}<input type="url" required value={instance} onChange={(event) => setInstance(event.target.value)} placeholder="https://gitlab.example.com" autoComplete="off" /></label>
+        {login && <div className="gitlab-login-command"><code>{login}</code><CopyButton value={login} label={t("gitlabSettings.copyLoginCommand")} /></div>}
+        <p>{t("gitlabSettings.loginInstructions")}</p>
+        <button type="submit" className="primary">{t(busy ? "gitlabSettings.connecting" : "gitlabSettings.verifyAndConnect")}</button>
       </fieldset>
     </form>
     {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "gitlab-error" : "gitlab-feedback"}>{t(feedback.text)}</p>}
-    <p>{t("Scollegare un’istanza da Gitilla non modifica l’accesso usato da glab nelle altre applicazioni.")}</p>
+    <p>{t("gitlabSettings.disconnectHint")}</p>
     <div className="gitlab-connections">{connections.map((connection) => <div className="gitlab-connection" key={connection.instance}>
       <Icon name="workflow" /><div><strong>{connection.instance}</strong><small>{connection.name} · @{connection.username}</small></div>
-      <button type="button" disabled={busy} onClick={() => { setInstance(connection.instance); }}>{t("Configura accesso glab")}</button>
-      <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>{t("Verifica")}</button>
-      <button type="button" disabled={busy} onClick={() => disconnect(connection.instance)}>{t("Scollega")}</button>
+      <button type="button" disabled={busy} onClick={() => { setInstance(connection.instance); }}>{t("gitlabSettings.configureLogin")}</button>
+      <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>{t("gitlabSettings.verify")}</button>
+      <button type="button" disabled={busy} onClick={() => disconnect(connection.instance)}>{t("gitlabSettings.disconnect")}</button>
     </div>)}</div>
   </div>;
 }

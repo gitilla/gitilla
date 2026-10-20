@@ -36,7 +36,7 @@ export function splitRows(lines: DiffLine[]): SplitRow[] {
     if (line.kind === "removed") { if (added.length) flush(); removed.push(line); }
     else if (line.kind === "added") added.push(line);
     else if (line.kind === "note") {
-      // Il marcatore appartiene alla riga precedente e non occupa un numero di riga.
+      // The marker belongs to the previous line and takes no line number.
       if (added.length) added[added.length - 1] = { ...added[added.length - 1], noNewline: true };
       else if (removed.length) removed[removed.length - 1] = { ...removed[removed.length - 1], noNewline: true };
       else rows.push({ left: line, right: line });

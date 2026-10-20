@@ -93,7 +93,7 @@ fn parse_status(bytes: &[u8]) -> Result<WorktreeChanges, String> {
     Ok(changes)
 }
 
-// Il chiamante interno ha già verificato repository e percorso radice.
+// The internal caller has already validated the repository and root path.
 pub(crate) fn read_worktree(path: &Path, bare: bool) -> Result<WorktreeChanges, String> {
     if bare {
         return Ok(WorktreeChanges {

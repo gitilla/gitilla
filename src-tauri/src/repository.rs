@@ -16,7 +16,7 @@ pub struct Repository {
 pub(crate) fn git_command(path: &Path) -> Command {
     let mut command = Command::new("git");
     command.arg("-C").arg(path).env("GIT_OPTIONAL_LOCKS", "0");
-    // Il repository selezionato prevale sulle variabili Git del processo padre.
+    // The selected repository takes precedence over the parent process's Git variables.
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",

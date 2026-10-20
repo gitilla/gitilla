@@ -15,9 +15,9 @@ export function WipButton({ label, icon, className = "", ...props }: { label: st
     const bounds = event.currentTarget.getBoundingClientRect();
     setPosition({ left: Math.max(28, Math.min(window.innerWidth - 28, bounds.left + bounds.width / 2)), top: bounds.bottom + 40 < window.innerHeight ? bounds.bottom + 7 : bounds.top - 32 });
   };
-  return <span {...props} className={`wip-control ${className}`} tabIndex={0} title={t("WIP")} aria-label={label} aria-describedby={position ? tooltip : undefined} onMouseEnter={showTooltip} onMouseLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) setPosition(null); }} onFocus={showTooltip} onBlur={() => setPosition(null)}>
+  return <span {...props} className={`wip-control ${className}`} tabIndex={0} title={t("common.wip")} aria-label={label} aria-describedby={position ? tooltip : undefined} onMouseEnter={showTooltip} onMouseLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) setPosition(null); }} onFocus={showTooltip} onBlur={() => setPosition(null)}>
     <button type="button" disabled tabIndex={-1}>{icon && <Icon name={icon} />}<span className="control-label">{label}</span></button>
-    {position && createPortal(<span className="wip-tooltip" id={tooltip} role="tooltip" style={position}>{t("WIP")}</span>, document.body)}
+    {position && createPortal(<span className="wip-tooltip" id={tooltip} role="tooltip" style={position}>{t("common.wip")}</span>, document.body)}
   </span>;
 }
 

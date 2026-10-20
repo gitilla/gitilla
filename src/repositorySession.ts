@@ -63,7 +63,7 @@ export async function restoreRepositoryTabs(saved: SavedRepositorySession, open:
   const failures: { path: string; error: string }[] = [];
   results.forEach((result, index) => {
     const repository = result.status === "fulfilled" ? result.value : null;
-    if (!repository) { failures.push({ path: saved.paths[index], error: result.status === "rejected" ? String(result.reason) : "Repository non disponibile." }); return; }
+    if (!repository) { failures.push({ path: saved.paths[index], error: result.status === "rejected" ? String(result.reason) : "session.repositoryUnavailable" }); return; }
     state = addRepositoryTab(state, repository);
     if (saved.paths[index] === saved.activePath) activePath = repository.path;
   });

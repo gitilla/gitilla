@@ -20,7 +20,7 @@ function Status({ status, compact = false }: { status: string; compact?: boolean
 function GitLabLink({ url, instance, children }: { url: string | null; instance: string; children: ReactNode }) {
   const { t } = useI18n();
   const safe = url ? safeGitLabUrl(url, instance) : null;
-  return <button type="button" className="gitlab-link" disabled={!safe} title={safe ?? t("Collegamento non disponibile")} onClick={() => { if (safe) void openUrl(safe).catch(() => showToast({ error: true, text: t("Impossibile aprire GitLab.") })); }}>{children}<Icon name="arrow-right" size={12} /></button>;
+  return <button type="button" className="gitlab-link" disabled={!safe} title={safe ?? t("pipelines.linkUnavailable")} onClick={() => { if (safe) void openUrl(safe).catch(() => showToast({ error: true, text: t("pipelines.error.openFailed") })); }}>{children}<Icon name="arrow-right" size={12} /></button>;
 }
 function NewPipeline({ branch, busy, error, projectUrl, instance, onClose, onRun }: { branch: string | null; busy: boolean; error: GitLabError | null; projectUrl: string | null; instance: string; onClose: () => void; onRun: (reference: string, variables: PipelineVariable[]) => void }) {
   const { t } = useI18n();
@@ -36,33 +36,33 @@ function NewPipeline({ branch, busy, error, projectUrl, instance, onClose, onRun
   const webForm = projectUrl ? newPipelinePageUrl(projectUrl, instance, reference.trim(), variables.map((v) => v.key)) : null;
   return <dialog ref={dialog} className="git-dialog new-pipeline" aria-labelledby="new-pipeline-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <form onSubmit={(event) => { event.preventDefault(); if (reference.trim() && valid && !busy) onRun(reference.trim(), variables); }}>
-      <header className="dialog-header"><span className="dialog-glyph"><Icon name="workflow" /></span><h2 id="new-pipeline-title">{t("Nuova pipeline")}</h2></header>
-      <p>{t("Verrà eseguito il codice già presente su GitLab, senza inviare le modifiche locali.")}</p>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="workflow" /></span><h2 id="new-pipeline-title">{t("pipelines.new")}</h2></header>
+      <p>{t("pipelines.runsRemoteCodeHint")}</p>
       {error && <div className="gitlab-error" role="alert">{t(`gitlab.error.${error.code}`)}{error.reason && <pre>{error.reason}</pre>}{error.code === "workflow_rules" && <>
-        <p>{t("Gitilla avvia la pipeline come il pulsante Run pipeline del sito (sorgente web) quando l’istanza GitLab lo consente, altrimenti tramite API (sorgente api). Se dal sito funziona, aggiungi questa regola in .gitlab-ci.yml, prima di eventuali regole when: never:")}</p>
+        <p>{t("pipelines.webSourceHint")}</p>
         <pre>{"workflow:\n  rules:\n    - if: $CI_PIPELINE_SOURCE == \"api\""}</pre>
-        <p>{t("Se anche i job filtrano su $CI_PIPELINE_SOURCE == \"web\", aggiungi la stessa condizione alle loro regole. In alternativa puoi avviarla dal modulo di GitLab.")}</p>
-        <button type="button" disabled={!webForm || !reference.trim()} onClick={() => { if (webForm) void openUrl(webForm).catch(() => showToast({ error: true, text: t("Impossibile aprire GitLab.") })); }}>{t("Avvia dal sito GitLab")}<Icon name="arrow-right" size={12} /></button>
+        <p>{t("pipelines.webSourceRulesHint")}</p>
+        <button type="button" disabled={!webForm || !reference.trim()} onClick={() => { if (webForm) void openUrl(webForm).catch(() => showToast({ error: true, text: t("pipelines.error.openFailed") })); }}>{t("pipelines.runFromWebsite")}<Icon name="arrow-right" size={12} /></button>
       </>}</div>}
       <fieldset disabled={busy}>
-        <label>{t("Branch o tag remoto")}<input autoFocus required value={reference} onChange={(event) => setReference(event.target.value)} autoComplete="off" spellCheck={false} /></label>
-        <span>{t("Variabili facoltative")}</span>
+        <label>{t("pipelines.remoteBranchOrTag")}<input autoFocus required value={reference} onChange={(event) => setReference(event.target.value)} autoComplete="off" spellCheck={false} /></label>
+        <span>{t("pipelines.variables.optional")}</span>
         {variables.map((variable, index) => <div className="pipeline-variable" key={index}>
-          <input aria-label={t("Nome variabile {number}", { number: index + 1 })} placeholder="KEY" value={variable.key} onChange={(event) => setVariables((rows) => rows.map((row, i) => i === index ? { ...row, key: event.target.value } : row))} autoComplete="off" spellCheck={false} />
-          <input type="password" aria-label={t("Valore variabile {number}", { number: index + 1 })} placeholder={t("Valore")} value={variable.value} onChange={(event) => setVariables((rows) => rows.map((row, i) => i === index ? { ...row, value: event.target.value } : row))} autoComplete="new-password" />
-          <button type="button" className="icon-button" aria-label={t("Rimuovi variabile {number}", { number: index + 1 })} onClick={() => setVariables((rows) => rows.filter((_, i) => i !== index))}><Icon name="x" /></button>
+          <input aria-label={t("pipelines.variables.nameLabel", { number: index + 1 })} placeholder="KEY" value={variable.key} onChange={(event) => setVariables((rows) => rows.map((row, i) => i === index ? { ...row, key: event.target.value } : row))} autoComplete="off" spellCheck={false} />
+          <input type="password" aria-label={t("pipelines.variables.valueLabel", { number: index + 1 })} placeholder={t("pipelines.variables.value")} value={variable.value} onChange={(event) => setVariables((rows) => rows.map((row, i) => i === index ? { ...row, value: event.target.value } : row))} autoComplete="new-password" />
+          <button type="button" className="icon-button" aria-label={t("pipelines.variables.remove", { number: index + 1 })} onClick={() => setVariables((rows) => rows.filter((_, i) => i !== index))}><Icon name="x" /></button>
         </div>)}
-        <button type="button" onClick={() => setVariables((rows) => [...rows, { key: "", value: "" }])}>{t("Aggiungi variabile")}</button>
-        {!valid && <p className="gitlab-error" role="status">{t("Usa nomi univoci con lettere, numeri e underscore.")}</p>}
-        <p>{t("I valori vengono inviati a GitLab e non vengono salvati da Gitilla.")}</p>
+        <button type="button" onClick={() => setVariables((rows) => [...rows, { key: "", value: "" }])}>{t("pipelines.variables.add")}</button>
+        {!valid && <p className="gitlab-error" role="status">{t("pipelines.variables.nameRules")}</p>}
+        <p>{t("pipelines.variables.notSavedHint")}</p>
       </fieldset>
-      <footer><button type="button" disabled={busy} onClick={onClose}>{t("Annulla")}</button><button className="primary" type="submit" disabled={busy || !reference.trim() || !valid}>{t(busy ? "Avvio…" : "Avvia pipeline")}</button></footer>
+      <footer><button type="button" disabled={busy} onClick={onClose}>{t("common.cancel")}</button><button className="primary" type="submit" disabled={busy || !reference.trim() || !valid}>{t(busy ? "pipelines.starting" : "pipelines.run")}</button></footer>
     </form>
   </dialog>;
 }
 
 type Filter = "branch" | "all" | "running" | "failed";
-const filters: [Filter, string][] = [["branch", "Branch corrente"], ["all", "Tutte"], ["running", "In corso"], ["failed", "Fallite"]];
+const filters: [Filter, string][] = [["branch", "pipelines.filter.currentBranch"], ["all", "pipelines.filter.all"], ["running", "pipelines.filter.running"], ["failed", "pipelines.filter.failed"]];
 type Loaded = { list: { key: string; page: PipelinePage; updated: Date }; detail: { key: string; value: PipelineDetail } | null; log: { key: string; value: JobLog | null; error: GitLabError | null } | null };
 function useWindowFocus() {
   const [focused, setFocused] = useState(() => document.visibilityState !== "hidden" && document.hasFocus());
@@ -244,7 +244,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
       setNewPipeline(false); setCancel(null);
       if (action === "create") { setPageNumber(1); setFilter(branch && result.ref === branch ? "branch" : "all"); setLogSelection(null); }
       setChosen(result.id);
-      showToast({ text: t(action === "create" ? "Pipeline avviata." : action === "cancel" ? "Annullamento richiesto." : "Retry richiesto.") });
+      showToast({ text: t(action === "create" ? "pipelines.started" : action === "cancel" ? "pipelines.cancelRequested" : "pipelines.retryRequested") });
     } catch (cause) {
       if (!mounted.current) return;
       const failure = gitLabError(cause);
@@ -264,88 +264,88 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   for (const [jobs, trigger] of [[detail?.jobs ?? [], false], [detail?.triggers ?? [], true]] as const) {
     for (const job of jobs) { const stage = stages.get(job.stage) ?? []; stage.push({ job, trigger }); stages.set(job.stage, stage); }
   }
-  const mapping = remotes && remotes.length > 0 && <details className="pipeline-mapping"><summary>{t("Associa remote a un’istanza GitLab")}</summary><form onSubmit={(event) => {
+  const mapping = remotes && remotes.length > 0 && <details className="pipeline-mapping"><summary>{t("pipelines.mapRemoteTitle")}</summary><form onSubmit={(event) => {
     event.preventDefault(); if (!mappingRemote || !mappingInstance) return;
     try {
       updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: mappingInstance } } } }));
       setPageNumber(1); setChosen(null); setError(null); setActionError(null); retryAt.current = 0;
     } catch { setError({ code: "storage" }); }
-  }}><label>{t("Remote")}<select aria-label={t("Scegli remote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("Scegli remote")}</option>{remotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
-    <label>{t("Istanza GitLab")}<select aria-label={t("Istanza GitLab")} required disabled={busy} value={mappingInstance} onChange={(event) => setMappingInstance(event.target.value)}><option value="">{t("Scegli istanza")}</option>{preferences.connections.map((c) => <option key={c.instance}>{c.instance}</option>)}</select></label>
-    <button type="submit" disabled={busy || !mappingRemote || !mappingInstance}>{t("Associa")}</button>
-    {!!remote && !!saved?.bindings[remote.name] && <button type="button" disabled={busy} onClick={() => { try { updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; const bindings = { ...entry.bindings }; delete bindings[remote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; }); } catch { setError({ code: "storage" }); } }}>{t("Rimuovi associazione")}</button>}
+  }}><label>{t("pipelines.remote")}<select aria-label={t("pipelines.chooseRemote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("pipelines.chooseRemote")}</option>{remotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
+    <label>{t("gitlabSettings.instance")}<select aria-label={t("gitlabSettings.instance")} required disabled={busy} value={mappingInstance} onChange={(event) => setMappingInstance(event.target.value)}><option value="">{t("pipelines.chooseInstance")}</option>{preferences.connections.map((c) => <option key={c.instance}>{c.instance}</option>)}</select></label>
+    <button type="submit" disabled={busy || !mappingRemote || !mappingInstance}>{t("pipelines.mapRemote")}</button>
+    {!!remote && !!saved?.bindings[remote.name] && <button type="button" disabled={busy} onClick={() => { try { updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; const bindings = { ...entry.bindings }; delete bindings[remote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; }); } catch { setError({ code: "storage" }); } }}>{t("pipelines.removeMapping")}</button>}
   </form></details>;
-  return <section className="gitlab-pipelines" aria-label={t("Pipeline GitLab")} hidden={!visible}>
+  return <section className="gitlab-pipelines" aria-label={t("pipelines.gitlabPipelines")} hidden={!visible}>
     <header className="pipelines-bar">
-      <button type="button" className="pipelines-back" onClick={onClose} title={t("Torna al grafo")}><Icon name="arrow-right" size={14} />{t("Grafo")}<kbd>Esc</kbd></button>
+      <button type="button" className="pipelines-back" onClick={onClose} title={t("pipelines.returnToGraph")}><Icon name="arrow-right" size={14} />{t("common.graph")}<kbd>Esc</kbd></button>
       <span className="pipelines-divider" aria-hidden="true" />
-      <h2>{t("Pipeline")}</h2>
+      <h2>{t("pipelines.title")}</h2>
       <span className="pipelines-project">{project?.key === targetKey ? project.value.path_with_namespace : remote?.project ?? ""}</span>
-      {remote && connected && <div className="pipelines-filter" role="group" aria-label={t("Filtra pipeline")}>{filters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} disabled={writeBusy || (value === "branch" && !branch)} title={value === "branch" && branch ? branch : undefined} onClick={() => choose(value)}>{t(label)}</button>)}</div>}
+      {remote && connected && <div className="pipelines-filter" role="group" aria-label={t("pipelines.filter.label")}>{filters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} disabled={writeBusy || (value === "branch" && !branch)} title={value === "branch" && branch ? branch : undefined} onClick={() => choose(value)}>{t(label)}</button>)}</div>}
       <div className="pipelines-bar-actions">
-        <span className="pipelines-updated" role="status">{readBusy ? t("Aggiornamento…") : list ? t("Aggiornato alle {time}", { time: list.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : ""}</span>
-        <button type="button" className="icon-button" disabled={busy || !connected || rateLimited} onClick={refreshNow} aria-label={t("Aggiorna")} title={t("Aggiorna")}><Icon name="refresh-cw" size={14} /></button>
-        <button type="button" className="primary" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("Aggiorna l’elenco prima di avviare un’altra pipeline.") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={14} />{t("Nuova pipeline")}</button>
+        <span className="pipelines-updated" role="status">{readBusy ? t("common.refreshing") : list ? t("pipelines.updatedAt", { time: list.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : ""}</span>
+        <button type="button" className="icon-button" disabled={busy || !connected || rateLimited} onClick={refreshNow} aria-label={t("common.refresh")} title={t("common.refresh")}><Icon name="refresh-cw" size={14} /></button>
+        <button type="button" className="primary" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("pipelines.refreshBeforeStarting") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={14} />{t("pipelines.new")}</button>
       </div>
     </header>
     {discoveryError && <p className="gitlab-error" role="alert">{t(`gitlab.error.${discoveryError.code}`)}</p>}
-    {displayedError && <div className="gitlab-error" role="alert">{t(`gitlab.error.${displayedError.code}`)}{displayedError.retryAfter ? ` ${t("Riprova tra {seconds} secondi.", { seconds: displayedError.retryAfter })}` : ""}{displayedError.reason && <pre>{displayedError.reason}</pre>}<button type="button" className="icon-button" aria-label={t("Chiudi errore")} onClick={() => { setError(null); setActionError(null); }}><Icon name="x" size={12} /></button></div>}
-    {uncertain && <p className="gitlab-error" role="alert">{t("Esito dell’avvio incerto. Controlla le pipeline aggiornate prima di riprovare.")}</p>}
-    {!remotes && !discoveryError && <Skeleton rows={4} label={t("Lettura remote…")} />}
-    {remotes && !remote && <div className="pipelines-empty"><Icon name="workflow" size={24} /><h3>{t(supported.length ? "Scegli un remote GitLab" : "Nessun remote GitLab riconosciuto")}</h3><p>{t("Collega l’istanza nelle impostazioni. Per gli alias SSH, associa il remote qui sotto.")}</p>{supported.length > 0 && <select aria-label={t("Remote")} value="" onChange={(event) => rememberRemote(event.target.value)}><option value="" disabled>{t("Scegli un remote GitLab")}</option>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>}<button type="button" onClick={onSettings}>{t("Impostazioni GitLab")}</button>{mapping}</div>}
-    {remote && !connected && <div className="pipelines-empty"><h3>{t("Collega questa istanza GitLab")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("Impostazioni GitLab")}</button>{mapping}</div>}
+    {displayedError && <div className="gitlab-error" role="alert">{t(`gitlab.error.${displayedError.code}`)}{displayedError.retryAfter ? ` ${t("pipelines.retryInSeconds", { seconds: displayedError.retryAfter })}` : ""}{displayedError.reason && <pre>{displayedError.reason}</pre>}<button type="button" className="icon-button" aria-label={t("common.dismissError")} onClick={() => { setError(null); setActionError(null); }}><Icon name="x" size={12} /></button></div>}
+    {uncertain && <p className="gitlab-error" role="alert">{t("pipelines.startUncertain")}</p>}
+    {!remotes && !discoveryError && <Skeleton rows={4} label={t("pipelines.readingRemotes")} />}
+    {remotes && !remote && <div className="pipelines-empty"><Icon name="workflow" size={24} /><h3>{t(supported.length ? "pipelines.chooseGitlabRemote" : "pipelines.noRemoteRecognized")}</h3><p>{t("pipelines.connectInstanceHint")}</p>{supported.length > 0 && <select aria-label={t("pipelines.remote")} value="" onChange={(event) => rememberRemote(event.target.value)}><option value="" disabled>{t("pipelines.chooseGitlabRemote")}</option>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>}<button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
+    {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
     {remote && connected && <div className="pipelines-body" aria-busy={readBusy}>
-      <nav className="pipelines-list" aria-label={t("Elenco pipeline")}>
+      <nav className="pipelines-list" aria-label={t("pipelines.list")}>
         <div className="pipelines-rows">
-          {!list && readBusy && <Skeleton rows={6} label={t("Caricamento pipeline…")} />}
+          {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
           {list?.page.items.map((item) => <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
             <Status status={item.status} compact />
             <span className="pipeline-row-text"><span className="pipeline-row-ref">{item.ref}</span><small>#{item.iid ?? item.id} · <code>{item.sha.slice(0, 8)}</code>{item.source ? ` · ${item.source}` : ""}</small></span>
             <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(item.created_at), locale)}</time>
           </button>)}
-          {list && !list.page.items.length && <div className="pipelines-empty"><p>{filter === "branch" && branch ? t("Nessuna pipeline su {branch}.", { branch }) : t("Nessuna pipeline per questi filtri.")}</p>{filter !== "all" && <button type="button" onClick={() => choose("all")}>{t("Mostra tutte")}</button>}</div>}
+          {list && !list.page.items.length && <div className="pipelines-empty"><p>{filter === "branch" && branch ? t("pipelines.noneOnBranch", { branch }) : t("pipelines.noneForFilters")}</p>{filter !== "all" && <button type="button" onClick={() => choose("all")}>{t("common.showAll")}</button>}</div>}
         </div>
-        {(pageNumber > 1 || list?.page.nextPage) && <footer className="pipelines-pagination"><button type="button" disabled={busy || pageNumber <= 1} onClick={() => { setPageNumber((v) => v - 1); setChosen(null); setLogSelection(null); }}>{t("Precedente")}</button><span>{t("Pagina {number}", { number: pageNumber })}</span><button type="button" disabled={busy || !list?.page.nextPage} onClick={() => { setPageNumber(list!.page.nextPage!); setChosen(null); setLogSelection(null); }}>{t("Successiva")}</button></footer>}
+        {(pageNumber > 1 || list?.page.nextPage) && <footer className="pipelines-pagination"><button type="button" disabled={busy || pageNumber <= 1} onClick={() => { setPageNumber((v) => v - 1); setChosen(null); setLogSelection(null); }}>{t("common.previous")}</button><span>{t("pipelines.page", { number: pageNumber })}</span><button type="button" disabled={busy || !list?.page.nextPage} onClick={() => { setPageNumber(list!.page.nextPage!); setChosen(null); setLogSelection(null); }}>{t("common.next")}</button></footer>}
         <footer className="pipelines-remote">
-          {supported.length > 1 ? <select aria-label={t("Remote")} disabled={busy} value={remote.name} onChange={(event) => rememberRemote(event.target.value)}>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select> : <span>{remote.name} · {instance}</span>}
+          {supported.length > 1 ? <select aria-label={t("pipelines.remote")} disabled={busy} value={remote.name} onChange={(event) => rememberRemote(event.target.value)}>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select> : <span>{remote.name} · {instance}</span>}
           {mapping}
         </footer>
       </nav>
-      <div className="pipeline-detail" aria-label={t("Dettaglio pipeline")}>
-        {!selected && list && <div className="pipelines-empty"><Icon name="workflow" size={24} /><p>{t("Seleziona una pipeline per vedere stage e job.")}</p></div>}
-        {selected && !pipeline && readBusy && <Skeleton rows={5} label={t("Caricamento dettaglio…")} />}
+      <div className="pipeline-detail" aria-label={t("pipelines.details")}>
+        {!selected && list && <div className="pipelines-empty"><Icon name="workflow" size={24} /><p>{t("pipelines.selectPipeline")}</p></div>}
+        {selected && !pipeline && readBusy && <Skeleton rows={5} label={t("pipelines.loadingDetails")} />}
         {pipeline && <>
           <header className="pipeline-summary">
             <div>
-              <h3>{t("Pipeline #{id}", { id: pipeline.iid ?? pipeline.id })} <Status status={pipeline.status} /></h3>
+              <h3>{t("pipelines.number", { id: pipeline.iid ?? pipeline.id })} <Status status={pipeline.status} /></h3>
               <p><Icon name="git-branch" size={12} /><code>{pipeline.ref}</code> · <code>{pipeline.sha.slice(0, 8)}</code>{pipeline.user ? ` · ${pipeline.user.name}` : ""}{pipeline.duration != null ? ` · ${formatDuration(pipeline.duration)}` : ""} · <time dateTime={pipeline.created_at}>{formatRelativeTime(Date.parse(pipeline.created_at), locale)}</time></p>
             </div>
             <div className="pipeline-actions">
-              <button type="button" disabled={busy || rateLimited || !canCancelPipeline(pipeline.status)} title={!canCancelPipeline(pipeline.status) ? t("La pipeline non è attiva.") : undefined} onClick={() => setCancel(pipeline)}><Icon name="x" size={12} />{t("Annulla pipeline")}</button>
-              <button type="button" disabled={busy || rateLimited || !canRetryPipeline(pipeline.status)} title={!canRetryPipeline(pipeline.status) ? t("Il retry richiede una pipeline fallita o annullata.") : undefined} onClick={() => void act("retry", pipeline.id)}><Icon name="refresh-cw" size={12} />{t("Riprova job falliti/annullati")}</button>
-              <GitLabLink instance={instance!} url={pipeline.web_url}>{t("Apri in GitLab")}</GitLabLink>
+              <button type="button" disabled={busy || rateLimited || !canCancelPipeline(pipeline.status)} title={!canCancelPipeline(pipeline.status) ? t("pipelines.notActive") : undefined} onClick={() => setCancel(pipeline)}><Icon name="x" size={12} />{t("pipelines.cancel")}</button>
+              <button type="button" disabled={busy || rateLimited || !canRetryPipeline(pipeline.status)} title={!canRetryPipeline(pipeline.status) ? t("pipelines.retryRequiresFailed") : undefined} onClick={() => void act("retry", pipeline.id)}><Icon name="refresh-cw" size={12} />{t("pipelines.retryFailedJobs")}</button>
+              <GitLabLink instance={instance!} url={pipeline.web_url}>{t("pipelines.openInGitlab")}</GitLabLink>
             </div>
           </header>
-          {!detail ? <Skeleton rows={3} label={t("Caricamento dettaglio…")} /> : <><div className="pipeline-stages">
+          {!detail ? <Skeleton rows={3} label={t("pipelines.loadingDetails")} /> : <><div className="pipeline-stages">
             {[...stages].map(([stage, jobs], index) => <section className="pipeline-stage" key={stage} aria-label={stage}>
               {index > 0 && <span className="pipeline-stage-link" aria-hidden="true" />}
               <h4>{stage}</h4>
               {jobs.sort((a, b) => a.job.id - b.job.id).map(({ job, trigger }) => trigger
-                ? <GitLabLink key={`trigger:${job.id}`} instance={instance!} url={job.downstream_pipeline?.web_url ?? job.web_url}><span className="pipeline-job" data-status={job.status}><Status status={job.downstream_pipeline?.status ?? job.status} compact /><span className="pipeline-job-name">{job.name}</span><small>{t("Pipeline downstream")}</small></span></GitLabLink>
-                : <button type="button" key={`job:${job.id}`} className="pipeline-job" aria-pressed={logJob?.id === job.id} title={t("Mostra log di {name}", { name: job.name })} onClick={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })}>
-                    <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("Fallimento consentito")}</small> : null}
+                ? <GitLabLink key={`trigger:${job.id}`} instance={instance!} url={job.downstream_pipeline?.web_url ?? job.web_url}><span className="pipeline-job" data-status={job.status}><Status status={job.downstream_pipeline?.status ?? job.status} compact /><span className="pipeline-job-name">{job.name}</span><small>{t("pipelines.downstream")}</small></span></GitLabLink>
+                : <button type="button" key={`job:${job.id}`} className="pipeline-job" aria-pressed={logJob?.id === job.id} title={t("pipelines.showJobLogs", { name: job.name })} onClick={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })}>
+                    <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("pipelines.job.allowedToFail")}</small> : null}
                   </button>)}
             </section>)}
-            {!stages.size && <p className="pipelines-empty">{t("Nessun job disponibile.")}</p>}
+            {!stages.size && <p className="pipelines-empty">{t("pipelines.noJobs")}</p>}
           </div>
-          {logJob ? <GitLabJobLog key={logJob.id} name={logJob.name} status={<Status status={detail?.jobs.find((j) => j.id === logJob.id)?.status ?? logJob.status} compact />} jobLink={<GitLabLink instance={instance!} url={logJob.web_url}>{t("Apri job su GitLab")}</GitLabLink>} log={log?.value ?? null} error={log?.error ?? null} busy={busy} onRefresh={refreshNow} onClose={() => setLogSelection(null)} />
-            : stages.size > 0 && <p className="pipeline-job-hint">{t("Seleziona un job per leggerne il log.")}</p>}
+          {logJob ? <GitLabJobLog key={logJob.id} name={logJob.name} status={<Status status={detail?.jobs.find((j) => j.id === logJob.id)?.status ?? logJob.status} compact />} jobLink={<GitLabLink instance={instance!} url={logJob.web_url}>{t("pipelines.openJobInGitlab")}</GitLabLink>} log={log?.value ?? null} error={log?.error ?? null} busy={busy} onRefresh={refreshNow} onClose={() => setLogSelection(null)} />
+            : stages.size > 0 && <p className="pipeline-job-hint">{t("pipelines.selectJob")}</p>}
           </>}
         </>}
       </div>
     </div>}
     {newPipeline && <NewPipeline branch={branch} busy={busy} error={actionError} projectUrl={project?.key === targetKey ? project.value.web_url : null} instance={instance!} onClose={() => setNewPipeline(false)} onRun={(ref, variables) => void act("create", null, ref, variables)} />}
-    {cancel && <ConfirmDialog title={t("Annulla pipeline")} description={t("Annullare la pipeline #{id} su {ref}? I job già completati non vengono annullati.", { id: cancel.iid ?? cancel.id, ref: cancel.ref })} confirm={t("Annulla pipeline")} busy={busy} onClose={() => setCancel(null)} onConfirm={() => void act("cancel", cancel.id)} />}
+    {cancel && <ConfirmDialog title={t("pipelines.cancel")} description={t("pipelines.cancelConfirm", { id: cancel.iid ?? cancel.id, ref: cancel.ref })} confirm={t("pipelines.cancel")} busy={busy} onClose={() => setCancel(null)} onConfirm={() => void act("cancel", cancel.id)} />}
   </section>;
 }
 function formatDuration(seconds: number) {

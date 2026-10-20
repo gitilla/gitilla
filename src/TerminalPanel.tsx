@@ -25,7 +25,7 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
   notify.current = onState;
   const [starting, setStarting] = useState(true);
   const localize = useRef(t); localize.current = t;
-  useEffect(() => { Terminal.strings.promptLabel = t("Input terminale"); terminal.current?.textarea?.setAttribute("aria-label", t("Input terminale")); Terminal.strings.tooMuchOutput = t("Output abbondante: esplora le righe del terminale per leggerlo."); }, [t]);
+  useEffect(() => { Terminal.strings.promptLabel = t("terminal.input"); terminal.current?.textarea?.setAttribute("aria-label", t("terminal.input")); Terminal.strings.tooMuchOutput = t("terminal.tooMuchOutput"); }, [t]);
   useEffect(() => {
     let disposed = false;
     let exited = false;
@@ -36,7 +36,7 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
     terminal.current = term;
     term.loadAddon(fit);
     term.open(container.current!);
-    const report = (reason: unknown) => { if (!disposed) showToast({ text: localize.current("Errore terminale: {error}", { error: String(reason) }), error: true }); };
+    const report = (reason: unknown) => { if (!disposed) showToast({ text: localize.current("terminal.errorWithDetail", { error: String(reason) }), error: true }); };
     const resize = () => {
       if (!container.current?.clientWidth || !container.current.clientHeight) return;
       fit.fit();
@@ -104,7 +104,7 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
   useEffect(() => { if (selected) terminal.current?.focus(); }, [selected]);
   return <div className="terminal-session" hidden={!selected}>
     <div className="terminal-screen" ref={container} />
-    {starting && <Skeleton rows={3} label={t("Apertura terminale…")} className="terminal-starting" />}
+    {starting && <Skeleton rows={3} label={t("terminal.opening")} className="terminal-starting" />}
   </div>;
 }
 
@@ -136,7 +136,7 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
         setSessions((value) => value.filter((entry) => entry.key !== session.key));
       }
       setPendingClose(null); refresh.current();
-    } catch (error) { showToast({ text: t("Errore terminale: {error}", { error: String(error) }), error: true }); }
+    } catch (error) { showToast({ text: t("terminal.errorWithDetail", { error: String(error) }), error: true }); }
     finally { setClosing(false); }
   }
   useEffect(() => {
@@ -146,41 +146,41 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
     if (visible && view === "terminal" && !initialized.current) { add(); }
   }, [visible, view]);
   const current = sessions.find((session) => session.key === selected);
-  const closeReason = busy ? t("Completa l’operazione Git o risolvi i conflitti prima di terminare i terminali.") : closing ? t("Chiusura terminali in corso.") : !sessions.length ? t("Nessun terminale aperto.") : sessions.some((session) => session.state === "starting") ? t("Attendi l’apertura del terminale.") : undefined;
+  const closeReason = busy ? t("terminal.finishOperationBeforeTerminate") : closing ? t("terminal.closing") : !sessions.length ? t("terminal.noneOpen") : sessions.some((session) => session.state === "starting") ? t("terminal.waitForOpen") : undefined;
   useEffect(() => {
     const reason = closeReason;
     onCommandsChange([
-      { id: "terminal:new", label: t("Nuovo terminale"), icon: "plus", disabled: closing || sessions.length >= 32, disabledReason: t(closing ? "Chiusura terminali in corso." : "Limite di 32 terminali raggiunto."), run: add },
-      { id: "terminal:close", label: t("Termina terminale"), icon: "trash-2", danger: true, disabled: !!reason || !current, disabledReason: reason ?? t("Nessun terminale aperto."), run: () => current && setPendingClose([current]) },
-      { id: "terminal:close-all", label: t("Termina tutti"), icon: "trash-2", danger: true, disabled: !!reason, disabledReason: reason, run: () => setPendingClose(sessions) },
-      { id: "terminal:expand", label: t(expanded ? "Riduci pannello strumenti" : "Espandi pannello strumenti"), icon: expanded ? "minimize-2" : "maximize-2", run: () => setExpanded((value) => !value) },
-      ...sessions.map((session): Command => ({ id: `terminal:select:${session.key}`, label: t("Passa al terminale {number}", { number: session.key }), icon: "terminal", run: () => { setSelected(session.key); onViewChange("terminal"); } })),
+      { id: "terminal:new", label: t("terminal.new"), icon: "plus", disabled: closing || sessions.length >= 32, disabledReason: t(closing ? "terminal.closing" : "terminal.limitReached"), run: add },
+      { id: "terminal:close", label: t("terminal.terminateOne"), icon: "trash-2", danger: true, disabled: !!reason || !current, disabledReason: reason ?? t("terminal.noneOpen"), run: () => current && setPendingClose([current]) },
+      { id: "terminal:close-all", label: t("terminal.terminateAll"), icon: "trash-2", danger: true, disabled: !!reason, disabledReason: reason, run: () => setPendingClose(sessions) },
+      { id: "terminal:expand", label: t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand"), icon: expanded ? "minimize-2" : "maximize-2", run: () => setExpanded((value) => !value) },
+      ...sessions.map((session): Command => ({ id: `terminal:select:${session.key}`, label: t("terminal.switchTo", { number: session.key }), icon: "terminal", run: () => { setSelected(session.key); onViewChange("terminal"); } })),
     ]);
   }, [sessions, selected, expanded, closing, closeReason, t, onCommandsChange, onViewChange]);
-  return <><ResizeHandle className="terminal-resizer" label={t("Altezza pannello strumenti")} orientation="horizontal" value={height} min={20} max={80} onChange={setHeight} reverse hidden={!visible || expanded} /><section style={{ flexBasis: `${height}%` }} className={`terminal-panel${expanded ? " terminal-expanded" : ""}`} hidden={!visible} aria-label={t("Strumenti repository")} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) refresh.current(); }}>
+  return <><ResizeHandle className="terminal-resizer" label={t("layout.toolsPanelHeight")} orientation="horizontal" value={height} min={20} max={80} onChange={setHeight} reverse hidden={!visible || expanded} /><section style={{ flexBasis: `${height}%` }} className={`terminal-panel${expanded ? " terminal-expanded" : ""}`} hidden={!visible} aria-label={t("repository.tools")} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) refresh.current(); }}>
     <header className="terminal-header">
-      <div className="tool-views" role="group" aria-label={t("Pannelli strumenti")}>
-        <button type="button" aria-pressed={view === "terminal"} onClick={() => onViewChange("terminal")}><Icon name="terminal" />{t("Terminale")}</button>
-        <button type="button" aria-pressed={view === "activity"} onClick={() => onViewChange("activity")}><Icon name="list-filter" />{t("Registro attività")}</button>
+      <div className="tool-views" role="group" aria-label={t("toolsPanel.label")}>
+        <button type="button" aria-pressed={view === "terminal"} onClick={() => onViewChange("terminal")}><Icon name="terminal" />{t("terminal.title")}</button>
+        <button type="button" aria-pressed={view === "activity"} onClick={() => onViewChange("activity")}><Icon name="list-filter" />{t("activity.title")}</button>
       </div>
-      <div className="terminal-tabs" role="group" aria-label={t("Sessioni terminale")} hidden={view !== "terminal"}>
-        {sessions.map((session) => <button type="button" key={session.key} aria-pressed={selected === session.key} onClick={() => setSelected(session.key)}>{t("Terminale")} {session.key}{session.state === "exited" ? ` · ${t("Terminato")}` : session.state === "error" ? ` · ${t("Non riuscito")}` : ""}</button>)}
+      <div className="terminal-tabs" role="group" aria-label={t("terminal.sessions")} hidden={view !== "terminal"}>
+        {sessions.map((session) => <button type="button" key={session.key} aria-pressed={selected === session.key} onClick={() => setSelected(session.key)}>{t("terminal.title")} {session.key}{session.state === "exited" ? ` · ${t("terminal.exited")}` : session.state === "error" ? ` · ${t("activity.status.failed")}` : ""}</button>)}
       </div>
       {view === "terminal" ? <>
-        <button className="icon-button" title={closing ? t("Chiusura terminali in corso.") : sessions.length >= 32 ? t("Limite di 32 terminali raggiunto.") : t("Nuovo terminale")} aria-label={t("Nuovo terminale")} disabled={closing || sessions.length >= 32} onClick={add}><Icon name="plus" /></button>
-        <button className="icon-button terminal-danger" title={closeReason ?? t("Termina terminale")} aria-label={t("Termina terminale")} disabled={!!closeReason || !current} onClick={() => current && setPendingClose([current])}><Icon name="trash-2" /></button>
-        <button type="button" className="terminal-danger" title={closeReason} disabled={!!closeReason} onClick={() => setPendingClose(sessions)}>{t("Termina tutti")}</button>
+        <button className="icon-button" title={closing ? t("terminal.closing") : sessions.length >= 32 ? t("terminal.limitReached") : t("terminal.new")} aria-label={t("terminal.new")} disabled={closing || sessions.length >= 32} onClick={add}><Icon name="plus" /></button>
+        <button className="icon-button terminal-danger" title={closeReason ?? t("terminal.terminateOne")} aria-label={t("terminal.terminateOne")} disabled={!!closeReason || !current} onClick={() => current && setPendingClose([current])}><Icon name="trash-2" /></button>
+        <button type="button" className="terminal-danger" title={closeReason} disabled={!!closeReason} onClick={() => setPendingClose(sessions)}>{t("terminal.terminateAll")}</button>
       </> : <span className="terminal-toolbar-spacer" />}
-      <button className="icon-button" title={t(expanded ? "Riduci pannello strumenti" : "Espandi pannello strumenti")} aria-label={t(expanded ? "Riduci pannello strumenti" : "Espandi pannello strumenti")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><Icon name={expanded ? "minimize-2" : "maximize-2"} /></button>
-      <button className="icon-button" title={t("Nascondi pannello strumenti")} aria-label={t("Nascondi pannello strumenti")} onClick={onHide}><Icon name="minus" /></button>
+      <button className="icon-button" title={t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand")} aria-label={t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><Icon name={expanded ? "minimize-2" : "maximize-2"} /></button>
+      <button className="icon-button" title={t("toolsPanel.hide")} aria-label={t("toolsPanel.hide")} onClick={onHide}><Icon name="minus" /></button>
     </header>
     <ActivityLog path={path} visible={visible && active && view === "activity"} refreshRevision={refreshRevision} />
-    {!sessions.length && view === "terminal" && <div className="terminal-empty"><button type="button" onClick={add}>{t("Nuovo terminale")}</button></div>}
+    {!sessions.length && view === "terminal" && <div className="terminal-empty"><button type="button" onClick={add}>{t("terminal.new")}</button></div>}
     {sessions.map((session) => <TerminalSession key={session.key} path={path} selected={visible && active && view === "terminal" && selected === session.key} onState={(state, id) => {
       setSessions((value) => value.map((entry) => entry.key === session.key ? { ...entry, state, id } : entry));
       if (state === "exited") refresh.current();
     }} />)}
   </section>
-  {pendingClose && active && <ConfirmDialog title={t("Terminare i terminali selezionati?")} description={t("I processi verranno interrotti e l’output delle sessioni selezionate verrà perso. L’operazione non può essere annullata.")} confirm={t("Termina")} busy={closing || busy} onConfirm={() => void close(pendingClose)} onClose={() => setPendingClose(null)} />}
+  {pendingClose && active && <ConfirmDialog title={t("terminal.terminateSelectedTitle")} description={t("terminal.terminateDescription")} confirm={t("terminal.terminate")} busy={closing || busy} onConfirm={() => void close(pendingClose)} onClose={() => setPendingClose(null)} />}
   </>;
 }
