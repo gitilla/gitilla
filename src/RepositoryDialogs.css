@@ -14,8 +14,15 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 @media(max-width:760px) { .git-actions > .action-trigger { padding: 7px; } }
 
 .cherry-pick-commits { max-height: 220px; overflow: auto; padding-left: 24px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.cherry-pick-commits li > span { display: inline-flex; gap: 4px; margin-left: 8px; }
+.cherry-pick-commits li > span:not(.rebase-subject) { display: inline-flex; gap: 4px; margin-left: 8px; }
 .cherry-pick-commits li > span button { min-width: 24px; padding: 0 5px; }
+.rebase-commits { padding-left: 0; list-style: none; }
+.rebase-commits li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.rebase-commits li code { flex: none; }
+.rebase-commits .rebase-subject { flex: 1; min-width: 0; }
+.rebase-commits .rebase-action { flex: none; width: 84px; height: 24px; padding: 0 4px; font-size: 12px; }
+.rebase-commits li[data-action="drop"] .rebase-subject, .rebase-commits li[data-action="drop"] code { color: var(--muted); text-decoration: line-through; }
+.rebase-commits li[data-action="squash"] .rebase-subject { color: var(--muted); }
 .operation-bar { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--divider); box-shadow: inset 2px 0 0 var(--accent); font-size: 12px; }
 .operation-bar.is-conflicted { box-shadow: inset 2px 0 0 var(--yellow); }
 .operation-bar.is-conflicted .dialog-glyph { color: var(--yellow); }

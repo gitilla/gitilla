@@ -22,6 +22,7 @@ mod repository;
 mod restore;
 mod reword;
 mod sequencer;
+mod squash;
 mod staging;
 mod stash;
 mod tags;
@@ -150,6 +151,7 @@ async fn repository_commit_operation(
     expected_branch: String,
     onto: Option<String>,
     interactive: Option<bool>,
+    actions: Option<Vec<String>>,
 ) -> Result<sequencer::CommitOperationState, String> {
     let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -173,6 +175,7 @@ async fn repository_commit_operation(
                     &expected_head,
                     &expected_branch,
                     interactive.unwrap_or(false),
+                    actions.as_deref().unwrap_or_default(),
                 );
             }
             sequencer::run_operation(
@@ -845,6 +848,51 @@ async fn repository_reword(
 }
 
 #[tauri::command]
+async fn repository_squash_preview(
+    path: String,
+    commit_ids: Vec<String>,
+) -> Result<squash::SquashPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        squash::preview_squash(std::path::Path::new(&path), &commit_ids)
+    })
+    .await
+    .map_err(|error| format!("Impossibile leggere i commit: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_squash(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    commit_ids: Vec<String>,
+    summary: String,
+    description: String,
+    expected_head: String,
+    confirmed: bool,
+) -> Result<squash::SquashResult, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        journal.record(
+            path,
+            undo::Action::new("squash", summary.trim(), undo::Move::Soft),
+            || {
+                squash::squash_commits(
+                    path,
+                    &commit_ids,
+                    &summary,
+                    &description,
+                    &expected_head,
+                    confirmed,
+                )
+            },
+            |_| undo::Outcome::Done,
+        )
+    })
+    .await
+    .map_err(|error| format!("Impossibile unire i commit: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChanges, String> {
     tauri::async_runtime::spawn_blocking(move || staging::discard_all(std::path::Path::new(&path)))
         .await
@@ -1175,6 +1223,8 @@ pub fn run() {
             ai_models,
             repository_reword_preview,
             repository_reword,
+            repository_squash_preview,
+            repository_squash,
             repository_pull_info,
             repository_configure_pull_upstream,
             repository_pull,

@@ -12,7 +12,10 @@ import "./RepositoryDialogs.css";
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
 export type CommitOperationState = { kind: CommitOperationKind | null; active: boolean; conflicts: number; detail: string };
 export type MergeSource = { ref: string; name: string; remote: boolean };
-type Request = { kind: CommitOperationKind; commits: Commit[]; head: string; branch: string; onto?: string; interactive?: boolean; sources?: MergeSource[] };
+/** What the interactive rebase does with each commit (GK-069, GK-070). */
+export type RebaseAction = "pick" | "squash" | "drop";
+const rebaseActions: RebaseAction[] = ["pick", "squash", "drop"];
+type Request = { kind: CommitOperationKind; commits: Commit[]; head: string; branch: string; onto?: string; interactive?: boolean; sources?: MergeSource[]; actions?: Record<string, RebaseAction> };
 
 export function MergeDialog({ request, busy, error, onClose, onSubmit }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (source: string) => void }) {
   const { t, message } = useI18n();
@@ -74,14 +77,20 @@ export function MergeBlockedDialog({ blocked, busy, error, onClose, onShowChange
   </dialog>;
 }
 
-export function CommitOperationDialog({ request, busy, error, onClose, onSubmit }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (mainline: number | null, commits: Commit[]) => void }) {
+export function CommitOperationDialog({ request, busy, error, onClose, onSubmit }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (mainline: number | null, commits: Commit[], actions: RebaseAction[] | null) => void }) {
   const { t, message } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const reverting = request.kind === "revert";
   const rebasing = request.kind === "rebase";
   const [commits, setCommits] = useState(request.commits);
-  useEffect(() => setCommits(request.commits), [request]);
+  const [actions, setActions] = useState<Record<string, RebaseAction>>(request.actions ?? {});
+  useEffect(() => { setCommits(request.commits); setActions(request.actions ?? {}); }, [request]);
+  const actionOf = (id: string) => actions[id] ?? "pick";
+  const interactive = rebasing && !!request.interactive;
+  // Squash joins the previous kept commit, so the first kept one can't be squashed.
+  const firstKept = commits.findIndex((commit) => actionOf(commit.id) !== "drop");
+  const invalidActions = interactive && (firstKept < 0 || actionOf(commits[firstKept].id) === "squash");
   const parents = reverting && request.commits[0]?.parents.length > 1 ? request.commits[0].parents : [];
   const [parent, setParent] = useState("");
   useEffect(() => {
@@ -90,14 +99,16 @@ export function CommitOperationDialog({ request, busy, error, onClose, onSubmit 
     return () => { element.close(); previous?.focus(); };
   }, []);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && (!parents.length || parent)) onSubmit(parents.length ? Number(parent) : null, commits); }}>
+    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && (!parents.length || parent) && !invalidActions) onSubmit(parents.length ? Number(parent) : null, commits, interactive ? commits.map((commit) => actionOf(commit.id)) : null); }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name={rebasing ? "git-branch" : reverting ? "undo-2" : "git-commit-horizontal"} size={14} /></span><h2 id={titleId}>{rebasing ? t(request.interactive ? "rebase.interactiveTitle" : "rebase.branchTitle", { branch: request.branch }) : reverting ? t("revert.onBranch", { branch: request.branch }) : t("cherryPick.ontoBranch", { branch: request.branch })}</h2></header>
       <p>{rebasing ? t("rebase.rewriteFrom", { onto: request.onto?.slice(0, 7) ?? "" }) : reverting ? t("revert.intro") : t("cherryPick.commitOrderIntro")}</p>
-      <ol className="cherry-pick-commits">{commits.map((commit, index) => <li key={commit.id}><code>{commit.id.slice(0, 7)}</code> {commit.subject}{rebasing && request.interactive && <span><button type="button" disabled={busy || index === 0} aria-label={t("rebase.moveCommitUp")} title={t("rebase.moveCommitUp")} onClick={() => setCommits((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}><Icon name="arrow-up-from-line" size={14} /></button><button type="button" disabled={busy || index === commits.length - 1} aria-label={t("rebase.moveCommitDown")} title={t("rebase.moveCommitDown")} onClick={() => setCommits((items) => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })}><Icon name="arrow-down-to-line" size={14} /></button></span>}</li>)}</ol>
+      <ol className={`cherry-pick-commits${interactive ? " rebase-commits" : ""}`}>{commits.map((commit, index) => <li key={commit.id} data-action={interactive ? actionOf(commit.id) : undefined}>{interactive && <select className="rebase-action" aria-label={t("rebase.actionFor", { commit: commit.id.slice(0, 7) })} value={actionOf(commit.id)} disabled={busy} onChange={(event) => { const value = event.target.value as RebaseAction; setActions((current) => ({ ...current, [commit.id]: value })); }}>{rebaseActions.map((action) => <option key={action} value={action}>{t(`rebase.action.${action}`)}</option>)}</select>}<code>{commit.id.slice(0, 7)}</code> <span className="rebase-subject">{commit.subject}</span>{interactive && <span><button type="button" disabled={busy || index === 0} aria-label={t("rebase.moveCommitUp")} title={t("rebase.moveCommitUp")} onClick={() => setCommits((items) => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}><Icon name="arrow-up-from-line" size={14} /></button><button type="button" disabled={busy || index === commits.length - 1} aria-label={t("rebase.moveCommitDown")} title={t("rebase.moveCommitDown")} onClick={() => setCommits((items) => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; })}><Icon name="arrow-down-to-line" size={14} /></button></span>}</li>)}</ol>
+      {interactive && <p className="hint">{t("rebase.actionsHint")}</p>}
+      {invalidActions && <p className="error" role="alert">{firstKept < 0 ? t("rebase.error.allDropped") : t("rebase.error.squashFirst")}</p>}
       <p className="hint">{rebasing ? t("rebase.rewritesIdsHint") : reverting ? t("operation.historyUnchangedHint") : t("merge.sourceUnchangedHint")}</p>
       {parents.length > 0 && <fieldset disabled={busy}><div className="reset-modes" role="radiogroup" aria-label={t("revert.mainlineParent")}>{parents.map((id, index) => <label className="reset-mode" key={id}><input type="radio" name={`${titleId}-parent`} value={index + 1} checked={parent === String(index + 1)} onChange={(event) => setParent(event.target.value)} /><span>{t("revert.parentNumber", { number: index + 1 })} · <code>{id.slice(0, 7)}</code></span></label>)}</div><p>{t("revert.mergeDescription")}</p></fieldset>}
       {error && <p className="error" role="alert">{message(error)}</p>}
-      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button><button className="primary" disabled={(parents.length > 0 && !parent) || !commits.length}>{busy ? t("common.pleaseWait") : rebasing ? t("rebase.start") : reverting ? t("revert.commit") : t("cherryPick.title")}</button></footer></fieldset>
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button><button className="primary" disabled={(parents.length > 0 && !parent) || !commits.length || invalidActions}>{busy ? t("common.pleaseWait") : rebasing ? t("rebase.start") : reverting ? t("revert.commit") : t("cherryPick.title")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -140,14 +151,14 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [repositoryPath, refreshRevision, bare]);
-  async function run(action: "start" | "fast-forward" | "no-ff" | "continue" | "skip" | "abort", mainline: number | null = null, commits?: Commit[], onto?: string, direct?: Request) {
+  async function run(action: "start" | "fast-forward" | "no-ff" | "continue" | "skip" | "abort", mainline: number | null = null, commits?: Commit[], onto?: string, direct?: Request, actions?: RebaseAction[] | null) {
     const req = direct ?? request;
     const starting = action === "start" || action === "fast-forward" || action === "no-ff";
     if (operation.current || busy || (starting && !req)) return;
     const kind = req?.kind ?? state?.kind ?? "cherry-pick";
     operation.current = true; onBusyChange(true); setError("");
     try {
-      const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? req?.commits)?.map((commit) => commit.id) ?? [], expectedHead: req?.head ?? "", expectedBranch: req?.branch ?? "", onto: onto ?? req?.onto ?? null, interactive: req?.interactive ?? false });
+      const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? req?.commits)?.map((commit) => commit.id) ?? [], expectedHead: req?.head ?? "", expectedBranch: req?.branch ?? "", onto: onto ?? req?.onto ?? null, interactive: req?.interactive ?? false, actions: actions ?? null });
       setState(result); setRequest(null);
       if (!result.active && result.detail) fail(kind, result.detail);
       else if (!result.active) showToast({ text: kind === "merge" ? action === "abort" ? t("merge.aborted") : action === "fast-forward" ? t("merge.fastForwardCompleted") : t("merge.completed") : kind === "rebase" ? action === "abort" ? t("rebase.aborted") : t("rebase.completed") : kind === "revert"
@@ -194,18 +205,19 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
       void run(mode, null, [], source, { kind: "merge", commits: [], head, branch, onto: source });
     },
-    async openRebase(onto: string, interactive: boolean, head: string | null, branch: string | null) {
+    /** `drop` opens the interactive rebase with those commits already marked to be dropped (GK-069). */
+    async openRebase(onto: string, interactive: boolean, head: string | null, branch: string | null, drop: string[] = []) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
       setError(""); onBusyChange(true);
       try {
         const preview = await invoke<{ branch: string; head: string; onto: string; commits: { id: string; subject: string }[] }>("repository_rebase_preview", { path: repositoryPath, onto });
-        setRequest({ kind: "rebase", branch: preview.branch, head: preview.head, onto: preview.onto, interactive, commits: preview.commits.map((commit) => ({ ...commit, parents: [], author: "", timestamp: 0 })) });
+        setRequest({ kind: "rebase", branch: preview.branch, head: preview.head, onto: preview.onto, interactive, commits: preview.commits.map((commit) => ({ ...commit, parents: [], author: "", timestamp: 0 })), actions: Object.fromEntries(drop.map((id) => [id, "drop" as const])) });
       } catch (cause) { fail("rebase", String(cause)); }
       finally { onBusyChange(false); }
     },
     progress: <>
       {state?.active && <CommitOperationProgress state={state} busy={busy || checking} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
     </>,
-    dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => void stashAndMerge()} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits) => void run("start", mainline, commits)} />,
+    dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => void stashAndMerge()} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits, actions) => void run("start", mainline, commits, undefined, undefined, actions)} />,
   };
 }

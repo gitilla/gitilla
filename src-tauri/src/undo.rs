@@ -1257,4 +1257,29 @@ mod tests {
         redo(&journal, &f);
         assert_eq!(f.run(&["rev-parse", "HEAD"]), rewritten);
     }
+
+    #[test]
+    fn undoes_and_redoes_a_squash() {
+        let f = Fixture::new("undo-squash");
+        f.commit("base");
+        f.commit("first");
+        let head = f.commit("second");
+        let journal = Journal::default();
+        journal
+            .record(
+                &f.0,
+                Action::new("squash", "both", Move::Soft),
+                || crate::squash::squash_commits(&f.0, &[head.clone()], "both", "", &head, false),
+                |_| Outcome::Done,
+            )
+            .unwrap();
+        let squashed = f.run(&["rev-parse", "HEAD"]);
+        assert_eq!(f.run(&["rev-list", "--count", "HEAD"]), "2");
+        let step = journal.state(&f.0).unwrap().undo.unwrap();
+        assert_eq!((step.kind, step.changes[0].kind), ("squash", "move"));
+        undo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+        redo(&journal, &f);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), squashed);
+    }
 }

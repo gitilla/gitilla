@@ -35,7 +35,7 @@ pub struct RewordResult {
     pub head: String,
 }
 
-fn text(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn text(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(root, args)?;
     if !output.status.success() {
         return Err(format!(
@@ -48,7 +48,7 @@ fn text(root: &Path, args: &[&str]) -> Result<String, String> {
         .to_owned())
 }
 
-fn worktree_root(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn worktree_root(path: &Path) -> Result<PathBuf, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
         return Err("Questa operazione richiede una directory di lavoro.".into());
@@ -56,7 +56,7 @@ fn worktree_root(path: &Path) -> Result<PathBuf, String> {
     Ok(PathBuf::from(repository.path))
 }
 
-fn full_id(root: &Path, id: &str) -> Result<String, String> {
+pub(crate) fn full_id(root: &Path, id: &str) -> Result<String, String> {
     if id.is_empty() || id.starts_with('-') || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("Commit non valido.".into());
     }
@@ -74,20 +74,27 @@ fn full_id(root: &Path, id: &str) -> Result<String, String> {
 
 /// The commit must be in the history of HEAD, so only the checked-out branch moves.
 fn ensure_on_head(root: &Path, id: &str) -> Result<String, String> {
+    head_containing(
+        root,
+        id,
+        "Si può modificare solo il messaggio di un commit del branch corrente.",
+    )
+}
+
+/// HEAD, when `id` is in its history; `outside` is the error otherwise.
+pub(crate) fn head_containing(root: &Path, id: &str, outside: &str) -> Result<String, String> {
     let head = text(root, &["rev-parse", "--verify", "HEAD"])
         .map_err(|_| String::from("Il branch corrente non ha ancora commit."))?;
     let output = git(root, &["merge-base", "--is-ancestor", id, &head])?;
     match output.status.code() {
         Some(0) => Ok(head),
-        Some(1) => {
-            Err("Si può modificare solo il messaggio di un commit del branch corrente.".into())
-        }
+        Some(1) => Err(outside.into()),
         _ => Err("Impossibile verificare la cronologia del branch corrente.".into()),
     }
 }
 
 /// Descendants of `id` reachable from `head`, parents before children.
-fn descendants(root: &Path, id: &str, head: &str) -> Result<Vec<String>, String> {
+pub(crate) fn descendants(root: &Path, id: &str, head: &str) -> Result<Vec<String>, String> {
     Ok(text(
         root,
         &[
@@ -103,7 +110,7 @@ fn descendants(root: &Path, id: &str, head: &str) -> Result<Vec<String>, String>
     .collect())
 }
 
-fn pushed(root: &Path, id: &str) -> Result<Vec<String>, String> {
+pub(crate) fn pushed(root: &Path, id: &str) -> Result<Vec<String>, String> {
     Ok(text(
         root,
         &[
@@ -138,13 +145,14 @@ pub fn preview_reword(path: &Path, id: &str) -> Result<RewordPreview, String> {
     })
 }
 
-/// Recreates `id` with `parents` and, when given, a new message; Git applies the configured
-/// signing, and the committer becomes the current user as in a rebase.
-fn recreate(
+/// Recreates `id` with `parents` and, when given, a new message or tree; Git applies the
+/// configured signing, and the committer becomes the current user as in a rebase.
+pub(crate) fn recreate(
     root: &Path,
     id: &str,
     parents: &[String],
     message: Option<&str>,
+    tree: Option<&str>,
 ) -> Result<String, String> {
     let fields = text(
         root,
@@ -156,6 +164,7 @@ fn recreate(
             id,
         ],
     )?;
+    let tree_override = tree;
     let mut fields = fields.split('\0');
     let (Some(tree), Some(name), Some(email), Some(date)) =
         (fields.next(), fields.next(), fields.next(), fields.next())
@@ -176,7 +185,7 @@ fn recreate(
         }
     };
     let mut command = git_command(root);
-    command.args(["commit-tree", tree]);
+    command.args(["commit-tree", tree_override.unwrap_or(tree)]);
     for parent in parents {
         command.args(["-p", parent]);
     }
@@ -207,6 +216,60 @@ fn recreate(
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
+/// Validates a summary and description and joins them into a commit message.
+pub(crate) fn compose_message(summary: &str, description: &str) -> Result<String, String> {
+    let summary = summary.trim();
+    if summary.is_empty() || summary.contains(['\n', '\r', '\0']) {
+        return Err("Inserisci un riepilogo non vuoto su una sola riga.".into());
+    }
+    if description.contains('\0') {
+        return Err("La descrizione contiene un carattere non valido.".into());
+    }
+    let description = description.trim();
+    Ok(if description.is_empty() {
+        format!("{summary}\n")
+    } else {
+        format!("{summary}\n\n{description}\n")
+    })
+}
+
+/// Recreates the descendants of `old` up to `head` on top of `new`, then moves the checked-out
+/// branch to the new tip only if it is still at `head`. Returns the new tip.
+pub(crate) fn rebuild_onto(
+    root: &Path,
+    old: &str,
+    new: &str,
+    head: &str,
+    reflog: &str,
+    stale: &str,
+) -> Result<String, String> {
+    let mut mapped: HashMap<String, String> = HashMap::from([(old.to_owned(), new.to_owned())]);
+    let mut tip = new.to_owned();
+    for commit in descendants(root, old, head)? {
+        let parents: Vec<String> = text(root, &["rev-list", "--parents", "-n", "1", &commit])?
+            .split_whitespace()
+            .skip(1)
+            .map(|parent| {
+                mapped
+                    .get(parent)
+                    .cloned()
+                    .unwrap_or_else(|| parent.to_owned())
+            })
+            .collect();
+        tip = recreate(root, &commit, &parents, None, None)?;
+        mapped.insert(commit, tip.clone());
+    }
+    let branch = text(root, &["symbolic-ref", "-q", "HEAD"]).ok();
+    let mut args = vec!["update-ref", "-m", reflog];
+    if branch.is_none() {
+        args.push("--no-deref");
+    }
+    let reference = branch.as_deref().unwrap_or("HEAD");
+    args.extend([reference, tip.as_str(), head]);
+    text(root, &args).map_err(|_| String::from(stale))?;
+    Ok(tip)
+}
+
 pub fn reword_commit(
     path: &Path,
     id: &str,
@@ -215,60 +278,25 @@ pub fn reword_commit(
     expected_head: &str,
     confirmed: bool,
 ) -> Result<RewordResult, String> {
-    let summary = summary.trim();
-    if summary.is_empty() || summary.contains(['\n', '\r', '\0']) {
-        return Err("Inserisci un riepilogo non vuoto su una sola riga.".into());
-    }
-    if description.contains('\0') {
-        return Err("La descrizione contiene un carattere non valido.".into());
-    }
+    let message = compose_message(summary, description)?;
     let root = worktree_root(path)?;
     ensure_idle(&root)?;
     let id = full_id(&root, id)?;
     let head = ensure_on_head(&root, &id)?;
+    let stale = "Il branch corrente è cambiato. Riapri la modifica del messaggio.";
     if head != expected_head {
-        return Err("Il branch corrente è cambiato. Riapri la modifica del messaggio.".into());
+        return Err(stale.into());
     }
     if !confirmed && !pushed(&root, &id)?.is_empty() {
         return Err("Conferma la modifica: il commit è già stato inviato.".into());
     }
-    let description = description.trim();
-    let message = if description.is_empty() {
-        format!("{summary}\n")
-    } else {
-        format!("{summary}\n\n{description}\n")
-    };
-    let mut mapped: HashMap<String, String> = HashMap::new();
-    let parents_of =
-        |commit: &str, mapped: &HashMap<String, String>| -> Result<Vec<String>, String> {
-            Ok(text(&root, &["rev-list", "--parents", "-n", "1", commit])?
-                .split_whitespace()
-                .skip(1)
-                .map(|parent| {
-                    mapped
-                        .get(parent)
-                        .cloned()
-                        .unwrap_or_else(|| parent.to_owned())
-                })
-                .collect())
-        };
-    let reworded = recreate(&root, &id, &parents_of(&id, &mapped)?, Some(&message))?;
-    mapped.insert(id.clone(), reworded.clone());
-    let mut tip = reworded.clone();
-    for commit in descendants(&root, &id, &head)? {
-        tip = recreate(&root, &commit, &parents_of(&commit, &mapped)?, None)?;
-        mapped.insert(commit, tip.clone());
-    }
-    let branch = text(&root, &["symbolic-ref", "-q", "HEAD"]).ok();
-    let mut args = vec!["update-ref", "-m", "gitilla: reword"];
-    if branch.is_none() {
-        args.push("--no-deref");
-    }
-    let reference = branch.as_deref().unwrap_or("HEAD");
-    args.extend([reference, tip.as_str(), head.as_str()]);
-    text(&root, &args).map_err(|_| {
-        String::from("Il branch corrente è cambiato. Riapri la modifica del messaggio.")
-    })?;
+    let parents: Vec<String> = text(&root, &["rev-list", "--parents", "-n", "1", &id])?
+        .split_whitespace()
+        .skip(1)
+        .map(str::to_owned)
+        .collect();
+    let reworded = recreate(&root, &id, &parents, Some(&message), None)?;
+    let tip = rebuild_onto(&root, &id, &reworded, &head, "gitilla: reword", stale)?;
     Ok(RewordResult {
         id: reworded,
         head: tip,

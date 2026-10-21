@@ -134,7 +134,7 @@ fn valid_oid(id: &str) -> bool {
 fn sequence_editor() -> Result<(std::path::PathBuf, String), String> {
     let path = std::env::temp_dir().join(format!("gitilla-sequence-{}.sh", std::process::id()));
     fs::write(&path, r#"#!/bin/sh
-awk -v order="$GITILLA_REBASE_ORDER" 'BEGIN { n=split(order, ids, ",") } /^pick / { line[$2]=$0; next } { other[++count]=$0 } END { for (i=1; i<=n; i++) for (id in line) if (substr(ids[i], 1, length(id)) == id) print line[id]; for (i=1; i<=count; i++) print other[i] }' "$1" > "$1.gitilla" && mv "$1.gitilla" "$1"
+awk -v order="$GITILLA_REBASE_ORDER" -v actions="$GITILLA_REBASE_ACTIONS" 'BEGIN { n=split(order, ids, ","); split(actions, acts, ",") } /^pick / { line[$2]=$0; next } { other[++count]=$0 } END { for (i=1; i<=n; i++) for (id in line) if (substr(ids[i], 1, length(id)) == id) { l=line[id]; if (acts[i] != "") sub(/^pick/, acts[i], l); print l } for (i=1; i<=count; i++) print other[i] }' "$1" > "$1.gitilla" && mv "$1.gitilla" "$1"
 "#).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
@@ -381,6 +381,7 @@ pub fn run_rebase(
     expected_head: &str,
     expected_branch: &str,
     interactive: bool,
+    actions: &[String],
 ) -> Result<CommitOperationState, String> {
     let repo = inspect_repository(path)?;
     if repo.bare {
@@ -475,11 +476,39 @@ pub fn run_rebase(
                 {
                     return Err("L’ordine dei commit non è valido. Riapri l’anteprima.".into());
                 }
+                // One action per commit, in the same order: pick, squash into the previous kept
+                // commit, or drop (GK-069, GK-070). No actions means pick everything.
+                if !actions.is_empty() {
+                    if actions.len() != ids.len()
+                        || actions
+                            .iter()
+                            .any(|action| !["pick", "squash", "drop"].contains(&action.as_str()))
+                    {
+                        return Err(
+                            "Le azioni del rebase non sono valide. Riapri l’anteprima.".into()
+                        );
+                    }
+                    match actions.iter().find(|action| *action != "drop") {
+                        None => {
+                            return Err(
+                                "Tieni almeno un commit: per eliminarli tutti usa il reset.".into(),
+                            );
+                        }
+                        Some(first) if first == "squash" => {
+                            return Err(
+                                "Il primo commit tenuto non ha un commit precedente in cui unirsi."
+                                    .into(),
+                            );
+                        }
+                        _ => {}
+                    }
+                }
                 let (path, sequence_editor) = sequence_editor()?;
                 editor = Some(path);
                 command
                     .env("GIT_SEQUENCE_EDITOR", sequence_editor)
-                    .env("GITILLA_REBASE_ORDER", ids.join(","));
+                    .env("GITILLA_REBASE_ORDER", ids.join(","))
+                    .env("GITILLA_REBASE_ACTIONS", actions.join(","));
                 args.push("--interactive".into());
             }
             args.extend(["--onto".into(), onto.into(), onto.into()]);
@@ -1063,7 +1092,8 @@ mod tests {
                 &[two.clone(), one.clone()],
                 &source_head,
                 "source",
-                true
+                true,
+                &[]
             )
             .unwrap()
             .active
@@ -1073,6 +1103,58 @@ mod tests {
             "first source\nsecond source"
         );
         assert_eq!(f.run(&["rev-parse", "HEAD^^"]), onto);
+        assert_eq!(f.run(&["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn interactive_rebase_picks_squashes_and_drops_commits() {
+        let f = Fixture::new("rebase-actions");
+        let onto = f.commit("base");
+        let mut ids = Vec::new();
+        for (name, body) in [
+            ("a", "first"),
+            ("b", "second"),
+            ("c", "third"),
+            ("d", "fourth"),
+        ] {
+            f.write(name, name);
+            ids.push(f.commit(body));
+        }
+        let head = ids[3].clone();
+        let actions = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+        // Invalid action lists are refused before Git runs.
+        for invalid in [
+            actions(&["pick", "edit", "pick", "pick"]),
+            actions(&["pick", "pick"]),
+            actions(&["drop", "squash", "pick", "pick"]),
+            actions(&["drop", "drop", "drop", "drop"]),
+        ] {
+            assert!(run_rebase(&f.0, "start", &onto, &ids, &head, "main", true, &invalid).is_err());
+        }
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+
+        let state = run_rebase(
+            &f.0,
+            "start",
+            &onto,
+            &ids,
+            &head,
+            "main",
+            true,
+            &actions(&["pick", "drop", "squash", "pick"]),
+        )
+        .unwrap();
+        assert!(!state.active);
+        assert_eq!(
+            f.run(&["log", "--format=%s", &format!("{onto}..HEAD")]),
+            "fourth\nfirst"
+        );
+        assert_eq!(
+            f.run(&["log", "-1", "--format=%B", "HEAD~1"]),
+            "first\n\nthird"
+        );
+        assert_eq!(f.run(&["ls-tree", "--name-only", "HEAD"]), "a\nc\nd");
+        assert_eq!(f.run(&["rev-parse", "HEAD~2"]), onto);
         assert_eq!(f.run(&["status", "--porcelain"]), "");
     }
 
@@ -1089,12 +1171,12 @@ mod tests {
         f.write("file", "target\n");
         let onto = f.commit("target change");
         f.run(&["checkout", "source"]);
-        let state = run_rebase(&f.0, "start", &onto, &[], &original, "source", false).unwrap();
+        let state = run_rebase(&f.0, "start", &onto, &[], &original, "source", false, &[]).unwrap();
         assert!(state.active);
         assert_eq!(state.kind.as_deref(), Some("rebase"));
         assert_eq!(state.conflicts, 1);
         assert!(
-            !run_rebase(&f.0, "abort", &onto, &[], "", "", false)
+            !run_rebase(&f.0, "abort", &onto, &[], "", "", false, &[])
                 .unwrap()
                 .active
         );
