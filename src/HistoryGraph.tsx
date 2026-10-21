@@ -620,6 +620,9 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   const [authorAvatars, setAuthorAvatars] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<{ path: string; history: History } | null>(null);
   const [limit, setLimit] = useState(200);
+  const [reveal, setReveal] = useState<string | null>(null);
+  const revealTried = useRef<string | null>(null);
+  const revealedKey = useRef<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const panel = useRef<HTMLElement>(null);
@@ -671,24 +674,37 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   }, [repositoryPath, query, searchOpen, refreshRevision, hasSearch, advanced, filters]);
 
   useEffect(() => {
+    const key = JSON.stringify([repositoryPath, limit, refreshRevision, visibility.tags, visibility.stashes, visibility.hiddenBranches]);
+    // The reveal already loaded this page: adopting its size must not read it again.
+    if (!reveal && revealedKey.current === key) { revealedKey.current = null; return; }
+    revealedKey.current = null;
     const id = ++request.current;
     setBusy(true);
     setError("");
-    invoke<History>("repository_history", { path: repositoryPath, limit, showTags: visibility.tags, showStashes: visibility.stashes, hiddenBranches: visibility.hiddenBranches ?? [] })
+    invoke<History>("repository_history", { path: repositoryPath, limit, showTags: visibility.tags, showStashes: visibility.stashes, hiddenBranches: visibility.hiddenBranches ?? [], reveal })
       .then((result) => {
-        if (id === request.current) {
-          setSnapshot({ path: repositoryPath, history: result });
-          onHistory(result);
-        }
+        if (id !== request.current) return;
+        setSnapshot({ path: repositoryPath, history: result });
+        onHistory(result);
+        setBusy(false);
+        if (!reveal) return;
+        if (!result.commits.some((commit) => commit.id === reveal)) showToast({ text: t("graph.commitNotInGraph", { count: maxCommits }) });
+        const loaded = Math.max(limit, result.commits.length);
+        revealedKey.current = JSON.stringify([repositoryPath, loaded, refreshRevision, visibility.tags, visibility.stashes, visibility.hiddenBranches]);
+        setLimit(loaded);
+        setReveal(null);
       })
-      .catch((cause) => { if (id === request.current) setError(String(cause)); })
-      .finally(() => { if (id === request.current) setBusy(false); });
+      .catch((cause) => { if (id === request.current) { setError(String(cause)); setBusy(false); setReveal(null); } });
     return () => { ++request.current; };
-  }, [repositoryPath, limit, refreshRevision, onHistory, visibility.tags, visibility.stashes, visibility.hiddenBranches]);
+  }, [repositoryPath, limit, reveal, refreshRevision, onHistory, visibility.tags, visibility.stashes, visibility.hiddenBranches]);
 
+  // A commit selected outside the loaded page (a tag, a search result) is loaded in one read, not page by page.
   useEffect(() => {
-    if (selected && history && !history.commits.some((commit) => commit.id === selected) && history.hasMore && !busy && limit < maxCommits) setLimit((value) => Math.min(value + 500, maxCommits));
-  }, [selected, history, busy, limit]);
+    if (!selected || !history || busy || reveal || revealTried.current === selected || history.commits.some((commit) => commit.id === selected) || !history.hasMore) return;
+    revealTried.current = selected;
+    if (limit < maxCommits) setReveal(selected);
+    else showToast({ text: t("graph.commitNotInGraph", { count: maxCommits }) });
+  }, [selected, history, busy, reveal, limit]);
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {

@@ -103,6 +103,7 @@ pub fn read_visible_history(
     read_filtered_history(path, limit, show_tags, show_stashes, &[])
 }
 
+#[cfg(test)]
 pub fn read_filtered_history(
     path: &Path,
     limit: usize,
@@ -110,9 +111,27 @@ pub fn read_filtered_history(
     show_stashes: bool,
     hidden_branches: &[String],
 ) -> Result<History, String> {
+    read_history_revealing(path, limit, show_tags, show_stashes, hidden_branches, None)
+}
+
+const MAX_COMMITS: usize = 20_000;
+/// Rows loaded past a revealed commit, so it doesn't land on the last line of the graph.
+const REVEAL_MARGIN: usize = 200;
+
+/// Reads the graph page; with `reveal`, the page grows until it includes that commit.
+/// Every `git log --date-order` walks the whole history before printing, so one long read
+/// costs about as much as a short one, while growing the page step by step repeats the walk.
+pub fn read_history_revealing(
+    path: &Path,
+    limit: usize,
+    show_tags: bool,
+    show_stashes: bool,
+    hidden_branches: &[String],
+    reveal: Option<&str>,
+) -> Result<History, String> {
     let repository = inspect_repository(path)?;
     let path = Path::new(&repository.path);
-    let limit = limit.clamp(1, 20_000);
+    let limit = limit.clamp(1, MAX_COMMITS);
     let mut refs = Vec::new();
     let raw_refs = output(
         path,
@@ -214,7 +233,7 @@ pub fn read_filtered_history(
             .is_none_or(|branch| !hidden_branches.contains(&format!("local:{branch}")));
     let mut commits = Vec::new();
     if show_head || !roots.is_empty() || !stashes.is_empty() {
-        let count = (limit + 1).to_string();
+        let count = (if reveal.is_some() { MAX_COMMITS } else { limit } + 1).to_string();
         let mut args = vec![
             "log",
             "--date-order",
@@ -263,6 +282,11 @@ pub fn read_filtered_history(
             }
         }
     }
+    let limit = reveal
+        .and_then(|id| commits.iter().position(|(commit, _)| commit.id == id))
+        .map_or(limit, |index| {
+            limit.max(index + 1 + REVEAL_MARGIN).min(MAX_COMMITS)
+        });
     let has_more = commits.len() > limit;
     commits.truncate(limit);
     let commits = commits.into_iter().map(|(commit, _)| commit).collect();
@@ -1017,6 +1041,26 @@ mod tests {
         assert_eq!(limited.commits.len(), 1);
         assert!(limited.has_more);
         assert!(!history.has_more);
+    }
+
+    #[test]
+    fn reveal_grows_the_page_until_it_includes_the_commit() {
+        let repo = Fixture::new();
+        repo.init();
+        let oldest = repo.commit("oldest");
+        for index in 0..5 {
+            repo.commit(&format!("commit {index}"));
+        }
+        let page = read_history_revealing(&repo.0, 2, true, false, &[], None).unwrap();
+        assert!(page.has_more && !page.commits.iter().any(|c| c.id == oldest));
+        let revealed =
+            read_history_revealing(&repo.0, 2, true, false, &[], Some(&oldest)).unwrap();
+        assert_eq!(revealed.commits.last().map(|c| c.id.as_str()), Some(oldest.as_str()));
+        assert!(!revealed.has_more);
+        let missing =
+            read_history_revealing(&repo.0, 2, true, false, &[], Some("0000000")).unwrap();
+        assert_eq!(missing.commits.len(), 2);
+        assert!(missing.has_more);
     }
 
     #[test]

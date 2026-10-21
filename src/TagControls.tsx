@@ -169,12 +169,12 @@ export default function useTags({ repositoryPath, history, disabled, operation, 
   const { t } = useI18n();
   const [request, setRequest] = useState<TagRequest | null>(null);
   const tags = history?.refs.filter((reference) => reference.kind === "tag") ?? [];
-  // The graph shows only the loaded commits: a tag on an older one can't be selected there yet.
+  // The graph loads a commit beyond its page by itself; with everything loaded, a missing one is on a hidden branch.
   const reveal = (name: string) => {
     const tag = tags.find((reference) => reference.name === name);
     if (!tag) return;
-    if (history?.commits.some((commit) => commit.id === tag.target)) onReveal(tag.target);
-    else showToast({ text: t("tag.revealNotLoaded", { name }) });
+    if (history?.hasMore || history?.commits.some((commit) => commit.id === tag.target)) onReveal(tag.target);
+    else showToast({ text: t("tag.revealNotInGraph", { name }) });
   };
   const menuItems = (name: string): NonNullable<MenuOptions["items"]> => {
     const annotated = tags.find((reference) => reference.name === name)?.annotated;
