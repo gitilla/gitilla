@@ -323,7 +323,18 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
     {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
     {remote && connected && <div className="pipelines-body" aria-busy={readBusy} style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}>
       <nav className="pipelines-list" aria-label={t("pipelines.list")}>
-        <div className="pipelines-rows">
+        <div className="pipelines-rows" onKeyDown={(event) => {
+          // Arrow keys move the selection like a list, instead of scrolling it.
+          const items = list?.page.items ?? [];
+          if (!items.length || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          if (writeBusy) return;
+          const index = items.findIndex((item) => item.id === selected);
+          const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : Math.max(0, Math.min(items.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+          if (next !== index) { setChosen(items[next].id); setLogSelection(null); }
+          const row = event.currentTarget.querySelectorAll<HTMLButtonElement>(".pipeline-row")[next];
+          row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "nearest" });
+        }}>
           {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
           {list?.page.items.map((item) => <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
             <Status status={item.status} compact />
