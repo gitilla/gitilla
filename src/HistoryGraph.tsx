@@ -101,6 +101,9 @@ function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; wid
   </div>;
 }
 
+// Fits refresh, the hidden count and the gear, so the end column never changes width.
+const headerCapWidth = 112;
+
 export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], columnMenuExtras = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, onLoadMore, matches = null, tools }: { matches?: Set<string> | null; tools?: ReactNode; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; columnMenuExtras?: NonNullable<MenuOptions["items"]>; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
   const { t, locale, message } = useI18n();
   const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
@@ -434,8 +437,6 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     <span className="sr-only" role="status" aria-live="polite">{columnAnnouncement}</span>
     {menuError && <div className="error" role="alert"><strong>{menuError.title}</strong><p>{message(menuError.detail)}</p></div>}
     {nodes.length ? <div className="graph-frame">
-      {/* Laid over the column headings from outside the scroller: a sticky overlay inside it can stretch the scroll area and drag the panel while panning. */}
-      {tools && <div className="graph-header-tools"><div>{tools}<button type="button" className="icon-button graph-column-menu" aria-haspopup="menu" aria-label={t("graph.options")} title={t("graph.options")} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); void showColumnMenu(bounds.left, bounds.bottom); }}><Icon name="settings" size={14} /></button></div></div>}
       <div ref={graphScroll} className="graph-scroll" style={{ "--graph-row": `${rowHeight}px` } as CSSProperties} onScroll={(event) => { const element = event.currentTarget; measure(); if (onLoadMore && element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20) onLoadMore(); }} role="region" aria-label={t("graph.historyGraph")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey || !nodes.length) return;
       const key = event.key.toLowerCase();
@@ -451,8 +452,8 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       revealRow(next);
     }}>
       {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("graph.backToTip", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
-      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
-        <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
+      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, tools ? headerCapWidth : 0)}px)` }}>
+        <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}{tools && <col style={{ width: headerCapWidth }} />}</colgroup>
         <caption className="sr-only">{t("graph.description")}</caption>
         <thead ref={headerRef} onContextMenu={(event) => {
           event.preventDefault(); event.stopPropagation(); void showColumnMenu(event.clientX, event.clientY);
@@ -522,7 +523,8 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           event.preventDefault(); event.stopPropagation();
           const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, columns[column.id].width + (event.key === "ArrowLeft" ? -10 : 10));
           setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width } }));
-        }} title={column.id === "refs" ? t("graph.column.fitHint") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}</tr></thead>
+        }} title={column.id === "refs" ? t("graph.column.fitHint") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}{/* A header-only end column: it closes the row of headings and keeps the tools in a fixed slot; sticky within the table, so it never widens the scroll area. */}
+          {tools && <th className="graph-header-cap" scope="col" aria-label={t("graph.options")}><div>{tools}<button type="button" className="icon-button graph-column-menu" aria-haspopup="menu" aria-label={t("graph.options")} title={t("graph.options")} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); void showColumnMenu(bounds.left, bounds.bottom); }}><Icon name="settings" size={14} /></button></div></th>}</tr></thead>
         <tbody onMouseMove={(event) => {
           const row = Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
           const hovered = row >= start && row < end ? row : null;

@@ -159,10 +159,10 @@
 .period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .period-first .period-label { transform: none; top: 1px; }
 .selected-commit .period-label { background: transparent; }
-.graph-header-tools { position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: 0; overflow: visible; pointer-events: none; }
-.graph-header-tools > div { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 29px; padding: 0 6px 0 24px; background: linear-gradient(to right, transparent, var(--chrome) 18px); pointer-events: auto; }
-.graph-header-tools .graph-tools { margin-left: 0; }
-.graph-header-tools .graph-column-menu { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
+.commit-table th.graph-header-cap { position: sticky; right: 0; z-index: 2; padding: 0 4px 0 0; overflow: visible; background: var(--chrome); box-shadow: inset 1px 0 var(--divider); cursor: default; }
+.graph-header-cap > div { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.graph-header-cap .graph-tools { margin-left: 0; }
+.graph-header-cap .graph-column-menu { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
 .graph-offscreen { position: sticky; z-index: 2; height: 0; overflow: visible; }
 .graph-offscreen > div { display: flex; gap: 6px; height: 24px; align-items: center; background: var(--graph-overlay); box-shadow: inset 0 -1px var(--divider); }
 .graph-offscreen button { padding: 1px 6px; border: 1px solid var(--lane); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 11px var(--mono); white-space: nowrap; }
