@@ -471,7 +471,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           const viewport = scroll.getBoundingClientRect();
           if (event.clientX < viewport.left + 28) scroll.scrollLeft -= 16;
           else if (event.clientX > viewport.right - 28) scroll.scrollLeft += 16;
-          const headers = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th"));
+          const headers = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th[data-column]"));
           const target = headers.find((cell) => {
             const bounds = cell.getBoundingClientRect();
             return event.clientX >= bounds.left && event.clientX < bounds.right && event.clientY >= bounds.top - 24 && event.clientY <= bounds.bottom + 24;
@@ -506,7 +506,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
         }}>{t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("graph.column.resize", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault(); event.stopPropagation();
-          const widths = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th")).map((cell) => [cell.dataset.column as GraphColumnId, cell.getBoundingClientRect().width] as const);
+          const widths = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th[data-column]")).map((cell) => [cell.dataset.column as GraphColumnId, cell.getBoundingClientRect().width] as const);
           setColumns((current) => {
             const next = { ...current };
             for (const [id, width] of widths) next[id] = { ...next[id], width: columnWidth(id, width) };
