@@ -433,7 +433,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     {(onCherryPick || (tools && !nodes.length)) && <div className="commit-graph-bar">{onCherryPick && <p className="commit-selection-hint">{t("graph.multiSelectHint")}{pickedIds.length > 1 && ` · ${t("graph.selectedCount", { count: pickedIds.length })}`}</p>}{!nodes.length && tools}</div>}
     <span className="sr-only" role="status" aria-live="polite">{columnAnnouncement}</span>
     {menuError && <div className="error" role="alert"><strong>{menuError.title}</strong><p>{message(menuError.detail)}</p></div>}
-    {nodes.length ? <div ref={graphScroll} className="graph-scroll" style={{ "--graph-row": `${rowHeight}px` } as CSSProperties} onScroll={(event) => { const element = event.currentTarget; measure(); if (onLoadMore && element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20) onLoadMore(); }} role="region" aria-label={t("graph.historyGraph")} tabIndex={0} onKeyDown={(event) => {
+    {nodes.length ? <div className="graph-frame">
+      {/* Laid over the column headings from outside the scroller: a sticky overlay inside it can stretch the scroll area and drag the panel while panning. */}
+      {tools && <div className="graph-header-tools"><div>{tools}<button type="button" className="icon-button graph-column-menu" aria-haspopup="menu" aria-label={t("graph.options")} title={t("graph.options")} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); void showColumnMenu(bounds.left, bounds.bottom); }}><Icon name="settings" size={14} /></button></div></div>}
+      <div ref={graphScroll} className="graph-scroll" style={{ "--graph-row": `${rowHeight}px` } as CSSProperties} onScroll={(event) => { const element = event.currentTarget; measure(); if (onLoadMore && element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20) onLoadMore(); }} role="region" aria-label={t("graph.historyGraph")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey || !nodes.length) return;
       const key = event.key.toLowerCase();
       const first = key === "home" || (event.metaKey && key === "arrowup");
@@ -447,8 +450,6 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       pendingFocus.current = nodes[next].id;
       revealRow(next);
     }}>
-      {/* Pinned over the right end of the column headings, so the tools stay put while the table scrolls sideways. */}
-      {tools && <div className="graph-header-tools"><div>{tools}<button type="button" className="icon-button graph-column-menu" aria-haspopup="menu" aria-label={t("graph.options")} title={t("graph.options")} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); void showColumnMenu(bounds.left, bounds.bottom); }}><Icon name="settings" size={14} /></button></div></div>}
       {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("graph.backToTip", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
       <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
         <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
@@ -564,7 +565,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           </tr>;
         })}{end < nodes.length && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: (nodes.length - end) * rowHeight }} /></tr>}</tbody>
       </table>
-    </div> : <div className="history-empty">{t(history.refs.length ? "graph.emptyFiltered" : "graph.emptyRepository")}</div>}
+    </div></div> : <div className="history-empty">{t(history.refs.length ? "graph.emptyFiltered" : "graph.emptyRepository")}</div>}
   </>;
 }
 
