@@ -3,13 +3,14 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { applyTheme, savedTheme } from "./themes";
 import { I18nProvider } from "./i18n";
+import ErrorBoundary from "./ErrorBoundary";
 import "./dialogBackdrop";
 
 function start() {
   applyTheme(savedTheme());
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <I18nProvider><App /></I18nProvider>
+      <I18nProvider><ErrorBoundary fullScreen><App /></ErrorBoundary></I18nProvider>
     </React.StrictMode>,
   );
 }
