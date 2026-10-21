@@ -36,6 +36,8 @@ import useTags from "./TagControls";
 import useCommitOperation from "./CommitOperationControls";
 import useUndo from "./UndoControls";
 import { showToast } from "./Toasts";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { remoteWebUrl, type RemoteLocation } from "./remoteWeb";
 import { branchDragHandlers } from "./branchDrag";
 import "./RepositoryWorkspace.css";
 
@@ -313,16 +315,29 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     const source = mergeSources.find((item) => item.ref === `refs/${kind === "local" ? "heads" : "remotes"}/${name}`);
     return source && !mergeDisabled ? branchDragHandlers(t("merge.sourceIntoBranch", { source: name, branch }), (x, y) => showMergeMenu(kind, name, x, y)) : {};
   };
-  const showReferenceViewMenu = (event: MouseEvent) => {
+  async function openRemoteInBrowser(remote: string, branch: string | null) {
+    try {
+      const remotes = await invoke<(RemoteLocation & { name: string })[]>("gitlab_remotes", { path: repositoryPath, instances: [] });
+      const location = remotes.find((item) => item.name === remote);
+      const url = location && remoteWebUrl(location, branch);
+      if (!url) return showToast({ text: t("remote.error.noWebPage", { remote }), error: true });
+      await openUrl(url);
+    } catch (cause) { showToast({ text: String(cause), error: true }); }
+  }
+  const showReferenceViewMenu = (event: MouseEvent, remote?: string) => {
     event.preventDefault();
-    void Menu.new({ items: [{ id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
+    void Menu.new({ items: [...(remote ? [{ id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   const showBranchMenu = (event: MouseEvent, kind: "local" | "remote", name: string) => {
     event.preventDefault();
     const targets = branchTargets(`${kind}:${name}`);
     const remote = kind === "remote" ? name.split("/")[0] : null;
     void Menu.new({ items: [
-      ...(remote ? [{ id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }] : []),
+      ...(remote ? [
+        { id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) },
+        { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) },
+        ...(name.endsWith("/HEAD") ? [] : [{ id: "open-remote-branch", text: t("remote.openBranchInBrowser"), action: () => void openRemoteInBrowser(remote, name.slice(remote.length + 1)) }]),
+      ] : []),
       ...mergeItems(kind, name),
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("sidebar.cannotDeleteCurrentBranch") : targets.length > 1 ? t("sidebar.deleteBranchesCount", { count: targets.length }) : t("sidebar.deleteBranch"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
     ] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
@@ -499,7 +514,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
                 const names = refTreeRefs(folder).map((reference) => reference.name);
                 const folderVisible = names.some((name) => !visibility.hiddenBranches?.includes(`${kind}:${name}`));
                 const keys = branchVisibilityKeys(kind, names, history?.refs ?? []);
-                return <LayoutDetails section={`refs:${kind}:${path}${name}`} className="ref-folder" key={`folder:${name}`}><summary onContextMenu={showReferenceViewMenu} data-graph-hidden={folderVisible ? undefined : true} style={{ "--ref-depth": depth } as CSSProperties}><Icon name="chevron-down" size={12} /><Icon name="folder-open" size={14} /><span>{name}</span><GraphVisibilityButton visible={folderVisible} label={t(folderVisible ? "sidebar.hideBranchesIn" : "sidebar.showBranchesIn", { name: `${path}${name}` })} onToggle={() => setVisibility((value) => {
+                return <LayoutDetails section={`refs:${kind}:${path}${name}`} className="ref-folder" key={`folder:${name}`}><summary onContextMenu={(event) => showReferenceViewMenu(event, kind === "remote" && !path ? name : undefined)} data-graph-hidden={folderVisible ? undefined : true} style={{ "--ref-depth": depth } as CSSProperties}><Icon name="chevron-down" size={12} /><Icon name="folder-open" size={14} /><span>{name}</span><GraphVisibilityButton visible={folderVisible} label={t(folderVisible ? "sidebar.hideBranchesIn" : "sidebar.showBranchesIn", { name: `${path}${name}` })} onToggle={() => setVisibility((value) => {
                   const hidden = value.hiddenBranches ?? [];
                   return { ...value, hiddenBranches: folderVisible ? [...new Set([...hidden, ...keys])] : hidden.filter((key) => !keys.includes(key)) };
                 })} /></summary>{renderFolder(folder, `${path}${name}/`, depth + 1)}</LayoutDetails>;

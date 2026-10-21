@@ -62,7 +62,7 @@ pub struct Remote {
     host: String,
     project: String,
     instance: Option<String>,
-    #[serde(skip_serializing)]
+    // Scheme, host and port only: never credentials or a path.
     origin: Option<String>,
 }
 #[derive(Debug, Deserialize, Serialize)]
