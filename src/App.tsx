@@ -23,7 +23,7 @@ import { activeGroup, deleteRepoGroup, followActivePath, groupShortcut, groupTar
 import { codeStyleProperties, defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, readPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
-import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
+import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, replaceRepositoryTab, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
 export type { Repository } from "./repositorySession";
 
 function App() {
@@ -111,7 +111,7 @@ function App() {
   const [groupViewOpen, setGroupViewOpen] = useState(false);
   const terminalCounts = useRef(new Map<string, number>());
   const reportTerminals = useCallback((path: string, count: number) => { if (count) terminalCounts.current.set(path, count); else terminalCounts.current.delete(path); }, []);
-  const [pendingClose, setPendingClose] = useState<{ path?: string } | null>(null);
+  const [pendingClose, setPendingClose] = useState<{ path?: string; replaceWith?: string } | null>(null);
   const operations = useRef(new Set<string>());
   const opening = useRef(false);
   const busy = openingBusy || restoring;
@@ -221,6 +221,7 @@ function App() {
   }, [desktop]);
   async function confirmClose() {
     if (!pendingClose || busy || (pendingClose.path ? operations.current.has(pendingClose.path) : operations.current.size > 0)) return;
+    if (pendingClose.path && pendingClose.replaceWith) { void openRecentInTab(pendingClose.replaceWith, true); return; }
     if (pendingClose.path) { closeTab(pendingClose.path, true); return; }
     try { await getCurrentWindow().destroy(); }
     catch (error) { showToast({ text: String(error), error: true }); }
@@ -279,6 +280,24 @@ function App() {
     finally { opening.current = false; setOpeningBusy(false); }
   }
 
+  /** Opens a recent repository in place of the active tab, so the tab bar does not grow. */
+  async function openRecentInTab(requestedPath: string, confirmed = false) {
+    if (opening.current || busy || !desktop) return;
+    const current = session.activePath;
+    if (session.tabs.some((tab) => tab.repository.path === requestedPath) || !current) { selectGroupRepository(requestedPath); return; }
+    if (operations.current.has(current)) return;
+    if (!confirmed && terminalCounts.current.has(current)) { setPendingClose({ path: current, replaceWith: requestedPath }); return; }
+    setPendingClose(null);
+    opening.current = true; setOpeningBusy(true);
+    try {
+      const result = await invoke<Repository | null>("open_repository", { path: requestedPath, defaultPath: current, language });
+      if (!result) return;
+      setSession((state) => replaceRepositoryTab(state, current, result)); setShowOpen(false); setPath(result.path); setError("");
+      setRecent((entries) => rememberRepository(entries.filter((entry) => entry.path !== requestedPath), result));
+    } catch (cause) { showToast({ text: message(String(cause)), error: true }); }
+    finally { opening.current = false; setOpeningBusy(false); }
+  }
+
   const openDropped = useRef(openRepository);
   openDropped.current = openRepository;
   useEffect(() => {
@@ -296,6 +315,11 @@ function App() {
     { id: "zoom-in", label: t("zoom.in"), group: viewGroup, icon: "plus", shortcut: [modifierKey, "+"], disabled: zoom >= zoomLevels[zoomLevels.length - 1], disabledReason: t("zoom.alreadyMax"), run: () => setZoom((current) => stepZoom(current, 1)) },
     { id: "zoom-out", label: t("zoom.out"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("zoom.alreadyMin"), run: () => setZoom((current) => stepZoom(current, -1)) },
     { id: "zoom-reset", label: t("zoom.reset"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("zoom.alreadyDefault"), run: () => setZoom(defaultZoom) },
+    { id: "open-recent", label: t("repository.openRecent"), group: t("menu.goTo"), icon: "folder-open", placeholder: t("repository.searchRecent"), empty: t("repository.noOtherRecent"), disabled: busy || !desktop || !recent.some((entry) => entry.path !== session.activePath), disabledReason: t("repository.noOtherRecent"), run: () => {},
+      items: () => recent.filter((entry) => entry.path !== session.activePath).map((entry) => {
+        const open = session.tabs.some((tab) => tab.repository.path === entry.path);
+        return { id: `recent:${entry.path}`, label: entry.name, detail: [open ? t("repository.alreadyOpenInTab") : entry.branch, entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""].filter(Boolean).join(" · "), search: entry.path, icon: "folder-git-2", run: () => void openRecentInTab(entry.path) };
+      }) },
     ...(repository ? [{ id: "close", label: t("tabs.closeRepository", { name: repository.name }), icon: "x", disabled: busy || busyPaths.has(repository.path), run: () => closeTab(repository.path) }] : []),
     { id: "group-new", label: t("groups.newEllipsis"), group: t("groups.title"), icon: "layers", disabled: busy, run: () => setGroupDialog({ group: null }) },
     ...(activeGroup(groups) ? [{ id: "group-edit", label: t("groups.editEllipsis", { name: activeGroup(groups)!.name }), group: t("groups.title"), icon: "square-pen", disabled: busy, run: () => setGroupDialog({ group: activeGroup(groups) }) }] : []),

@@ -48,6 +48,12 @@ export function addRepositoryTab(state: RepositoryTabsState, repository: Reposit
   return { tabs: [...state.tabs, { repository, revision: 0 }], activePath: repository.path };
 }
 
+/** Puts a repository in the place of an open tab; one that is already open in another tab is activated instead. */
+export function replaceRepositoryTab(state: RepositoryTabsState, path: string, repository: Repository): RepositoryTabsState {
+  if (state.tabs.some((tab) => tab.repository.path === repository.path) || !state.tabs.some((tab) => tab.repository.path === path)) return addRepositoryTab(state, repository);
+  return { tabs: state.tabs.map((tab) => tab.repository.path === path ? { repository, revision: 0 } : tab), activePath: repository.path };
+}
+
 export function closeRepositoryTab(state: RepositoryTabsState, path: string): RepositoryTabsState {
   const index = state.tabs.findIndex((tab) => tab.repository.path === path);
   if (index < 0) return state;

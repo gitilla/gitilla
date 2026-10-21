@@ -24,6 +24,9 @@
 .palette-label small { margin-left: 8px; color: var(--muted); font-size: 11px; }
 .palette-label code { margin-right: 8px; color: var(--muted); font: 11px var(--mono); }
 .palette-shortcut { display: flex; gap: 3px; }
+.palette-more { display: grid; place-items: center; color: var(--muted); }
+.palette-back { display: inline-flex; align-items: center; gap: 4px; flex: none; order: -1; padding: 2px 7px 2px 5px; border: 0; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11px var(--sans); cursor: pointer; }
+.palette-back:hover { color: var(--text); }
 .command-palette kbd { min-width: 18px; padding: 1px 4px; border-radius: var(--radius-s); background: var(--raised); box-shadow: inset 0 -1px var(--divider); color: var(--muted); font: 11px var(--mono); text-align: center; }
 .palette-danger .palette-label, .palette-danger .palette-glyph { color: var(--red); }
 .palette-empty { margin: 0; padding: 14px 16px 18px; color: var(--muted); }

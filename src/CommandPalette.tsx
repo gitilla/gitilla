@@ -10,6 +10,8 @@ export type Command = {
   group?: string; icon?: string; shortcut?: string[]; danger?: boolean; disabledReason?: string;
   // Branches and commits are searched with @ and #; plain commands with > or no prefix.
   kind?: "command" | "branch" | "commit"; detail?: string; color?: string; search?: string;
+  // A command with items opens a second list inside the palette instead of running.
+  items?: () => Command[]; placeholder?: string; empty?: string;
 };
 export type PaletteContext = { repository: string; branch: string; color?: string };
 type Mode = "" | ">" | "@" | "#";
@@ -31,6 +33,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  const [nested, setNested] = useState<Command | null>(null);
   const [found, setFound] = useState<{ query: string; items: Command[] }>({ query: "", items: [] });
   const [usage, setUsage] = useState<Record<string, number>>(() => {
     try {
@@ -39,7 +42,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
     } catch { return {}; }
   });
   useEffect(() => {
-    const open = (prefix = "") => { setQuery(prefix); setIndex(0); dialog.current?.showModal(); requestAnimationFrame(() => input.current?.focus()); };
+    const open = (prefix = "") => { setNested(null); setQuery(prefix); setIndex(0); dialog.current?.showModal(); requestAnimationFrame(() => input.current?.focus()); };
     const keys = (event: KeyboardEvent) => {
       if (!active || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "p" || document.querySelector("dialog[open]")) return;
       event.preventDefault(); event.stopPropagation(); open();
@@ -50,9 +53,9 @@ export default function CommandPalette({ active, commands, context, searchCommit
     return () => { window.removeEventListener("keydown", keys, true); window.removeEventListener(paletteEvent, request); };
   }, [active]);
 
-  const mode = (modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
+  const mode = (!nested && modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
   const text = query.slice(mode.length).trim();
-  const searchingHistory = !!searchCommits && (mode === "#" || (!mode && text.length >= 2)) && !!text;
+  const searchingHistory = !nested && !!searchCommits && (mode === "#" || (!mode && text.length >= 2)) && !!text;
   useEffect(() => {
     if (!searchingHistory || !searchCommits) return;
     let current = true;
@@ -61,7 +64,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
   }, [searchingHistory, searchCommits, text]);
   const loadedIds = new Set(commands.filter((command) => command.kind === "commit").map((command) => command.id));
   const available = searchingHistory && found.query === text ? [...commands, ...found.items.filter((command) => !loadedIds.has(command.id))] : commands;
-  const filterCommands: Command[] = onFilterCommits && (mode === "#" || text) && mode !== ">" && mode !== "@" ? [
+  const filterCommands: Command[] = !nested && onFilterCommits && (mode === "#" || text) && mode !== ">" && mode !== "@" ? [
     ...(text ? [{ id: "filter-graph", label: t("palette.filterGraphFor", { query: text }), icon: "list-filter", shortcut: [modifierKey, "↵"], run: () => onFilterCommits(text, false) }] : []),
     { id: "filter-graph-advanced", label: t("palette.advancedSearch"), detail: t("palette.searchHint"), icon: "list-filter", run: () => onFilterCommits(text, true) },
   ] : [];
@@ -73,7 +76,11 @@ export default function CommandPalette({ active, commands, context, searchCommit
   }).sort((a, b) => text ? b.match.score - a.match.score : 0);
   type Section = { title: string; items: { command: Command; match: FuzzyMatch }[] };
   const sections: Section[] = [];
-  if (mode === "@") sections.push({ title: t("palette.branchesAndTags"), items: scored("branch") });
+  if (nested) sections.push({ title: nested.label, items: (nested.items?.() ?? []).flatMap((command) => {
+    const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) ? { score: 0, marks: [] } : null);
+    return match ? [{ command, match }] : [];
+  }).sort((a, b) => text ? b.match.score - a.match.score : 0) });
+  else if (mode === "@") sections.push({ title: t("palette.branchesAndTags"), items: scored("branch") });
   else if (mode === "#") sections.push({ title: text ? t("palette.commitsWholeHistory") : t("common.commit"), items: [...scored("commit").slice(0, 50), ...filterCommands.map((command) => ({ command, match: { score: 0, marks: [] } }))] });
   else if (text) {
     sections.push({ title: t("palette.commands"), items: scored("command") });
@@ -94,10 +101,12 @@ export default function CommandPalette({ active, commands, context, searchCommit
   useEffect(() => { document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" }); }, [listId, index]);
   const run = (command?: Command) => {
     if (!command || command.disabled) return;
+    if (command.items) { setNested(command); setQuery(""); setIndex(0); input.current?.focus(); }
+    if (nested) { dialog.current?.close(); command.run(); return; }
     const next = { ...usage, [command.id]: (usage[command.id] ?? 0) + 1 };
     setUsage(next);
     try { localStorage.setItem("gitilla.commandUsage", JSON.stringify(next)); } catch { /* Ordering by usage lasts for this session. */ }
-    dialog.current?.close(); command.run();
+    if (!command.items) { dialog.current?.close(); command.run(); }
   };
   const setMode = (next: Mode) => { setQuery(next + query.slice(mode.length)); setIndex(0); input.current?.focus(); };
   let position = -1;
@@ -105,17 +114,18 @@ export default function CommandPalette({ active, commands, context, searchCommit
     <h2 id={titleId} className="sr-only">{t("palette.title")}</h2>
     <div className="palette-input">
       <Icon name="search" size={15} />
-      <input ref={input} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("palette.title")} placeholder={t("palette.placeholder")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
+      <input ref={input} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("palette.title")} placeholder={nested?.placeholder ?? t("palette.placeholder")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((current) => nextItemIndex(current, matches.length, event.key === "ArrowUp")); }
         else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && filterCommands[0]?.id === "filter-graph") { event.preventDefault(); run(filterCommands[0]); }
         else if (event.key === "Enter") { event.preventDefault(); run(matches[index]); }
         else if (event.key === "Backspace" && query.length === 1 && mode) { event.preventDefault(); setMode(""); }
+        else if (event.key === "Backspace" && !query && nested) { event.preventDefault(); setNested(null); setIndex(0); }
       }} />
-      {context && <span className="palette-context" title={t("palette.scopeHint", context)} style={{ "--lane": context.color } as CSSProperties}><i />{context.repository}<b>{context.branch}</b></span>}
+      {nested ? <button type="button" className="palette-back" title={t("palette.backToCommands")} onClick={() => { setNested(null); setQuery(""); setIndex(0); input.current?.focus(); }}><Icon name="arrow-left" size={12} />{t("palette.commands")}</button> : context && <span className="palette-context" title={t("palette.scopeHint", context)} style={{ "--lane": context.color } as CSSProperties}><i />{context.repository}<b>{context.branch}</b></span>}
     </div>
-    <div className="palette-modes" role="group" aria-label={t("palette.whatToSearch")}>
+    {!nested && <div className="palette-modes" role="group" aria-label={t("palette.whatToSearch")}>
       {([["", t("palette.allLower")], [">", t("palette.commandsLower")], ["@", t("palette.branchesLower")], ["#", t("common.commitsLower")]] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value && <kbd>{value}</kbd>}{label}</button>)}
-    </div>
+    </div>}
     <div id={listId} role="listbox" aria-label={t("palette.title")} className="palette-list">
       {visible.map((section) => <div role="group" aria-label={section.title} key={section.title}>
         <div className="palette-group" aria-hidden="true">{section.title}</div>
@@ -124,12 +134,12 @@ export default function CommandPalette({ active, commands, context, searchCommit
           return <div id={`${listId}-${item}`} key={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason ?? t("palette.commandUnavailable") : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
             <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>
             <span className="palette-label">{command.kind === "commit" && command.detail && <code>{command.detail}</code>}{highlight(command.label, match.marks)}{command.kind !== "commit" && command.detail && <small>{command.detail}</small>}</span>
-            {command.shortcut && <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span>}
+            {command.shortcut ? <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span> : command.items && <span className="palette-more"><Icon name="chevron-right" size={12} /></span>}
           </div>;
         })}
       </div>)}
     </div>
-    {!matches.length && <p className="palette-empty">{text ? t("common.noResultsFor", { query: text }) : t("palette.noMatchingCommands")}</p>}
-    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("common.chooseLower")}</span><span><kbd>↵</kbd>{t("palette.runLower")}</span>{filterCommands[0]?.id === "filter-graph" ? <span><kbd>{modifierKey}</kbd><kbd>↵</kbd>{t("palette.filterGraphLower")}</span> : <span><kbd>@</kbd><kbd>#</kbd>{t("palette.branchesAndCommitsLower")}</span>}<span className="palette-footer-end"><kbd>esc</kbd>{t("palette.closeLower")}</span></footer>
+    {!matches.length && <p className="palette-empty">{text ? t("common.noResultsFor", { query: text }) : nested?.empty ?? t("palette.noMatchingCommands")}</p>}
+    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("common.chooseLower")}</span><span><kbd>↵</kbd>{t("palette.runLower")}</span>{nested ? <span><kbd>⌫</kbd>{t("palette.backLower")}</span> : filterCommands[0]?.id === "filter-graph" ? <span><kbd>{modifierKey}</kbd><kbd>↵</kbd>{t("palette.filterGraphLower")}</span> : <span><kbd>@</kbd><kbd>#</kbd>{t("palette.branchesAndCommitsLower")}</span>}<span className="palette-footer-end"><kbd>esc</kbd>{t("palette.closeLower")}</span></footer>
   </dialog>;
 }

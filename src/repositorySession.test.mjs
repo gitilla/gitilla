@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readRepositorySession, readRecentRepositories, loadRepositoryPreferences, rememberRepository, activateRepositoryTab, addRepositoryTab, closeRepositoryTab, restoreRepositoryTabs } from './repositorySession.ts';
+import { readRepositorySession, readRecentRepositories, loadRepositoryPreferences, rememberRepository, activateRepositoryTab, addRepositoryTab, closeRepositoryTab, replaceRepositoryTab, restoreRepositoryTabs } from './repositorySession.ts';
 
 const repo = path => ({ path, name: path.split('/').pop(), gitDir: `${path}/.git`, branch: 'main', head: 'a'.repeat(40), bare: false });
 const empty = () => ({ tabs: [], activePath: null });
@@ -84,4 +84,16 @@ test('unavailable storage does not prevent opening repositories', () => {
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage;
   }
+});
+
+test('a recent repository replaces the active tab in place, or activates the tab where it is already open', () => {
+  const state = { tabs: [{ repository: repo('/one'), revision: 2 }, { repository: repo('/two'), revision: 0 }, { repository: repo('/three'), revision: 1 }], activePath: '/two' };
+  const replaced = replaceRepositoryTab(state, '/two', repo('/four'));
+  assert.deepEqual(replaced.tabs.map((tab) => tab.repository.path), ['/one', '/four', '/three']);
+  assert.equal(replaced.activePath, '/four');
+  assert.equal(replaced.tabs[1].revision, 0);
+  const existing = replaceRepositoryTab(state, '/two', repo('/three'));
+  assert.deepEqual(existing.tabs.map((tab) => tab.repository.path), ['/one', '/two', '/three']);
+  assert.equal(existing.activePath, '/three');
+  assert.deepEqual(replaceRepositoryTab(empty(), '/missing', repo('/one')), { tabs: [{ repository: repo('/one'), revision: 0 }], activePath: '/one' });
 });
