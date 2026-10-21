@@ -1,11 +1,11 @@
 export type RepositoryLayout = {
-  fileHistorySize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
+  fileHistorySize: number; pipelineListSize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
   sidebarOpen: boolean; commitPanelOpen: boolean; tree: boolean; refTree: boolean; descending: boolean; tagsDescending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
   sections: Record<string, boolean>;
 };
 
 export const defaultRepositoryLayout: RepositoryLayout = {
-  fileHistorySize: 30, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
+  fileHistorySize: 30, pipelineListSize: 26, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
   sidebarOpen: true, commitPanelOpen: true, tree: false, refTree: true, descending: false, tagsDescending: false, authorPhotos: true, diffMode: "split", sections: {},
 };
 
@@ -14,7 +14,7 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
   try { const value = JSON.parse(raw ?? "null"); if (value && typeof value === "object" && !Array.isArray(value)) saved = value; } catch { /* Restore defaults for invalid saved preferences. */ }
   const size = (value: unknown, fallback: number, min: number, max: number) => typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
   return {
-    fileHistorySize: size(saved.fileHistorySize, 30, 20, 45),
+    fileHistorySize: size(saved.fileHistorySize, 30, 20, 45), pipelineListSize: size(saved.pipelineListSize, 26, 15, 50),
     terminalSize: size(saved.terminalSize, 35, 20, 80),
     historySize: size(saved.historySize, 52, 20, 80), repositorySize: size(saved.repositorySize, 18, 12, 30), detailsSize: size(saved.detailsSize, 28, 20, 45),
     composerSize: size(saved.composerSize, 42, 20, 70), split: size(saved.split, 50, 20, 80),

@@ -857,6 +857,7 @@
   "layout.graphAndDiffHeight": "Altezza grafo e diff",
   "layout.hideCommitPanel": "Nascondi pannello commit",
   "layout.hideRepositoryPanel": "Nascondi pannello repository",
+  "layout.pipelineListWidth": "Larghezza della lista pipeline",
   "layout.repositoryPanelWidth": "Larghezza pannello repository",
   "layout.showCommitPanel": "Mostra pannello commit",
   "layout.showRepositoryPanel": "Mostra pannello repository",

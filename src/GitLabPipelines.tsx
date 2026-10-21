@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import Skeleton from "./Skeleton";
+import ResizeHandle from "./ResizeHandle";
+import { useLayoutValue } from "./LayoutPreferences";
 import GitLabJobLog from "./GitLabJobLog";
 import ConfirmDialog from "./ConfirmDialog";
 import { showToast } from "./Toasts";
@@ -76,6 +78,7 @@ function useWindowFocus() {
 export default function GitLabPipelines({ repositoryPath, branch, visible, refreshRevision, onSettings, onClose }: { repositoryPath: string; branch: string | null; visible: boolean; refreshRevision: number; onSettings: () => void; onClose: () => void }) {
   const { t, locale } = useI18n();
   const preferences = useGitLabPreferences();
+  const [listSize, setListSize] = useLayoutValue("pipelineListSize");
   const saved = preferences.repositories[repositoryPath];
   const [remotes, setRemotes] = useState<GitLabRemote[] | null>(null);
   const [error, setError] = useState<GitLabError | null>(null);
@@ -317,7 +320,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
     {!remotes && !discoveryError && <Skeleton rows={4} label={t("pipelines.readingRemotes")} />}
     {remotes && !remote && <div className="pipelines-empty"><Icon name="workflow" size={24} /><h3>{t(supported.length ? "pipelines.chooseGitlabRemote" : "pipelines.noRemoteRecognized")}</h3><p>{t("pipelines.connectInstanceHint")}</p>{supported.length > 0 && <select aria-label={t("pipelines.remote")} value="" onChange={(event) => rememberRemote(event.target.value)}><option value="" disabled>{t("pipelines.chooseGitlabRemote")}</option>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>}<button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
     {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
-    {remote && connected && <div className="pipelines-body" aria-busy={readBusy}>
+    {remote && connected && <div className="pipelines-body" aria-busy={readBusy} style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}>
       <nav className="pipelines-list" aria-label={t("pipelines.list")}>
         <div className="pipelines-rows">
           {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
@@ -334,6 +337,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
           {mapping}
         </footer>
       </nav>
+      <ResizeHandle className="pipelines-resizer" label={t("layout.pipelineListWidth")} orientation="vertical" value={listSize} min={15} max={50} onChange={setListSize} />
       <div className="pipeline-detail" aria-label={t("pipelines.details")}>
         {!selected && list && <div className="pipelines-empty"><Icon name="workflow" size={24} /><p>{t("pipelines.selectPipeline")}</p></div>}
         {selected && !pipeline && readBusy && <Skeleton rows={5} label={t("pipelines.loadingDetails")} />}
