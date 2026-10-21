@@ -284,6 +284,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
     }
   }
   const pipeline = detail?.pipeline ?? list?.page.items.find((p) => p.id === selected);
+  const pipelineTitle = list?.page.items.find((p) => p.id === selected)?.title;
   const displayedError = actionError ?? error;
   const supported = (remotes ?? []).filter((r) => r.instance || saved?.bindings[r.name]);
   const stages = new Map<string, { job: PipelineJob; trigger: boolean }[]>();
@@ -326,8 +327,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
           {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
           {list?.page.items.map((item) => <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
             <Status status={item.status} compact />
-            <span className="pipeline-row-text">{item.title ? <span className="pipeline-row-title" title={item.title}>{item.title}</span> : <span className="pipeline-row-ref">{item.ref}</span>}<small>{item.title && <><code>{item.ref}</code> · </>}#{item.iid ?? item.id} · <code>{item.sha.slice(0, 8)}</code>{item.source ? ` · ${item.source}` : ""}</small></span>
-            <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(item.created_at), locale)}</time>
+            <span className="pipeline-row-text">{item.title ? <span className="pipeline-row-title" title={item.title}>{item.title}</span> : <span className="pipeline-row-ref">{item.ref}</span>}<small><span>{item.title && <><code>{item.ref}</code> · </>}#{item.iid ?? item.id} · <code>{item.sha.slice(0, 8)}</code>{item.source ? ` · ${item.source}` : ""}</span><time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(item.created_at), locale)}</time></small></span>
           </button>)}
           {list && !list.page.items.length && <div className="pipelines-empty"><p>{filter === "branch" && branch ? t("pipelines.noneOnBranch", { branch }) : t("pipelines.noneForFilters")}</p>{filter !== "all" && <button type="button" onClick={() => choose("all")}>{t("common.showAll")}</button>}</div>}
         </div>
@@ -345,6 +345,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
           <header className="pipeline-summary">
             <div>
               <h3>{t("pipelines.number", { id: pipeline.iid ?? pipeline.id })} <Status status={pipeline.status} /></h3>
+              {pipelineTitle && <p className="pipeline-summary-title">{pipelineTitle}</p>}
               <p><Icon name="git-branch" size={12} /><code>{pipeline.ref}</code> · <code>{pipeline.sha.slice(0, 8)}</code>{pipeline.user ? ` · ${pipeline.user.name}` : ""}{pipeline.duration != null ? ` · ${formatDuration(pipeline.duration)}` : ""} · <time dateTime={pipeline.created_at}>{formatRelativeTime(Date.parse(pipeline.created_at), locale)}</time></p>
             </div>
             <div className="pipeline-actions">
