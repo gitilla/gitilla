@@ -1376,6 +1376,7 @@
   "shortcuts.keys.commit": "⌘ / Ctrl + Invio",
   "shortcuts.keys.tabEnter": "Tab / Shift + Tab · Invio / Spazio",
   "shortcuts.moveFocus": "Sposta il focus · attiva il controllo",
+  "shortcuts.closeRepositoryTab": "Chiudi la scheda del repository attuale",
   "shortcuts.nextPreviousRepository": "Repository successivo / precedente",
   "shortcuts.openFirstFile": "Apri il primo file del commit selezionato o delle modifiche locali",
   "shortcuts.openPalette": "Apri la palette dei comandi",

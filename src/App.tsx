@@ -7,6 +7,7 @@ import ThemeSettings, { type SettingsSection } from "./ThemeSettings";
 import { applyTheme, savedTheme, systemDarkQuery } from "./themes";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
 import ConfirmDialog from "./ConfirmDialog";
 import Toasts, { ToastSlot, showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
@@ -180,6 +181,27 @@ function App() {
       setPath(repository.path); setRecent((current) => rememberRepository(current, repository)); refreshRepository(repository.path);
     }
   }
+  /** ⌘W / Ctrl+W: closes the active tab; closing the last one shows the repository picker. */
+  const closeActiveTab = useRef(() => {});
+  closeActiveTab.current = () => {
+    if (busy || document.querySelector("dialog[open]")) return;
+    if (showOpen) { if (session.activePath) setShowOpen(false); return; }
+    if (session.activePath) closeTab(session.activePath);
+  };
+  useEffect(() => {
+    // On macOS the app menu owns ⌘W and forwards it as an event; elsewhere the webview gets Ctrl+W.
+    const keys = (event: KeyboardEvent) => {
+      if (modifierKey === "⌘" || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "w") return;
+      event.preventDefault(); event.stopPropagation();
+      closeActiveTab.current();
+    };
+    window.addEventListener("keydown", keys, true);
+    if (!desktop) return () => window.removeEventListener("keydown", keys, true);
+    let active = true, stop: (() => void) | undefined;
+    void listen("close-tab", () => closeActiveTab.current())
+      .then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch((error) => showToast({ text: String(error), error: true }));
+    return () => { active = false; stop?.(); window.removeEventListener("keydown", keys, true); };
+  }, [desktop]);
   useEffect(() => {
     const refresh = () => { if (session.activePath && !showOpen) refreshRepository(session.activePath); };
     window.addEventListener("focus", refresh);

@@ -16,6 +16,8 @@ mod history;
 mod hunks;
 mod ignore;
 mod init;
+#[cfg(target_os = "macos")]
+mod menu;
 mod pull;
 mod push;
 mod repository;
@@ -1160,7 +1162,13 @@ fn repository_cancel_commit_message(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // ⌘W must close the active repository tab, not the window.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::handle_event(app, event.id().as_ref()));
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminals::default())
