@@ -1486,7 +1486,7 @@
   "stash.error.notAStash": "This commit is not a stash.",
   "stash.error.nothingToStash": "There are no changes to stash.",
   "stash.error.operationFailed": "Could not complete the stash operation: {error}",
-"stash.error.prepareFailed": "Could not prepare the stash: {error}",
+  "stash.error.prepareFailed": "Could not prepare the stash: {error}",
   "stash.error.prepareIndexFailed": "Could not prepare the index: {error}",
   "stash.error.prepareStashIndexFailed": "Could not prepare the stash index: {detail}",
   "stash.error.readFailed": "Could not read stashes: {error}",
