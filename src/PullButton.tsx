@@ -15,7 +15,7 @@ export const pullModes: { id: PullMode; label: string; description: string }[] =
   { id: "rebase", label: "pull.mode.rebase", description: "pull.mode.rebaseDescription" },
 ];
 export function readPullMode(value: string | null): PullMode {
-  return pullModes.find((mode) => mode.id === value)?.id ?? "merge";
+  return pullModes.find((mode) => mode.id === value)?.id ?? "rebase";
 }
 
 // Fetch All stays available without a pullable branch (detached HEAD, missing upstream info).
@@ -49,10 +49,10 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   const [availabilityError, setAvailabilityError] = useState("");
   const [remote, setRemote] = useState("");
   const [targetBranch, setTargetBranch] = useState("");
-  const [setupMode, setSetupMode] = useState<PullMode>("merge");
+  const [setupMode, setSetupMode] = useState<PullMode>("rebase");
   const [setupInfo, setSetupInfo] = useState<PullInfo | null>(null);
   const [mode, setMode] = useState<PullMode>(() => {
-    try { return readPullMode(localStorage.getItem("gitilla.pullMode")); } catch { return "merge"; }
+    try { return readPullMode(localStorage.getItem("gitilla.pullMode")); } catch { return "rebase"; }
   });
   const [feedback, setFeedback] = useState<{ kind: "success" | "conflicts" | "error"; message: string } | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);

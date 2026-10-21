@@ -123,7 +123,7 @@ test('pull menu exposes localized actions and distinct default controls', async 
   const { PullMenu, readPullMode, pullModes } = await server.ssrLoadModule('/src/PullButton.tsx');
   assert.deepEqual(pullModes.map(mode => mode.id), ['fetch-all', 'merge', 'ff-only', 'rebase']);
   for (const mode of pullModes) assert.equal(readPullMode(mode.id), mode.id);
-  for (const value of [null, '', 'invalid', 'fetch']) assert.equal(readPullMode(value), 'merge');
+  for (const value of [null, '', 'invalid', 'fetch']) assert.equal(readPullMode(value), 'rebase');
   const actions = [], defaults = [];
   const props = { mode: 'ff-only', disabled: false, onPull: mode => actions.push(mode), onDefault: mode => defaults.push(mode) };
   const html = renderToStaticMarkup(createElement(PullMenu, props));
