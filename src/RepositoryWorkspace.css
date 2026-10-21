@@ -245,3 +245,18 @@ button.status-path { font: inherit; }
 .navigation-rail [data-rail-drop="source"] { cursor: grabbing; opacity: .55; }
 .navigation-rail [data-rail-drop="before"] { box-shadow: 0 -3px 0 -0.5px var(--accent); }
 .navigation-rail [data-rail-drop="after"] { box-shadow: 0 3px 0 -0.5px var(--accent); }
+
+/* In the single header row the actions share the width with the tabs: they compact by the room they get, not by the window,
+   and never drop below their compact size, so the tabs give way and the account stays visible. */
+.header-toolbar-slot { container: header-toolbar / inline-size; }
+.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 420px; }
+@container header-toolbar (max-width: 920px) {
+  .git-actions-toolbar .undo-toolbar .control-label, .git-actions-toolbar .stash-toolbar .control-label { display: none; }
+  .git-actions-toolbar .undo-trigger, .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }
+}
+@container header-toolbar (max-width: 720px) {
+  .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; }
+  .git-actions-toolbar .palette-trigger > span, .git-actions-toolbar .palette-trigger kbd { display: none; }
+  .git-actions-toolbar .sync-group .push-publish .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .git-actions-toolbar .git-actions { gap: 4px; }
+}

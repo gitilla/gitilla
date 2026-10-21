@@ -150,3 +150,10 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .repository-tab-item .repository-tab { color: var(--muted); padding-right: 4px; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Many tabs: they shrink like browser tabs and the strip scrolls without a bar, so the actions keep their room. */
+.repository-tabs { flex: 0 1 auto; scrollbar-width: none; }
+.repository-tabs::-webkit-scrollbar { display: none; }
+.repository-tab-item { flex: 0 1 auto; min-width: 88px; }
+/* The active tab stays in view at either edge of the strip while the others scroll under it. */
+.repository-tab-item[data-active="true"] { flex-shrink: 0; max-width: min(280px, 100%); position: sticky; left: 0; right: 0; z-index: 1; }
