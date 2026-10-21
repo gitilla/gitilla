@@ -300,7 +300,7 @@ test('stash list exposes Apply, Pop and Delete with immutable identities and esc
 });
 
 test('graph visibility controls hide badges without altering branch merge links', async () => {
-  const { CommitGraph, GraphOptions } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const { CommitGraph, graphViewMenuItems } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const { GraphVisibilityButton } = await server.ssrLoadModule('/src/WorkspaceControls.tsx');
   const history = { commits: [{ id: 'c'.repeat(40), parents: ['b'.repeat(40), 'a'.repeat(40)], subject: 'Branch merge', author: 'Author', timestamp: 1780000000 }], refs: [{ kind: 'local', name: 'main', target: 'c'.repeat(40), current: true }, { kind: 'tag', name: 'release-label', target: 'c'.repeat(40), current: false }, { kind: 'stash', name: 'stash@{0}', target: 'c'.repeat(40), current: false }], wip: null, hasMore: false };
   const render = (showTags, showStashes) => renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, showTags, showStashes }));
@@ -310,11 +310,13 @@ test('graph visibility controls hide badges without altering branch merge links'
   assert.match(render(false, false), /main/);
   assert.match(render(false, false), /merge-label/);
   assert.equal((render(false, false).match(/<path[^>]*stroke-width="2" fill="none"/g) ?? []).length, 2);
-  const options = renderToStaticMarkup(createElement(GraphOptions, { visibility: { tags: true, stashes: false }, onChange() {} }));
-  assert.equal((options.match(/type="checkbox"/g) ?? []).length, 2);
-  assert.equal((options.match(/checked=""/g) ?? []).length, 1);
-  assert.match(options, /Mostra tutti i tag/);
-  assert.match(options, /Mostra tutti gli stash/);
+  let changed = null;
+  const options = graphViewMenuItems({ tags: true, stashes: false }, (value) => { changed = value; }, (key) => key, () => {});
+  const toggles = options.filter((item) => 'checked' in item);
+  assert.deepEqual(toggles.map((item) => [item.id, item.checked]), [['show-tags', true], ['show-stashes', false]]);
+  toggles[1].action();
+  assert.deepEqual(changed, { tags: true, stashes: true });
+  assert.ok(options.some((item) => item.id === 'graph-settings'));
   const toggle = renderToStaticMarkup(createElement(GraphVisibilityButton, { visible: false, label: 'Mostra tutti i tag', onToggle() {} }));
   assert.match(toggle, /aria-pressed="false"/);
   assert.match(toggle, /#eye-off/);
@@ -541,7 +543,7 @@ test('merged graph retains search, column controls, stash markers and copy SHA t
   // Search lives in the palette; the graph keeps refresh and options next to its column headings.
   assert.doesNotMatch(toolbar, /aria-label="Cerca commit"/);
   assert.match(toolbar, /class="graph-tools"/);
-  assert.match(toolbar, /class="graph-options"/);
+  assert.doesNotMatch(toolbar, /class="graph-options"/);
   const id = 'a'.repeat(40);
   const graph = renderToStaticMarkup(createElement(CommitGraph, { history: { commits: [{ id, parents: [], subject: 'Saved work', author: 'Author', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: id, current: false }], wip: null, hasMore: false }, selected: id, onSelect() {} }));
   assert.match(graph, /class="graph-stash-node"/);

@@ -101,7 +101,7 @@ function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; wid
   </div>;
 }
 
-export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, onLoadMore, matches = null, tools }: { matches?: Set<string> | null; tools?: ReactNode; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
+export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], columnMenuExtras = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, onLoadMore, matches = null, tools }: { matches?: Set<string> | null; tools?: ReactNode; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; columnMenuExtras?: NonNullable<MenuOptions["items"]>; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
   const { t, locale, message } = useI18n();
   const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
   // Author photos need room; plain nodes sit on narrow lanes so lines stay easy to follow.
@@ -241,6 +241,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       { id: "aid-hover", text: t("settings.graph.hoverHighlight"), checked: aids.hover, action: () => toggleAid("hover") },
       { id: "aid-ref-links", text: t("settings.graph.refLinks"), checked: aids.refLinks, action: () => toggleAid("refLinks") },
       { id: "aid-fuse-remotes", text: t("settings.graph.fuseRemotes"), checked: aids.fuseRemotes, action: () => toggleAid("fuseRemotes") },
+      ...columnMenuExtras,
     ], left, top, t("graph.error.columnMenu"));
   }
   const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
@@ -429,7 +430,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   }
 
   return <>
-    {(onCherryPick || tools) && <div className="commit-graph-bar">{onCherryPick && <p className="commit-selection-hint">{t("graph.multiSelectHint")}{pickedIds.length > 1 && ` · ${t("graph.selectedCount", { count: pickedIds.length })}`}</p>}{tools}</div>}
+    {(onCherryPick || (tools && !nodes.length)) && <div className="commit-graph-bar">{onCherryPick && <p className="commit-selection-hint">{t("graph.multiSelectHint")}{pickedIds.length > 1 && ` · ${t("graph.selectedCount", { count: pickedIds.length })}`}</p>}{!nodes.length && tools}</div>}
     <span className="sr-only" role="status" aria-live="polite">{columnAnnouncement}</span>
     {menuError && <div className="error" role="alert"><strong>{menuError.title}</strong><p>{message(menuError.detail)}</p></div>}
     {nodes.length ? <div ref={graphScroll} className="graph-scroll" style={{ "--graph-row": `${rowHeight}px` } as CSSProperties} onScroll={(event) => { const element = event.currentTarget; measure(); if (onLoadMore && element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20) onLoadMore(); }} role="region" aria-label={t("graph.historyGraph")} tabIndex={0} onKeyDown={(event) => {
@@ -446,6 +447,8 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       pendingFocus.current = nodes[next].id;
       revealRow(next);
     }}>
+      {/* Pinned over the right end of the column headings, so the tools stay put while the table scrolls sideways. */}
+      {tools && <div className="graph-header-tools"><div>{tools}<button type="button" className="icon-button graph-column-menu" aria-haspopup="menu" aria-label={t("graph.options")} title={t("graph.options")} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); void showColumnMenu(bounds.left, bounds.bottom); }}><Icon name="settings" size={14} /></button></div></div>}
       {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("graph.backToTip", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
       <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, 0)}px)` }}>
         <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}</colgroup>
@@ -565,23 +568,14 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   </>;
 }
 
-export function GraphOptions({ visibility, onChange, onSettings }: { visibility: GraphVisibility; onChange: (value: GraphVisibility) => void; onSettings?: () => void }) {
-  const { t } = useI18n();
-  const menu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (event: PointerEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
-  return <details ref={menu} className="graph-options" onKeyDown={(event) => {
-    event.stopPropagation();
-    if (event.key === "Escape") { event.preventDefault(); menu.current!.open = false; menu.current?.querySelector<HTMLElement>("summary")?.focus(); }
-  }}><summary aria-label={t("graph.options")} title={t("graph.options")}><Icon name="settings" size={14} /></summary><fieldset aria-label={t("graph.visibility")}>
-    <legend>{t("graph.visibility")}</legend>
-    <label><input type="checkbox" checked={visibility.tags} onChange={(event) => onChange({ ...visibility, tags: event.target.checked })} />{t("graph.showAllTags")}</label>
-    <label><input type="checkbox" checked={visibility.stashes} onChange={(event) => onChange({ ...visibility, stashes: event.target.checked })} />{t("graph.showAllStashes")}</label>
-    {onSettings && <button type="button" className="graph-options-settings" onClick={() => { menu.current!.open = false; onSettings(); }}>{t("graph.openGraphSettings")}</button>}
-  </fieldset></details>;
+// Tag and stash visibility join the column menu, so the gear and a right-click on the headings offer the same choices.
+export function graphViewMenuItems(visibility: GraphVisibility, onChange: (value: GraphVisibility) => void, t: (key: string) => string, onSettings?: () => void): NonNullable<MenuOptions["items"]> {
+  return [
+    { item: "Separator" as const },
+    { id: "show-tags", text: t("graph.showAllTags"), checked: visibility.tags, action: () => onChange({ ...visibility, tags: !visibility.tags }) },
+    { id: "show-stashes", text: t("graph.showAllStashes"), checked: visibility.stashes, action: () => onChange({ ...visibility, stashes: !visibility.stashes }) },
+    ...(onSettings ? [{ item: "Separator" as const }, { id: "graph-settings", text: t("graph.openGraphSettings"), action: onSettings }] : []),
+  ];
 }
 
 // Lists what is hidden from the graph so it can be shown again without hunting for it in the sidebar.
@@ -707,7 +701,7 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   }, [active, onOpenSearch]);
   const matches = useMemo(() => searchOpen && hasSearch && !searching && !searchError ? new Set(results.map((commit) => commit.id)) : null, [searchOpen, hasSearch, searching, searchError, results]);
   // Refresh and graph options share the row above the column headings with the selection hint.
-  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button>{history && <HiddenRefs visibility={visibility} refs={history.refs} onChange={onVisibilityChange} />}<GraphOptions visibility={visibility} onChange={onVisibilityChange} onSettings={onSettings} /></div>;
+  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button>{history && <HiddenRefs visibility={visibility} refs={history.refs} onChange={onVisibilityChange} />}</div>;
   const hit = results.findIndex((commit) => commit.id === selected);
   const jump = (step: number) => {
     if (!results.length) return;
@@ -733,7 +727,7 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
         {filtering && <button type="button" className="search-filters-reset" onClick={() => { setFilters(emptyFilters); setResults([]); }}>{t("graph.search.clearFilters")}</button>}</div>}
       {searchError && <p className="error" role="alert">{message(searchError)}</p>}</div>}
     {error && <div className="error" role="alert"><strong>{history ? t("graph.outOfDate") : t("graph.error.loadFailed")}</strong><p>{message(error)}</p></div>}
-    {history ? <CommitGraph matches={matches} tools={tools} onStashAction={onStashAction} stashDisabled={stashDisabled} onCheckoutRef={onCheckoutRef} avatars={avatars} authorAvatars={authorAvatars} onToggleAvatars={() => setAvatars((value) => !value)} active={active} key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} hiddenBranches={visibility.hiddenBranches} history={history} selected={selected} worktreeSelected={worktreeSelected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} onRevert={onRevert} onRebase={onRebase} onReword={onReword} onSquash={onSquash} onDrop={onDrop} compact={compact} onCheckoutCommit={onCheckoutCommit} onTag={onTag} onTagMenu={onTagMenu} onReset={onReset} onLoadMore={history.hasMore && !busy && limit < maxCommits ? () => setLimit((value) => Math.min(value + 500, maxCommits)) : undefined} commitOperationDisabled={commitOperationDisabled} branchDisabled={branchDisabled} onMerge={onMerge} mergeItems={mergeItems} mergeDisabled={mergeDisabled} /> : busy ? <>{tools}<Skeleton rows={12} className="graph-skeleton" label={t("graph.loading")} /></> : <>{tools}<p className="history-empty" role="status">{t("graph.tryRefreshing")}</p></>}
+    {history ? <CommitGraph matches={matches} tools={tools} onStashAction={onStashAction} stashDisabled={stashDisabled} onCheckoutRef={onCheckoutRef} avatars={avatars} authorAvatars={authorAvatars} onToggleAvatars={() => setAvatars((value) => !value)} active={active} key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} hiddenBranches={visibility.hiddenBranches} columnMenuExtras={graphViewMenuItems(visibility, onVisibilityChange, t, onSettings)} history={history} selected={selected} worktreeSelected={worktreeSelected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} onRevert={onRevert} onRebase={onRebase} onReword={onReword} onSquash={onSquash} onDrop={onDrop} compact={compact} onCheckoutCommit={onCheckoutCommit} onTag={onTag} onTagMenu={onTagMenu} onReset={onReset} onLoadMore={history.hasMore && !busy && limit < maxCommits ? () => setLimit((value) => Math.min(value + 500, maxCommits)) : undefined} commitOperationDisabled={commitOperationDisabled} branchDisabled={branchDisabled} onMerge={onMerge} mergeItems={mergeItems} mergeDisabled={mergeDisabled} /> : busy ? <>{tools}<Skeleton rows={12} className="graph-skeleton" label={t("graph.loading")} /></> : <>{tools}<p className="history-empty" role="status">{t("graph.tryRefreshing")}</p></>}
     {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("graph.commitsSeparatorLower")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("graph.localBranchesLower")}</span><span>{t("graph.dateOrder")}</span></div>}
     {history?.hasMore && <div className="graph-pagination"><span>{t("graph.moreCommitsAvailable")}</span>{limit < maxCommits ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 500, maxCommits))}>{busy ? t("common.loading") : t("graph.loadMore")}</button> : <span>{t("graph.showingFirstCount", { count: maxCommits })}</span>}</div>}
   </section>;

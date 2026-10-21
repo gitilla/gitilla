@@ -57,8 +57,6 @@
 .graph-options:not([open]) > fieldset { display: none; }
 .graph-options legend { padding: 0 5px; color: var(--muted); font-size: 12px; background: var(--raised); }
 .graph-options label { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; font-size: 12px; }
-.graph-options-settings { width: 100%; margin-top: 6px; padding: 8px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--accent); font-size: 12px; text-align: left; cursor: pointer; }
-.graph-options-settings:hover { text-decoration: underline; }
 .graph-options input { flex: none; width: 14px; height: 14px; padding: 0; margin: 0; accent-color: var(--accent); }
 .ref-stash { border-color: var(--purple-border); color: var(--purple); background: var(--purple-bg); }
 .workspace-history:has(.graph-options[open]) { position: relative; z-index: 3; overflow: visible; }
@@ -161,6 +159,10 @@
 .period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .period-first .period-label { transform: none; top: 1px; }
 .selected-commit .period-label { background: transparent; }
+.graph-header-tools { position: sticky; top: 0; left: 0; z-index: 3; width: 100%; height: 0; overflow: visible; pointer-events: none; }
+.graph-header-tools > div { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 29px; padding: 0 6px 0 24px; background: linear-gradient(to right, transparent, var(--chrome) 18px); pointer-events: auto; }
+.graph-header-tools .graph-tools { margin-left: 0; }
+.graph-header-tools .graph-column-menu { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
 .graph-offscreen { position: sticky; z-index: 2; height: 0; overflow: visible; }
 .graph-offscreen > div { display: flex; gap: 6px; height: 24px; align-items: center; background: var(--graph-overlay); box-shadow: inset 0 -1px var(--divider); }
 .graph-offscreen button { padding: 1px 6px; border: 1px solid var(--lane); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 11px var(--mono); white-space: nowrap; }
