@@ -76,6 +76,9 @@
 .commit-table .graph-cell { overflow: hidden; }
 .graph-column-resizer { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: col-resize; touch-action: none; }
 .graph-column-resizer:hover, .graph-column-resizer:focus-visible { background: var(--accent); outline-offset: -2px; }
+/* A short divider on each heading's right edge shows where one column ends and the next begins; the end column draws its own. */
+.graph-column-resizer::after { content: ""; position: absolute; right: 0; top: 9px; bottom: 9px; width: 1px; border-radius: 1px; background: var(--border); }
+.graph-column-resizer:hover::after, .graph-column-resizer:focus-visible::after, .commit-table th:has(+ th.graph-header-cap) .graph-column-resizer::after { display: none; }
 
 .copy-value { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; }
 .commit-search { padding: 8px 16px; border-bottom: 1px solid var(--border); }
