@@ -10,7 +10,9 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-const MAX_BYTES: usize = 1024 * 1024;
+// Larger, binary or non-UTF-8 files open in whole-file mode: pick one side, no line editing.
+const MAX_BYTES: usize = 4 * 1024 * 1024;
+const MAX_LINES: usize = 50_000;
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -30,6 +32,8 @@ pub struct ConflictFile {
     pub worktree: Option<String>,
     pub file_mode: String,
     pub marker_size: usize,
+    /// Too large or not text: versions carry no text and `worktree` holds a content hash.
+    pub large: bool,
 }
 
 fn checked_path(root: &Path, file: &str) -> Result<std::path::PathBuf, String> {
@@ -65,12 +69,16 @@ fn checked_path(root: &Path, file: &str) -> Result<std::path::PathBuf, String> {
     Ok(path)
 }
 
+fn editable(bytes: &[u8]) -> bool {
+    bytes.len() <= MAX_BYTES
+        && !bytes.contains(&0)
+        && bytes.iter().filter(|b| **b == b'\n').count() <= MAX_LINES
+        && std::str::from_utf8(bytes).is_ok()
+}
+
 fn text(bytes: Vec<u8>) -> Result<String, String> {
-    if bytes.len() > MAX_BYTES
-        || bytes.contains(&0)
-        || bytes.iter().filter(|b| **b == b'\n').count() > 10_000
-    {
-        return Err("L’editor dei conflitti supporta file di testo UTF-8 fino a 1 MiB e 10.000 righe. Binari e file più grandi richiedono uno strumento esterno.".into());
+    if !editable(&bytes) {
+        return Err("L’editor dei conflitti supporta file di testo UTF-8 fino a 4 MiB e 50.000 righe. Per binari e file più grandi scegli una delle due versioni intere.".into());
     }
     String::from_utf8(bytes).map_err(|_| "L’editor dei conflitti supporta solo testo UTF-8.".into())
 }
@@ -108,8 +116,8 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
         return Err("Questo file non è più in conflitto. Aggiorna le modifiche.".into());
     }
     let entries = String::from_utf8(raw).map_err(|_| "Nome file nell’indice non UTF-8.")?;
-    let mut ours = None;
-    let mut theirs = None;
+    let mut large = false;
+    let mut versions = Vec::new();
     for entry in entries.split('\0').filter(|e| !e.is_empty()) {
         let (header, name) = entry.split_once('\t').ok_or("Indice Git non valido.")?;
         if name != file {
@@ -127,19 +135,18 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
                 .trim()
                 .parse::<usize>()
                 .map_err(|_| "Oggetto Git non valido.")?;
-            if size > MAX_BYTES {
-                return Err("L’editor dei conflitti supporta file di testo UTF-8 fino a 1 MiB e 10.000 righe. Binari e file più grandi richiedono uno strumento esterno.".into());
-            }
+            let bytes = if size > MAX_BYTES {
+                Vec::new()
+            } else {
+                required(root, &["cat-file", "blob", fields[1]])?
+            };
+            large |= size > MAX_BYTES || !editable(&bytes);
             let version = Version {
                 id: fields[1].into(),
                 mode: fields[0].into(),
-                text: text(required(root, &["cat-file", "blob", fields[1]])?)?,
+                text: String::new(),
             };
-            if fields[2] == "2" {
-                ours = Some(version);
-            } else {
-                theirs = Some(version);
-            }
+            versions.push((fields[2] == "2", version, bytes));
         }
     }
     let worktree = match fs::File::open(&target) {
@@ -148,10 +155,32 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
             file.take((MAX_BYTES + 1) as u64)
                 .read_to_end(&mut bytes)
                 .map_err(|e| e.to_string())?;
-            Some(text(bytes)?)
+            large |= !editable(&bytes);
+            Some(bytes)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("File non accessibile: {e}")),
+    };
+    let mut ours = None;
+    let mut theirs = None;
+    for (current, mut version, bytes) in versions {
+        if !large {
+            version.text = String::from_utf8(bytes).map_err(|_| "Oggetto Git non valido.")?;
+        }
+        if current {
+            ours = Some(version);
+        } else {
+            theirs = Some(version);
+        }
+    }
+    // Whole-file mode compares the working file by hash, so a change made meanwhile is still caught.
+    let worktree = match worktree {
+        Some(_) if large => {
+            let id = required(root, &["hash-object", "--no-filters", "--", file])?;
+            Some(format!("hash:{}", String::from_utf8_lossy(&id).trim()))
+        }
+        Some(bytes) => Some(String::from_utf8(bytes).map_err(|_| "Oggetto Git non valido.")?),
+        None => None,
     };
     let mut file_mode = ours
         .as_ref()
@@ -200,6 +229,7 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
         worktree,
         file_mode,
         marker_size,
+        large,
     })
 }
 
@@ -228,29 +258,26 @@ pub fn resolve_conflict(
     if &current != expected {
         return Err("Il conflitto o il file è cambiato. Ricarica il file prima di salvare: le scelte non sono state applicate.".into());
     }
+    let side = |version: &Option<Version>| -> Result<(Option<Vec<u8>>, String), String> {
+        let mode = version.as_ref().map(|v| v.mode.clone()).unwrap_or("100644".into());
+        let bytes = match version {
+            // Whole-file mode never loaded the text: take the exact blob from the index stage.
+            Some(v) if current.large => Some(required(root, &["cat-file", "blob", &v.id])?),
+            Some(v) => Some(v.text.clone().into_bytes()),
+            None => None,
+        };
+        Ok((bytes, mode))
+    };
     let (result, mode) = match choice {
-        "ours" => (
-            current.ours.as_ref().map(|v| v.text.as_str()),
-            current
-                .ours
-                .as_ref()
-                .map(|v| v.mode.as_str())
-                .unwrap_or("100644"),
-        ),
-        "theirs" => (
-            current.theirs.as_ref().map(|v| v.text.as_str()),
-            current
-                .theirs
-                .as_ref()
-                .map(|v| v.mode.as_str())
-                .unwrap_or("100644"),
-        ),
-        "result" => (Some(content), current.file_mode.as_str()),
+        "ours" => side(&current.ours)?,
+        "theirs" => side(&current.theirs)?,
+        "result" if !current.large => (Some(content.as_bytes().to_vec()), current.file_mode.clone()),
         _ => return Err("Scelta di risoluzione non valida.".into()),
     };
-    if let Some(result) = result {
-        text(result.as_bytes().to_vec())?;
-        if has_markers(result, current.marker_size) {
+    let mode = mode.as_str();
+    if let Some(result) = result.as_deref().filter(|_| !current.large) {
+        let result = text(result.to_vec())?;
+        if has_markers(&result, current.marker_size) {
             return Err(
                 "Rimuovi tutti i marcatori di conflitto prima di segnare il file come risolto."
                     .into(),
@@ -265,7 +292,7 @@ pub fn resolve_conflict(
         .id
         .len();
     let mut index = format!("0 {}\t{}\0", "0".repeat(hash_len), current.path);
-    if let Some(result) = result {
+    if let Some(result) = result.as_deref() {
         let blob = transaction.run(
             root,
             &[
@@ -274,7 +301,7 @@ pub fn resolve_conflict(
                 &format!("--path={}", current.path),
                 "--stdin",
             ],
-            result.as_bytes(),
+            result,
         )?;
         let id = String::from_utf8(blob.stdout).map_err(|_| "Oggetto Git non valido.")?;
         let id = id.trim();
@@ -293,7 +320,7 @@ pub fn resolve_conflict(
         return Err("Il conflitto o il file è cambiato. Ricarica il file prima di salvare: le scelte non sono state applicate.".into());
     }
     checked_path(root, &current.path)?;
-    if let Some(result) = result {
+    if let Some(result) = result.as_deref() {
         let parent = target.parent().ok_or("Percorso del file non valido.")?;
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         checked_path(root, &current.path)?;
@@ -314,7 +341,7 @@ pub fn resolve_conflict(
                 fs::set_permissions(&temp, fs::Permissions::from_mode(0o600))
                     .map_err(|e| e.to_string())?;
             }
-            file.write_all(result.as_bytes())
+            file.write_all(result)
                 .and_then(|_| file.sync_all())
                 .map_err(|e| e.to_string())?;
             drop(file);
@@ -536,9 +563,9 @@ mod tests {
         );
         fs::remove_file(f.0.join("file")).unwrap();
         fs::write(f.0.join("file"), b"binary\0data").unwrap();
-        assert!(read_conflict(&f.0, "file").is_err());
+        assert!(read_conflict(&f.0, "file").unwrap().large);
         f.write("file", &"x".repeat(MAX_BYTES + 1));
-        assert!(read_conflict(&f.0, "file").is_err());
+        assert!(read_conflict(&f.0, "file").unwrap().large);
         f.write("file", "manual\n");
         fs::set_permissions(f.0.join("file"), fs::Permissions::from_mode(0o600)).unwrap();
         let snapshot = read_conflict(&f.0, "file").unwrap();
@@ -547,6 +574,41 @@ mod tests {
             fs::metadata(f.0.join("file")).unwrap().permissions().mode() & 0o777,
             0o600
         );
+    }
+
+    #[test]
+    fn large_lockfiles_resolve_as_a_whole_version_and_refuse_edited_output() {
+        let f = Fixture::new("resolve-large");
+        let lock = |tag: &str| {
+            (0..MAX_LINES + 10)
+                .map(|n| format!("  pkg-{n}: {tag}\n"))
+                .collect::<String>()
+        };
+        f.write("pnpm-lock.yaml", &lock("base"));
+        f.commit("base");
+        f.run(&["checkout", "-b", "incoming"]);
+        f.write("pnpm-lock.yaml", &lock("incoming"));
+        f.commit("incoming");
+        f.run(&["checkout", "main"]);
+        f.write("pnpm-lock.yaml", &lock("current"));
+        f.commit("current");
+        assert!(!git(&f.0, &["merge", "incoming"]).unwrap().status.success());
+        let snapshot = read_conflict(&f.0, "pnpm-lock.yaml").unwrap();
+        assert!(snapshot.large);
+        assert_eq!(snapshot.ours.as_ref().unwrap().text, "");
+        assert!(snapshot.worktree.as_ref().unwrap().starts_with("hash:"));
+        assert!(resolve_conflict(&f.0, &snapshot, "result", "edited\n").is_err());
+        f.write("pnpm-lock.yaml", "edited meanwhile\n");
+        assert!(resolve_conflict(&f.0, &snapshot, "theirs", "").is_err());
+        f.run(&["checkout", "-m", "--", "pnpm-lock.yaml"]);
+        let snapshot = read_conflict(&f.0, "pnpm-lock.yaml").unwrap();
+        resolve_conflict(&f.0, &snapshot, "theirs", "").unwrap();
+        assert_eq!(
+            fs::read_to_string(f.0.join("pnpm-lock.yaml")).unwrap(),
+            lock("incoming")
+        );
+        assert_eq!(f.run(&["ls-files", "--unmerged"]), "");
+        assert_eq!(f.run(&["diff-files", "--name-only"]), "");
     }
 
     #[test]

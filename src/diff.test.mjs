@@ -103,3 +103,12 @@ test('expands hunks with the unchanged lines of the whole file', () => {
   assert.deepEqual(second.after.map((line) => [line.text, line.oldLine, line.newLine]), [['g', 6, 6]]);
   assert.equal(expandHunks(hunks, 'a\nb\nchanged\nD\n'), null);
 });
+
+test('lockfiles are recognized by name in any folder and suggest the command that regenerates them', async () => {
+  const { lockfileCommand } = await import('./conflicts.ts');
+  assert.equal(lockfileCommand('pnpm-lock.yaml'), 'pnpm install');
+  assert.equal(lockfileCommand('apps/web/package-lock.json'), 'npm install');
+  assert.equal(lockfileCommand('src-tauri/Cargo.lock'), 'cargo check');
+  assert.equal(lockfileCommand('docs/pnpm-lock.yaml.md'), null);
+  assert.equal(lockfileCommand('src/conflicts.ts'), null);
+});

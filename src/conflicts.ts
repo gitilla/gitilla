@@ -1,8 +1,15 @@
 export type ConflictVersion = { id: string; mode: string; text: string };
-export type ConflictFile = { path: string; head: string | null; entries: string; ours: ConflictVersion | null; theirs: ConflictVersion | null; worktree: string | null; fileMode: string; markerSize: number };
+export type ConflictFile = { path: string; head: string | null; entries: string; ours: ConflictVersion | null; theirs: ConflictVersion | null; worktree: string | null; fileMode: string; markerSize: number; large: boolean };
 export type ConflictPart = { kind: "context"; text: string } | { kind: "conflict"; raw: string; ours: string[]; theirs: string[] };
 export type LineChoice = { ours: number[]; theirs: number[]; theirsFirst?: boolean };
 export type LineChoices = Record<number, LineChoice>;
+// Generated lockfiles are resolved by taking one side whole and letting the package manager rebuild them.
+const lockfiles: Record<string, string> = {
+  "pnpm-lock.yaml": "pnpm install", "package-lock.json": "npm install", "npm-shrinkwrap.json": "npm install", "yarn.lock": "yarn install",
+  "bun.lock": "bun install", "bun.lockb": "bun install", "Cargo.lock": "cargo check", "Gemfile.lock": "bundle install", "composer.lock": "composer update --lock",
+  "poetry.lock": "poetry lock", "uv.lock": "uv lock", "Pipfile.lock": "pipenv lock", "go.sum": "go mod tidy", "flake.lock": "nix flake lock",
+};
+export const lockfileCommand = (path: string): string | null => lockfiles[path.split("/").pop() ?? ""] ?? null;
 export const textLines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 function marker(line: string, char: string, size: number, label = true) {
   const value = line.replace(/\r?\n$/, ""), prefix = char.repeat(size);

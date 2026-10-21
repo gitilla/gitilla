@@ -123,6 +123,8 @@
 .merge-output-mirror .is-match { box-shadow: inset 0 0 0 1px var(--yellow); }
 .merge-output-code textarea { position: absolute; inset: 0; display: block; width: 100%; height: 100%; resize: none; border: 0; border-radius: 0; background: transparent; color: transparent; caret-color: var(--text); overflow: auto; }
 .merge-output-code textarea:focus-visible { outline: none; }
+.merge-output-code.is-plain textarea { color: var(--text); }
+.merge-output-code.is-plain textarea::selection { color: inherit; }
 .merge-output-code textarea::selection { color: transparent; background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .conflict-output .notice { margin: 12px; font-size: 12px; }
 
@@ -146,3 +148,10 @@
 .conflict-state.is-ready .icon { color: var(--green); }
 
 @media (max-width: 900px) { .merge-header { grid-template-columns: auto minmax(0, 1fr) auto; } .merge-header-tools { grid-column: 1 / -1; justify-content: flex-start; padding-bottom: 8px; } .merge-view > footer .dialog-hint { display: none; } }
+
+/* Folded run of unchanged lines; the same row sits in both panes so the grid stays aligned. */
+.merge-fold { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--merge-row); padding: 0 12px 0 52px; border: 0; border-block: 1px dashed var(--divider); border-radius: 0; background: var(--chrome); color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+.merge-fold:hover { color: var(--text); background: var(--hover); }
+.merge-lockfile { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--divider); background: var(--yellow-bg); font-size: 12px; flex-shrink: 0; }
+.merge-lockfile > span { min-width: 0; }
+.merge-lockfile code { padding: 1px 6px; border-radius: 4px; background: var(--bg); font: 12px var(--code-font); white-space: nowrap; }

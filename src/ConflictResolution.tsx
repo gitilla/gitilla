@@ -3,9 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import ConfirmDialog from "./ConfirmDialog";
+import CopyButton from "./CopyButton";
+import { showToast } from "./Toasts";
 import { branchColorIndex } from "./graph";
 import { highlightedLines, languageForPath } from "./syntax";
-import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
+import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, lockfileCommand, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
 import "./ConflictResolution.css";
 
 type Side = "ours" | "theirs";
@@ -14,6 +16,10 @@ const sides = ["ours", "theirs"] as const;
 const letter = (side: Side) => side === "ours" ? "A" : "B";
 const plain = (line: string) => line.replace(/\r?\n$/, "");
 const matches = (line: string, query: string) => !!query && line.toLowerCase().includes(query.toLowerCase());
+// Unchanged lines kept around each conflict; longer runs fold, so lockfiles with few conflicts stay light.
+const contextLines = 3;
+// Past this many output lines the tinted mirror and gutter cost more than they help: the textarea shows plain text.
+const mirrorLimit = 10_000;
 
 // One HTML string per line, syntax-highlighted when the language is known and the text is small enough.
 function htmlLines(text: string, path: string): string[] {
@@ -42,6 +48,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
   html?: Record<Side, string[]>; query?: string;
 }) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const blocks = parts.flatMap((part, index) => part.kind === "conflict" ? [index] : []);
   const set = (index: number, side: Side, lines: number[]) => {
     const selected = choices[index] ?? { ours: [], theirs: [] }, next = { ...selected, [side]: lines }, rest = { ...choices };
@@ -75,7 +82,16 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
       if (part.kind === "context") {
         const lines = textLines(part.text), start = { ...number };
         number.ours += lines.length; number.theirs += lines.length;
-        return <Fragment key={index}>{sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}>{lines.map((line, i) => <div className={`merge-line${matches(line, query) ? " is-match" : ""}`} key={i}><span className="merge-check" /><span className="merge-number">{start[side] + i + 1}</span><code dangerouslySetInnerHTML={{ __html: code(side, start[side] + i, line) || " " }} /></div>)}</div>)}</Fragment>;
+        const head = index === 0 ? 0 : contextLines, tail = index === parts.length - 1 ? 0 : contextLines, hidden = lines.length - head - tail;
+        // A search hit inside the fold opens it, so every match stays reachable.
+        const folded = hidden > contextLines * 2 && !expanded.has(index) && !lines.slice(head, head + hidden).some((line) => matches(line, query));
+        const row = (side: Side, i: number) => <div className={`merge-line${matches(lines[i], query) ? " is-match" : ""}`} key={i}><span className="merge-check" /><span className="merge-number">{start[side] + i + 1}</span><code dangerouslySetInnerHTML={{ __html: code(side, start[side] + i, lines[i]) || " " }} /></div>;
+        const range = (from: number, to: number, side: Side) => Array.from({ length: to - from }, (_, i) => row(side, from + i));
+        return <Fragment key={index}>{sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}>{folded ? <>
+          {range(0, head, side)}
+          <button type="button" className="merge-fold" title={t("conflicts.showUnchangedLines")} onClick={() => setExpanded((value) => new Set(value).add(index))}><Icon name="ellipsis" size={13} />{t("conflicts.unchangedLines", { count: hidden })}</button>
+          {range(lines.length - tail, lines.length, side)}
+        </> : range(0, lines.length, side)}</div>)}</Fragment>;
       }
       const block = blocks.indexOf(index) + 1, selected = choices[index], start = { ...number };
       number.ours += part.ours.length; number.theirs += part.theirs.length;
@@ -120,13 +136,13 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
 function OutputEditor({ value, sources, path, query, disabled, editor, onChange }: { value: string; sources: OutputLine["source"][] | null; path: string; query: string; disabled: boolean; editor: RefObject<HTMLTextAreaElement | null>; onChange: (value: string) => void }) {
   const { t } = useI18n();
   const mirror = useRef<HTMLPreElement>(null), gutter = useRef<HTMLDivElement>(null);
-  const lines = useMemo(() => htmlLines(value, path), [value, path]);
   const raw = useMemo(() => textLines(value), [value]);
-  const count = raw.length + (value === "" || value.endsWith("\n") ? 1 : 0);
+  const lines = useMemo(() => raw.length > mirrorLimit ? [] : htmlLines(value, path), [raw, value, path]);
+  const count = raw.length + (value === "" || value.endsWith("\n") ? 1 : 0), plainText = count > mirrorLimit;
   return <div className="merge-output-editor">
-    <div ref={gutter} className="merge-output-gutter" aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
-    <div className="merge-output-code">
-      <pre ref={mirror} className="merge-output-mirror" aria-hidden="true">{lines.map((line, i) => <span key={i} className={`${sources?.[i] ? `is-${sources[i]}` : ""}${matches(raw[i] ?? "", query) ? " is-match" : ""}`} dangerouslySetInnerHTML={{ __html: line || " " }} />)}</pre>
+    {!plainText && <div ref={gutter} className="merge-output-gutter" aria-hidden="true">{Array.from({ length: count }, (_, i) => <span key={i}>{i + 1}</span>)}</div>}
+    <div className={`merge-output-code${plainText ? " is-plain" : ""}`}>
+      {!plainText && <pre ref={mirror} className="merge-output-mirror" aria-hidden="true">{lines.map((line, i) => <span key={i} className={`${sources?.[i] ? `is-${sources[i]}` : ""}${matches(raw[i] ?? "", query) ? " is-match" : ""}`} dangerouslySetInnerHTML={{ __html: line || " " }} />)}</pre>}
       <textarea ref={editor} id="conflict-result" aria-label={t("conflicts.outputLabel")} value={value} disabled={disabled} spellCheck={false} wrap="off"
         onScroll={(event) => { const { scrollTop, scrollLeft } = event.currentTarget; if (mirror.current) { mirror.current.scrollTop = scrollTop; mirror.current.scrollLeft = scrollLeft; } if (gutter.current) gutter.current.scrollTop = scrollTop; }}
         onChange={(event) => onChange(event.target.value)} />
@@ -164,14 +180,16 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [repositoryPath, filePath, reload]);
-  const parts = useMemo(() => snapshot ? conflictParts(snapshot.worktree ?? "", snapshot.markerSize) : null, [snapshot]);
+  const large = !!snapshot?.large, command = lockfileCommand(filePath);
+  const parts = useMemo(() => snapshot && !snapshot.large ? conflictParts(snapshot.worktree ?? "", snapshot.markerSize) : null, [snapshot]);
   const blocks = useMemo(() => parts?.flatMap((part, index) => part.kind === "conflict" ? [index] : []) ?? [], [parts]);
   // Each side rebuilt from the markers and highlighted once, so tokens spanning lines keep their colors.
   const html = useMemo(() => parts ? Object.fromEntries(sides.map((side) => [side, htmlLines(parts.map((part) => part.kind === "context" ? part.text : part[side].join("")).join(""), filePath)])) as Record<Side, string[]> : undefined, [parts, filePath]);
   const open = blocks.filter((index) => !choices[index]).length;
   const deleted = choice !== "result" && snapshot?.[choice] === null;
   const output = choice === "result" ? text : snapshot?.[choice]?.text ?? "";
-  const unresolved = !!snapshot && !deleted && hasConflictMarkers(output, snapshot.markerSize);
+  // Whole-file mode has no output to edit: it is resolved once a side is picked.
+  const unresolved = !!snapshot && !deleted && (large ? choice === "result" : hasConflictMarkers(output, snapshot.markerSize));
   const composed = useMemo(() => parts ? composeConflictLines(parts, choices) : [], [parts, choices]);
   const sources = manual || !parts ? null : choice === "result" ? composed.map((line) => line.source) : textLines(output).map(() => choice);
   // Conflict positions for the overview ruler, measured from the aligned grid.
@@ -233,11 +251,15 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
   async function save() {
     if (!snapshot || loading || pending || unresolved) return;
     setPending(true); setError("");
-    try { await invoke("repository_resolve_conflict", { path: repositoryPath, expected: snapshot, choice, content: text }); onResolved(); }
+    try {
+      await invoke("repository_resolve_conflict", { path: repositoryPath, expected: snapshot, choice, content: text });
+      if (command && !deleted) showToast({ text: t("conflicts.lockfileRegenerateToast", { file: filePath.split("/").pop() ?? filePath, command }) });
+      onResolved();
+    }
     catch (cause) { setError(String(cause)); }
     finally { setPending(false); }
   }
-  const status = !snapshot ? null : deleted ? t("conflicts.fileWillBeDeleted") : unresolved ? (open && !manual && choice === "result" ? t("conflicts.unresolvedCount", { count: open }) : t("conflicts.removeMarkers")) : t("conflicts.readyToSave");
+  const status = !snapshot ? null : deleted ? t("conflicts.fileWillBeDeleted") : large && unresolved ? t("conflicts.pickWholeVersion") : unresolved ? (open && !manual && choice === "result" ? t("conflicts.unresolvedCount", { count: open }) : t("conflicts.removeMarkers")) : t("conflicts.readyToSave");
   return <section className="merge-view" aria-labelledby="conflict-title" onKeyDown={keys}>
     <header className="merge-header">
       <span className="dialog-glyph"><Icon name="git-merge" size={14} /></span>
@@ -258,12 +280,13 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     <>
       {error && <div className="error" role="alert">{message(error)}</div>}
       {loading ? <p className="merge-loading" role="status">{t("conflicts.loading")}</p> : snapshot && <>
+        {command && <div className="merge-lockfile" role="note"><Icon name="info" size={13} /><span>{t("conflicts.lockfileHint")}</span><code>{command}</code><CopyButton value={command} label={t("conflicts.copyCommand")} /></div>}
         <div className="merge-body">
           <div className="merge-scroll" ref={panes} onScroll={track}>
             {parts && blocks.length ? <ConflictChoices parts={parts} choices={choices} disabled={pending || manual} wholeDisabled={pending} labels={conflictLabels(parts, snapshot.markerSize)} whole={choice === "result" ? null : choice} missing={{ ours: snapshot.ours === null, theirs: snapshot.theirs === null }} html={html} query={query}
               onWhole={(side) => { setChoice(side); setDirty(true); setManual(false); }} onChange={pick} />
               : <div className="merge-panes">{sides.map((side) => <div key={side} className={`merge-pane-head ${side}`}><span className="merge-side-tag" aria-hidden="true">{letter(side)}</span><span className="merge-pane-title"><strong>{t(side === "ours" ? "conflicts.currentVersion" : "conflicts.incomingVersion")}</strong></span><button type="button" className="merge-ghost" disabled={pending} aria-pressed={choice === side} onClick={() => { setChoice(side); setDirty(true); setManual(false); }}>{t("conflicts.useWholeFile")}{snapshot[side] === null && ` · ${t("file.delete")}`}</button></div>)}
-                {sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}><pre>{snapshot[side]?.text ?? t("conflicts.fileAbsentInVersion")}</pre></div>)}</div>}
+                {sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}><pre>{!snapshot[side] ? t("conflicts.fileAbsentInVersion") : large ? t("conflicts.wholeFileOnly") : snapshot[side]!.text}</pre></div>)}</div>}
           </div>
           {blocks.length > 0 && <div className="merge-ruler" aria-hidden="true">{ruler.map((top, i) => <button type="button" tabIndex={-1} key={i} className={`${choices[blocks[i]] ? "is-resolved" : "is-open"}${current === i + 1 ? " is-current" : ""}`} style={{ top: `${top * 100}%` }} onClick={() => goTo(i + 1)} />)}</div>}
         </div>
@@ -274,7 +297,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
             {manual && <span className="merge-manual-note">{t("conflicts.manualEditActive")}</span>}
             {manual && blocks.length > 0 && <button className="merge-ghost conflict-reset-manual" disabled={pending} onClick={() => { setText(composeConflict(parts ?? [], choices)); setManual(false); }}>{t("conflicts.discardManualEdits")}</button>}
           </div>
-          {deleted ? <p className="notice">{t("conflicts.fileWillBeDeleted")}</p> : <OutputEditor value={output} sources={sources} path={filePath} query={query} disabled={pending} editor={editor} onChange={(value) => { setText(editedConflictText(value, snapshot.worktree ?? output)); setChoice("result"); setDirty(true); setManual(true); }} />}
+          {deleted ? <p className="notice">{t("conflicts.fileWillBeDeleted")}</p> : large ? <p className="notice">{choice === "result" ? t("conflicts.pickWholeVersion") : t("conflicts.wholeVersionChosen", { side: letter(choice) })}</p> : <OutputEditor value={output} sources={sources} path={filePath} query={query} disabled={pending} editor={editor} onChange={(value) => { setText(editedConflictText(value, snapshot.worktree ?? output)); setChoice("result"); setDirty(true); setManual(true); }} />}
         </section>
       </>}
       <footer>
