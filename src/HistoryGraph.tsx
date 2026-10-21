@@ -565,7 +565,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   </>;
 }
 
-export function GraphOptions({ visibility, onChange }: { visibility: GraphVisibility; onChange: (value: GraphVisibility) => void }) {
+export function GraphOptions({ visibility, onChange, onSettings }: { visibility: GraphVisibility; onChange: (value: GraphVisibility) => void; onSettings?: () => void }) {
   const { t } = useI18n();
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -576,10 +576,11 @@ export function GraphOptions({ visibility, onChange }: { visibility: GraphVisibi
   return <details ref={menu} className="graph-options" onKeyDown={(event) => {
     event.stopPropagation();
     if (event.key === "Escape") { event.preventDefault(); menu.current!.open = false; menu.current?.querySelector<HTMLElement>("summary")?.focus(); }
-  }}><summary aria-label={t("graph.options")} title={t("graph.options")}><Icon name="ellipsis" /></summary><fieldset aria-label={t("graph.visibility")}>
+  }}><summary aria-label={t("graph.options")} title={t("graph.options")}><Icon name="settings" size={14} /></summary><fieldset aria-label={t("graph.visibility")}>
     <legend>{t("graph.visibility")}</legend>
     <label><input type="checkbox" checked={visibility.tags} onChange={(event) => onChange({ ...visibility, tags: event.target.checked })} />{t("graph.showAllTags")}</label>
     <label><input type="checkbox" checked={visibility.stashes} onChange={(event) => onChange({ ...visibility, stashes: event.target.checked })} />{t("graph.showAllStashes")}</label>
+    {onSettings && <button type="button" className="graph-options-settings" onClick={() => { menu.current!.open = false; onSettings(); }}>{t("graph.openGraphSettings")}</button>}
   </fieldset></details>;
 }
 
@@ -615,7 +616,7 @@ export function HiddenRefs({ visibility, refs, onChange }: { visibility: GraphVi
   </fieldset></details>;
 }
 
-export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutRef, onMerge, mergeItems, mergeDisabled, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, active = true, repositoryPath, refreshRevision, onRefresh, onHistory, onOpenSearch, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, commitOperationDisabled, branchDisabled, visibility, onVisibilityChange, filterRequest }: { filterRequest?: { query: string; advanced: boolean; id: number } | null; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; active?: boolean; visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; onOpenSearch?: () => void; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; onCherryPick: (commits: Commit[]) => void; onRevert: (commit: Commit) => void; onRebase: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; commitOperationDisabled: boolean; branchDisabled: boolean }) {
+export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutRef, onMerge, mergeItems, mergeDisabled, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, active = true, repositoryPath, refreshRevision, onRefresh, onHistory, onOpenSearch, onSettings, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, commitOperationDisabled, branchDisabled, visibility, onVisibilityChange, filterRequest }: { filterRequest?: { query: string; advanced: boolean; id: number } | null; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; active?: boolean; visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; onOpenSearch?: () => void; onSettings?: () => void; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; onCherryPick: (commits: Commit[]) => void; onRevert: (commit: Commit) => void; onRebase: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; commitOperationDisabled: boolean; branchDisabled: boolean }) {
   const { t, message } = useI18n();
   const historyId = useId();
   const [avatars, setAvatars] = useLayoutValue("authorPhotos");
@@ -706,7 +707,7 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
   }, [active, onOpenSearch]);
   const matches = useMemo(() => searchOpen && hasSearch && !searching && !searchError ? new Set(results.map((commit) => commit.id)) : null, [searchOpen, hasSearch, searching, searchError, results]);
   // Refresh and graph options share the row above the column headings with the selection hint.
-  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button>{history && <HiddenRefs visibility={visibility} refs={history.refs} onChange={onVisibilityChange} />}<GraphOptions visibility={visibility} onChange={onVisibilityChange} /></div>;
+  const tools = <div className="graph-tools"><button className="icon-button" disabled={busy} onClick={onRefresh} aria-label={t("graph.refresh")} title={t("graph.refresh")}><Icon name="refresh-cw" size={14} /></button>{history && <HiddenRefs visibility={visibility} refs={history.refs} onChange={onVisibilityChange} />}<GraphOptions visibility={visibility} onChange={onVisibilityChange} onSettings={onSettings} /></div>;
   const hit = results.findIndex((commit) => commit.id === selected);
   const jump = (step: number) => {
     if (!results.length) return;

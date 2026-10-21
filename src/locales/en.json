@@ -675,6 +675,7 @@
   "graph.messageCopied": "Message copied",
   "graph.moreCommitsAvailable": "More commits are available beyond the loaded history.",
   "graph.multiSelectHint": "Select multiple commits with ⌘/Ctrl or Shift, then right-click.",
+  "graph.openGraphSettings": "Graph settings…",
   "graph.openOnGithub": "Open on GitHub",
   "graph.options": "History options",
   "graph.outOfDate": "History is out of date",

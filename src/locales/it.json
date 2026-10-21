@@ -675,6 +675,7 @@
   "graph.messageCopied": "Messaggio copiato",
   "graph.moreCommitsAvailable": "La cronologia continua oltre i commit caricati.",
   "graph.multiSelectHint": "Seleziona più commit con ⌘/Ctrl o Shift, poi fai clic destro.",
+  "graph.openGraphSettings": "Impostazioni del grafo…",
   "graph.openOnGithub": "Apri su GitHub",
   "graph.options": "Opzioni cronologia",
   "graph.outOfDate": "Cronologia non aggiornata",
