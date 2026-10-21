@@ -298,6 +298,7 @@ pub fn stash_action(path: &Path, id: &str, action: &str) -> Result<StashResult, 
         if !read_worktree_changes(root)?.conflicts.is_empty() {
             return Err("Risolvi i conflitti prima di applicare uno stash.".into());
         }
+        let _aside = UntrackedAside::new(root, id)?;
         let output = git(root, &["stash", "apply", id])?;
         if !output.status.success() {
             if !read_worktree_changes(root)?.conflicts.is_empty() {
@@ -312,6 +313,90 @@ pub fn stash_action(path: &Path, id: &str, action: &str) -> Result<StashResult, 
         required(git(root, &["stash", "drop", &stash.selector])?)?;
     }
     Ok(StashResult { conflicts: false })
+}
+
+// Untracked files of a stash that already exist with the same content (Finder recreates
+// `.DS_Store`, for example) are moved away during apply: Git refuses to restore over them after
+// it has already applied the tracked changes, so Pop would leave the stash in the list.
+struct UntrackedAside {
+    directory: PathBuf,
+    moved: Vec<(PathBuf, PathBuf)>,
+}
+impl Drop for UntrackedAside {
+    fn drop(&mut self) {
+        for (original, aside) in &self.moved {
+            if fs::symlink_metadata(original).is_err() {
+                let _ = fs::rename(aside, original);
+            } else {
+                let _ = fs::remove_file(aside);
+            }
+        }
+        let _ = fs::remove_dir(&self.directory);
+    }
+}
+impl UntrackedAside {
+    fn new(root: &Path, id: &str) -> Result<Self, String> {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("gitilla-stash-aside-{}-{unique}", std::process::id());
+        let directory = required(git(
+            root,
+            &["rev-parse", "--path-format=absolute", "--git-path", &name],
+        )?)?;
+        let mut aside = Self {
+            directory: PathBuf::from(
+                String::from_utf8_lossy(&directory.stdout).trim_end_matches('\n'),
+            ),
+            moved: Vec::new(),
+        };
+        let untracked = format!("{id}^3");
+        if !git(root, &["rev-parse", "--verify", "--quiet", &untracked])?
+            .status
+            .success()
+        {
+            return Ok(aside);
+        }
+        let listed = required(git(
+            root,
+            &["ls-tree", "-r", "-z", "--full-tree", &untracked],
+        )?)?;
+        let mut existing = Vec::new();
+        for record in listed.stdout.split(|b| *b == 0) {
+            let record = String::from_utf8_lossy(record);
+            let Some((meta, path)) = record.split_once('\t') else {
+                continue;
+            };
+            let worktree = root.join(path);
+            if fs::symlink_metadata(&worktree).is_ok() {
+                let oid = meta.split(' ').nth(2).unwrap_or_default().to_owned();
+                existing.push((path.to_owned(), worktree, oid));
+            }
+        }
+        for (path, worktree, oid) in existing {
+            let same = fs::symlink_metadata(&worktree).is_ok_and(|meta| meta.is_file())
+                && required(git(root, &["hash-object", "--", path.as_str()])?)
+                    .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == oid)
+                && required(git(
+                    root,
+                    &["--literal-pathspecs", "ls-files", "-z", "--", path.as_str()],
+                )?)
+                .is_ok_and(|output| output.stdout.is_empty());
+            if !same {
+                return Err(format!(
+                    "Il file non tracciato {path} esiste già con un contenuto diverso da quello dello stash: spostalo o eliminalo e riprova."
+                ));
+            }
+            fs::create_dir_all(&aside.directory)
+                .map_err(|e| format!("Impossibile preparare lo stash: {e}"))?;
+            let target = aside.directory.join(aside.moved.len().to_string());
+            fs::rename(&worktree, &target)
+                .map_err(|e| format!("Impossibile preparare lo stash: {e}"))?;
+            aside.moved.push((worktree, target));
+        }
+        Ok(aside)
+    }
 }
 
 /// Replaces the commit of one stash entry, keeping its message and its position in the list.
@@ -723,6 +808,33 @@ mod tests {
         assert_eq!(read_worktree_changes(&f.0).unwrap().conflicts.len(), 1);
         assert!(create_stash(&f.0, "bad", None).is_err());
         assert!(stash_action(&f.0, &id, "apply").is_err());
+    }
+
+    #[test]
+    fn pop_removes_the_stash_when_identical_untracked_files_exist_and_refuses_different_ones() {
+        let f = Fixture::new();
+        f.write("a", "saved\n");
+        f.write(".DS_Store", "finder\n");
+        f.write("note", "mine\n");
+        create_stash(&f.0, "untracked", None).unwrap();
+        f.write(".DS_Store", "finder\n");
+        let id = f.id();
+        assert!(!stash_action(&f.0, &id, "pop").unwrap().conflicts);
+        assert!(read_stashes(&f.0).unwrap().is_empty());
+        assert_eq!(fs::read_to_string(f.0.join("a")).unwrap(), "saved\n");
+        assert_eq!(
+            fs::read_to_string(f.0.join(".DS_Store")).unwrap(),
+            "finder\n"
+        );
+        assert_eq!(fs::read_to_string(f.0.join("note")).unwrap(), "mine\n");
+
+        create_stash(&f.0, "again", None).unwrap();
+        f.write("note", "different\n");
+        let id = f.id();
+        assert!(stash_action(&f.0, &id, "pop").is_err());
+        assert_eq!(f.id(), id);
+        assert_eq!(fs::read_to_string(f.0.join("a")).unwrap(), "base\n");
+        assert_eq!(fs::read_to_string(f.0.join("note")).unwrap(), "different\n");
     }
 
     #[test]

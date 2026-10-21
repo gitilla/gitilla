@@ -54,8 +54,9 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
   </LayoutDetails>;
 }
 
-export default function useStashes({ repositoryPath, refreshRevision, changes, bare, showStashes, onToggleStashes, selected, onReveal, operation, busy, onBusyChange, onRefresh, onWorktree }: {
+export default function useStashes({ commitMessage, repositoryPath, refreshRevision, changes, bare, showStashes, onToggleStashes, selected, onReveal, operation, busy, onBusyChange, onRefresh, onWorktree }: {
   showStashes: boolean; onToggleStashes: () => void; selected: string | null; onReveal: (stash: Stash) => void;
+  commitMessage?: { current: string };
   repositoryPath: string; refreshRevision: number; changes: WorktreeChanges | null; bare: boolean;
   operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void; onWorktree: () => void;
 }) {
@@ -102,7 +103,8 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
   function open(next: Prompt) {
     if (operation.current) return;
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setSummary(""); setError(""); setNotice(""); setPrompt(next);
+    // A commit summary already typed becomes the stash message, still editable in the dialog.
+    setSummary(next.kind === "create" ? commitMessage?.current.trim() ?? "" : ""); setError(""); setNotice(""); setPrompt(next);
   }
   function create(paths: string[] | null) {
     if (canCreate) open({ kind: "create", paths });
@@ -133,7 +135,7 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     else void run(action, stash);
   }
   const latestDisabled = unavailable || bare || !stashes.length || !!loadError;
-  // Apply keeps the stash, Pop removes it: both act on the latest stash, like reference's Pop button.
+  // Apply keeps the stash, Pop removes it: both act on the latest stash.
   // Same in-app popover as the Pull mode menu, so the toolbar menus look and behave alike.
   useEffect(() => {
     if (!menuOpen) return;
@@ -151,6 +153,7 @@ export default function useStashes({ repositoryPath, refreshRevision, changes, b
     canPop: !latestDisabled,
     create,
     applyLatest: () => { if (!latestDisabled) act(stashes[0], "apply"); },
+    popLatest: () => { if (!latestDisabled) act(stashes[0], "pop"); },
     stashDisabled: unavailable || bare,
     actOn: (id: string, action: StashAction) => { const stash = stashes.find((item) => item.id === id); if (stash) act(stash, action); },
     toolbar: <div className="stash-toolbar">

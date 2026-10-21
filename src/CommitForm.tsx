@@ -7,7 +7,8 @@ import type { CommitDetails } from "./CommitDetailsPanel";
 import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
 import { defaultCommitMessagePrompt, gitPreferences, useGitPreferences } from "./gitPreferences";
 
-export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, branch, repositoryPath, head }: {
+export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, branch, repositoryPath, head, onMessageChange }: {
+  onMessageChange?: (summary: string) => void;
   repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) => Promise<void>;
 }) {
   const { t, message } = useI18n();
@@ -36,6 +37,9 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const reason = pending ? t("commitForm.creating") : generating ? t("commitForm.generatingMessage") : loading || loadingMessage ? t("commitForm.waitForRefresh") : amendHead && amendHead !== head ? t("commitForm.error.headChanged") : conflicts ? t("commitForm.resolveConflictsFirst") : !staged && !amendHead && !unstaged ? t("commitForm.stageFilesFirst") : !summary.trim() ? t("commitForm.enterSummary") : "";
   const stageAll = !staged && unstaged > 0 && !amendHead;
   useEffect(() => () => { ++request.current; }, []);
+  // Reports the summary being typed (not the one loaded to amend), so a new stash can reuse it.
+  useEffect(() => { onMessageChange?.(amendHead ? "" : summary); }, [summary, amendHead, onMessageChange]);
+  useEffect(() => () => onMessageChange?.(""), [onMessageChange]);
   const generateBlocked = pending || loading || loadingMessage || conflicts > 0 || (!staged && !unstaged && !amendHead);
   const generatingRun = useRef(false);
   function stopGenerating() {

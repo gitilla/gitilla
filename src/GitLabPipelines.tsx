@@ -108,6 +108,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   const finishedDetails = useRef(new Map<string, PipelineDetail>());
   const finishedLogs = useRef(new Map<string, JobLog>());
   const force = useRef(false);
+  const rows = useRef<HTMLDivElement>(null);
   const lastList = useRef<{ key: string; tick: number; page: PipelinePage; updated: Date } | null>(null);
   const lastDetail = useRef<{ key: string; tick: number; value: PipelineDetail } | null>(null);
   // Only the repository tab in front, with this page open and the app focused, talks to GitLab.
@@ -227,13 +228,28 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
   useEffect(() => {
     if (!visible) return;
     const keys = (event: KeyboardEvent) => {
+      // Arrow keys move the pipeline selection instead of scrolling the list. WebKit does not focus a
+      // clicked button, so they are taken while nothing else has focus as well as from the list itself.
+      const focus = document.activeElement;
+      if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented
+        && (!focus || focus === document.body || rows.current?.contains(focus)) && !document.querySelector("dialog[open]")) {
+        const items = list?.page.items ?? [];
+        if (!items.length) return;
+        event.preventDefault();
+        if (writeBusy) return;
+        const index = items.findIndex((item) => item.id === selected);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : Math.max(0, Math.min(items.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+        if (next !== index) { setChosen(items[next].id); setLogSelection(null); }
+        rows.current?.querySelectorAll<HTMLButtonElement>(".pipeline-row")[next]?.scrollIntoView({ block: "nearest" });
+        return;
+      }
       if (event.key !== "Escape" || event.defaultPrevented || newPipeline || cancel || play || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       if (logJob) setLogSelection(null); else onClose();
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [visible, newPipeline, cancel, play, logJob, onClose]);
+  }, [visible, newPipeline, cancel, play, logJob, onClose, list, selected, writeBusy]);
   function rememberRemote(name: string) {
     setPageNumber(1); setChosen(null); setError(null); setActionError(null); retryAt.current = 0;
     try { updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } })); } catch { setError({ code: "storage" }); }
@@ -323,18 +339,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
     {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
     {remote && connected && <div className="pipelines-body" aria-busy={readBusy} style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}>
       <nav className="pipelines-list" aria-label={t("pipelines.list")}>
-        <div className="pipelines-rows" onKeyDown={(event) => {
-          // Arrow keys move the selection like a list, instead of scrolling it.
-          const items = list?.page.items ?? [];
-          if (!items.length || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-          event.preventDefault();
-          if (writeBusy) return;
-          const index = items.findIndex((item) => item.id === selected);
-          const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : Math.max(0, Math.min(items.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
-          if (next !== index) { setChosen(items[next].id); setLogSelection(null); }
-          const row = event.currentTarget.querySelectorAll<HTMLButtonElement>(".pipeline-row")[next];
-          row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "nearest" });
-        }}>
+        <div className="pipelines-rows" ref={rows}>
           {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
           {list?.page.items.map((item) => <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
             <Status status={item.status} compact />
