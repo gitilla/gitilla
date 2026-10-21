@@ -71,7 +71,7 @@ impl IndexTransaction {
         }
         Ok(transaction)
     }
-    fn git(&self, root: &Path, args: &[&str], targets: &[&str]) -> Result<Output, String> {
+    pub(crate) fn git(&self, root: &Path, args: &[&str], targets: &[&str]) -> Result<Output, String> {
         let mut input = Vec::new();
         for target in targets {
             input.extend_from_slice(target.as_bytes());

@@ -53,3 +53,18 @@ export function buildFileTree(files: ChangedFile[]): FileTree {
   }
   return root;
 }
+
+export type IgnoreScope = "file" | "extension" | "folder";
+// Escapes glob characters and a trailing space so .gitignore matches the literal name.
+const ignoreLiteral = (value: string) => value.replace(/[\\*?[]/g, "\\$&").replace(/ $/, "\\ ");
+/** Root .gitignore patterns for the selected files; empty when the scope doesn't fit every file. */
+export function ignorePatterns(paths: string[], scope: IgnoreScope): string[] {
+  const patterns = paths.map((path) => {
+    const slash = path.lastIndexOf("/");
+    if (scope === "file") return `/${ignoreLiteral(path)}`;
+    if (scope === "folder") return slash < 0 ? null : `/${ignoreLiteral(path.slice(0, slash))}/`;
+    const name = path.slice(slash + 1), dot = name.lastIndexOf(".");
+    return dot > 0 && dot < name.length - 1 ? `*.${ignoreLiteral(name.slice(dot + 1))}` : null;
+  });
+  return patterns.includes(null) ? [] : [...new Set(patterns as string[])];
+}

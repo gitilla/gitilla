@@ -12,6 +12,7 @@ import { requestUndo } from "./UndoControls";
 import { runFileAction } from "./fileActions";
 import type { FileRequest } from "./FileEditor";
 import useFileMotion from "./useFileMotion";
+import IgnoreDialog from "./IgnoreDialog";
 import "./WorktreePanel.css";
 import { LayoutDetails, useLayoutSection, useLayoutValue } from "./LayoutPreferences";
 
@@ -101,6 +102,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
   const [committing, setCommitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [ignoring, setIgnoring] = useState<string[] | null>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (discardOpen) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discardOpen]);
   const [composerSize, setComposerSize] = useLayoutValue("composerSize");
@@ -160,6 +162,19 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     finally { operation.current = false; onBusyChange(false); setMutating(false); setDiscardOpen(false); onRefresh(); }
   }
 
+  // Ignoring and untracking change .gitignore or the index, so both reload the file list like staging does.
+  async function updateIndex(command: "repository_ignore" | "repository_untrack", args: Record<string, unknown>, done: string) {
+    if (operation.current || busy || !changes || changes.bare || error) throw new Error("files.disabled.waitForRefresh");
+    operation.current = true; onBusyChange(true); ++request.current;
+    setMutating(true); setActionError("");
+    try {
+      const result = await invoke<WorktreeChanges>(command, { path: repositoryPath, ...args });
+      setSnapshot({ path: repositoryPath, changes: result });
+      setSelection((current) => reconcileSelection(current, result));
+      showToast({ text: done });
+    } finally { operation.current = false; onBusyChange(false); setMutating(false); onRefresh(); }
+  }
+
   async function createCommit(summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) {
     if (operation.current || busy || error || !changes) throw new Error("files.disabled.waitForRefresh");
     operation.current = true;
@@ -206,6 +221,10 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
       if (action === "copy") showToast({ text: t("file.pathCopied") });
     } catch (cause) { setActionError(`${t(action === "copy" ? "file.error.copyPathFailed" : "file.error.revealFailed")}: ${String(cause)}`); }
   }
+  const indexDisabled = busy || mutating || committing || externalBusy || !!error;
+  const menuGroup = stashMenu?.trigger.dataset.fileGroup as Group | undefined;
+  // Only paths in the index can stop being tracked: not new untracked files, nor already staged deletions.
+  const menuTracked = stashMenu && changes && menuGroup && menuGroup !== "conflicts" ? stashMenu.paths.filter((path) => changes[menuGroup].some((file) => file.path === path && file.status !== (menuGroup === "staged" ? "deleted" : "untracked"))) : [];
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
   const panelId = useId();
@@ -218,7 +237,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     const picked = selection?.group === group ? selection.paths ?? [selection.path] : [];
     const paths = picked.includes(path) ? picked : [path];
     if (!picked.includes(path)) setSelection({ group, path, paths: [path] });
-    setStashMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 330)), paths, trigger: row });
+    setStashMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 390)), paths, trigger: row });
   }} onKeyDown={(event) => {
     if (ignoresShortcuts(event.target) || event.altKey) return;
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
@@ -262,12 +281,13 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
         const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : nextItemIndex(current, buttons.length, event.key === "ArrowUp");
         buttons[next]?.focus();
       }
-    }}>{([['create', 'fileEditor.createFile'], ['edit', 'fileEditor.editFile'], ['delete', 'file.delete']] as const).map(([action, label]) => <button key={action} role="menuitem" className={action === "delete" ? "file-delete-action" : undefined} disabled={filesDisabled || !onFileAction || (action !== "create" && stashMenu.paths.length !== 1)} title={filesDisabled ? filesDisabledReason : action !== "create" && stashMenu.paths.length !== 1 ? t("changes.selectSingleFile") : undefined} onClick={() => { stashMenu.trigger.focus(); onFileAction?.(action, stashMenu.trigger.dataset.filePath!); setStashMenu(null); }}>{t(label)}</button>)}{onFileHistory && ([['history', 'file.history'], ['blame', 'file.blame']] as const).map(([view, label]) => <button key={view} role="menuitem" onClick={() => { const path = stashMenu.trigger.dataset.filePath!; onFileHistory({ path, group: stashMenu.trigger.dataset.fileGroup as Group }, view); setStashMenu(null); }}>{t(label)}</button>)}<button role="menuitem" onClick={() => void fileAction("reveal")}>{t("file.revealInFinder")}</button><button role="menuitem" onClick={() => void fileAction("copy")}>{t("file.copyFullPath")}</button><button role="menuitem" disabled={busy || mutating || committing || externalBusy || conflict || stashMenu.trigger.dataset.fileGroup === "conflicts"} onClick={() => { onStash(stashMenu.paths); setStashMenu(null); }}>{t("changes.stashSelected", { count: stashMenu.paths.length })}</button></div>}
+    }}>{([['create', 'fileEditor.createFile'], ['edit', 'fileEditor.editFile'], ['delete', 'file.delete']] as const).map(([action, label]) => <button key={action} role="menuitem" className={action === "delete" ? "file-delete-action" : undefined} disabled={filesDisabled || !onFileAction || (action !== "create" && stashMenu.paths.length !== 1)} title={filesDisabled ? filesDisabledReason : action !== "create" && stashMenu.paths.length !== 1 ? t("changes.selectSingleFile") : undefined} onClick={() => { stashMenu.trigger.focus(); onFileAction?.(action, stashMenu.trigger.dataset.filePath!); setStashMenu(null); }}>{t(label)}</button>)}{onFileHistory && ([['history', 'file.history'], ['blame', 'file.blame']] as const).map(([view, label]) => <button key={view} role="menuitem" onClick={() => { const path = stashMenu.trigger.dataset.filePath!; onFileHistory({ path, group: stashMenu.trigger.dataset.fileGroup as Group }, view); setStashMenu(null); }}>{t(label)}</button>)}<button role="menuitem" disabled={indexDisabled || menuGroup === "conflicts"} onClick={() => { const paths = stashMenu.paths; stashMenu.trigger.focus(); setStashMenu(null); setIgnoring(paths); }}>{t("file.ignore")}</button><button role="menuitem" disabled={indexDisabled || !menuTracked.length} title={menuTracked.length ? undefined : t("file.stopTrackingUnavailable")} onClick={() => { stashMenu.trigger.focus(); setStashMenu(null); updateIndex("repository_untrack", { paths: menuTracked }, "file.stopTrackingDone").catch((cause) => setActionError(String(cause))); }}>{t("file.stopTracking")}</button><button role="menuitem" onClick={() => void fileAction("reveal")}>{t("file.revealInFinder")}</button><button role="menuitem" onClick={() => void fileAction("copy")}>{t("file.copyFullPath")}</button><button role="menuitem" disabled={busy || mutating || committing || externalBusy || conflict || stashMenu.trigger.dataset.fileGroup === "conflicts"} onClick={() => { onStash(stashMenu.paths); setStashMenu(null); }}>{t("changes.stashSelected", { count: stashMenu.paths.length })}</button></div>}
     {!changes?.bare && <div className="file-list-toolbar"><h2 className="file-list-title">{t("changes.title")}{total > 0 && <span className="file-count">{total}</span>}</h2><button className="icon-button new-file-trigger" disabled={filesDisabled || !onFileAction} title={filesDisabled ? filesDisabledReason : t("fileEditor.createFile")} aria-label={t("fileEditor.createFile")} onClick={() => onFileAction?.("create")}><Icon name="file-plus" size={14} /></button>{selection && selection.group !== "conflicts" && <button className="icon-button stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} aria-label={t("changes.stashSelected", { count: selection.paths?.length ?? 1 })} title={t("changes.stashSelected", { count: selection.paths?.length ?? 1 })}><Icon name="archive" size={14} /></button>}<button className="icon-button discard-all-trigger" disabled={busy || mutating || committing || externalBusy || conflict || !!error || total === 0} onClick={() => setDiscardOpen(true)} aria-label={t("changes.discardAll")} title={t("changes.discardAll")}><Icon name="trash-2" size={14} /></button><button className="icon-button sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("changes.sort.label", { direction: descending ? t("changes.sort.ascendingLower") : t("changes.sort.descendingLower") })} title={descending ? t("changes.sort.descending") : t("changes.sort.ascending")}><Icon name={descending ? "arrow-down-z-a" : "arrow-down-a-z"} size={14} /></button><div className="file-view-toggle" role="group" aria-label={t("changes.viewMode")}><button aria-pressed={!tree} onClick={() => setTree(false)} aria-label={t("changes.view.list")} title={t("changes.view.list")}><Icon name="list" size={14} /></button><button aria-pressed={tree} onClick={() => setTree(true)} aria-label={t("changes.view.tree")} title={t("changes.view.tree")}><Icon name="list-tree" size={14} /></button></div></div>}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${panelId}-discard-all-title`} onCancel={(event) => { event.preventDefault(); if (!mutating) setDiscardOpen(false); }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><h2 id={`${panelId}-discard-all-title`}>{t("changes.discardAllTitle")}</h2></header><p>{t("changes.discardAllDescription", { count: total })}</p>
       <footer><button autoFocus disabled={mutating} onClick={() => setDiscardOpen(false)}>{t("common.cancel")}</button><button className="discard-hunk" disabled={mutating || externalBusy} onClick={() => void discardAll()}>{mutating ? t("operation.inProgress") : t("changes.discardAllShort")}</button></footer>
     </dialog>
+    {ignoring && <IgnoreDialog paths={ignoring} busy={mutating} onClose={() => setIgnoring(null)} onIgnore={(patterns, untrack) => updateIndex("repository_ignore", { patterns, untrack }, untrack ? "ignore.doneAndUntracked" : "ignore.done")} />}
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("changes.fileListOutOfDate") : t("changes.error.readFailed")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("common.operationFailed")}</strong><p>{message(actionError)}</p></div>}
     {changes?.bare ? <p className="files-empty files-message">{t("changes.bareRepositoryHint")}</p> : changes ? <>

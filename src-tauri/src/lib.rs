@@ -14,6 +14,7 @@ mod gitlab;
 mod groups;
 mod history;
 mod hunks;
+mod ignore;
 mod init;
 mod pull;
 mod push;
@@ -851,6 +852,31 @@ async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChange
 }
 
 #[tauri::command]
+async fn repository_ignore(
+    path: String,
+    patterns: Vec<String>,
+    untrack: bool,
+) -> Result<worktree::WorktreeChanges, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ignore::ignore_files(std::path::Path::new(&path), &patterns, untrack)
+    })
+    .await
+    .map_err(|error| format!("Impossibile ignorare i file: {error}"))?
+}
+
+#[tauri::command]
+async fn repository_untrack(
+    path: String,
+    paths: Vec<String>,
+) -> Result<worktree::WorktreeChanges, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ignore::untrack_files(std::path::Path::new(&path), &paths)
+    })
+    .await
+    .map_err(|error| format!("Impossibile interrompere il tracciamento: {error}"))?
+}
+
+#[tauri::command]
 async fn repository_restore_files(
     path: String,
     commit_id: String,
@@ -1139,6 +1165,8 @@ pub fn run() {
             repository_file_blame,
             repository_stage,
             repository_discard_all,
+            repository_ignore,
+            repository_untrack,
             repository_restore_files,
             repository_hunk,
             repository_commit,

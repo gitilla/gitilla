@@ -84,3 +84,5 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .dialog-hint { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .dialog-hint kbd { padding: 1px 4px; border-radius: var(--radius-s); background: var(--raised); font: 11px var(--mono); }
 .dialog-spacer { flex: 1; }
+.reset-mode small.ignore-patterns { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.ignore-patterns code { font-size: 11px; overflow-wrap: anywhere; }
