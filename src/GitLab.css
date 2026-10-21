@@ -22,6 +22,7 @@
 .gitlab-pipelines .pipeline-row[aria-pressed="true"] { background: var(--selected); box-shadow: inset 2px 0 var(--accent); }
 .pipeline-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .pipeline-row-ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); }
+.pipeline-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; }
 .pipeline-row small, .pipeline-row time { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .pipeline-row small { overflow: hidden; text-overflow: ellipsis; }
 .pipeline-row code { font: 11px var(--mono); }

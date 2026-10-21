@@ -323,7 +323,7 @@ export default function GitLabPipelines({ repositoryPath, branch, visible, refre
           {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
           {list?.page.items.map((item) => <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
             <Status status={item.status} compact />
-            <span className="pipeline-row-text"><span className="pipeline-row-ref">{item.ref}</span><small>#{item.iid ?? item.id} · <code>{item.sha.slice(0, 8)}</code>{item.source ? ` · ${item.source}` : ""}</small></span>
+            <span className="pipeline-row-text">{item.title ? <span className="pipeline-row-title" title={item.title}>{item.title}</span> : <span className="pipeline-row-ref">{item.ref}</span>}<small>{item.title && <><code>{item.ref}</code> · </>}#{item.iid ?? item.id} · <code>{item.sha.slice(0, 8)}</code>{item.source ? ` · ${item.source}` : ""}</small></span>
             <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(item.created_at), locale)}</time>
           </button>)}
           {list && !list.page.items.length && <div className="pipelines-empty"><p>{filter === "branch" && branch ? t("pipelines.noneOnBranch", { branch }) : t("pipelines.noneForFilters")}</p>{filter !== "all" && <button type="button" onClick={() => choose("all")}>{t("common.showAll")}</button>}</div>}

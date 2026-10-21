@@ -91,6 +91,9 @@ pub struct Pipeline {
     web_url: String,
     duration: Option<f64>,
     user: Option<User>,
+    // Subject of the triggering commit, read from the local repository when it has that commit.
+    #[serde(default, skip_deserializing)]
+    title: Option<String>,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Downstream {
@@ -1022,6 +1025,28 @@ fn pipeline_action(
     let tail: Vec<_> = tail.iter().map(String::as_str).collect();
     decode(api.request("POST", &tail, &[], body.as_ref())?)
 }
+// The pipelines API has no commit message; one local `git log` names every commit already fetched.
+fn add_commit_titles(path: &Path, pipelines: &mut [Pipeline]) {
+    let mut args = vec!["log", "--no-walk=unsorted", "--ignore-missing", "--format=%H%x00%s"];
+    args.extend(
+        pipelines
+            .iter()
+            .map(|p| p.sha.as_str())
+            .filter(|sha| sha.len() == 40 && sha.bytes().all(|c| c.is_ascii_hexdigit())),
+    );
+    if args.len() == 4 {
+        return;
+    }
+    let Ok(output) = git(path, &args) else { return };
+    if !output.status.success() {
+        return;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let titles: HashMap<&str, &str> = text.lines().filter_map(|line| line.split_once('\0')).collect();
+    for pipeline in pipelines {
+        pipeline.title = titles.get(pipeline.sha.as_str()).map(|title| title.to_string());
+    }
+}
 // play starts a manual or delayed job; retry answers with the new attempt, a different job.
 fn job_action(api: &ProjectApi, action: String, job_id: u64) -> Result<Job> {
     if job_id == 0 || !matches!(action.as_str(), "play" | "cancel" | "retry") {
@@ -1119,12 +1144,14 @@ pub async fn gitlab_pipelines(
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let state = app.state::<GitLab>();
-        list_pipelines(
+        let mut page = list_pipelines(
             &ProjectApi::new(&state, &target)?,
             page_number,
             reference,
             status,
-        )
+        )?;
+        add_commit_titles(Path::new(&target.path), &mut page.items);
+        Ok(page)
     })
     .await
     .map_err(|_| ApiError::new("internal"))?
@@ -1800,6 +1827,22 @@ exit 2
         assert!(response.truncated);
         assert_eq!(response.body.len(), LOG_LIMIT);
         assert!(response.body.ends_with(b"last failure\n"));
+    }
+    #[test]
+    fn pipelines_show_the_subject_of_local_commits() {
+        let repo = crate::test_support::Fixture::new("pipeline-titles");
+        let sha = repo.commit("Send the DSU e-mail\n\nLonger body");
+        let mut pipelines: Vec<Pipeline> = [sha, "f".repeat(40)]
+            .into_iter()
+            .map(|sha| {
+                let mut value = pipeline();
+                value["sha"] = sha.into();
+                serde_json::from_value(value).unwrap()
+            })
+            .collect();
+        add_commit_titles(&repo.0, &mut pipelines);
+        assert_eq!(pipelines[0].title.as_deref(), Some("Send the DSU e-mail"));
+        assert_eq!(pipelines[1].title, None);
     }
     #[cfg(unix)]
     #[test]

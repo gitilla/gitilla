@@ -6,6 +6,7 @@ export type GitLabProject = { id: number; name: string; path_with_namespace: str
 export type Pipeline = {
   id: number; iid: number | null; name: string | null; status: string; ref: string; sha: string;
   source: string | null; created_at: string; web_url: string; duration: number | null; user: GitLabUser | null;
+  title?: string | null;
 };
 export type PipelineJob = {
   id: number; name: string; stage: string; status: string; web_url: string | null; duration: number | null; allow_failure: boolean;
