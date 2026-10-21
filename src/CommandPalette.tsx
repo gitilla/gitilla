@@ -53,7 +53,9 @@ export default function CommandPalette({ active, commands, context, searchCommit
     return () => { window.removeEventListener("keydown", keys, true); window.removeEventListener(paletteEvent, request); };
   }, [active]);
 
-  const mode = (!nested && modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
+  // Without branches or commits to search (the start page), the palette lists commands only.
+  const refs = !!searchCommits || commands.some((command) => command.kind === "branch" || command.kind === "commit");
+  const mode = (!nested && refs && modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
   const text = query.slice(mode.length).trim();
   const searchingHistory = !nested && !!searchCommits && (mode === "#" || (!mode && text.length >= 2)) && !!text;
   useEffect(() => {
@@ -114,7 +116,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
     <h2 id={titleId} className="sr-only">{t("palette.title")}</h2>
     <div className="palette-input">
       <Icon name="search" size={15} />
-      <input ref={input} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("palette.title")} placeholder={nested?.placeholder ?? t("palette.placeholder")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
+      <input ref={input} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={matches[index] ? `${listId}-${index}` : undefined} aria-label={t("palette.title")} placeholder={nested?.placeholder ?? t(refs ? "palette.placeholder" : "palette.commandPlaceholder")} value={query} autoComplete="off" spellCheck={false} onChange={(event) => { setQuery(event.target.value); setIndex(0); }} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((current) => nextItemIndex(current, matches.length, event.key === "ArrowUp")); }
         else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && filterCommands[0]?.id === "filter-graph") { event.preventDefault(); run(filterCommands[0]); }
         else if (event.key === "Enter") { event.preventDefault(); run(matches[index]); }
@@ -123,7 +125,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
       }} />
       {nested ? <button type="button" className="palette-back" title={t("palette.backToCommands")} onClick={() => { setNested(null); setQuery(""); setIndex(0); input.current?.focus(); }}><Icon name="arrow-left" size={12} />{t("palette.commands")}</button> : context && <span className="palette-context" title={t("palette.scopeHint", context)} style={{ "--lane": context.color } as CSSProperties}><i />{context.repository}<b>{context.branch}</b></span>}
     </div>
-    {!nested && <div className="palette-modes" role="group" aria-label={t("palette.whatToSearch")}>
+    {!nested && refs && <div className="palette-modes" role="group" aria-label={t("palette.whatToSearch")}>
       {([["", t("palette.allLower")], [">", t("palette.commandsLower")], ["@", t("palette.branchesLower")], ["#", t("common.commitsLower")]] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value && <kbd>{value}</kbd>}{label}</button>)}
     </div>}
     <div id={listId} role="listbox" aria-label={t("palette.title")} className="palette-list">
@@ -140,6 +142,6 @@ export default function CommandPalette({ active, commands, context, searchCommit
       </div>)}
     </div>
     {!matches.length && <p className="palette-empty">{text ? t("common.noResultsFor", { query: text }) : nested?.empty ?? t("palette.noMatchingCommands")}</p>}
-    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("common.chooseLower")}</span><span><kbd>↵</kbd>{t("palette.runLower")}</span>{nested ? <span><kbd>⌫</kbd>{t("palette.backLower")}</span> : filterCommands[0]?.id === "filter-graph" ? <span><kbd>{modifierKey}</kbd><kbd>↵</kbd>{t("palette.filterGraphLower")}</span> : <span><kbd>@</kbd><kbd>#</kbd>{t("palette.branchesAndCommitsLower")}</span>}<span className="palette-footer-end"><kbd>esc</kbd>{t("palette.closeLower")}</span></footer>
+    <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("common.chooseLower")}</span><span><kbd>↵</kbd>{t("palette.runLower")}</span>{nested ? <span><kbd>⌫</kbd>{t("palette.backLower")}</span> : filterCommands[0]?.id === "filter-graph" ? <span><kbd>{modifierKey}</kbd><kbd>↵</kbd>{t("palette.filterGraphLower")}</span> : refs && <span><kbd>@</kbd><kbd>#</kbd>{t("palette.branchesAndCommitsLower")}</span>}<span className="palette-footer-end"><kbd>esc</kbd>{t("palette.closeLower")}</span></footer>
   </dialog>;
 }

@@ -15,7 +15,7 @@ import RepositoryWorkspace from "./RepositoryWorkspace";
 import BrandMark from "./BrandMark";
 import CloneForm from "./CloneForm";
 import { Icon } from "./WorkspaceControls";
-import { modifierKey, type Command } from "./CommandPalette";
+import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs from "./RepositoryTabs";
@@ -349,6 +349,21 @@ function App() {
     ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("groups.switchTo", { name: group.name }), group: t("groups.title"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("tabs.switchTo", { name: tab.repository.name }), group: t("menu.goTo"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
   ];
+  // The start page has no repository to act on: it offers opening one, tabs, groups, zoom and settings.
+  const repositoryGroup = t("common.repository");
+  const startCommands: Command[] = [
+    { id: "start-open", label: t("repository.openLocalEllipsis"), group: repositoryGroup, icon: "folder-open", disabled: busy || !desktop, disabledReason: t("repository.openDesktopAppHint"), run: () => { setOpenMode("open"); void openRepository(true); } },
+    { id: "start-recent", label: t("repository.openRecent"), group: repositoryGroup, icon: "folder-git-2", placeholder: t("repository.searchRecent"), empty: t("repository.noRecent"), disabled: busy || !desktop || !recent.length, disabledReason: t("repository.noRecent"), run: () => {},
+      items: () => recent.map((entry) => {
+        const open = session.tabs.some((tab) => tab.repository.path === entry.path);
+        return { id: `recent:${entry.path}`, label: entry.name, detail: [open ? t("repository.alreadyOpenInTab") : entry.branch, entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""].filter(Boolean).join(" · "), search: entry.path, icon: "folder-git-2", run: () => { if (open) activate(entry.path); else void openRepository(false, entry.path); } };
+      }) },
+    { id: "start-clone", label: t("clone.repositoryEllipsis"), group: repositoryGroup, icon: "arrow-down-to-line", disabled: busy, run: () => setOpenMode("clone") },
+    { id: "start-init", label: t("init.repositoryEllipsis"), group: repositoryGroup, icon: "file-plus", disabled: busy, run: () => setOpenMode("init") },
+    ...(repository ? [{ id: "start-return", label: t("repository.returnToName", { name: repository.name }), group: t("menu.goTo"), icon: "arrow-left", disabled: busy, run: () => setShowOpen(false) }] : []),
+    ...paletteCommands.filter((command) => /^(zoom-|switch:|group-new|group-edit|group:)/.test(command.id)),
+    { id: "settings", label: t("settings.title"), icon: "settings-2", run: () => openSettings() },
+  ];
 
   // On macOS the window has no title bar: tabs and actions share one row beside the traffic lights.
   const macTitleBar = desktop && typeof navigator !== "undefined" && /Mac/.test(navigator.platform || navigator.userAgent);
@@ -396,6 +411,7 @@ function App() {
         {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("repository.noneOpen")}</h2><p>{t("welcome.description")}</p></aside>}
       </main>
       {pendingClose && <ConfirmDialog title={t("window.terminateTerminalsTitle")} description={t("window.terminateTerminalsDescription")} confirm={t("window.terminateAndClose")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
+      <CommandPalette active={(showOpen || !repository) && !restoring} commands={startCommands} />
       <Toasts />
     </div>
   );
