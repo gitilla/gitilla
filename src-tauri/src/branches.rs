@@ -1,5 +1,6 @@
 use crate::repository::{Repository, ensure_idle, git, inspect_repository};
-use std::path::Path;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
 
 fn run(path: &Path, args: &[&str]) -> Result<(), String> {
     let output = git(path, args)?;
@@ -153,6 +154,67 @@ pub fn update_branch(
         _ => return Err("Operazione branch non valida.".into()),
     }
     inspect_repository(root)
+}
+
+/// Another worktree of the same repository that has a branch checked out, which Git refuses to check out twice.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchWorktree {
+    pub path: String,
+    pub head: String,
+    /// Its directory is gone, so `git worktree prune` can drop the stale entry.
+    pub prunable: bool,
+    pub locked: bool,
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    let resolve = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+    resolve(a) == resolve(b)
+}
+
+pub fn branch_worktree(path: &Path, name: &str) -> Result<Option<BranchWorktree>, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    valid_name(root, name)?;
+    let output = git(root, &["worktree", "list", "--porcelain"])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Operazione branch non riuscita: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let branch = format!("refs/heads/{name}");
+    let text = String::from_utf8_lossy(&output.stdout);
+    for entry in text.split("\n\n") {
+        let mut found = BranchWorktree {
+            path: String::new(),
+            head: String::new(),
+            prunable: false,
+            locked: false,
+        };
+        let mut holds = false;
+        for line in entry.lines() {
+            let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+            match key {
+                "worktree" => found.path = value.into(),
+                "HEAD" => found.head = value.into(),
+                "branch" => holds = value == branch,
+                "prunable" => found.prunable = true,
+                "locked" => found.locked = true,
+                _ => {}
+            }
+        }
+        if holds && !found.path.is_empty() && !same_path(Path::new(&found.path), root) {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+/// Drops the entries of worktrees whose directory no longer exists; live worktrees stay untouched.
+pub fn prune_worktrees(path: &Path) -> Result<(), String> {
+    let repository = inspect_repository(path)?;
+    run(Path::new(&repository.path), &["worktree", "prune"])
 }
 
 /// Elimina branch locali (`local:nome`) e remoti (`remote:remote/nome`) in un’unica operazione.
@@ -457,6 +519,38 @@ mod tests {
                 .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
                 .unwrap(),
             "main"
+        );
+    }
+
+    #[test]
+    fn finds_the_worktree_holding_a_branch_and_prunes_stale_ones() {
+        let f = Fixture::new("branch-worktree");
+        let head = f.commit("first");
+        f.run(&["branch", "held"]);
+        assert_eq!(branch_worktree(&f.0, "held").unwrap(), None);
+        assert_eq!(branch_worktree(&f.0, "main").unwrap(), None);
+        let linked = f.0.with_extension("linked");
+        f.run(&["worktree", "add", linked.to_str().unwrap(), "held"]);
+        let found = branch_worktree(&f.0, "held").unwrap().unwrap();
+        assert!(same_path(Path::new(&found.path), &linked));
+        assert_eq!(found.head, head);
+        assert!(!found.prunable);
+        assert!(update_branch(&f.0, "checkout", "local", "held", "").is_err());
+        // From the linked worktree, main is the branch held elsewhere.
+        assert!(same_path(
+            Path::new(&branch_worktree(&linked, "main").unwrap().unwrap().path),
+            &f.0
+        ));
+        std::fs::remove_dir_all(&linked).unwrap();
+        assert!(branch_worktree(&f.0, "held").unwrap().unwrap().prunable);
+        prune_worktrees(&f.0).unwrap();
+        assert_eq!(branch_worktree(&f.0, "held").unwrap(), None);
+        assert_eq!(
+            update_branch(&f.0, "checkout", "local", "held", "")
+                .unwrap()
+                .branch
+                .as_deref(),
+            Some("held")
         );
     }
 }

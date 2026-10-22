@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { GitRef } from "./HistoryGraph";
+import type { BranchWorktree } from "./BranchWorktreeDialog";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import { branchColorIndex, remoteBranchName } from "./graph";
@@ -19,9 +20,9 @@ const resetModes = { soft: ["Soft", "reset.softHint"], mixed: ["Mixed", "reset.m
 const keyOf = (choice: Choice) => `${choice.kind}:${choice.name}`;
 const laneOf = (choice: Choice) => choice.kind === "local" ? `var(--lane-${branchColorIndex(choice.name)})` : choice.kind === "remote" ? `var(--lane-${branchColorIndex(remoteBranchName(choice.name))})` : "var(--lane-muted)";
 
-export default function BranchDialog({ request, references, repositoryPath, busy, operation, localChanges = 0, onBusyChange, onClose, onRefresh, onCheckout }: {
+export default function BranchDialog({ request, references, repositoryPath, busy, operation, localChanges = 0, onBusyChange, onClose, onRefresh, onCheckout, onBranchInWorktree }: {
   request: BranchRequest; references: GitRef[]; repositoryPath: string; busy: boolean; operation: { current: boolean }; localChanges?: number;
-  onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onCheckout: () => void;
+  onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onCheckout: () => void; onBranchInWorktree?: (name: string, worktree: BranchWorktree) => void;
 }) {
   const { t, message } = useI18n();
   const titleId = useId();
@@ -70,7 +71,11 @@ export default function BranchDialog({ request, references, repositoryPath, busy
         await invoke("repository_branch", { path: repositoryPath, action, kind, name: reference, newName: name, confirmed: danger });
         if (action !== "rename" && action !== "tag") onCheckout();
         onClose();
-      } catch (cause) { setError(String(cause)); }
+      } catch (cause) {
+        const worktree = action === "checkout" && kind === "local" && onBranchInWorktree ? await invoke<BranchWorktree | null>("repository_branch_worktree", { path: repositoryPath, name: reference }).catch(() => null) : null;
+        if (worktree) { onClose(); onBranchInWorktree!(reference, worktree); }
+        else setError(String(cause));
+      }
       finally { operation.current = false; onBusyChange(false); onRefresh(); }
     }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name={icons[action]} size={14} /></span><div>

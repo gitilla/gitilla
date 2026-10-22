@@ -29,6 +29,7 @@ import PushButton from "./PushButton";
 import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest, type ResetMode } from "./BranchDialog";
+import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import RewordDialog from "./RewordDialog";
 import SquashDialog from "./SquashDialog";
@@ -52,7 +53,7 @@ export default function RepositoryWorkspace(props: ComponentProps<typeof Reposit
   return <RepositoryLayoutProvider key={props.repositoryPath} repositoryPath={props.repositoryPath}><RepositoryWorkspaceContent {...props} /></RepositoryLayoutProvider>;
 }
 
-function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onSettings, editorPreferences, onWordWrapChange, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, groupView = null, groupViewOpen = false, onGroupViewChange, onOperationChange, onAccountStateChange, onTerminalStateChange }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; groupView?: ReactNode; groupViewOpen?: boolean; onGroupViewChange?: (open: boolean) => void; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; onWordWrapChange?: (wordWrap: boolean) => void; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void }) {
+function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onOpenRepository, onSettings, editorPreferences, onWordWrapChange, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, groupView = null, groupViewOpen = false, onGroupViewChange, onOperationChange, onAccountStateChange, onTerminalStateChange }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; groupView?: ReactNode; groupViewOpen?: boolean; onGroupViewChange?: (open: boolean) => void; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; onWordWrapChange?: (wordWrap: boolean) => void; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void; onOpenRepository?: (path: string) => void }) {
   const { t, message, locale } = useI18n();
   const [gitAccount, setGitAccount] = useState<RepositoryGitAccount | null>(null);
   const [accountFeedback, setAccountFeedback] = useState<{ error: boolean; text: string } | null>(null);
@@ -206,13 +207,32 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const setCommitMessage = useCallback((summary: string) => { commitMessage.current = summary; }, []);
   const stash = useStashes({ commitMessage, repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), selected: selectedCommit, onReveal: revealStash, operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
   const tags = useTags({ repositoryPath, history, disabled: mutating, operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh, onReveal: (id) => openCommit.current(id), onCheckout: (name) => { if (!bare) setBranchRequest({ action: "checkout", kind: "tag", name }); } });
+  const [heldBranch, setHeldBranch] = useState<{ name: string; worktree: BranchWorktree } | null>(null);
+  // Git refuses a branch that another worktree has checked out; finding which one turns its error into a choice.
+  const findBranchWorktree = (name: string) => invoke<BranchWorktree | null>("repository_branch_worktree", { path: repositoryPath, name }).catch(() => null);
   async function checkoutReference(reference: GitRef) {
     if (operation.current || mutating || bare || commitOperation.disabled || reference.current) return;
     operation.current = true; setOperationBusy(true);
     try {
       await invoke("repository_branch", { path: repositoryPath, action: "checkout", kind: reference.kind, name: reference.name, newName: "" });
       showWorktree(); showToast({ text: t("repository.checkoutNamed", { name: reference.name }) });
-    } catch (error) { showToast({ text: String(error), error: true }); }
+    } catch (error) {
+      const worktree = reference.kind === "local" ? await findBranchWorktree(reference.name) : null;
+      if (worktree) setHeldBranch({ name: reference.name, worktree });
+      else showToast({ text: message(String(error)), error: true });
+    }
+    finally { operation.current = false; setOperationBusy(false); onRefresh(); }
+  }
+  async function resolveHeldBranch(choice: "detach" | "prune") {
+    if (!heldBranch || operation.current) return;
+    const { name, worktree } = heldBranch;
+    operation.current = true; setOperationBusy(true);
+    try {
+      if (choice === "prune") await invoke("repository_prune_worktrees", { path: repositoryPath });
+      await invoke("repository_branch", choice === "prune" ? { path: repositoryPath, action: "checkout", kind: "local", name, newName: "" } : { path: repositoryPath, action: "checkout", kind: "commit", name: worktree.head, newName: "" });
+      setHeldBranch(null); showWorktree();
+      showToast({ text: t("repository.checkoutNamed", { name: choice === "prune" ? name : worktree.head.slice(0, 7) }) });
+    } catch (error) { setHeldBranch(null); showToast({ text: message(String(error)), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
   // Soft and mixed keep every change and can be undone, so the menu runs them without a dialog.
@@ -581,7 +601,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {terminalCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><TerminalPanel path={repositoryPath} view={toolView} onViewChange={showToolView} busy={mutating || commitOperation.active || !!changes?.conflicts.length} onCommandsChange={setToolCommands} onLiveCount={reportTerminals} refreshRevision={refreshRevision} visible={terminalOpen} active={active} onHide={() => { setTerminalOpen(false); onRefresh(); terminalTrigger.current?.focus(); }} onRefresh={onRefresh} /></Suspense>}
     {fileRequest && <FileDialog request={fileRequest} repositoryPath={repositoryPath} operation={operation} onBusyChange={setOperationBusy} onClose={() => setFileRequest(null)} onDraft={(draft) => { setFileRequest(null); setFileDraft(draft); setDiffMaximized(false); }} onDeleted={() => { setFileRequest(null); setSelection(null); onRefresh(); }} />}
     {filePicker && <FilePickerDialog repositoryPath={repositoryPath} revision={selectedCommit ?? history?.refs.find((ref) => ref.kind === "head")?.target ?? null} title={t(filePicker === "blame" ? "diff.fileBlame" : "fileHistory.titleAlt")} onPick={(path) => { if (selectedCommit) setCommitFile(path); else setRevisionFile({ path, revision: history?.refs.find((ref) => ref.kind === "head")?.target ?? "HEAD" }); setHistoryRequest({ path, view: filePicker }); }} onClose={() => setFilePicker(null)} />}
-    {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} localChanges={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} />}
+    {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} localChanges={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} onBranchInWorktree={(name, worktree) => setHeldBranch({ name, worktree })} />}
+    {heldBranch && <BranchWorktreeDialog name={heldBranch.name} worktree={heldBranch.worktree} busy={mutating} onClose={() => setHeldBranch(null)} onOpen={() => { const { path } = heldBranch.worktree; setHeldBranch(null); onOpenRepository?.(path); }} onDetach={() => void resolveHeldBranch("detach")} onPrune={() => void resolveHeldBranch("prune")} />}
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}

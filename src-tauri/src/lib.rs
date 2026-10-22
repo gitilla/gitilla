@@ -336,6 +336,27 @@ async fn repository_branch(
 }
 
 #[tauri::command]
+async fn repository_branch_worktree(
+    path: String,
+    name: String,
+) -> Result<Option<branches::BranchWorktree>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        branches::branch_worktree(std::path::Path::new(&path), &name)
+    })
+    .await
+    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_prune_worktrees(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        branches::prune_worktrees(std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+}
+
+#[tauri::command]
 async fn init_repository(
     parent: String,
     name: String,
@@ -1323,6 +1344,8 @@ pub fn run() {
             open_repository,
             select_ssh_key,
             repository_branch,
+            repository_branch_worktree,
+            repository_prune_worktrees,
             repository_delete_branches,
             repository_commit_operation,
             repository_undo_state,
