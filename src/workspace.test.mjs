@@ -789,6 +789,53 @@ test('OpenRouter backend errors are translated in both languages', async () => {
   }
 });
 
+test('the AI model picker is a searchable list, not a plain select', async () => {
+  const { SearchSelect } = await server.ssrLoadModule('/src/SearchSelect.tsx');
+  const options = [
+    { value: '', label: 'OpenRouter default' },
+    { value: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5', description: 'anthropic/claude-sonnet-4.5' },
+    { value: 'openrouter/auto', label: 'Auto', description: 'openrouter/auto' },
+  ];
+  const closed = renderToStaticMarkup(createElement(SearchSelect, { label: 'Modello', value: 'openrouter/auto', options, placeholder: 'Cerca…', emptyLabel: 'Predefinito', noResultsLabel: 'Nessun modello trovato.', onChange() {} }));
+  // Closed: a trigger showing the current choice, no listbox yet.
+  assert.match(closed, /class="search-select-trigger"[^>]*aria-haspopup="listbox"[^>]*aria-expanded="false"/);
+  assert.match(closed, />Auto</);
+  assert.doesNotMatch(closed, /role="listbox"/);
+  assert.doesNotMatch(closed, /<select/);
+  // The trigger is labelled for assistive technology.
+  assert.match(closed, /aria-label="Modello"/);
+  // A disabled picker (no models loaded) must not open, and an unknown value falls back to the
+  // empty label instead of rendering nothing.
+  const disabled = renderToStaticMarkup(createElement(SearchSelect, { label: 'Modello', value: 'missing/model', options, placeholder: 'Cerca…', emptyLabel: 'Predefinito', noResultsLabel: 'Nessun modello trovato.', onChange() {}, disabled: true }));
+  assert.match(disabled, /class="search-select-trigger"[^>]*disabled/);
+  assert.match(disabled, /search-select-placeholder[^>]*>Predefinito</);
+});
+
+test('the model picker filters with the shared fuzzy matcher', async () => {
+  const { fuzzyMatch } = await server.ssrLoadModule('/src/fuzzy.ts');
+  // Typing part of a vendor or a model name must find it, and mark the matched letters.
+  const claude = fuzzyMatch('Claude Sonnet 4.5 anthropic/claude-sonnet-4.5', 'sonnet');
+  assert.ok(claude);
+  assert.ok(claude.marks.length === 6);
+  assert.ok(fuzzyMatch('Auto openrouter/auto', 'auto'));
+  assert.ok(fuzzyMatch('Claude Sonnet 4.5 anthropic/claude-sonnet-4.5', 'anthro'));
+  assert.equal(fuzzyMatch('Auto openrouter/auto', 'zzz'), null);
+  // An empty query matches everything, so the full list stays visible.
+  assert.deepEqual(fuzzyMatch('Auto', ''), { score: 0, marks: [] });
+});
+
+test('the model picker shows a no-results message, not the default label', async () => {
+  const { SearchSelect } = await server.ssrLoadModule('/src/SearchSelect.tsx');
+  const options = [{ value: '', label: 'Predefinito di OpenRouter' }, { value: 'openrouter/auto', label: 'Auto' }];
+  // The empty label names the default choice; it must not double as the "nothing matched" text.
+  const html = renderToStaticMarkup(createElement(SearchSelect, { label: 'Modello', value: '', options, placeholder: 'Cerca…', emptyLabel: 'Predefinito di OpenRouter', noResultsLabel: 'Nessun modello trovato.', onChange() {} }));
+  assert.match(html, /search-select-value[^>]*>Predefinito di OpenRouter</);
+  assert.doesNotMatch(html, /search-select-empty/);
+  const source = readFileSync(new URL('./SearchSelect.tsx', import.meta.url), 'utf8');
+  assert.match(source, /search-select-empty">\{noResultsLabel\}/);
+  assert.doesNotMatch(source, /search-select-empty">\{emptyLabel\}/);
+});
+
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };

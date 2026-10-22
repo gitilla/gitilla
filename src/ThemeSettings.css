@@ -55,6 +55,27 @@
 .openrouter-key-row .settings-input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: var(--mono); font-size: 12px; }
 .openrouter-key-row .settings-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .openrouter-key-row .settings-input:disabled { opacity: 0.6; }
+
+/* Searchable select: a trigger that opens a filterable list, used for the AI model picker. */
+.search-select { position: relative; width: 100%; }
+.search-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 30px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-size: 12px; text-align: left; }
+.search-select-trigger:hover:not(:disabled) { border-color: var(--muted); }
+.search-select-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search-select-trigger:disabled { opacity: 0.6; }
+.search-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-select-placeholder { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.search-select-popup { position: absolute; z-index: 20; right: 0; width: max(100%, 320px); margin-top: 4px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); box-shadow: var(--shadow-pop); }
+.search-select-filter { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--muted); }
+.search-select-filter:has(:focus-visible) { border-color: var(--accent); }
+.search-select-filter input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-family: var(--sans); font-size: 12px; }
+.search-select-list { max-height: 240px; overflow: auto; margin-top: 6px; }
+.search-select-option { display: grid; gap: 1px; padding: 5px 8px; border-radius: var(--radius-s); cursor: default; }
+.search-select-option.is-active { background: var(--hover); }
+.search-select-option[aria-selected="true"] { background: var(--selected); }
+.search-select-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.search-select-name mark { background: none; color: var(--accent); font-weight: 600; }
+.search-select-option small { overflow: hidden; color: var(--muted); font-family: var(--mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.search-select-empty { margin: 8px; color: var(--muted); font-size: 12px; }
 .settings-textarea { flex: 1; min-width: 0; min-height: 96px; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: var(--mono); font-size: 12px; line-height: 1.5; }
 .settings-textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .setting-row.is-modified { box-shadow: inset 2px 0 var(--accent); }

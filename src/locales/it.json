@@ -1346,6 +1346,8 @@
   "settings.git.aiOpenrouterKeyMissing": "Nessuna chiave configurata: i modelli non possono essere caricati.",
   "settings.git.aiOpenrouterKeyFromEnvironment": "La chiave arriva da OPENROUTER_API_KEY: per cambiarla modifica la variabile d’ambiente.",
   "settings.git.aiModel": "Modello",
+  "settings.git.aiModelSearch": "Cerca un modello per nome o identificatore…",
+  "settings.git.aiModelNoResults": "Nessun modello trovato.",
   "settings.git.aiModelDescription": "Vale solo per Gitilla: la configurazione del provider non viene modificata. Il predefinito segue quella configurazione.",
   "settings.git.aiModelKeywords": "AI Codex modello GPT",
   "settings.git.aiReasoning": "Livello di ragionamento",

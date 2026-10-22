@@ -1346,6 +1346,8 @@
   "settings.git.aiOpenrouterKeyMissing": "No key configured: models cannot be loaded.",
   "settings.git.aiOpenrouterKeyFromEnvironment": "The key comes from OPENROUTER_API_KEY: change the environment variable to replace it.",
   "settings.git.aiModel": "Model",
+  "settings.git.aiModelSearch": "Search a model by name or identifier…",
+  "settings.git.aiModelNoResults": "No model found.",
   "settings.git.aiModelDescription": "Used only by Gitilla: the provider's own configuration is not changed. The default follows that configuration.",
   "settings.git.aiModelKeywords": "AI Codex model GPT",
   "settings.git.aiReasoning": "Reasoning effort",
