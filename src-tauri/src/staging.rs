@@ -329,7 +329,7 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
-            let result = Self(path.canonicalize().unwrap());
+            let result = Self(crate::repository::canonical(&path).unwrap());
             result.run(&["init", "--initial-branch=main"]);
             for (key, value) in [
                 ("user.name", "Fixture"),
@@ -402,22 +402,21 @@ mod tests {
     #[test]
     fn literal_names_unborn_and_symlinks() {
         let f = Fixture::new();
-        for name in [":(glob)*", "line\nè", "--option"] {
+        let names = [":(glob)*", "line\nè", "--option"].map(crate::test_support::portable_name);
+        for name in names {
             f.write(name, "hello");
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink("line\nè", f.0.join("link")).unwrap();
         let staged = update_stage(&f.0, None, "stage").unwrap();
         assert!(staged.unstaged.is_empty());
-        f.write("line\nè", "changed after stage");
-        f.apply("unstage", &["line\nè"]);
-        assert_eq!(
-            fs::read(f.0.join("line\nè")).unwrap(),
-            b"changed after stage"
-        );
+        let changed = crate::test_support::portable_name("line\nè");
+        f.write(changed, "changed after stage");
+        f.apply("unstage", &[changed]);
+        assert_eq!(fs::read(f.0.join(changed)).unwrap(), b"changed after stage");
         let result = update_stage(&f.0, None, "unstage").unwrap();
         assert!(result.staged.is_empty());
-        assert!(f.0.join(":(glob)*").exists());
+        assert!(f.0.join(crate::test_support::portable_name(":(glob)*")).exists());
         #[cfg(unix)]
         assert!(
             fs::symlink_metadata(f.0.join("link"))

@@ -284,7 +284,7 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
-            let fixture = Self(path.canonicalize().unwrap());
+            let fixture = Self(crate::repository::canonical(&path).unwrap());
             fs::create_dir(fixture.work()).unwrap();
             fixture.run(&["init", "--initial-branch=main"]);
             for (key, value) in [

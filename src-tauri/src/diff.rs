@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn whitespace_filter_handles_staged_unstaged_historical_and_literal_paths_read_only() {
         let f = Fixture::new();
-        let name = ":(glob)* spazio è 名.txt";
+        let name = crate::test_support::portable_name(":(glob)* spazio è 名.txt");
         let base = "alpha beta\n\tindented\ntrailing\nlast\n";
         let spaces = "alphabeta\n    indented\ntrailing \t\nlast\n";
         f.write(name, base);
@@ -437,18 +437,21 @@ mod tests {
     #[test]
     fn staged_unstaged_unborn_renamed_deleted_and_literal_paths() {
         let f = Fixture::new();
+        let old = crate::test_support::portable_name("old è\nname");
+        let new = crate::test_support::portable_name("new è\nname");
+        let literal = crate::test_support::portable_name(":(glob)*");
         f.write("dual", "base\n");
         f.run(&["add", "dual"]);
         assert!(f.diff("dual", "staged").patch.contains("+base"));
-        f.write("old è\nname", "keep\n");
+        f.write(old, "keep\n");
         f.write("deleted", "remove\n");
         f.commit();
         f.write("dual", "staged\n");
         f.run(&["add", "dual"]);
         f.write("dual", "working\n");
-        f.run(&["mv", "old è\nname", "new è\nname"]);
+        f.run(&["mv", old, new]);
         fs::remove_file(f.0.join("deleted")).unwrap();
-        f.write(":(glob)*", "literal\n");
+        f.write(literal, "literal\n");
         let index = fs::read(f.0.join(".git/index")).unwrap();
         let staged = f.diff("dual", "staged").patch;
         assert!(
@@ -456,11 +459,11 @@ mod tests {
         );
         let unstaged = f.diff("dual", "unstaged").patch;
         assert!(unstaged.contains("-staged") && unstaged.contains("+working"));
-        let renamed = f.diff("new è\nname", "staged");
+        let renamed = f.diff(new, "staged");
         assert!(renamed.patch.is_empty());
-        assert_eq!(renamed.original_path.as_deref(), Some("old è\nname"));
+        assert_eq!(renamed.original_path.as_deref(), Some(old));
         assert!(f.diff("deleted", "unstaged").patch.contains("-remove"));
-        assert!(f.diff(":(glob)*", "unstaged").patch.contains("+literal"));
+        assert!(f.diff(literal, "unstaged").patch.contains("+literal"));
         assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
         for path in ["../dual", "/etc/passwd", "absent"] {
             assert!(read_diff(&f.0, path, "unstaged").is_err());
@@ -502,13 +505,15 @@ mod tests {
     #[test]
     fn modified_rename_and_recreated_source_only_compare_the_selected_file() {
         let f = Fixture::new();
+        // A colon cannot appear in an NTFS file name, and Git for Windows reads `0:` as a drive.
+        let renamed_path = crate::test_support::portable_name("0:renamed");
         let base = "original content\n".repeat(20);
         f.write("old", &base);
         f.commit();
-        f.run(&["mv", "old", "0:renamed"]);
-        f.write("0:renamed", &format!("{base}renamed change\n"));
-        f.run(&["add", "--", "0:renamed"]);
-        let renamed = f.diff("0:renamed", "staged");
+        f.run(&["mv", "old", renamed_path]);
+        f.write(renamed_path, &format!("{base}renamed change\n"));
+        f.run(&["add", "--", renamed_path]);
+        let renamed = f.diff(renamed_path, "staged");
         assert_eq!(renamed.status, "renamed");
         assert_eq!(renamed.original_path.as_deref(), Some("old"));
         assert!(renamed.patch.contains("+renamed change"));
@@ -516,7 +521,7 @@ mod tests {
         f.write("old", "separate recreated source\n");
         f.run(&["add", "old"]);
         let index = fs::read(f.0.join(".git/index")).unwrap();
-        let selected = f.diff("0:renamed", "staged");
+        let selected = f.diff(renamed_path, "staged");
         // Git now classifies the destination as added, since the source exists in the index.
         assert_eq!(selected.status, "added");
         assert!(selected.patch.contains("+renamed change"));

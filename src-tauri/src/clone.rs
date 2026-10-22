@@ -30,8 +30,7 @@ pub fn clone_repository(url: &str, parent: &Path, name: &str) -> Result<Reposito
     {
         return Err("Inserisci un nome di cartella valido, senza separatori.".into());
     }
-    let parent = parent
-        .canonicalize()
+    let parent = crate::repository::canonical(parent)
         .map_err(|e| format!("Cartella di destinazione non accessibile: {e}"))?;
     if !parent.is_dir() {
         return Err("Seleziona una cartella di destinazione.".into());
@@ -99,7 +98,14 @@ mod tests {
             assert!(clone_repository(url, &parent.0, "invalid").is_err());
         }
         assert!(!parent.0.join("invalid").exists());
-        assert!(clone_repository("/nonexistent-gitilla-source", &parent.0, "failed").is_err());
+        // `/nonexistent-gitilla-source` is not an absolute path on Windows, so the validation
+        // rejects it before Git runs and no destination folder is created.
+        let missing = if cfg!(windows) {
+            "C:\\nonexistent-gitilla-source"
+        } else {
+            "/nonexistent-gitilla-source"
+        };
+        assert!(clone_repository(missing, &parent.0, "failed").is_err());
         assert!(parent.0.join("failed").is_dir());
     }
 }

@@ -132,7 +132,13 @@ fn valid_oid(id: &str) -> bool {
 }
 
 fn sequence_editor() -> Result<(std::path::PathBuf, String), String> {
-    let path = std::env::temp_dir().join(format!("gitilla-sequence-{}.sh", std::process::id()));
+    // A unique name per call: concurrent rebases in one process must not share (and delete) the script.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "gitilla-sequence-{}-{}.sh",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     fs::write(&path, r#"#!/bin/sh
 awk -v order="$GITILLA_REBASE_ORDER" -v actions="$GITILLA_REBASE_ACTIONS" 'BEGIN { n=split(order, ids, ","); split(actions, acts, ",") } /^pick / { line[$2]=$0; next } { other[++count]=$0 } END { for (i=1; i<=n; i++) for (id in line) if (substr(ids[i], 1, length(id)) == id) { l=line[id]; if (acts[i] != "") sub(/^pick/, acts[i], l); print l } for (i=1; i<=count; i++) print other[i] }' "$1" > "$1.gitilla" && mv "$1.gitilla" "$1"
 "#).map_err(|e| e.to_string())?;

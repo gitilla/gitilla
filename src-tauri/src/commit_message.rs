@@ -246,7 +246,16 @@ fn search_dirs() -> Vec<PathBuf> {
         PathBuf::from("/opt/homebrew/bin"),
         PathBuf::from("/usr/local/bin"),
     ];
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+    // Windows installs put the CLI in the npm prefix instead of a Unix bin directory.
+    if cfg!(windows) {
+        if let Some(app_data) = std::env::var_os("APPDATA").map(PathBuf::from) {
+            dirs.push(app_data.join("npm"));
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+    {
         for dir in [
             ".local/bin",
             ".codex/bin",

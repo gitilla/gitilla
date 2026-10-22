@@ -14,8 +14,7 @@ pub fn init_repository(parent: &Path, name: &str, branch: &str) -> Result<Reposi
     if parent.as_os_str().is_empty() {
         return Err("Seleziona una cartella di destinazione.".into());
     }
-    let parent = parent
-        .canonicalize()
+    let parent = crate::repository::canonical(parent)
         .map_err(|e| format!("Cartella di destinazione non accessibile: {e}"))?;
     if !parent.is_dir() {
         return Err("Seleziona una cartella di destinazione.".into());
@@ -77,7 +76,7 @@ mod tests {
         ] {
             let result = init_repository(&parent.0, name, branch).unwrap();
             let destination = parent.0.join(name);
-            assert_eq!(Path::new(&result.path), destination.canonicalize().unwrap());
+            assert_eq!(Path::new(&result.path), crate::repository::canonical(&destination).unwrap());
             assert_eq!(result.branch.as_deref(), Some(branch));
             assert!(result.head.is_none());
             assert!(!result.bare);

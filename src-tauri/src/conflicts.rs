@@ -506,15 +506,19 @@ mod tests {
 
     #[test]
     fn literal_paths_crlf_and_missing_final_newline_are_preserved() {
-        let f = conflict("resolve-literal", "cherry", ":(glob)* è.txt");
-        let snapshot = read_conflict(&f.0, ":(glob)* è.txt").unwrap();
+        let name = crate::test_support::portable_name(":(glob)* è.txt");
+        let f = conflict("resolve-literal", "cherry", name);
+        let snapshot = read_conflict(&f.0, name).unwrap();
         resolve_conflict(&f.0, &snapshot, "result", "prima\r\nseconda è").unwrap();
         assert_eq!(
-            fs::read(f.0.join(":(glob)* è.txt")).unwrap(),
+            fs::read(f.0.join(name)).unwrap(),
             b"prima\r\nseconda \xc3\xa8"
         );
         assert_eq!(f.run(&["ls-files", "--unmerged"]), "");
-        assert_eq!(f.run(&["show", ":./:(glob)* è.txt"]), "prima\r\nseconda è");
+        assert_eq!(
+            f.run(&["show", &format!(":./{name}")]),
+            "prima\r\nseconda è"
+        );
     }
 
     #[test]

@@ -334,8 +334,8 @@ mod tests {
     #[test]
     fn follows_renames_at_historical_revisions_and_preserves_repository() {
         let f = Fixture::new("file-history");
-        let old = ":(glob)* è [old].txt";
-        let new = "new 名 \t\n-file.txt";
+        let old = crate::test_support::portable_name(":(glob)* è [old].txt");
+        let new = crate::test_support::portable_name("new 名 \t\n-file.txt");
         f.write(old, "first\nsecond\n");
         let initial = f.commit("initial file");
         f.run(&["mv", "--", old, new]);

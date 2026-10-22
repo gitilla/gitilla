@@ -80,7 +80,8 @@ impl Terminals {
         rows: u16,
         output: impl Fn(Output) -> bool + Send + 'static,
     ) -> Result<u64, String> {
-        let path = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
+        let path = crate::repository::canonical(std::path::Path::new(&path))
+            .map_err(|e| e.to_string())?;
         if !path.is_dir() {
             return Err("Cartella del terminale non valida.".into());
         }

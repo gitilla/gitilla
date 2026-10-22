@@ -82,8 +82,7 @@ pub fn read_group_status(path: &str) -> GroupRepositoryStatus {
 /// Repositories directly inside a folder (the folder itself included), sorted by name.
 /// Does not descend past the first level, so a folder of microservices is read in no time.
 pub fn find_repositories(folder: &Path) -> Result<Vec<FoundRepository>, String> {
-    let folder = folder
-        .canonicalize()
+    let folder = crate::repository::canonical(folder)
         .map_err(|error| format!("Cartella non accessibile: {}. {error}", folder.display()))?;
     let mut found = Vec::new();
     let mut add = |path: &Path| {

@@ -272,8 +272,11 @@ mod tests {
     #[test]
     fn root_metadata_rename_binary_literal_and_read_only_history() {
         let f = Fixture::new();
-        f.write("old è\nname", &"base line\n".repeat(30));
-        f.write(":(glob)*", "literal\n");
+        let old = crate::test_support::portable_name("old è\nname");
+        let new = crate::test_support::portable_name("new è\nname");
+        let literal = crate::test_support::portable_name(":(glob)*");
+        f.write(old, &"base line\n".repeat(30));
+        f.write(literal, "literal\n");
         f.write("deleted", "removed\n");
         let initial = f.commit("inizio è\n\ndescrizione completa");
         let details = read_commit_details(&f.0, &initial).unwrap();
@@ -284,33 +287,29 @@ mod tests {
         assert!(details.parents.is_empty());
         assert_eq!(details.files.len(), 3);
         assert!(
-            read_commit_diff(&f.0, &initial, ":(glob)*")
+            read_commit_diff(&f.0, &initial, literal)
                 .unwrap()
                 .patch
                 .contains("+literal")
         );
-        f.run(&["mv", "old è\nname", "new è\nname"]);
+        f.run(&["mv", old, new]);
         f.write(
-            "new è\nname",
+            new,
             &format!("{}extra historical\n", "base line\n".repeat(30)),
         );
         fs::remove_file(f.0.join("deleted")).unwrap();
         fs::write(f.0.join("binary"), b"a\0b").unwrap();
         let next = f.commit("rename");
-        f.write("new è\nname", "working content must not appear\n");
+        f.write(new, "working content must not appear\n");
         let before = fs::read(f.0.join(".git/index")).unwrap();
         let details = read_commit_details(&f.0, &next).unwrap();
         assert_eq!(details.parents, vec![initial]);
-        let renamed = details
-            .files
-            .iter()
-            .find(|file| file.path == "new è\nname")
-            .unwrap();
-        assert_eq!(renamed.original_path.as_deref(), Some("old è\nname"));
-        let diff = read_commit_diff(&f.0, &next, "new è\nname").unwrap();
+        let renamed = details.files.iter().find(|file| file.path == new).unwrap();
+        assert_eq!(renamed.original_path.as_deref(), Some(old));
+        let diff = read_commit_diff(&f.0, &next, new).unwrap();
         assert!(diff.patch.contains("+extra historical"));
         assert!(
-            read_commit_diff_with(&f.0, &next, "new è\nname", true)
+            read_commit_diff_with(&f.0, &next, new, true)
                 .unwrap()
                 .patch
                 .contains("+extra historical")

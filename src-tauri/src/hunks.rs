@@ -300,7 +300,9 @@ mod tests {
     #[test]
     fn new_deleted_and_literal_names_round_trip() {
         let f = Fixture::new();
-        for name in ["space name", "line\nè", "\"quote\\name", ":(glob)*"] {
+        let names = ["space name", "line\nè", "\"quote\\name", ":(glob)*"]
+            .map(crate::test_support::portable_name);
+        for name in names {
             f.write(name, "added\n");
             f.apply(name, "unstaged", 0, "stage");
             assert_eq!(f.run(&["show", &format!(":{name}")]), b"added\n");
@@ -314,7 +316,7 @@ mod tests {
             f.apply(name, "unstaged", 0, "stage");
         }
         f.commit();
-        for name in ["space name", "line\nè"] {
+        for name in ["space name", "line\nè"].map(crate::test_support::portable_name) {
             fs::remove_file(f.0.join(name)).unwrap();
             f.apply(name, "unstaged", 0, "stage");
             f.apply(name, "staged", 0, "unstage");

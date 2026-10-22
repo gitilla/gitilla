@@ -147,7 +147,7 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
-            Self(path.canonicalize().unwrap())
+            Self(crate::repository::canonical(&path).unwrap())
         }
         fn run(&self, args: &[&str]) {
             let result = git(&self.0, args).unwrap();
@@ -186,12 +186,15 @@ mod tests {
     fn reads_mixed_statuses_rename_and_dual_status_without_changing_index() {
         let fixture = Fixture::new();
         fixture.init();
-        for name in ["dual", "old è\nname", "delete", "staged-delete", "modified"] {
+        let old = crate::test_support::portable_name("old è\nname");
+        let new = crate::test_support::portable_name("new è\nname");
+        let untracked = crate::test_support::portable_name("untracked è\nname");
+        for name in ["dual", old, "delete", "staged-delete", "modified"] {
             fixture.write(name, "initial\n");
         }
         fixture.commit();
-        fixture.run(&["mv", "old è\nname", "new è\nname"]);
-        fixture.write("new è\nname", "modified after rename\n");
+        fixture.run(&["mv", old, new]);
+        fixture.write(new, "modified after rename\n");
         fixture.write("dual", "staged version\n");
         fixture.run(&["add", "dual"]);
         fixture.write("dual", "unstaged version\n");
@@ -200,7 +203,7 @@ mod tests {
         fixture.run(&["rm", "staged-delete"]);
         fs::remove_file(fixture.0.join("delete")).unwrap();
         fixture.write("modified", "modified\n");
-        fixture.write("untracked è\nname", "untracked\n");
+        fixture.write(untracked, "untracked\n");
         let index_before = fs::read(fixture.0.join(".git/index")).unwrap();
         let changes = read_worktree_changes(&fixture.0).unwrap();
         assert!(!changes.bare);
@@ -211,7 +214,7 @@ mod tests {
             ("added", "added"),
             ("staged-delete", "deleted"),
             ("dual", "modified"),
-            ("new è\nname", "renamed"),
+            (new, "renamed"),
         ] {
             assert!(
                 changes
@@ -224,8 +227,8 @@ mod tests {
             ("dual", "modified"),
             ("delete", "deleted"),
             ("modified", "modified"),
-            ("new è\nname", "modified"),
-            ("untracked è\nname", "untracked"),
+            (new, "modified"),
+            (untracked, "untracked"),
         ] {
             assert!(
                 changes
@@ -239,7 +242,7 @@ mod tests {
             .iter()
             .find(|f| f.status == "renamed")
             .unwrap();
-        assert_eq!(renamed.original_path.as_deref(), Some("old è\nname"));
+        assert_eq!(renamed.original_path.as_deref(), Some(old));
         assert_eq!(
             (&*renamed.index_status, &*renamed.worktree_status),
             ("R", "M")

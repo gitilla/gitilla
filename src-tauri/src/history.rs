@@ -631,7 +631,7 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
-            Self(path.canonicalize().unwrap())
+            Self(crate::repository::canonical(&path).unwrap())
         }
         fn run(&self, args: &[&str]) -> String {
             String::from_utf8(output(&self.0, args).unwrap())
@@ -1118,9 +1118,17 @@ mod tests {
         fs::write(repo.0.join("old"), "old").unwrap();
         fs::write(repo.0.join("tracked"), "original").unwrap();
         let head = repo.commit("initial");
-        repo.run(&["mv", "old", "nuovo è\nname"]);
+        repo.run(&[
+            "mv",
+            "old",
+            crate::test_support::portable_name("nuovo è\nname"),
+        ]);
         fs::write(repo.0.join("tracked"), "updated").unwrap();
-        fs::write(repo.0.join("untracked è\nname"), "new").unwrap();
+        fs::write(
+            repo.0.join(crate::test_support::portable_name("untracked è\nname")),
+            "new",
+        )
+        .unwrap();
         let before_index = fs::read(repo.0.join(".git/index")).unwrap();
         let wip = read_history(&repo.0, 20).unwrap().wip.unwrap();
         assert_eq!(

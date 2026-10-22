@@ -1,6 +1,31 @@
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+/// `canonicalize` returns verbatim paths (`\\?\C:\…`) on Windows, which Git rejects for many
+/// operations (config locks, worktrees, clone destinations), so the prefix is dropped.
+pub(crate) fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    let path = path.canonicalize()?;
+    #[cfg(windows)]
+    {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        const PREFIX: &[u16] = &[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16];
+        const UNC: &[u16] = &[b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16];
+        let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        if let Some(rest) = wide.strip_prefix(PREFIX) {
+            let mut plain = Vec::with_capacity(rest.len() + 2);
+            if rest.starts_with(UNC) {
+                plain.extend_from_slice(&[b'\\' as u16, b'\\' as u16]);
+                plain.extend_from_slice(&rest[UNC.len()..]);
+            } else {
+                plain.extend_from_slice(rest);
+            }
+            return Ok(PathBuf::from(OsString::from_wide(&plain)));
+        }
+    }
+    Ok(path)
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,7 +110,7 @@ pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
     if path.as_os_str().is_empty() {
         return Err("Inserisci il percorso di un repository locale.".into());
     }
-    let path = path.canonicalize().map_err(|error| {
+    let path = canonical(path).map_err(|error| {
         format!(
             "Percorso non valido o non accessibile: {}. {error}",
             path.display()
@@ -182,6 +207,8 @@ fn repository(
     head: Option<String>,
     bare: bool,
 ) -> Repository {
+    // Git prints paths with forward slashes; the UI and the saved session use native ones.
+    let root = native_separators(root);
     Repository {
         name: Path::new(&root)
             .file_name()
@@ -189,10 +216,18 @@ fn repository(
             .to_string_lossy()
             .into_owned(),
         path: root,
-        git_dir,
+        git_dir: native_separators(git_dir),
         branch,
         head,
         bare,
+    }
+}
+
+fn native_separators(path: String) -> String {
+    if cfg!(windows) {
+        path.replace('/', "\\")
+    } else {
+        path
     }
 }
 
@@ -221,7 +256,7 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
-            Self(path.canonicalize().unwrap())
+            Self(canonical(&path).unwrap())
         }
 
         fn run(&self, args: &[&str]) -> String {
@@ -329,7 +364,7 @@ mod tests {
         );
         assert_eq!(
             repo.git_dir,
-            fixture.run(&["rev-parse", "--absolute-git-dir"])
+            native_separators(fixture.run(&["rev-parse", "--absolute-git-dir"]))
         );
         assert_eq!(repo.path, fixture.0.to_str().unwrap());
         fixture.run(&["checkout", "-q", "--detach"]);
@@ -345,4 +380,5 @@ mod tests {
         assert_eq!(repo.path, fixture.0.to_str().unwrap());
         assert!(repo.head.is_none());
     }
+
 }

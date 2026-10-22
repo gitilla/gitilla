@@ -11,6 +11,8 @@ npm run tauri dev
 
 Il comando avvia Vite e apre la finestra desktop. Il primo avvio può richiedere alcuni minuti per compilare le dipendenze Rust.
 
+Gitilla funziona su macOS e Windows. I prerequisiti per entrambi i sistemi sono più sotto; il port su Windows e le correzioni che ha richiesto sono descritti in [docs/GK-278.md](docs/GK-278.md).
+
 Per visualizzare soltanto il frontend nel browser: `npm run dev`. L’apertura dei repository richiede la finestra Tauri; nel browser i controlli sono disabilitati.
 
 ## Aprire un repository locale (GK-001)
@@ -143,5 +145,31 @@ Dopo aver installato Rust, riaprire il terminale oppure eseguire `source "$HOME/
 ### SDK sul Mac configurato
 
 Su questo Mac l'SDK predefinito macOS 27 non è compatibile con il linker installato (`unknown architecture arm64e.x1-macos`). Il file locale `.cargo/config.toml`, escluso da Git, imposta `SDKROOT` su `/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`, già presente. Vale anche per `npm run tauri dev` e `npm run tauri build`. Dopo un aggiornamento coerente degli strumenti Apple si può rimuovere questa impostazione. Su altri Mac normalmente non serve.
+
+## Prerequisiti per Windows
+
+- Node.js compatibile con Vite 8 (22.12+ oppure 20.19+).
+- Git per Windows, con `git` nel `PATH`.
+- Rust stable con Cargo, installato tramite [rustup](https://rustup.rs/).
+- Microsoft Visual Studio Build Tools con il carico di lavoro **Sviluppo di applicazioni desktop con C++** (MSVC e Windows SDK). Il linker MSVC è obbligatorio: l'installazione di Rust da sola non basta.
+- WebView2 Runtime, già presente su Windows 10 aggiornato e Windows 11.
+
+Installazione da PowerShell:
+
+```powershell
+winget install Git.Git
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+Dopo l'installazione riaprire il terminale, così `cargo` e `git` entrano nel `PATH`.
+
+Se PowerShell blocca `npm` con un errore di execution policy, usare `npm.cmd` oppure eseguire una volta `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+### Differenze di comportamento su Windows
+
+- La barra del titolo nativa resta sopra l'intestazione dell'app: `titleBarStyle: "Overlay"` e `hiddenTitle` valgono solo su macOS.
+- Il terminale integrato usa `cmd.exe` tramite ConPTY.
+- I percorsi dei repository vengono mostrati con `\` come separatore, come si aspetta l'utente su Windows.
 
 Riferimenti: [prerequisiti Tauri](https://v2.tauri.app/start/prerequisites/), [comandi Rust](https://v2.tauri.app/develop/calling-rust/).

@@ -694,7 +694,7 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&root).unwrap();
-            let fixture = Self(root.canonicalize().unwrap());
+            let fixture = Self(crate::repository::canonical(&root).unwrap());
             fixture.run(&["init", "-q", "--initial-branch=main"]);
             fixture.run(&["config", "user.name", "Test"]);
             fixture.run(&["config", "user.email", "test@example.com"]);
@@ -752,7 +752,7 @@ mod tests {
         let f = Fixture::new();
         f.run(&["mv", "old", "renamed"]);
         f.write("a", "keep\n");
-        let weird = ":(glob)*[x]\n--file";
+        let weird = crate::test_support::portable_name(":(glob)*[x]\n--file");
         f.write(weird, "new\n");
         f.write("other", "keep\n");
         create_stash(&f.0, "rename", Some(vec!["renamed".into(), weird.into()])).unwrap();

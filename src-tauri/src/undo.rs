@@ -1124,7 +1124,9 @@ mod tests {
         let journal = Journal::default();
         f.write("a", "base");
         f.commit("base");
-        f.write("a", "work");
+        // A different length keeps Git from treating the file as unchanged when the commit and the
+        // edit land in the same timestamp tick (racy-git), which made this test intermittent.
+        f.write("a", "working");
         f.write("new", "untracked");
         journal
             .record(
@@ -1138,7 +1140,7 @@ mod tests {
         let step = journal.state(&f.0).unwrap().undo.unwrap();
         assert_eq!(step.changes[0].kind, "stash-apply");
         undo(&journal, &f);
-        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "work");
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "working");
         assert!(f.0.join("new").exists());
         assert!(f.run(&["stash", "list"]).is_empty());
         redo(&journal, &f);

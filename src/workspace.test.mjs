@@ -527,7 +527,11 @@ test('repository sidebar restores visibility and keeps a labelled reopen control
       const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
       assert.match(html, new RegExp(`class="repository-content ${open ? 'sidebar-open' : 'sidebar-collapsed'}"`));
       const sidebarId = html.match(/<aside id="([^"]+)" class="repository-sidebar"/)[1];
-      assert(html.includes(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository" aria-expanded="${open}" aria-controls="${sidebarId}"`));
+      // The toggle carries data-open too, so match the attributes without relying on their order.
+      const toggle = html.match(/<button[^>]*class="icon-button sidebar-toggle"[^>]*>/)[0];
+      assert(toggle.includes(`aria-label="${open ? 'Nascondi' : 'Mostra'} pannello repository"`));
+      assert(toggle.includes(`aria-expanded="${open}"`));
+      assert(toggle.includes(`aria-controls="${sidebarId}"`));
       assert(html.includes(`id="${sidebarId}" class="repository-sidebar"${open ? "" : ' inert=""'}`));
       assert.doesNotMatch(html, /class="diff-panel"/);
       assert.match(html, /class="workspace-history"/);
@@ -793,7 +797,8 @@ test('branch and tag badges have a dedicated hideable column, including with old
     assert.match(html, /class="commit-refs"[^>]*>.*feature\/column.*origin\/feature\/column.*v1\.0-test(<\/span>){3}<\/div>/);
     assert.doesNotMatch(html.match(/<button class="commit-subject commit-select".*?<\/button>/)?.[0] ?? '', /ref-badge/);
     const hidden = render({ refs: { visible: false } });
-    assert.doesNotMatch(hidden, /data-column="refs"|commit-refs-column|feature\/column|v1\.0-test/);
+    // The graph node tooltip still names the branch, so only the column markup must disappear.
+    assert.doesNotMatch(hidden, /data-column="refs"|commit-refs-column|ref-badge/);
     assert.match(hidden, /Commit message only/);
   } finally {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
@@ -877,7 +882,7 @@ test('saved column order aligns headers and body cells with the spanning graph m
     const html = renderToStaticMarkup(createElement(CommitGraph, { repositoryPath: '/example', history, selected: null, onSelect() {} }));
     const columns = text => [...text.matchAll(/data-column="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(columns(html.match(/<thead.*?<\/thead>/)[0]), ['sha', 'date', 'refs', 'commit', 'graph']);
-    const rows = html.match(/<tbody>(.*?)<\/tbody>/)[1].match(/<tr.*?<\/tr>/g);
+    const rows = html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1].match(/<tr[\s\S]*?<\/tr>/g);
     assert.deepEqual(columns(rows[0]), ['sha', 'date', 'refs', 'commit', 'graph']);
     assert.deepEqual(columns(rows[1]), ['sha', 'date', 'refs', 'commit']);
     assert.equal((html.match(/class="graph-cell" rowSpan="2"/gi) ?? []).length, 1);
@@ -1004,10 +1009,11 @@ test('working directory does not paint a permanent graph selection, while select
   assert.match(render(null), /wip-select"[^>]*aria-pressed="false"/);
   assert.match(render(null, true), /wip-select"[^>]*aria-pressed="true"/);
   assert.match(render(null, true), /class="selected-commit wip-row"/);
-  assert.match(render(null, true), /<rect[^>]*y="0"[^>]*fill="var\(--selected\)"/);
+  // The row highlight is a span, not a <rect> inside the graph SVG.
+  assert.match(render(null, true), /class="graph-row-highlight" style="top:0;height:36px"/);
   assert.match(render('head', true), /wip-select"[^>]*aria-pressed="false"/);
-  assert.doesNotMatch(render(null), /<rect[^>]*fill="var\(--selected\)"/);
-  assert.match(render('head'), /<rect[^>]*y="36"[^>]*fill="var\(--selected\)"/);
+  assert.doesNotMatch(render(null), /class="graph-row-highlight"/);
+  assert.match(render('head'), /class="graph-row-highlight" style="top:36px;height:36px"/);
   assert.match(render(null), /graph-head-ring/);
 });
 

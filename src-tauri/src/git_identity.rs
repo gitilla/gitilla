@@ -152,7 +152,7 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
     let location = String::from_utf8(location.stdout)
         .map_err(|_| "Percorso della configurazione Git non UTF-8.")?;
     let location = PathBuf::from(location.trim_end_matches('\n'));
-    let location = match location.canonicalize() {
+    let location = match crate::repository::canonical(&location) {
         Ok(path) => path,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => location,
         Err(error) => return Err(error.to_string()),

@@ -191,8 +191,7 @@ impl Capture {
         if let Some(trace) = &trace {
             command.env("GIT_TRACE2_EVENT", trace);
         }
-        let path = path
-            .canonicalize()
+        let path = crate::repository::canonical(path)
             .unwrap_or_else(|_| path.into())
             .to_string_lossy()
             .into_owned();
@@ -288,8 +287,7 @@ pub fn output(path: &Path, command: &mut Command) -> io::Result<Output> {
 }
 
 pub fn read(path: &Path) -> Result<Vec<Entry>, String> {
-    let path = path
-        .canonicalize()
+    let path = crate::repository::canonical(path)
         .map_err(|e| e.to_string())?
         .to_string_lossy()
         .into_owned();

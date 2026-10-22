@@ -137,18 +137,16 @@ mod tests {
     #[test]
     fn restores_files_deleted_since_the_commit_and_literal_paths() {
         let f = Fixture::new("restore");
-        f.write(":(glob)*", "literal\n");
+        let literal = crate::test_support::portable_name(":(glob)*");
+        f.write(literal, "literal\n");
         f.write("gone.txt", "old\n");
         let old = f.commit("first");
         f.run(&["rm", "-q", "gone.txt"]);
-        f.write(":(glob)*", "changed\n");
+        f.write(literal, "changed\n");
         f.commit("second");
-        restore_files(&f.0, &old, &["gone.txt".into(), ":(glob)*".into()], false).unwrap();
+        restore_files(&f.0, &old, &["gone.txt".into(), literal.into()], false).unwrap();
         assert_eq!(fs::read_to_string(f.0.join("gone.txt")).unwrap(), "old\n");
-        assert_eq!(
-            fs::read_to_string(f.0.join(":(glob)*")).unwrap(),
-            "literal\n"
-        );
+        assert_eq!(fs::read_to_string(f.0.join(literal)).unwrap(), "literal\n");
     }
 
     #[test]
