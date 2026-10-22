@@ -706,6 +706,89 @@ test('main account selector displays the actual identity and keeps it visible af
   assert.doesNotMatch(settings, /Identità Git predefinita|Default Git identity|<input/);
 });
 
+test('OpenRouter asks for a key in a password field and hides the reasoning row', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const { aiProviders } = await server.ssrLoadModule('/src/gitPreferences.ts');
+  assert.deepEqual(aiProviders.map((provider) => provider.id), ['codex', 'openrouter']);
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.aiProvider' ? 'openrouter' : null; } } });
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
+    const shown = [...html.matchAll(/data-setting="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(shown, ['skip-hooks', 'git-aiProvider', 'git-aiOpenrouterKey', 'git-aiModel', 'commit-message-prompt']);
+    // The key is typed into a password field and never rendered back.
+    assert.match(html, /<input type="password"[^>]*aria-label="Chiave API OpenRouter"/);
+    assert.match(html, /value=""/);
+    assert.doesNotMatch(html, /sk-or-v1-[A-Za-z0-9]{8}/);
+    assert.match(html, />Salva</);
+    assert.match(html, />Rimuovi</);
+    // OpenRouter has no reasoning-effort parameter, so the row is gone.
+    assert.doesNotMatch(html, /data-setting="git-aiReasoning"/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('Codex keeps the reasoning row and asks for no key', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { return null; } } });
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
+    assert.match(html, /data-setting="git-aiReasoning"/);
+    assert.doesNotMatch(html, /data-setting="git-aiOpenrouterKey"/);
+    assert.doesNotMatch(html, /type="password"/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('resetting the AI provider also clears the model and reasoning', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const { gitPreferences, setGitPreferences, defaultGitPreferences } = await server.ssrLoadModule('/src/gitPreferences.ts');
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const saved = new Map();
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, String(value)),
+      removeItem: (key) => saved.delete(key),
+    } });
+    // An OpenRouter model left behind would be rejected by Codex, which does not allow the slash.
+    setGitPreferences({ aiProvider: 'openrouter', aiModel: 'anthropic/claude-sonnet-4.5', aiReasoning: 'high' });
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
+    assert.match(html, /class="icon-button setting-reset"/);
+    assert.match(html, /aria-label="Ripristina valore predefinito di AI per i messaggi di commit"/);
+    // The reset handler must clear the model too, not only the provider.
+    const source = readFileSync(new URL('./ThemeSettings.tsx', import.meta.url), 'utf8');
+    assert.match(source, /key === "aiProvider" \? \{ aiProvider: defaultGitPreferences\.aiProvider, aiModel: "", aiReasoning: "" \}/);
+    setGitPreferences({ aiProvider: defaultGitPreferences.aiProvider, aiModel: '', aiReasoning: '' });
+    assert.equal(gitPreferences().aiModel, '');
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('OpenRouter backend errors are translated in both languages', async () => {
+  const { catalogs } = await server.ssrLoadModule('/src/i18n.tsx');
+  const keys = ['openrouterMissingKey', 'openrouterUnauthorized', 'openrouterCredit', 'openrouterRateLimited', 'openrouterUnknownModel', 'openrouterStatus', 'openrouterNetwork', 'openrouterRead', 'openrouterInvalidRequest', 'openrouterUnrecognized', 'openrouterEmptyReply', 'openrouterModelsFailed', 'keychainUnavailable', 'keychainRead', 'keychainWrite', 'keychainDelete', 'keyEmpty', 'keyInvalid'];
+  for (const key of keys) {
+    const id = `commitMessage.error.${key}`;
+    assert.ok(catalogs.it[id], `missing it: ${id}`);
+    assert.ok(catalogs.en[id], `missing en: ${id}`);
+    assert.notEqual(catalogs.it[id], catalogs.en[id], `untranslated: ${id}`);
+  }
+  // The Rust strings must match the Italian catalogue exactly, or message() cannot map them.
+  const rust = readFileSync(new URL('../src-tauri/src/commit_message.rs', import.meta.url), 'utf8');
+  for (const text of ['OpenRouter ha rifiutato la chiave API. Controllala nelle impostazioni.', 'Il credito OpenRouter è esaurito.', 'OpenRouter ha troppe richieste in corso. Riprova tra poco.', 'Il modello scelto non esiste su OpenRouter. Scegline un altro.', 'Impossibile contattare OpenRouter. Controlla la connessione.', 'Impossibile leggere la risposta di OpenRouter.', 'Richiesta OpenRouter non valida.', 'OpenRouter ha restituito una risposta non riconosciuta.', 'OpenRouter non ha restituito un messaggio di commit.']) {
+    assert.ok(rust.includes(text), `Rust string drifted from it.json: ${text}`);
+    assert.ok(Object.values(catalogs.it).includes(text), `it.json missing: ${text}`);
+  }
+});
+
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };

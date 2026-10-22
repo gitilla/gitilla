@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 // commit form and the push menu don't need to pass it around.
 // The AI that writes commit messages. Empty model and reasoning keep the provider's own
 // configuration; the choice only applies to Gitilla.
-export type AiProvider = "codex";
-export const aiProviders: { id: AiProvider; name: string }[] = [{ id: "codex", name: "Codex" }];
+export type AiProvider = "codex" | "openrouter";
+export const aiProviders: { id: AiProvider; name: string }[] = [{ id: "codex", name: "Codex" }, { id: "openrouter", name: "OpenRouter" }];
 export type GitPreferences = { skipHooks: boolean; commitMessagePrompt: string; aiProvider: AiProvider; aiModel: string; aiReasoning: string };
 // Instructions the AI receives before the diff when the commit form generates a message.
 export const defaultCommitMessagePrompt = `Write a Git commit message for the changes below, following the usual Git conventions.

@@ -1,4 +1,5 @@
 mod activity;
+mod ai_secrets;
 mod branches;
 mod clone;
 mod commit;
@@ -1144,14 +1145,50 @@ async fn repository_generate_commit_message(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile avviare Codex: {error}"))?
+    .map_err(|error| format!("Impossibile generare il messaggio: {error}"))?
 }
 
 #[tauri::command]
 async fn ai_models(provider: String) -> Result<Vec<commit_message::AiModel>, String> {
     tauri::async_runtime::spawn_blocking(move || commit_message::list_models(&provider))
         .await
-        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?
+        .map_err(|error| format!("Impossibile leggere i modelli AI: {error}"))?
+}
+
+/// Whether an OpenRouter key is available, and where it comes from. The key itself never
+/// leaves the backend.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenRouterKeyStatus {
+    configured: bool,
+    from_environment: bool,
+}
+
+#[tauri::command]
+async fn ai_openrouter_key_status() -> Result<OpenRouterKeyStatus, String> {
+    // The keychain read can block (and on macOS can prompt), so it must not run on the main thread.
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok(OpenRouterKeyStatus {
+            configured: ai_secrets::openrouter_key_configured()?,
+            from_environment: ai_secrets::openrouter_key_from_environment(),
+        })
+    })
+    .await
+    .map_err(|error| format!("Impossibile leggere lo stato della chiave: {error}"))?
+}
+
+#[tauri::command]
+async fn ai_set_openrouter_key(key: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || ai_secrets::set_openrouter_key(&key))
+        .await
+        .map_err(|error| format!("Impossibile salvare la chiave: {error}"))?
+}
+
+#[tauri::command]
+async fn ai_clear_openrouter_key() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(ai_secrets::clear_openrouter_key)
+        .await
+        .map_err(|error| format!("Impossibile rimuovere la chiave: {error}"))?
 }
 
 #[tauri::command]
@@ -1231,6 +1268,9 @@ pub fn run() {
             repository_generate_commit_message,
             repository_cancel_commit_message,
             ai_models,
+            ai_openrouter_key_status,
+            ai_set_openrouter_key,
+            ai_clear_openrouter_key,
             repository_reword_preview,
             repository_reword,
             repository_squash_preview,

@@ -50,6 +50,11 @@
 .setting-row-wide .setting-control:has(.settings-textarea) { display: flex; flex-direction: row-reverse; align-items: flex-start; }
 .setting-stack { display: grid; justify-items: end; gap: 4px; }
 .setting-error { max-width: 260px; color: var(--red); font-size: 11px; line-height: 1.4; text-align: right; }
+.setting-hint { max-width: 420px; color: var(--muted); font-size: 11px; line-height: 1.4; text-align: right; }
+.openrouter-key-row { display: flex; align-items: center; gap: 6px; width: 100%; }
+.openrouter-key-row .settings-input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: var(--mono); font-size: 12px; }
+.openrouter-key-row .settings-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.openrouter-key-row .settings-input:disabled { opacity: 0.6; }
 .settings-textarea { flex: 1; min-width: 0; min-height: 96px; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: var(--mono); font-size: 12px; line-height: 1.5; }
 .settings-textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .setting-row.is-modified { box-shadow: inset 2px 0 var(--accent); }

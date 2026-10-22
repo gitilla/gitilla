@@ -88,6 +88,19 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const graphRow = (key: keyof GraphPreferences, title: string, description: string, keywords: string): SettingRow => ({ id: `graph-${key}`, section: "graph", title, description, keywords, modified: graph[key] !== defaultGraphPreferences[key], onReset: () => setGraphPreferences({ [key]: defaultGraphPreferences[key] }), control: checkbox(graph[key], (value) => setGraphPreferences({ [key]: value }), title) });
   const gitOptions = useGitPreferences();
   const [aiModels, setAiModels] = useState<{ provider: AiProvider; models: AiModel[]; error: string } | null>(null);
+  const [keyStatus, setKeyStatus] = useState<{ configured: boolean; fromEnvironment: boolean } | null>(null);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [keyError, setKeyError] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const refreshKeyStatus = () => { invoke<{ configured: boolean; fromEnvironment: boolean }>("ai_openrouter_key_status").then(setKeyStatus, () => setKeyStatus(null)); };  // A typed key must not survive closing the dialog or switching provider.
+  useEffect(() => { setKeyDraft(""); setKeyError(""); }, [open, gitOptions.aiProvider]);
+  useEffect(() => { if (open && gitOptions.aiProvider === "openrouter") refreshKeyStatus(); }, [open, gitOptions.aiProvider]);
+  // Models are fetched once per provider; saving or clearing the key refetches explicitly, so the
+  // first call cannot flash "no key configured" before the status resolves.
+  const loadModels = () => {
+    const provider = gitOptions.aiProvider;
+    invoke<AiModel[]>("ai_models", { provider }).then((models) => setAiModels({ provider, models, error: "" }), (error) => setAiModels({ provider, models: [], error: String(error) }));
+  };
   useEffect(() => {
     if (!open) return;
     let current = true;
@@ -95,11 +108,19 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     invoke<AiModel[]>("ai_models", { provider }).then((models) => { if (current) setAiModels({ provider, models, error: "" }); }, (error) => { if (current) setAiModels({ provider, models: [], error: String(error) }); });
     return () => { current = false; };
   }, [open, gitOptions.aiProvider]);
+  const saveKey = () => {
+    setKeyBusy(true); setKeyError("");
+    invoke("ai_set_openrouter_key", { key: keyDraft }).then(() => { setKeyDraft(""); refreshKeyStatus(); loadModels(); }, (error) => setKeyError(String(error))).finally(() => setKeyBusy(false));
+  };
+  const clearKey = () => {
+    setKeyBusy(true); setKeyError("");
+    invoke("ai_clear_openrouter_key").then(() => { setKeyDraft(""); refreshKeyStatus(); loadModels(); }, (error) => setKeyError(String(error))).finally(() => setKeyBusy(false));
+  };
   const providerName = aiProviders.find((item) => item.id === gitOptions.aiProvider)?.name ?? gitOptions.aiProvider;
   const models = aiModels?.provider === gitOptions.aiProvider ? aiModels.models : [];
   const selectedModel = models.find((model) => model.slug === gitOptions.aiModel);
   const reasoningLevels = selectedModel ? selectedModel.reasoning : [...new Set(models.flatMap((model) => model.reasoning))];
-  const aiRow = (key: "aiProvider" | "aiModel" | "aiReasoning", title: string, control: ReactNode): SettingRow => ({ id: `git-${key}`, section: "git", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: gitOptions[key] !== defaultGitPreferences[key], onReset: () => setGitPreferences({ [key]: defaultGitPreferences[key] }), control });
+  const aiRow = (key: "aiProvider" | "aiModel" | "aiReasoning", title: string, control: ReactNode): SettingRow => ({ id: `git-${key}`, section: "git", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: gitOptions[key] !== defaultGitPreferences[key], onReset: () => setGitPreferences(key === "aiProvider" ? { aiProvider: defaultGitPreferences.aiProvider, aiModel: "", aiReasoning: "" } : { [key]: defaultGitPreferences[key] }), control });
   const rows: SettingRow[] = [
     { id: "gitlab", section: "gitlab", title: "settings.gitlab.label", description: "settings.gitlab.description", keywords: "settings.gitlab.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("gitlabSettings.title")}</button> },
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
@@ -120,8 +141,21 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     editorRow("wordWrap", "settings.editor.wordWrap", checkbox(editorPreferences.wordWrap, (value) => editor("wordWrap", value), "settings.editor.wordWrap")),
     { id: "skip-hooks", section: "git", title: "settings.git.skipHooks", description: "settings.git.skipHooksDescription", keywords: "settings.git.skipHooksKeywords", modified: gitOptions.skipHooks !== defaultGitPreferences.skipHooks, onReset: () => setGitPreferences({ skipHooks: defaultGitPreferences.skipHooks }), control: checkbox(gitOptions.skipHooks, (value) => setGitPreferences({ skipHooks: value }), "settings.git.skipHooks") },
     aiRow("aiProvider", "settings.git.aiProvider", <select className="settings-select" aria-label={t("settings.git.aiProvider")} value={gitOptions.aiProvider} onChange={(event) => setGitPreferences({ aiProvider: event.target.value as AiProvider, aiModel: "", aiReasoning: "" })}>{aiProviders.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}</select>),
+    ...(gitOptions.aiProvider === "openrouter" ? [{
+      id: "git-aiOpenrouterKey", section: "git" as const, title: "settings.git.aiOpenrouterKey", description: "settings.git.aiOpenrouterKeyDescription", keywords: "settings.git.aiOpenrouterKeyKeywords", wide: true,
+      control: <span className="setting-stack">
+        <span className="openrouter-key-row">
+          <input type="password" className="settings-input" aria-label={t("settings.git.aiOpenrouterKey")} value={keyDraft} placeholder={keyStatus?.configured ? t("settings.git.aiOpenrouterKeySaved") : "sk-or-v1-…"} autoComplete="new-password" spellCheck={false} disabled={keyBusy || keyStatus?.fromEnvironment} onChange={(event) => setKeyDraft(event.target.value)} />
+          <button type="button" className="settings-button" disabled={keyBusy || keyStatus?.fromEnvironment || !keyDraft.trim()} onClick={saveKey}>{t("settings.git.aiOpenrouterKeySave")}</button>
+          <button type="button" className="settings-button" disabled={keyBusy || keyStatus?.fromEnvironment || !keyStatus?.configured} onClick={clearKey}>{t("settings.git.aiOpenrouterKeyClear")}</button>
+        </span>
+        <small className={keyError ? "setting-error" : "setting-hint"} role={keyError ? "alert" : undefined}>
+          {keyError ? message(keyError) : keyStatus?.fromEnvironment ? t("settings.git.aiOpenrouterKeyFromEnvironment") : keyStatus?.configured ? t("settings.git.aiOpenrouterKeyStored") : t("settings.git.aiOpenrouterKeyMissing")}
+        </small>
+      </span>,
+    }] : []),
     aiRow("aiModel", "settings.git.aiModel", <span className="setting-stack"><select className="settings-select" aria-label={t("settings.git.aiModel")} value={gitOptions.aiModel} onChange={(event) => setGitPreferences({ aiModel: event.target.value, aiReasoning: "" })}><option value="">{t("settings.git.aiDefault", { provider: providerName })}</option>{models.map((model) => <option key={model.slug} value={model.slug} title={model.description}>{model.name}</option>)}{gitOptions.aiModel && !selectedModel && <option value={gitOptions.aiModel}>{gitOptions.aiModel}</option>}</select>{aiModels?.error && aiModels.provider === gitOptions.aiProvider && <small className="setting-error" role="alert">{t("settings.git.aiModelsUnavailable", { error: message(aiModels.error) })}</small>}</span>),
-    aiRow("aiReasoning", "settings.git.aiReasoning", <select className="settings-select" aria-label={t("settings.git.aiReasoning")} value={gitOptions.aiReasoning} onChange={(event) => setGitPreferences({ aiReasoning: event.target.value })}><option value="">{selectedModel?.defaultReasoning ? t("settings.git.aiDefaultLevel", { level: selectedModel.defaultReasoning }) : t("settings.git.aiDefault", { provider: providerName })}</option>{reasoningLevels.map((level) => <option key={level} value={level}>{level}</option>)}{gitOptions.aiReasoning && !reasoningLevels.includes(gitOptions.aiReasoning) && <option value={gitOptions.aiReasoning}>{gitOptions.aiReasoning}</option>}</select>),
+    ...(gitOptions.aiProvider === "openrouter" ? [] : [aiRow("aiReasoning", "settings.git.aiReasoning", <select className="settings-select" aria-label={t("settings.git.aiReasoning")} value={gitOptions.aiReasoning} onChange={(event) => setGitPreferences({ aiReasoning: event.target.value })}><option value="">{selectedModel?.defaultReasoning ? t("settings.git.aiDefaultLevel", { level: selectedModel.defaultReasoning }) : t("settings.git.aiDefault", { provider: providerName })}</option>{reasoningLevels.map((level) => <option key={level} value={level}>{level}</option>)}{gitOptions.aiReasoning && !reasoningLevels.includes(gitOptions.aiReasoning) && <option value={gitOptions.aiReasoning}>{gitOptions.aiReasoning}</option>}</select>)]),
     { id: "commit-message-prompt", section: "git", title: "settings.git.commitMessagePrompt", description: "settings.git.commitMessagePromptDescription", keywords: "settings.git.commitMessagePromptKeywords", wide: true, modified: gitOptions.commitMessagePrompt !== defaultGitPreferences.commitMessagePrompt, onReset: () => setGitPreferences({ commitMessagePrompt: defaultGitPreferences.commitMessagePrompt }), control: <textarea className="settings-textarea" aria-label={t("settings.git.commitMessagePrompt")} value={gitOptions.commitMessagePrompt} placeholder={defaultCommitMessagePrompt} rows={7} spellCheck={false} onChange={(event) => setGitPreferences({ commitMessagePrompt: event.target.value })} /> },
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
   ];

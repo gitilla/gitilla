@@ -90,6 +90,15 @@ La fascia inferiore con informazioni sul repository e dettagli del file è stata
 
 La [ricostruzione GK-019](docs/GK-019.md) documenta comportamento, differenze e verifiche.
 
+## Generare il messaggio di commit con l'AI (GK-279)
+
+Le stelline accanto al riepilogo generano il messaggio dal diff. In **Impostazioni → Git** si sceglie il provider:
+
+- **Codex** — richiede la CLI installata e `codex login`.
+- **OpenRouter** — richiede solo una chiave API, che si incolla nello stesso pannello. La chiave finisce nel portachiavi di sistema (Credential Manager su Windows, Keychain su macOS, Secret Service su Linux), mai in un file di Gitilla, e non viene mai rimostrata. In alternativa si può impostare `OPENROUTER_API_KEY`, che ha la precedenza.
+
+Il prompt è modificabile e vale per entrambi i provider. La generazione si annulla con lo stesso pulsante. La [ricostruzione GK-279](docs/GK-279.md) documenta il flusso, la scelta del portachiavi e le verifiche.
+
 ## Creare, modificare ed eliminare file (GK-027)
 
 Il pulsante **+** sopra le liste apre **Crea file**. Le azioni **Crea file**, **Modifica file** ed **Elimina file** sono disponibili anche nel menu contestuale dei file e nella palette (⌘/Ctrl+P). Il percorso è relativo al repository; il nome precompilato può essere cambiato per aprire anche un file senza modifiche locali. Per creare un file in una sottocartella, la cartella deve già esistere.

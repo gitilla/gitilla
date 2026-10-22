@@ -29,6 +29,17 @@ url = "2"
 httpdate = "1"
 ureq = { version = "3", features = ["platform-verifier"] }
 
+# The OpenRouter key lives in the OS keychain. keyring 3 enables no store by default, so each
+# platform needs its own feature or the crate silently falls back to an in-memory mock.
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
