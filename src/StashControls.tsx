@@ -119,7 +119,7 @@ export default function useStashes({ commitMessage, repositoryPath, refreshRevis
         setNotice(t("stash.created"));
       } else {
         const result = await invoke<{ conflicts: boolean }>("repository_stash_action", { path: repositoryPath, id: stash!.id, action });
-        setNotice(result.conflicts ? t("stash.conflictsKept") : action === "drop" ? t("stash.deleted") : action === "pop" ? t("stash.popped") : t("stash.applied"));
+        setNotice(result.conflicts ? t(action === "pop" ? "stash.popConflicts" : "stash.conflictsKept") : action === "drop" ? t("stash.deleted") : action === "pop" ? t("stash.popped") : t("stash.applied"));
       }
       close();
     } catch (cause) { setError(String(cause)); }

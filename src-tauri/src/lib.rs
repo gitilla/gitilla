@@ -436,7 +436,12 @@ async fn select_ssh_key(
 
 #[tauri::command]
 async fn repository_stashes(path: String) -> Result<Vec<stash::Stash>, String> {
-    tauri::async_runtime::spawn_blocking(move || stash::read_stashes(std::path::Path::new(&path)))
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        // A failed cleanup must not hide the list: the stash simply stays.
+        let _ = stash::finish_pending_pop(path);
+        stash::read_stashes(path)
+    })
         .await
         .map_err(|e| format!("Impossibile leggere gli stash: {e}"))?
 }

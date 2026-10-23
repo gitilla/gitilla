@@ -1542,6 +1542,7 @@
   "stash.applyLatest": "Applica lo stash più recente e conservalo",
   "stash.applyOrPopLatest": "Apply o Pop dello stash più recente",
   "stash.conflictsKept": "Conflitti da risolvere: lo stash è stato conservato.",
+  "stash.popConflicts": "Conflitti da risolvere: lo stash verrà eliminato appena li avrai risolti.",
   "stash.create": "Crea stash",
   "stash.created": "Stash creato.",
   "stash.delete": "Elimina stash",

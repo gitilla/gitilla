@@ -302,6 +302,12 @@ pub fn stash_action(path: &Path, id: &str, action: &str) -> Result<StashResult, 
         let output = git(root, &["stash", "apply", id])?;
         if !output.status.success() {
             if !read_worktree_changes(root)?.conflicts.is_empty() {
+                // Git keeps a stash whose pop conflicts: drop it once the conflicts are resolved.
+                if action == "pop" {
+                    if let Ok(marker) = pending_pop(root) {
+                        let _ = fs::write(marker, id);
+                    }
+                }
                 return Ok(StashResult { conflicts: true });
             }
             required(output)?;
@@ -313,6 +319,51 @@ pub fn stash_action(path: &Path, id: &str, action: &str) -> Result<StashResult, 
         required(git(root, &["stash", "drop", &stash.selector])?)?;
     }
     Ok(StashResult { conflicts: false })
+}
+
+fn pending_pop(root: &Path) -> Result<PathBuf, String> {
+    let output = required(git(
+        root,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "gitilla-pending-pop",
+        ],
+    )?)?;
+    Ok(PathBuf::from(
+        String::from_utf8_lossy(&output.stdout).trim_end_matches(['\r', '\n']),
+    ))
+}
+
+/// Drops the stash of a conflicted Pop once its conflicts are resolved. A working directory
+/// left without changes means the pop was abandoned (changes discarded), so the stash is kept.
+pub fn finish_pending_pop(path: &Path) -> Result<(), String> {
+    let _guard = MUTATION.lock().map_err(|_| "Operazione stash occupata.")?;
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Ok(());
+    }
+    let root = Path::new(&repository.path);
+    let marker = pending_pop(root)?;
+    let Ok(id) = fs::read_to_string(&marker) else {
+        return Ok(());
+    };
+    let changes = read_worktree_changes(root)?;
+    if !changes.conflicts.is_empty() {
+        return Ok(());
+    }
+    let _ = fs::remove_file(&marker);
+    if changes.staged.is_empty() && changes.unstaged.is_empty() {
+        return Ok(());
+    }
+    if let Some(stash) = read_stashes(root)?
+        .into_iter()
+        .find(|stash| stash.id == id.trim())
+    {
+        required(git(root, &["stash", "drop", &stash.selector])?)?;
+    }
+    Ok(())
 }
 
 // Untracked files of a stash that already exist with the same content (Finder recreates
@@ -808,6 +859,31 @@ mod tests {
         assert_eq!(read_worktree_changes(&f.0).unwrap().conflicts.len(), 1);
         assert!(create_stash(&f.0, "bad", None).is_err());
         assert!(stash_action(&f.0, &id, "apply").is_err());
+        finish_pending_pop(&f.0).unwrap();
+        assert_eq!(f.id(), id);
+        f.write("a", "resolved value\n");
+        f.run(&["add", "a"]);
+        finish_pending_pop(&f.0).unwrap();
+        assert!(read_stashes(&f.0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn abandoned_conflicting_pop_and_conflicting_apply_keep_the_stash() {
+        let f = Fixture::new();
+        f.write("a", "stash value\n");
+        create_stash(&f.0, "conflict", None).unwrap();
+        let id = f.id();
+        f.write("a", "committed value\n");
+        f.run(&["add", "a"]);
+        f.run(&["commit", "-qm", "change"]);
+        assert!(stash_action(&f.0, &id, "apply").unwrap().conflicts);
+        f.run(&["checkout", "-q", "HEAD", "--", "a"]);
+        finish_pending_pop(&f.0).unwrap();
+        assert_eq!(f.id(), id);
+        assert!(stash_action(&f.0, &id, "pop").unwrap().conflicts);
+        f.run(&["reset", "-q", "--hard"]);
+        finish_pending_pop(&f.0).unwrap();
+        assert_eq!(f.id(), id);
     }
 
     #[test]

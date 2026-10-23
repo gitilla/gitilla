@@ -1542,6 +1542,7 @@
   "stash.applyLatest": "Apply latest stash and keep it",
   "stash.applyOrPopLatest": "Apply or pop the latest stash",
   "stash.conflictsKept": "Resolve the conflicts: the stash has been kept.",
+  "stash.popConflicts": "Resolve the conflicts: the stash will be deleted once they are resolved.",
   "stash.create": "Create stash",
   "stash.created": "Stash created.",
   "stash.delete": "Delete Stash",
