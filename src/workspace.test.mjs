@@ -1320,6 +1320,30 @@ test('terminal action is available from repository navigation without a WIP plac
   assert.doesNotMatch(html, /class="wip-control[^>]*aria-label="(?:Open terminal|Mostra terminale)"/);
 });
 
+test('terminal sessions are tabs with their own close button and the Activity Log is a separate panel', async () => {
+  const { default: TerminalTabs } = await server.ssrLoadModule('/src/TerminalTabs.tsx');
+  const { default: ActivityLog } = await server.ssrLoadModule('/src/ActivityLog.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const render = (language, component, props) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(component, props)));
+  const sessions = [{ key: 1, state: 'running' }, { key: 2, state: 'exited' }];
+  for (const language of ['it', 'en']) {
+    const tabs = render(language, TerminalTabs, { sessions, selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {} });
+    assert.match(tabs, /role="tablist"/);
+    assert.equal((tabs.match(/role="tab"/g) ?? []).length, 2);
+    assert.equal((tabs.match(/class="icon-button close-terminal-tab"/g) ?? []).length, 2);
+    assert.match(tabs, language === 'it' ? /aria-label="Chiudi terminale 1"/ : /aria-label="Close terminal 1"/);
+    assert.match(tabs, /data-active="true" data-state="running"/);
+    assert.match(tabs, language === 'it' ? /<small>Terminato<\/small>/ : /<small>Exited<\/small>/);
+    assert.match(tabs, /class="icon-button terminal-tab-add"/);
+    const starting = render(language, TerminalTabs, { sessions: [{ key: 1, state: 'starting' }], selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {} });
+    assert.match(starting, /class="icon-button close-terminal-tab"[^>]*disabled=""/);
+    const log = render(language, ActivityLog, { path: '/example', visible: true, refreshRevision: 0 });
+    assert.match(log, /class="activity-toolbar"/);
+    assert.match(log, /aria-label="(?:Filtra per stato|Filter by status)"/);
+    assert.match(log, language === 'it' ? /Non è un terminale/ : /It is not a terminal/);
+  }
+});
+
 test('catalog initialization and terminal cards are done and completion counter matches every card', () => {
   const html = readFileSync(new URL('../reference-funzionalita.html', import.meta.url), 'utf8');
   const cards = html.match(/<article\b[\s\S]*?<\/article>/g);

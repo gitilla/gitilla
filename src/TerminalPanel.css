@@ -2,13 +2,37 @@
 .terminal-panel { display: flex; flex-direction: column; flex: 0 0 35%; min-height: 140px; max-height: 80%; min-width: 0; background: var(--bg); border-top: 1px solid var(--divider); }
 .terminal-panel[hidden], .terminal-session[hidden] { display: none; }
 .terminal-panel.terminal-expanded { position: absolute; inset: 0; z-index: 55; max-height: none; }
-.terminal-header { display: flex; align-items: center; flex-shrink: 0; gap: 8px; min-height: 38px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--divider); }
-.terminal-header strong { font-size: 12px; }
+/* Panel switcher: the terminal and the Activity Log are separate panels, like the VS Code panel tabs. */
+.terminal-header { display: flex; align-items: center; flex-shrink: 0; gap: 4px; min-height: 34px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--divider); }
 .terminal-header > button { flex-shrink: 0; }
-.terminal-tabs { display: flex; flex: 1; min-width: 0; gap: 4px; overflow: auto; }
-.terminal-tabs button { white-space: nowrap; font-size: 12px; }
-.terminal-tabs button[aria-pressed="true"] { font-weight: 600; background: var(--selected); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.terminal-header button { font: 12px var(--sans); border-radius: var(--radius-s); }
+.tool-views { display: flex; align-self: stretch; gap: 2px; }
+.tool-views button { display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-weight: 400; }
+.tool-views button:hover:enabled { background: var(--hover); color: var(--text); }
+.tool-views button[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.tool-views button[aria-selected="true"] > .icon { color: var(--accent); }
+.terminal-toolbar-spacer { flex: 1; }
+.terminal-header .terminal-danger { color: var(--danger); }
+
+/* Terminal sessions: one tab per shell, with the close button on the tab itself. */
+.terminal-tabs { display: flex; align-items: center; flex-shrink: 0; gap: 2px; min-height: 32px; padding: 0 6px; overflow-x: auto; background: var(--chrome); border-bottom: 1px solid var(--divider); scrollbar-width: thin; }
+.terminal-tab { display: flex; align-items: center; flex: 0 0 auto; max-width: 220px; height: 26px; border-radius: var(--radius-s); color: var(--muted); }
+.terminal-tab:hover { background: var(--hover); }
+.terminal-tab[data-active="true"] { background: var(--selected); color: var(--text); box-shadow: inset 0 0 0 1px var(--divider); }
+.terminal-tab > button[role="tab"] { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 4px 0 8px; border: 0; border-radius: var(--radius-s) 0 0 var(--radius-s); background: transparent; color: inherit; font: 12px var(--sans); font-weight: 400; }
+.terminal-tab[data-active="true"] > button[role="tab"] { font-weight: 600; }
+.terminal-tab > button[role="tab"] > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.terminal-tab > button[role="tab"] > small { color: var(--muted); font-size: 10px; font-weight: 400; }
+.terminal-tab[data-state="error"] > button[role="tab"] > small { color: var(--danger); }
+.terminal-tab .close-terminal-tab { flex-shrink: 0; min-width: 20px; min-height: 20px; margin-right: 3px; padding: 2px; border-radius: var(--radius-s); color: var(--muted); opacity: 0; }
+.terminal-tab:hover .close-terminal-tab, .terminal-tab:has(:focus-visible) .close-terminal-tab, .terminal-tab[data-active="true"] .close-terminal-tab { opacity: 1; }
+.terminal-tab .close-terminal-tab:hover:enabled { background: var(--border); color: var(--text); }
+.terminal-tab .close-terminal-tab:disabled { opacity: .35; }
+.terminal-tab-add { flex-shrink: 0; min-width: 24px; min-height: 24px; margin-left: 2px; }
+@media (hover: none) { .terminal-tab .close-terminal-tab { opacity: 1; } }
 .terminal-session { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.terminal-panel-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.terminal-panel-body[hidden] { display: none; }
 .terminal-screen { flex: 1; min-height: 0; padding: 6px 8px; overflow: hidden; }
 .terminal-screen .xterm { height: 100%; }
 .terminal-empty { display: grid; place-items: center; flex: 1; }
@@ -16,11 +40,4 @@
 .terminal-resizer { flex: 0 0 6px; }
 .terminal-resizer[hidden] { display: none; }
 
-.terminal-header button { font: 12px var(--sans); border-radius: var(--radius-s); }
-.terminal-tabs[hidden] { display: none; }
-.tool-views { display: flex; gap: 4px; }
-.tool-views button { display: flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); border: 0; }
-.tool-views button[aria-pressed="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
-.terminal-toolbar-spacer { flex: 1; }
-.terminal-header .terminal-danger { color: var(--danger); }
 .terminal-starting { position: absolute; inset: 0; background: var(--bg); }

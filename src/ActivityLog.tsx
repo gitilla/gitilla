@@ -13,9 +13,10 @@ export type Activity = {
   hooksAvailable: boolean; truncated: boolean;
 };
 
-export default function ActivityLog({ path, visible, refreshRevision }: { path: string; visible: boolean; refreshRevision: number }) {
+export default function ActivityLog({ path, visible, refreshRevision, id, labelledBy }: { path: string; visible: boolean; refreshRevision: number; id?: string; labelledBy?: string }) {
   const { t, locale } = useI18n();
   const [entries, setEntries] = useState<Activity[] | null>(null);
+  const [filter, setFilter] = useState<"all" | Activity["status"]>("all");
   const lastError = useRef("");
   useEffect(() => {
     if (!visible) return;
@@ -38,10 +39,20 @@ export default function ActivityLog({ path, visible, refreshRevision }: { path: 
     return () => { active = false; window.clearInterval(timer); };
   }, [path, visible, refreshRevision, t]);
   const status = (value: Activity["status"]) => t(value === "running" ? "activity.status.running" : value === "success" ? "activity.status.completed" : "activity.status.failed");
-  return <div className="activity-log" hidden={!visible} role="region" aria-label={t("activity.title")}>
-    <p className="activity-note">{t("activity.description")}</p>
-    {!entries ? <Skeleton rows={3} label={t("activity.loading")} /> : !entries.length ? <p className="activity-empty">{t("activity.empty")}</p> : <ol>
-      {entries.map((entry) => <li key={entry.id} className={`activity-entry activity-${entry.status}`}><details>
+  const filters = ["all", "running", "success", "error"] as const;
+  const filterLabel = { all: t("activity.filter.all"), running: t("activity.filter.running"), success: t("activity.filter.success"), error: t("activity.filter.error") };
+  const shown = entries?.filter((entry) => filter === "all" || entry.status === filter) ?? [];
+  return <div className="activity-log" id={id} role={labelledBy ? "tabpanel" : "region"} aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : t("activity.title")} hidden={!visible}>
+    <div className="activity-toolbar">
+      <div className="activity-filters" role="group" aria-label={t("activity.filterLabel")}>
+        {filters.map((value) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{filterLabel[value]}{value !== "all" && entries ? <span>{entries.filter((entry) => entry.status === value).length}</span> : null}</button>)}
+      </div>
+      <span className="activity-spacer" />
+      {entries && <span className="activity-count">{t("activity.count", { count: shown.length })}</span>}
+    </div>
+    <p className="activity-note"><Icon name="info" size={13} />{t("activity.description")}</p>
+    {!entries ? <Skeleton rows={3} label={t("activity.loading")} /> : !shown.length ? <p className="activity-empty">{t(entries.length ? "activity.emptyFiltered" : "activity.empty")}</p> : <ol>
+      {shown.map((entry) => <li key={entry.id} className={`activity-entry activity-${entry.status}`}><details>
         <summary><Icon name="chevron-down" /><Icon name={entry.status === "error" ? "info" : entry.status === "success" ? "circle-check" : "refresh-cw"} /><code>{entry.operation}</code><span>{status(entry.status)}</span>{entry.hooks.length > 0 && <span>{t("activity.hookLabel", { count: entry.hooks.length })}</span>}<span className="activity-spacer" /><time dateTime={new Date(entry.startedAt).toISOString()}>{new Date(entry.startedAt).toLocaleTimeString(locale)}</time>{entry.durationMs !== null && <span>{t("activity.durationMs", { duration: entry.durationMs })}</span>}</summary>
         {entry.exitCode !== null && <p>{t("activity.exitCode", { code: entry.exitCode })}</p>}
         <ul className="activity-hooks" aria-label={t("activity.hookActivity")}>

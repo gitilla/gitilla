@@ -1,7 +1,16 @@
-.activity-log { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; background: var(--bg); color: var(--text); font: 12px var(--sans); }
+.activity-log { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; background: var(--bg); color: var(--text); font: 12px var(--sans); }
 .activity-log[hidden] { display: none; }
 .activity-log ol { list-style: none; margin: 0; padding: 0; }
-.activity-note, .activity-empty { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.activity-toolbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--divider); }
+.activity-filters { display: flex; gap: 2px; }
+.activity-filters button { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); font: 11px var(--sans); font-weight: 400; }
+.activity-filters button:hover:enabled { background: var(--hover); color: var(--text); }
+.activity-filters button[aria-pressed="true"] { background: var(--selected); color: var(--text); font-weight: 600; }
+.activity-filters button > span { color: var(--muted); font-size: 10px; font-weight: 400; }
+.activity-count { color: var(--muted); font-size: 11px; }
+.activity-note { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.activity-note > .icon { flex-shrink: 0; margin-top: 2px; }
+.activity-empty { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .activity-entry { border-bottom: 1px solid var(--divider); }
 .activity-entry summary { display: flex; align-items: center; gap: 10px; padding: 8px 4px; cursor: pointer; }
 .activity-entry summary:hover { background: var(--hover); }

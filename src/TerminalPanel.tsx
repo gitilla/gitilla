@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -6,6 +6,7 @@ import ResizeHandle from "./ResizeHandle";
 import { useLayoutValue } from "./LayoutPreferences";
 import type { Command } from "./CommandPalette";
 import ActivityLog from "./ActivityLog";
+import TerminalTabs from "./TerminalTabs";
 import ConfirmDialog from "./ConfirmDialog";
 import Skeleton from "./Skeleton";
 import { showToast } from "./Toasts";
@@ -31,7 +32,10 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
     let exited = false;
     let id: number | undefined;
     let writes = Promise.resolve();
-    const term = new Terminal({ cursorBlink: true, fontSize: 13, fontWeight: 400, fontWeightBold: 600, fontFamily: getComputedStyle(container.current!).getPropertyValue("--mono").trim(), scrollback: 5000, screenReaderMode: true, disableStdin: true });
+    // Stdin stays enabled from the start: xterm answers ConPTY's cursor-position query (ESC[6n) through the
+    // same data path, and disabling it would leave the shell waiting forever. Input is queued until the
+    // session id is known, so nothing is lost while the terminal opens.
+    const term = new Terminal({ cursorBlink: true, fontSize: 13, fontWeight: 400, fontWeightBold: 600, fontFamily: getComputedStyle(container.current!).getPropertyValue("--mono").trim(), scrollback: 5000, screenReaderMode: true });
     const fit = new FitAddon();
     terminal.current = term;
     term.loadAddon(fit);
@@ -69,17 +73,10 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
       if (event.kind === "error") report(event.data);
       if (event.kind === "exit") { exited = true; term.options.disableStdin = true; notify.current("exited", id); }
     };
-    void invoke<number>("terminal_open", { path, cols: term.cols, rows: term.rows, output }).then((value) => {
-      id = value;
-      if (disposed) { void invoke("terminal_close", { id, confirmed: true }).catch(report); return; }
-      setStarting(false);
-      term.options.disableStdin = exited;
-      notify.current(exited ? "exited" : "running", id);
-      resize();
-      if (container.current?.clientWidth) term.focus();
-    }).catch((reason) => { if (!disposed) { setStarting(false); report(reason); notify.current("error"); } });
-    const input = term.onData((data) => {
-      if (id === undefined || exited) return;
+    // ConPTY asks for the cursor position (ESC[6n) as soon as it starts and blocks until xterm answers.
+    // That answer arrives before terminal_open resolves, so input is queued instead of dropped.
+    let pending = "";
+    const send = (data: string) => {
       // Keep pasted input in order and below the native command payload limit.
       for (let offset = 0; offset < data.length;) {
         let end = Math.min(offset + 8192, data.length);
@@ -88,6 +85,21 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
         writes = writes.then(() => disposed || exited ? undefined : invoke<void>("terminal_write", { id, data: chunk })).catch(report);
         offset = end;
       }
+    };
+    void invoke<number>("terminal_open", { path, cols: term.cols, rows: term.rows, output }).then((value) => {
+      id = value;
+      if (disposed) { void invoke("terminal_close", { id, confirmed: true }).catch(report); return; }
+      setStarting(false);
+      term.options.disableStdin = exited;
+      notify.current(exited ? "exited" : "running", id);
+      resize();
+      if (pending) { const queued = pending; pending = ""; send(queued); }
+      if (container.current?.clientWidth) term.focus();
+    }).catch((reason) => { if (!disposed) { setStarting(false); report(reason); notify.current("error"); } });
+    const input = term.onData((data) => {
+      if (exited) return;
+      if (id === undefined) { pending += data; return; }
+      send(data);
     });
     const close = () => {
       disposed = true;
@@ -147,39 +159,44 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
   }, [visible, view]);
   const current = sessions.find((session) => session.key === selected);
   const closeReason = busy ? t("terminal.finishOperationBeforeTerminate") : closing ? t("terminal.closing") : !sessions.length ? t("terminal.noneOpen") : sessions.some((session) => session.state === "starting") ? t("terminal.waitForOpen") : undefined;
+  const sessionCloseReason = (session: Session) => busy ? t("terminal.finishOperationBeforeTerminate") : closing ? t("terminal.closing") : session.state === "starting" ? t("terminal.waitForOpen") : undefined;
+  // A finished session closes straight from its tab; a live one still asks for confirmation.
+  function requestClose(session: Session) {
+    if (sessionCloseReason(session)) return;
+    if (session.state === "exited" || session.state === "error") void close([session]);
+    else setPendingClose([session]);
+  }
   useEffect(() => {
     const reason = closeReason;
     onCommandsChange([
       { id: "terminal:new", label: t("terminal.new"), icon: "plus", disabled: closing || sessions.length >= 32, disabledReason: t(closing ? "terminal.closing" : "terminal.limitReached"), run: add },
-      { id: "terminal:close", label: t("terminal.terminateOne"), icon: "trash-2", danger: true, disabled: !!reason || !current, disabledReason: reason ?? t("terminal.noneOpen"), run: () => current && setPendingClose([current]) },
+      { id: "terminal:close", label: t("terminal.terminateOne"), icon: "trash-2", danger: true, disabled: !!reason || !current, disabledReason: reason ?? t("terminal.noneOpen"), run: () => current && requestClose(current) },
       { id: "terminal:close-all", label: t("terminal.terminateAll"), icon: "trash-2", danger: true, disabled: !!reason, disabledReason: reason, run: () => setPendingClose(sessions) },
       { id: "terminal:expand", label: t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand"), icon: expanded ? "minimize-2" : "maximize-2", run: () => setExpanded((value) => !value) },
       ...sessions.map((session): Command => ({ id: `terminal:select:${session.key}`, label: t("terminal.switchTo", { number: session.key }), icon: "terminal", run: () => { setSelected(session.key); onViewChange("terminal"); } })),
     ]);
   }, [sessions, selected, expanded, closing, closeReason, t, onCommandsChange, onViewChange]);
+  const panelId = useId();
   return <><ResizeHandle className="terminal-resizer" label={t("layout.toolsPanelHeight")} orientation="horizontal" value={height} min={20} max={80} onChange={setHeight} reverse hidden={!visible || expanded} /><section style={{ flexBasis: `${height}%` }} className={`terminal-panel${expanded ? " terminal-expanded" : ""}`} hidden={!visible} aria-label={t("repository.tools")} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) refresh.current(); }}>
     <header className="terminal-header">
-      <div className="tool-views" role="group" aria-label={t("toolsPanel.label")}>
-        <button type="button" aria-pressed={view === "terminal"} onClick={() => onViewChange("terminal")}><Icon name="terminal" />{t("terminal.title")}</button>
-        <button type="button" aria-pressed={view === "activity"} onClick={() => onViewChange("activity")}><Icon name="list-filter" />{t("activity.title")}</button>
+      <div className="tool-views" role="tablist" aria-label={t("toolsPanel.label")}>
+        <button type="button" role="tab" id={`${panelId}-terminal-tab`} aria-controls={`${panelId}-terminal`} aria-selected={view === "terminal"} onClick={() => onViewChange("terminal")}><Icon name="terminal" />{t("terminal.title")}</button>
+        <button type="button" role="tab" id={`${panelId}-activity-tab`} aria-controls={`${panelId}-activity`} aria-selected={view === "activity"} onClick={() => onViewChange("activity")}><Icon name="list-filter" />{t("activity.title")}</button>
       </div>
-      <div className="terminal-tabs" role="group" aria-label={t("terminal.sessions")} hidden={view !== "terminal"}>
-        {sessions.map((session) => <button type="button" key={session.key} aria-pressed={selected === session.key} onClick={() => setSelected(session.key)}>{t("terminal.title")} {session.key}{session.state === "exited" ? ` · ${t("terminal.exited")}` : session.state === "error" ? ` · ${t("activity.status.failed")}` : ""}</button>)}
-      </div>
-      {view === "terminal" ? <>
-        <button className="icon-button" title={closing ? t("terminal.closing") : sessions.length >= 32 ? t("terminal.limitReached") : t("terminal.new")} aria-label={t("terminal.new")} disabled={closing || sessions.length >= 32} onClick={add}><Icon name="plus" /></button>
-        <button className="icon-button terminal-danger" title={closeReason ?? t("terminal.terminateOne")} aria-label={t("terminal.terminateOne")} disabled={!!closeReason || !current} onClick={() => current && setPendingClose([current])}><Icon name="trash-2" /></button>
-        <button type="button" className="terminal-danger" title={closeReason} disabled={!!closeReason} onClick={() => setPendingClose(sessions)}>{t("terminal.terminateAll")}</button>
-      </> : <span className="terminal-toolbar-spacer" />}
+      <span className="terminal-toolbar-spacer" />
+      {view === "terminal" && <button className="icon-button terminal-danger" title={closeReason ?? t("terminal.terminateAll")} aria-label={t("terminal.terminateAll")} disabled={!!closeReason} onClick={() => setPendingClose(sessions)}><Icon name="trash-2" /></button>}
       <button className="icon-button" title={t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand")} aria-label={t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><Icon name={expanded ? "minimize-2" : "maximize-2"} /></button>
       <button className="icon-button" title={t("toolsPanel.hide")} aria-label={t("toolsPanel.hide")} onClick={onHide}><Icon name="minus" /></button>
     </header>
-    <ActivityLog path={path} visible={visible && active && view === "activity"} refreshRevision={refreshRevision} />
-    {!sessions.length && view === "terminal" && <div className="terminal-empty"><button type="button" onClick={add}>{t("terminal.new")}</button></div>}
-    {sessions.map((session) => <TerminalSession key={session.key} path={path} selected={visible && active && view === "terminal" && selected === session.key} onState={(state, id) => {
-      setSessions((value) => value.map((entry) => entry.key === session.key ? { ...entry, state, id } : entry));
-      if (state === "exited") refresh.current();
-    }} />)}
+    <div className="terminal-panel-body" id={`${panelId}-terminal`} role="tabpanel" aria-labelledby={`${panelId}-terminal-tab`} hidden={view !== "terminal"}>
+      <TerminalTabs sessions={sessions} selected={selected} closing={closing} onSelect={setSelected} onClose={requestClose} onAdd={add} />
+      {!sessions.length && <div className="terminal-empty"><button type="button" onClick={add}>{t("terminal.new")}</button></div>}
+      {sessions.map((session) => <TerminalSession key={session.key} path={path} selected={visible && active && view === "terminal" && selected === session.key} onState={(state, id) => {
+        setSessions((value) => value.map((entry) => entry.key === session.key ? { ...entry, state, id } : entry));
+        if (state === "exited") refresh.current();
+      }} />)}
+    </div>
+    <ActivityLog id={`${panelId}-activity`} labelledBy={`${panelId}-activity-tab`} path={path} visible={visible && active && view === "activity"} refreshRevision={refreshRevision} />
   </section>
   {pendingClose && active && <ConfirmDialog title={t("terminal.terminateSelectedTitle")} description={t("terminal.terminateDescription")} confirm={t("terminal.terminate")} busy={closing || busy} onConfirm={() => void close(pendingClose)} onClose={() => setPendingClose(null)} />}
   </>;
