@@ -92,13 +92,9 @@ impl CommitMessages {
     }
 }
 
-fn generate(
-    path: &Path,
-    instructions: &str,
-    amend: bool,
-    choice: &AiChoice,
-    cancelled: &AtomicBool,
-) -> Result<GeneratedMessage, String> {
+/// Refuses a provider, model or reasoning value that could reach a command line or a
+/// configuration override. Shared with the commit explanation, which runs the same providers.
+pub(crate) fn validate_choice(choice: &AiChoice) -> Result<(), String> {
     for value in [&choice.provider, &choice.reasoning] {
         if !value.is_empty() && !valid_name(value) {
             return Err("Il modello AI scelto non è valido. Controlla le impostazioni.".into());
@@ -114,6 +110,17 @@ fn generate(
     {
         return Err("Il modello AI scelto non è valido. Controlla le impostazioni.".into());
     }
+    Ok(())
+}
+
+fn generate(
+    path: &Path,
+    instructions: &str,
+    amend: bool,
+    choice: &AiChoice,
+    cancelled: &AtomicBool,
+) -> Result<GeneratedMessage, String> {
+    validate_choice(choice)?;
     let repository = inspect_repository(path)?;
     if repository.bare {
         return Err("Un repository bare non ha modifiche da descrivere.".into());
@@ -148,7 +155,7 @@ fn generate(
     })
 }
 
-fn provider_name(provider: &str) -> &'static str {
+pub(crate) fn provider_name(provider: &str) -> &'static str {
     match provider {
         "openrouter" => "OpenRouter",
         _ => "Codex",
@@ -336,7 +343,11 @@ fn unsupported(provider: &str) -> String {
     format!("Provider AI non supportato: {provider}")
 }
 
-fn run_provider(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String, String> {
+pub(crate) fn run_provider(
+    prompt: &str,
+    choice: &AiChoice,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
     match choice.provider.as_str() {
         "" | "codex" => run_codex(prompt, choice, cancelled),
         "openrouter" => run_openrouter(prompt, choice, cancelled),

@@ -716,7 +716,7 @@ test('OpenRouter asks for a key in a password field and hides the reasoning row'
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.aiProvider' ? 'openrouter' : null; } } });
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
     const shown = [...html.matchAll(/data-setting="([^"]+)"/g)].map((match) => match[1]);
-    assert.deepEqual(shown, ['skip-hooks', 'git-aiProvider', 'git-aiOpenrouterKey', 'git-aiModel', 'commit-message-prompt']);
+    assert.deepEqual(shown, ['skip-hooks', 'git-aiProvider', 'git-aiOpenrouterKey', 'git-aiModel', 'commit-message-prompt', 'commit-explanation-prompt']);
     // The key is typed into a password field and never rendered back.
     assert.match(html, /<input type="password"[^>]*aria-label="Chiave API OpenRouter"/);
     assert.match(html, /value=""/);
@@ -902,7 +902,7 @@ test('the file picker searches tracked files and shows the revision', async () =
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt'] };
+  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
@@ -1594,4 +1594,107 @@ test('tag dialogs offer lightweight and annotated tags, tag pushes and scoped de
   const history = { commits: [{ id, parents: [], subject: 'Release', author: 'Test', timestamp: 1780000000 }], refs: [{ name: 'v1', kind: 'tag', target: id, current: false, annotated: true }], wip: null, hasMore: false };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onTagMenu() {} }));
   assert.match(html, /class="ref-badge ref-tag/);
+});
+
+test('the graph menu explains one commit or the whole selection', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const ids = ['a'.repeat(40), 'b'.repeat(40)];
+  const history = { commits: ids.map((id, index) => ({ id, parents: index ? [ids[0]] : [], subject: `Commit ${index + 1}`, author: 'Test', timestamp: 1780000000 + index })), refs: [], wip: null, hasMore: false };
+  const render = (extra) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'it' }, createElement(CommitGraph, { history, selected: null, onSelect() {}, ...extra })));
+  // Without the handler the commit row is not announced as a menu; with it, it is.
+  const plain = render({});
+  assert.doesNotMatch(plain, /class="commit-subject commit-select" aria-haspopup="menu"/);
+  const withExplain = render({ onExplain() {} });
+  assert.match(withExplain, /class="commit-subject commit-select" aria-haspopup="menu"/);
+  // The multi-select hint appears even when cherry-pick is not offered.
+  assert.match(withExplain, /class="commit-selection-hint"/);
+  const source = readFileSync(new URL('./HistoryGraph.tsx', import.meta.url), 'utf8');
+  assert.match(source, /commits\.length > 1 \? t\("graph\.menu\.explainCount", \{ count: commits\.length \}\) : t\("graph\.menu\.explainCommit"\)/);
+  assert.match(source, /action: \(\) => onExplain\(commits\.map\(\(commit\) => commit\.id\)\)/);
+});
+
+test('the explanation dialog shows loading, an error with retry and the rendered reply', async () => {
+  const { default: CommitExplanationDialog } = await server.ssrLoadModule('/src/CommitExplanationDialog.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const id = 'a'.repeat(40);
+  const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'it' }, createElement(CommitExplanationDialog, { repositoryPath: '/example', commitIds: [id], onClose() {} })));
+  assert.match(html, /class="git-dialog commit-explanation-dialog"/);
+  assert.match(html, /aria-busy="false"/);
+  assert.match(html, /Spiegazione dei commit/);
+  assert.match(html, /Un commit:/);
+  assert.match(html, /<code>aaaaaaa<\/code>/);
+  assert.match(html, />Rigenera<\/button>/);
+  assert.match(html, />Chiudi<\/button>/);
+  const many = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'en' }, createElement(CommitExplanationDialog, { repositoryPath: '/example', commitIds: [id, 'b'.repeat(40)], onClose() {} })));
+  assert.match(many, /2 commits:/);
+  assert.match(many, /aaaaaaa . bbbbbbb/);
+  const source = readFileSync(new URL('./CommitExplanationDialog.tsx', import.meta.url), 'utf8');
+  assert.match(source, /invoke<string>\("repository_explain_commits"/);
+  assert.match(source, /repository_cancel_commit_explanation/);
+  assert.match(source, /commitExplanationPrompt\.trim\(\) \|\| defaultCommitExplanationPrompt/);
+  assert.match(source, /t\("common\.retry"\)/);
+  assert.match(source, /t\("commitExplanation\.regenerate"\)/);
+  assert.match(source, /error\s*\n?\s*\? <button type="button" onClick=\{\(\) => setAttempt/);
+  // While the request runs the dialog says so and the primary button cancels it.
+  assert.match(source, /t\("commitExplanation\.generating"\)/);
+  assert.match(source, /generating \? t\("common\.cancel"\) : t\("common\.close"\)/);
+  assert.match(source, /role="alert"/);
+});
+
+test('the Markdown reader escapes HTML and keeps headings, lists and emphasis', async () => {
+  const { parseMarkdown, parseInline } = await server.ssrLoadModule('/src/markdown.ts');
+  const blocks = parseMarkdown('# Titolo\n\nTesto con **grassetto** e `codice`.\n\n- uno\n- due\n\n1. primo\n2. secondo\n\n```\nconst a = 1;\n```');
+  assert.deepEqual(blocks.map((block) => block.kind), ['heading', 'paragraph', 'list', 'list', 'code']);
+  assert.equal(blocks[0].level, 1);
+  assert.equal(blocks[2].ordered, false);
+  assert.deepEqual(blocks[2].items, ['uno', 'due']);
+  assert.equal(blocks[3].ordered, true);
+  assert.equal(blocks[4].text, 'const a = 1;');
+  assert.deepEqual(parseInline('**b** *i* `c`'), [{ text: 'b', bold: true }, { text: ' ' }, { text: 'i', italic: true }, { text: ' ' }, { text: 'c', code: true }]);
+  // A reply is rendered as text, never as HTML: the reader returns plain strings.
+  const html = parseMarkdown('<img src=x onerror=alert(1)>');
+  assert.equal(html[0].text, '<img src=x onerror=alert(1)>');
+  assert.equal(parseMarkdown('').length, 0);
+});
+
+test('the explanation prompt is a setting of its own with a reset', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const { defaultGitPreferences, defaultCommitExplanationPrompt, defaultCommitMessagePrompt } = await server.ssrLoadModule('/src/gitPreferences.ts');
+  assert.notEqual(defaultCommitExplanationPrompt, defaultCommitMessagePrompt);
+  assert.equal(defaultGitPreferences.commitExplanationPrompt, defaultCommitExplanationPrompt);
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.commitExplanationPrompt' ? 'Spiega in italiano.' : null; } } });
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
+    assert.match(html, /data-setting="commit-explanation-prompt"/);
+    assert.match(html, /aria-label="Istruzioni per spiegare i commit"/);
+    assert.match(html, /Spiega in italiano\./);
+    assert.match(html, /aria-label="Ripristina valore predefinito di Istruzioni per spiegare i commit"/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('commit explanation errors are translated in both languages and match the Rust strings', async () => {
+  const { catalogs } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const key of ['noCommits', 'tooMany', 'invalidSha', 'invalidMetadata', 'invalidDate', 'readFailed', 'emptyReply', 'spawnFailed']) {
+    const id = `commitExplanation.error.${key}`;
+    assert.ok(catalogs.it[id], `missing it: ${id}`);
+    assert.ok(catalogs.en[id], `missing en: ${id}`);
+    assert.notEqual(catalogs.it[id], catalogs.en[id], `untranslated: ${id}`);
+  }
+  for (const key of ['title', 'oneCommit', 'manyCommits', 'generating', 'copy', 'regenerate', 'error.failed']) {
+    const id = `commitExplanation.${key}`;
+    assert.ok(catalogs.it[id], `missing it: ${id}`);
+    assert.ok(catalogs.en[id], `missing en: ${id}`);
+  }
+  const rust = readFileSync(new URL('../src-tauri/src/commit_explanation.rs', import.meta.url), 'utf8');
+  for (const text of ['Seleziona almeno un commit da spiegare.', 'SHA del commit non valido.', 'Metadati del commit non validi.', 'Data autore non valida.']) {
+    assert.ok(rust.includes(text), `Rust string drifted from it.json: ${text}`);
+    assert.ok(Object.values(catalogs.it).includes(text), `it.json missing: ${text}`);
+  }
+  assert.match(rust, /Puoi spiegare al massimo \{MAX_COMMITS\} commit alla volta\./);
+  assert.match(catalogs.it['commitExplanation.error.tooMany'], /\{count\}/);
 });

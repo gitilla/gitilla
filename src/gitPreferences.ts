@@ -6,16 +6,22 @@ import { useSyncExternalStore } from "react";
 // configuration; the choice only applies to Gitilla.
 export type AiProvider = "codex" | "openrouter";
 export const aiProviders: { id: AiProvider; name: string }[] = [{ id: "codex", name: "Codex" }, { id: "openrouter", name: "OpenRouter" }];
-export type GitPreferences = { skipHooks: boolean; commitMessagePrompt: string; aiProvider: AiProvider; aiModel: string; aiReasoning: string };
+export type GitPreferences = { skipHooks: boolean; commitMessagePrompt: string; commitExplanationPrompt: string; aiProvider: AiProvider; aiModel: string; aiReasoning: string };
 // Instructions the AI receives before the diff when the commit form generates a message.
 export const defaultCommitMessagePrompt = `Write a Git commit message for the changes below, following the usual Git conventions.
 - Summary line: imperative mood ("Add", "Fix", not "Added"), capitalized, ideally under 50 characters and never over 72, no trailing period. Match the style of the recent commit subjects: use Conventional Commits prefixes (feat:, fix:…) only if the repository already does.
 - Then a blank line and a short description: always include one, in 1 to 3 short sentences or a few bullets, wrapped at 72 characters, explaining what changed and why rather than how.
 - Write in English.`;
-export const defaultGitPreferences: GitPreferences = { skipHooks: false, commitMessagePrompt: defaultCommitMessagePrompt, aiProvider: "codex", aiModel: "", aiReasoning: "" };
+// Instructions the AI receives before the commits when someone asks what a commit does.
+export const defaultCommitExplanationPrompt = `Explain the commits below to someone who knows the project but has not read these changes.
+- For each commit: what it changes and why, in plain language, then the effect on behaviour and the files or areas it touches. Mention risks, edge cases or things worth checking only when the diff shows them.
+- With more than one commit, add a short summary at the end of what the group does as a whole and how the commits relate.
+- Describe what the diff shows; do not guess at intent that is not visible in it.
+- Write in English.`;
+export const defaultGitPreferences: GitPreferences = { skipHooks: false, commitMessagePrompt: defaultCommitMessagePrompt, commitExplanationPrompt: defaultCommitExplanationPrompt, aiProvider: "codex", aiModel: "", aiReasoning: "" };
 // Only values that differ from the default are stored, so improvements to the defaults
 // (like the prompt) reach people who never changed them.
-const storageKeys: Record<keyof GitPreferences, string> = { skipHooks: "gitilla.skipHooks", commitMessagePrompt: "gitilla.commitMessagePrompt", aiProvider: "gitilla.aiProvider", aiModel: "gitilla.aiModel", aiReasoning: "gitilla.aiReasoning" };
+const storageKeys: Record<keyof GitPreferences, string> = { skipHooks: "gitilla.skipHooks", commitMessagePrompt: "gitilla.commitMessagePrompt", commitExplanationPrompt: "gitilla.commitExplanationPrompt", aiProvider: "gitilla.aiProvider", aiModel: "gitilla.aiModel", aiReasoning: "gitilla.aiReasoning" };
 const fields = Object.keys(storageKeys) as (keyof GitPreferences)[];
 
 const listeners = new Set<() => void>();
@@ -27,8 +33,8 @@ export function gitPreferences(): GitPreferences {
   try { saved = fields.map((field) => localStorage.getItem(storageKeys[field])); } catch { return defaultGitPreferences; }
   const key = JSON.stringify(saved);
   if (key === cache.key) return cache.value;
-  const [skipHooks, prompt, provider, model, reasoning] = saved;
-  cache = { key, value: { skipHooks: skipHooks === "true", commitMessagePrompt: prompt ?? defaultCommitMessagePrompt, aiProvider: aiProviders.find((item) => item.id === provider)?.id ?? defaultGitPreferences.aiProvider, aiModel: model ?? "", aiReasoning: reasoning ?? "" } };
+  const [skipHooks, prompt, explanationPrompt, provider, model, reasoning] = saved;
+  cache = { key, value: { skipHooks: skipHooks === "true", commitMessagePrompt: prompt ?? defaultCommitMessagePrompt, commitExplanationPrompt: explanationPrompt ?? defaultCommitExplanationPrompt, aiProvider: aiProviders.find((item) => item.id === provider)?.id ?? defaultGitPreferences.aiProvider, aiModel: model ?? "", aiReasoning: reasoning ?? "" } };
   return cache.value;
 }
 export function setGitPreferences(update: Partial<GitPreferences>) {

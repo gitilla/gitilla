@@ -3,6 +3,7 @@ mod ai_secrets;
 mod branches;
 mod clone;
 mod commit;
+mod commit_explanation;
 mod commit_message;
 mod commit_details;
 mod conflicts;
@@ -1211,6 +1212,30 @@ fn repository_cancel_commit_message(
     messages.cancel(&path);
 }
 
+#[tauri::command]
+async fn repository_explain_commits(
+    explanations: tauri::State<'_, std::sync::Arc<commit_explanation::CommitExplanations>>,
+    path: String,
+    commit_ids: Vec<String>,
+    instructions: String,
+    ai: Option<commit_message::AiChoice>,
+) -> Result<String, String> {
+    let explanations = explanations.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        explanations.explain(&path, &commit_ids, &instructions, &ai.unwrap_or_default())
+    })
+    .await
+    .map_err(|error| format!("Impossibile spiegare i commit: {error}"))?
+}
+
+#[tauri::command]
+fn repository_cancel_commit_explanation(
+    explanations: tauri::State<'_, std::sync::Arc<commit_explanation::CommitExplanations>>,
+    path: String,
+) {
+    explanations.cancel(&path);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -1226,6 +1251,9 @@ pub fn run() {
         .manage(gitlab::GitLab::new())
         .manage(undo::Journal::default())
         .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
+        .manage(std::sync::Arc::new(
+            commit_explanation::CommitExplanations::default(),
+        ))
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window
@@ -1280,6 +1308,8 @@ pub fn run() {
             repository_commit,
             repository_generate_commit_message,
             repository_cancel_commit_message,
+            repository_explain_commits,
+            repository_cancel_commit_explanation,
             ai_models,
             ai_openrouter_key_status,
             ai_set_openrouter_key,

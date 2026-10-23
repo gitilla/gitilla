@@ -1,0 +1,19 @@
+/* Wider than the other dialogs: the explanation is prose, not a form. */
+.commit-explanation-dialog { width: min(620px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; }
+.commit-explanation-body { min-height: 120px; max-height: min(60vh, 520px); overflow: auto; overscroll-behavior: contain; }
+.commit-explanation-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 12px; }
+.commit-explanation-status .icon { color: var(--accent); }
+.commit-explanation-text { font-size: 12px; line-height: 1.6; user-select: text; }
+.commit-explanation-text h3 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+.commit-explanation-text h3:first-child { margin-top: 0; }
+.commit-explanation-text h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; }
+.commit-explanation-text p { margin: 0 0 8px; white-space: normal; }
+.commit-explanation-text ul, .commit-explanation-text ol { margin: 0 0 8px; padding-left: 20px; }
+.commit-explanation-text li { margin: 2px 0; }
+.commit-explanation-text code { padding: 1px 4px; border-radius: var(--radius-s); background: var(--raised); font: 11px var(--mono); }
+.commit-explanation-text pre { margin: 0 0 8px; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); }
+.commit-explanation-text pre code { padding: 0; background: transparent; font: 11px/1.5 var(--mono); }
+.commit-explanation-dialog footer { align-items: center; }
+.commit-explanation-dialog footer .copy-value { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: transparent; color: var(--text); font-size: 12px; font-weight: 400; }
+.commit-explanation-dialog footer .copy-value:hover { background: var(--hover); }
+.commit-explanation-dialog footer button { display: inline-flex; align-items: center; gap: 6px; }
