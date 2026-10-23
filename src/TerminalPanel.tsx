@@ -15,7 +15,7 @@ import { useI18n } from "./i18n";
 import "@xterm/xterm/css/xterm.css";
 import "./TerminalPanel.css";
 
-type Session = { key: number; id?: number; state: "starting" | "running" | "exited" | "error" };
+type Session = { key: number; id?: number; state: "starting" | "running" | "exited" | "error"; name?: string };
 type Output = { kind: "data"; data: number[] } | { kind: "exit" } | { kind: "error"; data: string };
 
 function TerminalSession({ path, selected, onState }: { path: string; selected: boolean; onState: (state: Session["state"], id?: number) => void }) {
@@ -166,6 +166,14 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
     if (session.state === "exited" || session.state === "error") void close([session]);
     else setPendingClose([session]);
   }
+  /** "Close others" keeps the chosen session and asks once for every live one that would be terminated. */
+  function requestCloseOthers(session: Session) {
+    const others = sessions.filter((entry) => entry.key !== session.key);
+    if (!others.length) return;
+    const live = others.filter((entry) => entry.state === "running" || entry.state === "starting");
+    if (live.length) setPendingClose(others);
+    else void close(others);
+  }
   useEffect(() => {
     const reason = closeReason;
     onCommandsChange([
@@ -173,7 +181,7 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
       { id: "terminal:close", label: t("terminal.terminateOne"), icon: "trash-2", danger: true, disabled: !!reason || !current, disabledReason: reason ?? t("terminal.noneOpen"), run: () => current && requestClose(current) },
       { id: "terminal:close-all", label: t("terminal.terminateAll"), icon: "trash-2", danger: true, disabled: !!reason, disabledReason: reason, run: () => setPendingClose(sessions) },
       { id: "terminal:expand", label: t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand"), icon: expanded ? "minimize-2" : "maximize-2", run: () => setExpanded((value) => !value) },
-      ...sessions.map((session): Command => ({ id: `terminal:select:${session.key}`, label: t("terminal.switchTo", { number: session.key }), icon: "terminal", run: () => { setSelected(session.key); onViewChange("terminal"); } })),
+      ...sessions.map((session): Command => ({ id: `terminal:select:${session.key}`, label: session.name?.trim() || t("terminal.switchTo", { number: session.key }), icon: "terminal", run: () => { setSelected(session.key); onViewChange("terminal"); } })),
     ]);
   }, [sessions, selected, expanded, closing, closeReason, t, onCommandsChange, onViewChange]);
   const panelId = useId();
@@ -189,7 +197,7 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
       <button className="icon-button" title={t("toolsPanel.hide")} aria-label={t("toolsPanel.hide")} onClick={onHide}><Icon name="minus" /></button>
     </header>
     <div className="terminal-panel-body" id={`${panelId}-terminal`} role="tabpanel" aria-labelledby={`${panelId}-terminal-tab`} hidden={view !== "terminal"}>
-      <TerminalTabs sessions={sessions} selected={selected} closing={closing} onSelect={setSelected} onClose={requestClose} onAdd={add} />
+      <TerminalTabs sessions={sessions} selected={selected} closing={closing} onSelect={setSelected} onClose={requestClose} onCloseOthers={requestCloseOthers} onAdd={add} onRename={(key, name) => setSessions((value) => value.map((entry) => entry.key === key ? { ...entry, name: name || undefined } : entry))} />
       {!sessions.length && <div className="terminal-empty"><button type="button" onClick={add}>{t("terminal.new")}</button></div>}
       {sessions.map((session) => <TerminalSession key={session.key} path={path} selected={visible && active && view === "terminal" && selected === session.key} onState={(state, id) => {
         setSessions((value) => value.map((entry) => entry.key === session.key ? { ...entry, state, id } : entry));

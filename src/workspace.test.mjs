@@ -1327,7 +1327,7 @@ test('terminal sessions are tabs with their own close button and the Activity Lo
   const render = (language, component, props) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(component, props)));
   const sessions = [{ key: 1, state: 'running' }, { key: 2, state: 'exited' }];
   for (const language of ['it', 'en']) {
-    const tabs = render(language, TerminalTabs, { sessions, selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {} });
+    const tabs = render(language, TerminalTabs, { sessions, selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {}, onRename() {} });
     assert.match(tabs, /role="tablist"/);
     assert.equal((tabs.match(/role="tab"/g) ?? []).length, 2);
     assert.equal((tabs.match(/class="icon-button close-terminal-tab"/g) ?? []).length, 2);
@@ -1335,8 +1335,15 @@ test('terminal sessions are tabs with their own close button and the Activity Lo
     assert.match(tabs, /data-active="true" data-state="running"/);
     assert.match(tabs, language === 'it' ? /<small>Terminato<\/small>/ : /<small>Exited<\/small>/);
     assert.match(tabs, /class="icon-button terminal-tab-add"/);
-    const starting = render(language, TerminalTabs, { sessions: [{ key: 1, state: 'starting' }], selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {} });
+    const starting = render(language, TerminalTabs, { sessions: [{ key: 1, state: 'starting' }], selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {}, onRename() {} });
     assert.match(starting, /class="icon-button close-terminal-tab"[^>]*disabled=""/);
+    const renamed = render(language, TerminalTabs, { sessions: [{ key: 1, state: 'running', name: 'Server' }, { key: 2, state: 'running' }], selected: 1, closing: false, onSelect() {}, onClose() {}, onAdd() {}, onRename() {} });
+    assert.match(renamed, /<span>Server<\/span>/);
+    assert.match(renamed, language === 'it' ? /<span>Terminale 2<\/span>/ : /<span>Terminal 2<\/span>/);
+    assert.match(renamed, language === 'it' ? /title="Clic destro per il menu/ : /title="Right-click for the menu/);
+    const menu = render(language, TerminalTabs, { sessions, selected: 1, closing: false, onSelect() {}, onClose() {}, onCloseOthers() {}, onAdd() {}, onRename() {} });
+    assert.match(menu, /class="terminal-tabs"/);
+    assert.match(menu, /aria-label="(?:Sessioni terminale|Terminal sessions)"/);
     const log = render(language, ActivityLog, { path: '/example', visible: true, refreshRevision: 0 });
     assert.match(log, /class="activity-toolbar"/);
     assert.match(log, /aria-label="(?:Filtra per stato|Filter by status)"/);
