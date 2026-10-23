@@ -409,7 +409,7 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
 
 test('theme choices expose every palette and apply all colors including light mode and graph lanes', async () => {
   const { themes, themeLanes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
-  const { ThemeChoices } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const { ThemeChoices, themePaletteCommand } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   assert.equal(themes.length, 12);
   assert.equal(new Set(themes.map(theme => theme.id)).size, 12);
   for (const flavor of ['latte', 'frappe', 'macchiato', 'mocha']) assert(themes.some(theme => theme.id === `catppuccin-${flavor}`));
@@ -440,6 +440,19 @@ test('theme choices expose every palette and apply all colors including light mo
       assert(html.includes(theme.name));
       assert.match(html, /name="app-theme"/);
     }
+    // The palette list previews the highlighted theme, restores the saved one on cancel and saves only on run.
+    let chosen = null;
+    const command = themePaletteCommand('nord', id => { chosen = id; }, key => key);
+    const items = command.items();
+    assert.equal(items.length, themes.length + 1);
+    assert.deepEqual(items.filter(item => item.checked).map(item => item.id), ['theme:nord']);
+    items.find(item => item.id === 'theme:dracula').preview();
+    assert.equal(root.dataset.theme, 'dracula');
+    assert.equal(chosen, null);
+    command.cancel();
+    assert.equal(root.dataset.theme, 'nord');
+    items.find(item => item.id === 'theme:gruvbox-light').run();
+    assert.equal(chosen, 'gruvbox-light');
     assert.equal(resolveTheme('system'), 'system');
     applyTheme('system');
     assert.equal(root.dataset.theme, 'gitilla');

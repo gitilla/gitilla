@@ -3,14 +3,14 @@ import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
 import GitLabSettings from "./GitLabSettings";
 import { useI18n, type Language } from "./i18n";
-import { themeLanes, themes, type Theme, type ThemePreference } from "./themes";
+import { applyTheme, themeLanes, themes, type Theme, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
 import { aiProviders, defaultCommitExplanationPrompt, defaultCommitMessagePrompt, defaultGitPreferences, setGitPreferences, useGitPreferences, type AiProvider } from "./gitPreferences";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
-import { modifierKey } from "./CommandPalette";
+import { modifierKey, type Command } from "./CommandPalette";
 import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
 import { matchesSearch, searchRanges } from "./settingsSearch";
 import { SearchSelect } from "./SearchSelect";
@@ -42,36 +42,43 @@ const settingsSections: { id: SettingsSection; group: string; label: string; des
 // section pages and the search results always show the same rows in the same order.
 type SettingRow = { id: string; section: SettingsSection; title: string; description: string; keywords: string; control: ReactNode; modified?: boolean; onReset?: () => void; wide?: boolean };
 
-// A miniature of the app in the theme's own colors: toolbar, sidebar, graph with branch lanes and a diff.
-function ThemePreview({ theme }: { theme: Theme }) {
-  const lanes = themeLanes(theme);
-  const style = { "--p-bg": theme.bg, "--p-panel": theme.panel, "--p-border": theme.border, "--p-text": theme.text, "--p-muted": theme.muted, "--p-accent": theme.accent, "--p-green": theme.green, "--p-red": theme.red, "--p-lane-0": lanes[0], "--p-lane-1": lanes[1], "--p-lane-2": lanes[2] } as CSSProperties;
-  return <span className="theme-preview" aria-hidden="true" style={style}>
-    <span className="tp-top"><i /><i /><i /></span>
-    <span className="tp-side"><i /><i className="tp-on" /><i /><i /></span>
-    <span className="tp-graph">
-      <svg viewBox="0 0 22 48"><path d="M6 0V48" stroke="var(--p-lane-0)" /><path d="M16 6V24C16 30 6 30 6 36" stroke="var(--p-lane-1)" /><circle cx="16" cy="6" r="3" fill="var(--p-lane-1)" /><circle cx="6" cy="18" r="3" fill="var(--p-lane-0)" /><circle cx="16" cy="18" r="3" fill="var(--p-lane-1)" /><circle cx="6" cy="42" r="3" fill="var(--p-lane-0)" /></svg>
-      <span className="tp-rows"><span><b style={{ "--lane": "var(--p-lane-1)" } as CSSProperties} /><i style={{ width: "70%" }} /></span><span><b style={{ "--lane": "var(--p-lane-0)" } as CSSProperties} /><i style={{ width: "55%" }} /></span><span><b style={{ "--lane": "var(--p-lane-2)" } as CSSProperties} /><i style={{ width: "40%" }} /></span><span><i style={{ width: "80%" }} /></span></span>
-    </span>
-    <span className="tp-diff"><i /><i className="tp-del" /><i className="tp-add" /><i className="tp-add" /><i /></span>
-  </span>;
+// Each theme is one row: a tile in its background with its accent, its name and its branch colors.
+function ThemeRow({ name, detail, tile, swatches }: { name: string; detail?: string; tile: CSSProperties; swatches: readonly string[] }) {
+  return <>
+    <span className="theme-tile" aria-hidden="true" style={tile}><i /></span>
+    <span className="theme-choice-name">{name}{detail && <small>{detail}</small>}</span>
+    <span className="theme-swatches" aria-hidden="true">{swatches.map((color, index) => <i key={index} style={{ background: color }} />)}</span>
+  </>;
 }
 
 export function ThemeChoices({ selected, onChange }: { selected: ThemePreference; onChange: (id: ThemePreference) => void }) {
   const { t } = useI18n();
   const light = themes.find((theme) => theme.id === "github-light")!, dark = themes[0];
-  return <fieldset className="theme-choices"><legend className="sr-only">{t("settings.theme.label")}</legend><div className="theme-grid">
+  const choice = (theme: Theme) => <label className={`theme-choice${selected === theme.id ? " theme-selected" : ""}`} key={theme.id}>
+    <input type="radio" name="app-theme" value={theme.id} checked={selected === theme.id} onChange={() => onChange(theme.id)} />
+    <ThemeRow name={theme.name} tile={{ background: theme.bg, "--tile-accent": theme.accent } as CSSProperties} swatches={themeLanes(theme)} />
+  </label>;
+  return <fieldset className="theme-choices"><legend className="sr-only">{t("settings.theme.label")}</legend><div className="theme-list">
     <label className={`theme-choice${selected === "system" ? " theme-selected" : ""}`}>
       <input type="radio" name="app-theme" value="system" checked={selected === "system"} onChange={() => onChange("system")} />
-      <span className="theme-preview-split"><ThemePreview theme={light} /><ThemePreview theme={dark} /></span>
-      <span className="theme-choice-name">{t("settings.theme.automatic")}<small>{t("settings.theme.followsSystem")}</small></span>
+      <ThemeRow name={t("settings.theme.automatic")} detail={`${t("settings.theme.followsSystem")} · ${light.name} / ${dark.name}`} tile={{ background: `linear-gradient(135deg, ${light.bg} 50%, ${dark.bg} 50%)`, "--tile-accent": dark.accent } as CSSProperties} swatches={[]} />
     </label>
-    {themes.map((theme) => <label className={`theme-choice${selected === theme.id ? " theme-selected" : ""}`} key={theme.id}>
-      <input type="radio" name="app-theme" value={theme.id} checked={selected === theme.id} onChange={() => onChange(theme.id)} />
-      <ThemePreview theme={theme} />
-      <span className="theme-choice-name">{theme.name}<small>{theme.mode === "light" ? t("settings.theme.light") : t("settings.theme.dark")}<span className="theme-swatches" aria-hidden="true">{themeLanes(theme).map((color, index) => <i key={index} style={{ background: color }} />)}</span></small></span>
-    </label>)}
+    <div className="theme-group" aria-hidden="true">{t("settings.theme.darkThemes")}</div>
+    {themes.filter((theme) => theme.mode === "dark").map(choice)}
+    <div className="theme-group" aria-hidden="true">{t("settings.theme.lightThemes")}</div>
+    {themes.filter((theme) => theme.mode === "light").map(choice)}
   </div></fieldset>;
+}
+
+/** The "Change theme" palette command: a list that previews each theme on the whole app while it is highlighted. */
+export function themePaletteCommand(selected: ThemePreference, onChange: (id: ThemePreference) => void, t: (key: string) => string, group?: string): Command {
+  const light = themes.find((theme) => theme.id === "github-light")!, dark = themes[0];
+  const item = (id: ThemePreference, label: string, itemGroup: string, swatches: string[], detail?: string): Command => ({ id: `theme:${id}`, label, detail, group: itemGroup, swatches, checked: selected === id, preview: () => applyTheme(id), run: () => onChange(id) });
+  return { id: "theme", label: t("settings.theme.change"), group, icon: "palette", placeholder: t("settings.theme.search"), empty: t("settings.theme.empty"), cancel: () => applyTheme(selected), run: () => {}, items: () => [
+    item("system", t("settings.theme.automatic"), t("settings.theme.label"), [`linear-gradient(135deg, ${light.bg} 50%, ${dark.bg} 50%)`, dark.accent], t("settings.theme.followsSystem")),
+    ...themes.filter((theme) => theme.mode === "dark").map((theme) => item(theme.id, theme.name, t("settings.theme.darkThemes"), [theme.bg, theme.accent, ...themeLanes(theme)])),
+    ...themes.filter((theme) => theme.mode === "light").map((theme) => item(theme.id, theme.name, t("settings.theme.lightThemes"), [theme.bg, theme.accent, ...themeLanes(theme)])),
+  ] };
 }
 
 function Highlighted({ text, query }: { text: string; query: string }) {

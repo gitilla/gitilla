@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
-import ThemeSettings, { type SettingsSection } from "./ThemeSettings";
+import ThemeSettings, { themePaletteCommand, type SettingsSection } from "./ThemeSettings";
 import { applyTheme, savedTheme, systemDarkQuery } from "./themes";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -336,6 +336,7 @@ function App() {
   const paletteCommands: Command[] = [
     { id: "zoom-in", label: t("zoom.in"), group: viewGroup, icon: "plus", shortcut: [modifierKey, "+"], disabled: zoom >= zoomLevels[zoomLevels.length - 1], disabledReason: t("zoom.alreadyMax"), run: () => setZoom((current) => stepZoom(current, 1)) },
     { id: "zoom-out", label: t("zoom.out"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("zoom.alreadyMin"), run: () => setZoom((current) => stepZoom(current, -1)) },
+    themePaletteCommand(theme, setTheme, t, viewGroup),
     { id: "zoom-reset", label: t("zoom.reset"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("zoom.alreadyDefault"), run: () => setZoom(defaultZoom) },
     { id: "open-recent", label: t("repository.openRecent"), group: t("menu.goTo"), icon: "folder-open", placeholder: t("repository.searchRecent"), empty: t("repository.noOtherRecent"), disabled: busy || !desktop || !recent.some((entry) => entry.path !== session.activePath), disabledReason: t("repository.noOtherRecent"), run: () => {},
       items: () => recent.filter((entry) => entry.path !== session.activePath).map((entry) => {
@@ -361,7 +362,7 @@ function App() {
     { id: "start-clone", label: t("clone.repositoryEllipsis"), group: repositoryGroup, icon: "arrow-down-to-line", disabled: busy, run: () => setOpenMode("clone") },
     { id: "start-init", label: t("init.repositoryEllipsis"), group: repositoryGroup, icon: "file-plus", disabled: busy, run: () => setOpenMode("init") },
     ...(repository ? [{ id: "start-return", label: t("repository.returnToName", { name: repository.name }), group: t("menu.goTo"), icon: "arrow-left", disabled: busy, run: () => setShowOpen(false) }] : []),
-    ...paletteCommands.filter((command) => /^(zoom-|switch:|group-new|group-edit|group:)/.test(command.id)),
+    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:)/.test(command.id)),
     { id: "settings", label: t("settings.title"), icon: "settings-2", run: () => openSettings() },
   ];
 

@@ -12,6 +12,9 @@ export type Command = {
   kind?: "command" | "branch" | "commit"; detail?: string; color?: string; search?: string;
   // A command with items opens a second list inside the palette instead of running.
   items?: () => Command[]; placeholder?: string; empty?: string;
+  // Inside a second list: preview runs while the item is highlighted, cancel when the list closes without choosing.
+  // swatches: the tile background and its dot, then the colors listed on the right.
+  preview?: () => void; cancel?: () => void; checked?: boolean; swatches?: string[];
 };
 export type PaletteContext = { repository: string; branch: string; color?: string };
 type Mode = "" | ">" | "@" | "#";
@@ -34,6 +37,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [nested, setNested] = useState<Command | null>(null);
+  const chosen = useRef(false);
   const [found, setFound] = useState<{ query: string; items: Command[] }>({ query: "", items: [] });
   const [usage, setUsage] = useState<Record<string, number>>(() => {
     try {
@@ -78,10 +82,15 @@ export default function CommandPalette({ active, commands, context, searchCommit
   }).sort((a, b) => text ? b.match.score - a.match.score : 0);
   type Section = { title: string; items: { command: Command; match: FuzzyMatch }[] };
   const sections: Section[] = [];
-  if (nested) sections.push({ title: nested.label, items: (nested.items?.() ?? []).flatMap((command) => {
+  if (nested) for (const item of (nested.items?.() ?? []).flatMap((command) => {
     const match: FuzzyMatch | null = fuzzyMatch(command.label, text) ?? (command.search && fuzzyMatch(command.search, text) ? { score: 0, marks: [] } : null);
     return match ? [{ command, match }] : [];
-  }).sort((a, b) => text ? b.match.score - a.match.score : 0) });
+  }).sort((a, b) => text ? b.match.score - a.match.score : 0)) {
+    // Items may carry their own group (dark and light themes); otherwise they sit under the list's name.
+    const title = item.command.group ?? nested.label;
+    const section = sections.find((entry) => entry.title === title);
+    if (section) section.items.push(item); else sections.push({ title, items: [item] });
+  }
   else if (mode === "@") sections.push({ title: t("palette.branchesAndTags"), items: scored("branch") });
   else if (mode === "#") sections.push({ title: text ? t("palette.commitsWholeHistory") : t("common.commit"), items: [...scored("commit").slice(0, 50), ...filterCommands.map((command) => ({ command, match: { score: 0, marks: [] } }))] });
   else if (text) {
@@ -101,10 +110,13 @@ export default function CommandPalette({ active, commands, context, searchCommit
   const visible = sections.filter((section) => section.items.length);
   const matches = visible.flatMap((section) => section.items.map((item) => item.command));
   useEffect(() => { document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" }); }, [listId, index]);
+  const highlighted = nested ? matches[index] : undefined;
+  useEffect(() => { if (dialog.current?.open) highlighted?.preview?.(); }, [highlighted?.id]);
+  const leaveNested = () => { nested?.cancel?.(); setNested(null); setQuery(""); setIndex(0); };
   const run = (command?: Command) => {
     if (!command || command.disabled) return;
-    if (command.items) { setNested(command); setQuery(""); setIndex(0); input.current?.focus(); }
-    if (nested) { dialog.current?.close(); command.run(); return; }
+    if (command.items) { setNested(command); setQuery(""); setIndex(Math.max(0, command.items().findIndex((item) => item.checked))); input.current?.focus(); }
+    if (nested) { chosen.current = true; dialog.current?.close(); command.run(); return; }
     const next = { ...usage, [command.id]: (usage[command.id] ?? 0) + 1 };
     setUsage(next);
     try { localStorage.setItem("gitilla.commandUsage", JSON.stringify(next)); } catch { /* Ordering by usage lasts for this session. */ }
@@ -112,7 +124,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
   };
   const setMode = (next: Mode) => { setQuery(next + query.slice(mode.length)); setIndex(0); input.current?.focus(); };
   let position = -1;
-  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId}>
+  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClose={() => { if (nested && !chosen.current) nested.cancel?.(); chosen.current = false; }}>
     <h2 id={titleId} className="sr-only">{t("palette.title")}</h2>
     <div className="palette-input">
       <Icon name="search" size={15} />
@@ -121,9 +133,9 @@ export default function CommandPalette({ active, commands, context, searchCommit
         else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && filterCommands[0]?.id === "filter-graph") { event.preventDefault(); run(filterCommands[0]); }
         else if (event.key === "Enter") { event.preventDefault(); run(matches[index]); }
         else if (event.key === "Backspace" && query.length === 1 && mode) { event.preventDefault(); setMode(""); }
-        else if (event.key === "Backspace" && !query && nested) { event.preventDefault(); setNested(null); setIndex(0); }
+        else if (event.key === "Backspace" && !query && nested) { event.preventDefault(); leaveNested(); }
       }} />
-      {nested ? <button type="button" className="palette-back" title={t("palette.backToCommands")} onClick={() => { setNested(null); setQuery(""); setIndex(0); input.current?.focus(); }}><Icon name="arrow-left" size={12} />{t("palette.commands")}</button> : context && <span className="palette-context" title={t("palette.scopeHint", context)} style={{ "--lane": context.color } as CSSProperties}><i />{context.repository}<b>{context.branch}</b></span>}
+      {nested ? <button type="button" className="palette-back" title={t("palette.backToCommands")} onClick={() => { leaveNested(); input.current?.focus(); }}><Icon name="arrow-left" size={12} />{t("palette.commands")}</button> : context && <span className="palette-context" title={t("palette.scopeHint", context)} style={{ "--lane": context.color } as CSSProperties}><i />{context.repository}<b>{context.branch}</b></span>}
     </div>
     {!nested && refs && <div className="palette-modes" role="group" aria-label={t("palette.whatToSearch")}>
       {([["", t("palette.allLower")], [">", t("palette.commandsLower")], ["@", t("palette.branchesLower")], ["#", t("common.commitsLower")]] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value && <kbd>{value}</kbd>}{label}</button>)}
@@ -134,9 +146,9 @@ export default function CommandPalette({ active, commands, context, searchCommit
         {section.items.map(({ command, match }) => {
           const item = ++position;
           return <div id={`${listId}-${item}`} key={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason ?? t("palette.commandUnavailable") : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
-            <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>
+            {command.swatches ? <span className="palette-glyph palette-theme" style={{ background: command.swatches[0], "--lane": command.swatches[1] } as CSSProperties}><i className="palette-dot" /></span> : <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>}
             <span className="palette-label">{command.kind === "commit" && command.detail && <code>{command.detail}</code>}{highlight(command.label, match.marks)}{command.kind !== "commit" && command.detail && <small>{command.detail}</small>}</span>
-            {command.shortcut ? <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span> : command.items && <span className="palette-more"><Icon name="chevron-right" size={12} /></span>}
+            {command.swatches ? <span className="palette-swatches">{command.swatches.slice(2).map((color, swatch) => <i key={swatch} style={{ background: color }} />)}<span className="palette-check">{command.checked && <Icon name="check" size={13} />}</span></span> : command.shortcut ? <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span> : command.items && <span className="palette-more"><Icon name="chevron-right" size={12} /></span>}
           </div>;
         })}
       </div>)}
