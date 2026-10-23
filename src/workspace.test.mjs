@@ -407,11 +407,12 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
   }
 });
 
-test('theme choices expose seven palettes and apply all colors including light mode', async () => {
-  const { themes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
+test('theme choices expose every palette and apply all colors including light mode and graph lanes', async () => {
+  const { themes, themeLanes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
   const { ThemeChoices } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
-  assert.equal(themes.length, 7);
-  assert.equal(new Set(themes.map(theme => theme.id)).size, 7);
+  assert.equal(themes.length, 10);
+  assert.equal(new Set(themes.map(theme => theme.id)).size, 10);
+  for (const flavor of ['latte', 'frappe', 'macchiato', 'mocha']) assert(themes.some(theme => theme.id === `catppuccin-${flavor}`));
   for (const value of [null, '', 'missing', '__proto__']) assert.equal(resolveTheme(value), 'gitilla');
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -429,8 +430,12 @@ test('theme choices expose seven palettes and apply all colors including light m
         assert.equal(values.get(`--${key}`), theme[key]);
       }
       assert.equal(values.get('--on-accent'), theme.mode === 'light' ? '#ffffff' : theme.bg);
+      const lanes = themeLanes(theme);
+      assert.equal(lanes.length, 7);
+      assert.equal(new Set(lanes).size, 7, `${theme.id}: graph lanes repeat a color`);
+      lanes.forEach((color, index) => assert.equal(values.get(`--lane-${index}`), color));
       const html = renderToStaticMarkup(createElement(ThemeChoices, { selected: theme.id, onChange() {} }));
-      assert.equal((html.match(/type="radio"/g) ?? []).length, 8);
+      assert.equal((html.match(/type="radio"/g) ?? []).length, themes.length + 1);
       assert.equal((html.match(/checked=""/g) ?? []).length, 1);
       assert(html.includes(theme.name));
       assert.match(html, /name="app-theme"/);

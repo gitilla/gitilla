@@ -2,18 +2,20 @@
 
 Impostazioni → Tema dell’app, accessibili dall’ingranaggio nella barra superiore o dalla barra laterale del repository. La selezione si applica immediatamente a tutta l’app ed è memorizzata in `gitilla.theme`. Se la preferenza è assente/non valida o lo storage è bloccato, il tema iniziale è Gitilla. Il tema salvato viene applicato prima del rendering iniziale dell’entrypoint desktop.
 
-Palette disponibili: Gitilla, GitHub Dark, GitHub Light, Dracula, Nord, Catppuccin Mocha, Tokyo Night. La selezione non pretende una classifica misurata di popolarità: sono schemi noti, adattati ai ruoli visivi di Gitilla.
+Palette disponibili: Gitilla, GitHub Dark, GitHub Light, Dracula, Nord, Catppuccin (Latte, Frappé, Macchiato, Mocha), Tokyo Night. La selezione non pretende una classifica misurata di popolarità: sono schemi noti, adattati ai ruoli visivi di Gitilla.
 
-Riferimenti primari consultati il 17 ottobre 2026:
+Riferimenti primari consultati il 17 ottobre 2026 e ricontrollati il 23 ottobre 2026 (GitHub segue i token funzionali di Primer Primitives v10):
 
 - [GitHub Primer, temi e token](https://primer.style/product/getting-started/react/theme-reference/).
 - [Dracula, specifica](https://draculatheme.com/spec).
 - [Nord, colori e palette](https://www.nordtheme.com/docs/colors-and-palettes/).
-- [Catppuccin, palette Mocha](https://catppuccin.com/palette/).
+- [Catppuccin, palette Latte, Frappé, Macchiato e Mocha](https://catppuccin.com/palette/).
 - [Tokyo Night, palette Night](https://github.com/folke/tokyonight.nvim/blob/main/lua/tokyonight/colors/night.lua).
 
-Le palette di base sono adattate all’interfaccia: alcuni colori secondari sono modificati per migliorare la leggibilità. Le superfici selezionate, i diff aggiunti/rimossi, errori e bordi derivano dai colori semantici tramite CSS. Anche evidenziazione sintassi e corsie del grafo seguono il tema. Il sistema color-scheme segnala chiaro/scuro al browser per i controlli nativi.
+Ogni colore viene dalla palette ufficiale, con due sole eccezioni dichiarate nel codice: il testo secondario di Dracula (la specifica ha solo Comment `#6272a4`, troppo tenue per le etichette, quindi si usa la metà fra Comment e Foreground, `#adb5cb`) e quello di Nord (nord3 è troppo scuro, quindi si mescola nord4 con nord3, `#aeb5c3`). In Catppuccin Latte il testo secondario è subtext1 invece di subtext0 per restare sopra 4.5:1.
 
-Il dialogo usa selettori radio nativi con miniature, focus visibile ed Esc per chiudere; ripristina il focus al controllo che l’ha aperto. Nessuna nuova dipendenza, chiamata di rete per caricare temi, mutazione Git o rimontaggio del workspace.
+Le sette corsie del grafo seguono il tema. Dove accento e viola coincidono (Dracula, Catppuccin) o accento e blu (Tokyo Night), le corsie usano un altro colore della stessa palette (Pink, Orange) così nessuna corsia ripete un colore. Le superfici selezionate, i diff aggiunti/rimossi, errori e bordi derivano dai colori semantici tramite CSS. Anche evidenziazione sintassi e corsie del grafo seguono il tema. Il sistema color-scheme segnala chiaro/scuro al browser per i controlli nativi.
+
+Il dialogo usa selettori radio nativi con miniature dell’app disegnate nei colori del tema (barra, sidebar, grafo con le corsie, diff) e i sette colori delle corsie sotto il nome, focus visibile ed Esc per chiudere; ripristina il focus al controllo che l’ha aperto. Nessuna nuova dipendenza, chiamata di rete per caricare temi, mutazione Git o rimontaggio del workspace.
 
 Verifiche: 45 test frontend e build TypeScript/Vite. Test specifici su scelta valida/fallback, tutte le variabili applicate, modalità chiara/scura, storage non accessibile, un solo radio selezionato e contrasto >= 4.5:1 di testo principale/secondario su fondo/pannello e testo dei pulsanti principali sull’accento. Non è un audit completo del contrasto di ogni stato o token sintattico. Nessuna nuova prova visiva end-to-end Tauri dichiarata; nessun bundle desktop generato.

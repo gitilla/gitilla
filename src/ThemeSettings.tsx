@@ -3,7 +3,7 @@ import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
 import GitLabSettings from "./GitLabSettings";
 import { useI18n, type Language } from "./i18n";
-import { themes, type ThemePreference } from "./themes";
+import { themeLanes, themes, type Theme, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
 import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
@@ -42,19 +42,34 @@ const settingsSections: { id: SettingsSection; group: string; label: string; des
 // section pages and the search results always show the same rows in the same order.
 type SettingRow = { id: string; section: SettingsSection; title: string; description: string; keywords: string; control: ReactNode; modified?: boolean; onReset?: () => void; wide?: boolean };
 
+// A miniature of the app in the theme's own colors: toolbar, sidebar, graph with branch lanes and a diff.
+function ThemePreview({ theme }: { theme: Theme }) {
+  const lanes = themeLanes(theme);
+  const style = { "--p-bg": theme.bg, "--p-panel": theme.panel, "--p-border": theme.border, "--p-text": theme.text, "--p-muted": theme.muted, "--p-accent": theme.accent, "--p-green": theme.green, "--p-red": theme.red, "--p-lane-0": lanes[0], "--p-lane-1": lanes[1], "--p-lane-2": lanes[2] } as CSSProperties;
+  return <span className="theme-preview" aria-hidden="true" style={style}>
+    <span className="tp-top"><i /><i /><i /></span>
+    <span className="tp-side"><i /><i className="tp-on" /><i /><i /></span>
+    <span className="tp-graph">
+      <svg viewBox="0 0 22 48"><path d="M6 0V48" stroke="var(--p-lane-0)" /><path d="M16 6V24C16 30 6 30 6 36" stroke="var(--p-lane-1)" /><circle cx="16" cy="6" r="3" fill="var(--p-lane-1)" /><circle cx="6" cy="18" r="3" fill="var(--p-lane-0)" /><circle cx="16" cy="18" r="3" fill="var(--p-lane-1)" /><circle cx="6" cy="42" r="3" fill="var(--p-lane-0)" /></svg>
+      <span className="tp-rows"><span><b style={{ "--lane": "var(--p-lane-1)" } as CSSProperties} /><i style={{ width: "70%" }} /></span><span><b style={{ "--lane": "var(--p-lane-0)" } as CSSProperties} /><i style={{ width: "55%" }} /></span><span><b style={{ "--lane": "var(--p-lane-2)" } as CSSProperties} /><i style={{ width: "40%" }} /></span><span><i style={{ width: "80%" }} /></span></span>
+    </span>
+    <span className="tp-diff"><i /><i className="tp-del" /><i className="tp-add" /><i className="tp-add" /><i /></span>
+  </span>;
+}
+
 export function ThemeChoices({ selected, onChange }: { selected: ThemePreference; onChange: (id: ThemePreference) => void }) {
   const { t } = useI18n();
   const light = themes.find((theme) => theme.id === "github-light")!, dark = themes[0];
   return <fieldset className="theme-choices"><legend className="sr-only">{t("settings.theme.label")}</legend><div className="theme-grid">
     <label className={`theme-choice${selected === "system" ? " theme-selected" : ""}`}>
       <input type="radio" name="app-theme" value="system" checked={selected === "system"} onChange={() => onChange("system")} />
-      <span className="theme-preview" aria-hidden="true" style={{ background: `linear-gradient(135deg, ${light.bg} 50%, ${dark.bg} 50%)`, color: dark.text, "--preview-panel": dark.panel } as CSSProperties}><span className="theme-preview-sidebar" /><span className="theme-preview-code"><i style={{ background: dark.purple }} /><i style={{ background: dark.green }} /><i style={{ background: light.blue }} /><i style={{ background: light.red }} /></span></span>
+      <span className="theme-preview-split"><ThemePreview theme={light} /><ThemePreview theme={dark} /></span>
       <span className="theme-choice-name">{t("settings.theme.automatic")}<small>{t("settings.theme.followsSystem")}</small></span>
     </label>
     {themes.map((theme) => <label className={`theme-choice${selected === theme.id ? " theme-selected" : ""}`} key={theme.id}>
       <input type="radio" name="app-theme" value={theme.id} checked={selected === theme.id} onChange={() => onChange(theme.id)} />
-      <span className="theme-preview" aria-hidden="true" style={{ background: theme.bg, color: theme.text, "--preview-panel": theme.panel } as CSSProperties}><span className="theme-preview-sidebar" /><span className="theme-preview-code"><i style={{ background: theme.purple }} /><i style={{ background: theme.green }} /><i style={{ background: theme.blue }} /><i style={{ background: theme.red }} /></span></span>
-      <span className="theme-choice-name">{theme.name}<small>{theme.mode === "light" ? t("settings.theme.light") : t("settings.theme.dark")}</small></span>
+      <ThemePreview theme={theme} />
+      <span className="theme-choice-name">{theme.name}<small>{theme.mode === "light" ? t("settings.theme.light") : t("settings.theme.dark")}<span className="theme-swatches" aria-hidden="true">{themeLanes(theme).map((color, index) => <i key={index} style={{ background: color }} />)}</span></small></span>
     </label>)}
   </div></fieldset>;
 }
