@@ -1,0 +1,15 @@
+.git-dialog.file-picker { width: min(560px, calc(100vw - 32px)); }
+.file-picker > div { display: flex; flex-direction: column; gap: 10px; }
+/* `.git-dialog label` sets a column layout and 10px padding: this field is a row with its icon. */
+.git-dialog .file-picker-filter { display: flex; flex-direction: row; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--muted); }
+.git-dialog .file-picker-filter:focus-within { border-color: var(--accent); }
+/* The dialog styles inputs as fixed-width blocks; this one fills the row next to its icon. */
+.git-dialog .file-picker-filter input:not([type="radio"], [type="checkbox"]) { flex: 1 1 0; width: auto; min-width: 0; height: 30px; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: var(--text); font-family: var(--sans); font-size: 12px; }
+.file-picker-list { max-height: 320px; overflow: auto; margin: 0 -8px; padding: 0 8px; }
+.file-picker-option { display: flex; align-items: center; height: 26px; padding: 0 8px; border-radius: var(--radius-s); cursor: default; }
+.file-picker-option.is-active { background: var(--hover); }
+.file-picker-option[aria-selected="true"] { background: var(--selected); }
+.file-picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); color: var(--text); }
+.file-picker-name mark { background: none; color: var(--accent); font-weight: 600; }
+.file-picker-status { margin: 8px; color: var(--muted); font-size: 12px; }
+.file-picker-count { margin: 0; color: var(--muted); font-size: 11px; }

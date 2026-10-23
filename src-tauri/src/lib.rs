@@ -1039,6 +1039,18 @@ async fn repository_file(
 }
 
 #[tauri::command]
+async fn repository_tracked_files(
+    path: String,
+    revision: Option<String>,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        files::tracked_files(std::path::Path::new(&path), revision.as_deref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, String> {
     tauri::async_runtime::spawn_blocking(move || {
         worktree::read_worktree_changes(std::path::Path::new(&path))
@@ -1256,6 +1268,7 @@ pub fn run() {
             repository_diff,
             repository_file_content,
             repository_file,
+            repository_tracked_files,
             repository_file_history,
             repository_file_blame,
             repository_stage,

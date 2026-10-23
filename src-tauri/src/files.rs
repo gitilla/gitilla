@@ -69,6 +69,73 @@ fn read_text(target: &Path) -> Result<String, String> {
     Ok(text)
 }
 
+/// Files reachable from `revision` (HEAD when empty), for the blame and history pickers: what the
+/// revision contains plus every path its history touched, so a file deleted along the way can still
+/// be blamed at an earlier commit. Read-only: it never touches the index or the working tree, so it
+/// can run while another operation is busy.
+pub fn tracked_files(path: &Path, revision: Option<&str>) -> Result<Vec<String>, String> {
+    const LIMIT: usize = 50_000;
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err("Un repository bare non ha file da elencare.".into());
+    }
+    let root = Path::new(&repository.path);
+    let revision = revision.map(str::trim).filter(|value| !value.is_empty());
+    let revision = revision.unwrap_or("HEAD");
+    // Only a commit or a ref that resolves to one: a path or an option must not reach Git.
+    if revision.starts_with('-') || revision.contains(['\0', '\n', '\r']) {
+        return Err("Revisione non valida.".into());
+    }
+    let kind = git(root, &["cat-file", "-t", revision])?;
+    if !kind.status.success() || kind.stdout != b"commit\n" {
+        return Err("La revisione scelta non è un commit.".into());
+    }
+    // ls-tree lists exactly what the revision contains, so a file deleted in the working tree
+    // stays blamable and a file that only exists locally is not offered.
+    let output = git(root, &["ls-tree", "-r", "--name-only", "-z", revision])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Impossibile elencare i file: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let mut files: Vec<String> = output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| String::from_utf8_lossy(entry).into_owned())
+        .collect();
+    // A file deleted before this revision is not in the tree, but its history is still reachable:
+    // blame and history must be able to open it at the commit where it existed.
+    let history = git(
+        root,
+        &[
+            "log",
+            "--format=",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            revision,
+            "--",
+        ],
+    )?;
+    if history.status.success() {
+        files.extend(
+            history
+                .stdout
+                .split(|byte| *byte == 0)
+                .filter(|entry| !entry.is_empty())
+                .map(|entry| String::from_utf8_lossy(entry).into_owned()),
+        );
+    }
+    files.sort();
+    files.dedup();
+    if files.len() > LIMIT {
+        files.truncate(LIMIT);
+    }
+    Ok(files)
+}
+
 pub fn file_action(
     path: &Path,
     file: &str,
@@ -76,8 +143,7 @@ pub fn file_action(
     content: Option<&str>,
     expected: Option<&str>,
     confirmed: bool,
-) -> Result<Option<String>, String> {
-    if !matches!(action, "read" | "create" | "save" | "delete") {
+) -> Result<Option<String>, String> {    if !matches!(action, "read" | "create" | "save" | "delete") {
         return Err("Operazione sul file non valida.".into());
     }
     let repository = inspect_repository(path)?;
@@ -164,6 +230,66 @@ pub fn file_action(
 mod tests {
     use super::*;
     use crate::test_support::Fixture;
+
+    #[test]
+    fn lists_tracked_files_at_a_revision_without_touching_the_worktree() {
+        let f = Fixture::new("tracked-files");
+        f.write("b.txt", "b\n");
+        fs::create_dir_all(f.0.join("dir")).unwrap();
+        f.write("dir/a.txt", "a\n");
+        f.commit("first");
+        let first = f.run(&["rev-parse", "HEAD"]);
+        f.write("c.txt", "c\n");
+        f.commit("second");
+        // A file that only exists locally must not be offered: blame needs a revision.
+        f.write("untracked.txt", "u\n");
+        let index = fs::read(f.0.join(".git/index")).unwrap();
+        let head = tracked_files(&f.0, None).unwrap();
+        assert_eq!(head, ["b.txt", "c.txt", "dir/a.txt"]);
+        // An older revision lists what it contained, not the current tree.
+        assert_eq!(tracked_files(&f.0, Some(&first)).unwrap(), ["b.txt", "dir/a.txt"]);
+        // A file deleted in the working tree stays blamable because it is still in HEAD.
+        fs::remove_file(f.0.join("b.txt")).unwrap();
+        assert!(tracked_files(&f.0, None).unwrap().contains(&"b.txt".to_string()));
+        assert_eq!(index, fs::read(f.0.join(".git/index")).unwrap());
+    }
+
+    #[test]
+    fn lists_files_deleted_before_the_revision_so_their_history_stays_reachable() {
+        let f = Fixture::new("tracked-files-deleted");
+        f.write("keep.txt", "k\n");
+        f.write("gone.txt", "g\n");
+        f.commit("first");
+        f.run(&["rm", "gone.txt"]);
+        f.commit("second");
+        // The tree no longer has it, but its history is reachable from HEAD.
+        assert_eq!(tracked_files(&f.0, None).unwrap(), ["gone.txt", "keep.txt"]);
+        // A revision before the deletion lists it too, and nothing from a later commit leaks in.
+        let first = f.run(&["rev-parse", "HEAD~1"]);
+        assert_eq!(tracked_files(&f.0, Some(&first)).unwrap(), ["gone.txt", "keep.txt"]);
+        f.write("later.txt", "l\n");
+        f.commit("third");
+        assert!(!tracked_files(&f.0, Some(&first)).unwrap().contains(&"later.txt".to_string()));
+    }
+
+    #[test]
+    fn rejects_bare_repositories_and_revisions_that_are_not_commits() {
+        let f = Fixture::new("tracked-files-invalid");
+        f.write("a.txt", "a\n");
+        f.commit("first");
+        // A trailing newline is trimmed, so it resolves to HEAD instead of being rejected.
+        assert!(tracked_files(&f.0, Some("HEAD\n")).is_ok());
+        for revision in ["--all", "a.txt", "missing", "HEAD:a.txt", "HEAD\0"] {
+            assert!(
+                tracked_files(&f.0, Some(revision)).is_err(),
+                "accepted {revision:?}"
+            );
+        }
+        let bare = Fixture::new("tracked-files-bare");
+        let bare_path = bare.0.join("bare.git");
+        bare.run(&["init", "--bare", bare_path.to_str().unwrap()]);
+        assert!(tracked_files(&bare_path, None).is_err());
+    }
 
     #[test]
     fn creates_edits_and_deletes_without_changing_index_or_overwriting_external_edits() {

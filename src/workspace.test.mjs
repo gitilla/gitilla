@@ -836,6 +836,69 @@ test('the model picker shows a no-results message, not the default label', async
   assert.doesNotMatch(source, /search-select-empty">\{emptyLabel\}/);
 });
 
+test('the palette offers blame and history even without a selected file', async () => {
+  const { default: RepositoryWorkspace } = await server.ssrLoadModule('/src/RepositoryWorkspace.tsx');
+  const props = { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
+  // The commands are built inside the component, so check the source: they must not be gated on
+  // a selection any more, and must open the picker when nothing is selected.
+  const source = readFileSync(new URL('./RepositoryWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(source, /id: `file:\$\{view\}`[^}]*run: \(\) => \{ if \(diffSelection\) setHistoryRequest\(\{ path: diffSelection\.path, view \}\); else setFilePicker\(view\); \}/);
+  assert.doesNotMatch(source, /id: `file:\$\{view\}`[^}]*disabled: !diffSelection/);
+  assert.match(source, /filePicker && <FilePickerDialog/);
+  // A picked file has no local changes to diff, so it is read at a revision: selecting it in a
+  // worktree group would be dropped by the next refresh.
+  assert.match(source, /else setRevisionFile\(\{ path, revision: history\?\.refs\.find\(\(ref\) => ref\.kind === "head"\)\?\.target \?\? "HEAD" \}\)/);
+  assert.match(source, /commitId=\{selectedCommit \?\? revisionFile\?\.revision\}/);
+  // The Diff tab reads the commit's own changes, which a file picked from the palette is not part of.
+  assert.match(source, /diffEnabled=\{!revisionFile\}/);
+  assert.match(html, /class="workspace-history"/);
+});
+
+test('a file opened at a revision hides the diff tab and explains why', async () => {
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const props = { repositoryPath: '/example', selection: { group: 'staged', path: 'src/App.tsx' }, commitId: 'abcdef1234567890', refreshRevision: 0, mode: 'hunk', onModeChange() {}, onClose() {}, maximized: false, onToggleMaximize() {}, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {} };
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, diffEnabled: false })));
+    // The Diff tab is disabled and carries the reason; Code and Preview stay available.
+    assert.match(html, /<button[^>]*disabled=""[^>]*title="[^"]*(?:revisione|revision)[^"]*"[^>]*>Diff<\/button>/);
+    assert.match(html, language === 'it' ? /<button aria-pressed="false">Codice<\/button>/ : /<button aria-pressed="false">Code<\/button>/);
+    assert.match(html, language === 'it' ? /<button aria-pressed="false">Anteprima<\/button>/ : /<button aria-pressed="false">Preview<\/button>/);
+  }
+  // Without the flag the Diff tab is the default view again.
+  const normal = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'it' }, createElement(DiffPanel, props)));
+  assert.match(normal, /<button[^>]*aria-pressed="true"[^>]*>Diff<\/button>/);
+});
+
+test('the file picker search field is a row that overrides the dialog input styles', () => {
+  // `.git-dialog label` and `.git-dialog input:not(...)` are more specific than a bare class, so
+  // the field must win against them or it renders as a stacked, overflowing block.
+  const css = readFileSync(new URL('./FilePickerDialog.css', import.meta.url), 'utf8');
+  assert.match(css, /\.git-dialog \.file-picker-filter \{[^}]*flex-direction: row/);
+  assert.match(css, /\.git-dialog \.file-picker-filter input:not\(\[type="radio"\], \[type="checkbox"\]\) \{[^}]*flex: 1 1 0/);
+  assert.match(css, /\.git-dialog \.file-picker-filter input:not\(\[type="radio"\], \[type="checkbox"\]\) \{[^}]*width: auto/);
+  assert.doesNotMatch(css, /^\.file-picker-filter \{/m);
+});
+
+test('the file picker searches tracked files and shows the revision', async () => {
+  const { FilePickerDialog } = await server.ssrLoadModule('/src/FilePickerDialog.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(FilePickerDialog, { repositoryPath: '/example', revision: 'abcdef1234567890', title: language === 'it' ? 'Blame del file' : 'File blame', onPick() {}, onClose() {} })));
+    // The revision being inspected is visible, abbreviated.
+    assert.match(html, /abcdef1/);
+    assert.match(html, language === 'it' ? /Cerca un file per nome o percorso…/ : /Search a file by name or path…/);
+    assert.match(html, /role="combobox"/);
+    // While the list loads there is a status message, not an empty listbox.
+    assert.match(html, language === 'it' ? /Lettura dei file…/ : /Reading files…/);
+    assert.doesNotMatch(html, /role="listbox"/);
+  }
+  // Without a revision the header says HEAD.
+  const head = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'it' }, createElement(FilePickerDialog, { repositoryPath: '/example', revision: null, title: 'Blame', onPick() {}, onClose() {} })));
+  assert.match(head, /Revisione HEAD/);
+});
+
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };

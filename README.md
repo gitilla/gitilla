@@ -121,6 +121,12 @@ Il diff evidenzia automaticamente la sintassi in base all’estensione, in entra
 
 La [ricostruzione GK-047](docs/GK-047.md) distingue le evidenze reference dalle scelte di Gitilla. Non sono inclusi editor, staging di hunk o risoluzione dei conflitti.
 
+## Blame e cronologia dalla palette (GK-280)
+
+**Blame** e **Cronologia** sono nella palette (⌘/Ctrl+P) e restano sempre attivi. Con un file selezionato il pannello si apre subito su quel file; senza selezione compare **Scegli un file**, un dialog con ricerca fuzzy sui file tracciati nella revisione in esame — il commit selezionato nel grafo, altrimenti `HEAD`. Da tastiera ↑/↓ scorrono, Invio conferma, Esc chiude.
+
+L’elenco unisce ciò che la revisione contiene (`ls-tree`) con ogni percorso toccato dalla sua storia (`log --name-only`): un file eliminato localmente ma presente a HEAD resta blamabile, e un file cancellato qualche commit fa resta apribile perché la sua storia è ancora raggiungibile. Un file solo locale non viene offerto, e uno introdotto dopo la revisione scelta non compare. La [ricostruzione GK-280](docs/GK-280.md) descrive il comportamento e i limiti.
+
 ## Build e verifiche
 
 ```sh
