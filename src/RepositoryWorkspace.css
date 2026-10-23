@@ -172,9 +172,10 @@
 .ref-folder > summary > .icon:first-child { flex-shrink: 0; transition: transform var(--motion-fast) var(--motion-ease); }
 .ref-folder:not([open]) > summary > .icon:first-child { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) { .ref-folder > summary > .icon:first-child { transition: none; } }
-/* Commit counts ride on the icon like a notification badge. */
-.sync-glyph { position: relative; display: inline-flex; flex-shrink: 0; }
-.sync-count { position: absolute; top: -4px; right: -4px; display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font: 600 10px/1 var(--sans); font-variant-numeric: tabular-nums; pointer-events: none; }
+/* Pending commits: the count sits beside the glyph as a round chip, so the icon is never covered. */
+.sync-glyph { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.sync-count { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font: 600 9px/1 var(--sans); font-variant-numeric: tabular-nums; pointer-events: none; }
+.sync-diverged .sync-count { background: var(--yellow); }
 .status-sync { font-variant-numeric: tabular-nums; }
 button.status-path { padding: 0; border: 0; background: transparent; color: inherit; font-weight: 400; cursor: copy; }
 button.status-path:hover { color: var(--text); }
@@ -217,14 +218,14 @@ button.status-path { font: inherit; }
 .sync-group > .push-control { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
 .git-actions-toolbar .sync-group .pull-menu { left: auto; right: 0; }
 .sync-group > .pull-control + .push-control { border-left: 1px solid var(--divider); }
-.git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 7px 0 6px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); }
+.git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 10px 0 7px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); }
 .git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-width: 20px; min-height: 26px; padding: 0 4px; border-radius: 0; color: var(--muted); }
 .sync-group .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sync-group .push-publish .control-label { position: static; width: auto; height: auto; clip-path: none; font-family: var(--sans); white-space: nowrap; }
 .sync-group .icon { color: inherit; }
-.sync-group .sync-glyph > .icon { color: var(--muted); }
-.sync-behind .pull-control .sync-glyph > .icon, .sync-ahead .push-control .sync-glyph > .icon { color: var(--accent); }
-.sync-diverged .pull-control .sync-glyph > .icon, .sync-diverged .push-control .sync-glyph > .icon { color: var(--yellow); }
+.sync-group .sync-glyph { color: var(--muted); }
+.sync-behind .pull-control .sync-glyph, .sync-ahead .push-control .sync-glyph { color: var(--accent); }
+.sync-diverged .pull-control .sync-glyph, .sync-diverged .push-control .sync-glyph { color: var(--yellow); }
 .sync-diverged { border-color: var(--yellow-border); }
 .git-actions-toolbar .git-account-selector { margin-left: 2px; }
 .git-actions-toolbar .git-account-selector > summary { padding: 2px; border-radius: 50%; }
