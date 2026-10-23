@@ -27,6 +27,7 @@ tauri-plugin-dialog = "2"
 portable-pty = "0.9"
 url = "2"
 httpdate = "1"
+sha2 = "0.10"
 ureq = { version = "3", features = ["platform-verifier"] }
 
 # The OpenRouter key lives in the OS keychain. keyring 3 enables no store by default, so each

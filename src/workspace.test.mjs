@@ -716,7 +716,7 @@ test('OpenRouter asks for a key in a password field and hides the reasoning row'
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.aiProvider' ? 'openrouter' : null; } } });
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
     const shown = [...html.matchAll(/data-setting="([^"]+)"/g)].map((match) => match[1]);
-    assert.deepEqual(shown, ['skip-hooks', 'git-aiProvider', 'git-aiOpenrouterKey', 'git-aiModel', 'commit-message-prompt', 'commit-explanation-prompt']);
+    assert.deepEqual(shown, ['skip-hooks', 'git-aiProvider', 'git-aiOpenrouterKey', 'git-aiModel', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache']);
     // The key is typed into a password field and never rendered back.
     assert.match(html, /<input type="password"[^>]*aria-label="Chiave API OpenRouter"/);
     assert.match(html, /value=""/);
@@ -902,7 +902,7 @@ test('the file picker searches tracked files and shows the revision', async () =
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt'] };
+  const rows = { general: ['language', 'theme', 'zoom'], layout: ['single-row-header', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
@@ -1630,15 +1630,19 @@ test('the explanation dialog shows loading, an error with retry and the rendered
   assert.match(many, /2 commits:/);
   assert.match(many, /aaaaaaa . bbbbbbb/);
   const source = readFileSync(new URL('./CommitExplanationDialog.tsx', import.meta.url), 'utf8');
-  assert.match(source, /invoke<string>\("repository_explain_commits"/);
+  assert.match(source, /invoke<CommitExplanation>\("repository_explain_commits"/);
+  assert.match(source, /refresh: attempt > 0/);
   assert.match(source, /repository_cancel_commit_explanation/);
   assert.match(source, /commitExplanationPrompt\.trim\(\) \|\| defaultCommitExplanationPrompt/);
   assert.match(source, /t\("common\.retry"\)/);
   assert.match(source, /t\("commitExplanation\.regenerate"\)/);
   assert.match(source, /error\s*\n?\s*\? <button type="button" onClick=\{\(\) => setAttempt/);
-  // While the request runs the dialog says so and the primary button cancels it.
+  // While the request runs the dialog says so and offers to stop it.
   assert.match(source, /t\("commitExplanation\.generating"\)/);
-  assert.match(source, /generating \? t\("common\.cancel"\) : t\("common\.close"\)/);
+  assert.match(source, /generating && <button type="button" onClick=\{\(\) => \{ cancel\(\); close\(\); \}\}/);
+  // Closing does not cancel: the reply is already being paid for and goes to the cache.
+  assert.match(source, /const close = \(\) => \{ \+\+run\.current; onClose\(\); \}/);
+  assert.match(source, /t\("commitExplanation\.cached"\)/);
   assert.match(source, /role="alert"/);
 });
 

@@ -8,6 +8,7 @@ mod commit_message;
 mod commit_details;
 mod conflicts;
 mod diff;
+mod explanation_cache;
 mod file_history;
 mod file_view;
 mod files;
@@ -1214,18 +1215,62 @@ fn repository_cancel_commit_message(
 
 #[tauri::command]
 async fn repository_explain_commits(
+    app: tauri::AppHandle,
     explanations: tauri::State<'_, std::sync::Arc<commit_explanation::CommitExplanations>>,
     path: String,
     commit_ids: Vec<String>,
     instructions: String,
     ai: Option<commit_message::AiChoice>,
-) -> Result<String, String> {
+    refresh: Option<bool>,
+) -> Result<commit_explanation::CommitExplanation, String> {
+    use tauri::Manager;
     let explanations = explanations.inner().clone();
+    // The cache is a convenience: without a cache directory the request still runs.
+    let cache = app
+        .path()
+        .app_cache_dir()
+        .ok()
+        .map(|dir| dir.join("explanations"));
     tauri::async_runtime::spawn_blocking(move || {
-        explanations.explain(&path, &commit_ids, &instructions, &ai.unwrap_or_default())
+        explanations.explain(
+            &path,
+            &commit_ids,
+            &instructions,
+            &ai.unwrap_or_default(),
+            cache.as_deref(),
+            refresh.unwrap_or(false),
+        )
     })
     .await
     .map_err(|error| format!("Impossibile spiegare i commit: {error}"))?
+}
+
+#[tauri::command]
+async fn commit_explanation_cache_info(
+    app: tauri::AppHandle,
+) -> Result<explanation_cache::CacheInfo, String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map(|dir| dir.join("explanations"))
+        .map_err(|error| format!("Impossibile leggere la cache: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || Ok(explanation_cache::info(&dir)))
+        .await
+        .map_err(|error| format!("Impossibile leggere la cache: {error}"))?
+}
+
+#[tauri::command]
+async fn clear_commit_explanation_cache(app: tauri::AppHandle) -> Result<usize, String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map(|dir| dir.join("explanations"))
+        .map_err(|error| format!("Impossibile svuotare la cache: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || explanation_cache::clear(&dir))
+        .await
+        .map_err(|error| format!("Impossibile svuotare la cache: {error}"))?
 }
 
 #[tauri::command]
@@ -1310,6 +1355,8 @@ pub fn run() {
             repository_cancel_commit_message,
             repository_explain_commits,
             repository_cancel_commit_explanation,
+            commit_explanation_cache_info,
+            clear_commit_explanation_cache,
             ai_models,
             ai_openrouter_key_status,
             ai_set_openrouter_key,

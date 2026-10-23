@@ -26,16 +26,18 @@ function Markdown({ blocks }: { blocks: MarkdownBlock[] }) {
   })}</>;
 }
 
+export type CommitExplanation = { text: string; cached: boolean };
+
 export default function CommitExplanationDialog({ repositoryPath, commitIds, onClose }: { repositoryPath: string; commitIds: string[]; onClose: () => void }) {
   const { t, message } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [explanation, setExplanation] = useState("");
+  const [cached, setCached] = useState(false);
   const [error, setError] = useState("");
   const [generating, setGenerating] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const run = useRef(0);
-  const running = useRef(false);
   const ids = commitIds.join(",");
 
   useEffect(() => {
@@ -45,28 +47,31 @@ export default function CommitExplanationDialog({ repositoryPath, commitIds, onC
     return () => { element.close(); previous?.focus(); };
   }, []);
 
-  // A new selection or a retry starts over; leaving the dialog stops the request.
+  // A new selection starts over; a retry reaches the provider again. Closing the dialog
+  // does not cancel: the tokens are already being spent, so the reply is kept in the
+  // backend cache and reopening this commit is free.
   useEffect(() => {
     const id = ++run.current;
-    running.current = true;
-    setGenerating(true); setError(""); setExplanation("");
+    setGenerating(true); setError(""); setExplanation(""); setCached(false);
     const preferences = gitPreferences();
     const instructions = preferences.commitExplanationPrompt.trim() || defaultCommitExplanationPrompt;
     const ai = { provider: preferences.aiProvider, model: preferences.aiModel, reasoning: preferences.aiReasoning };
-    invoke<string>("repository_explain_commits", { path: repositoryPath, commitIds, instructions, ai })
-      .then((result) => { if (id === run.current) setExplanation(result); })
+    invoke<CommitExplanation>("repository_explain_commits", { path: repositoryPath, commitIds, instructions, ai, refresh: attempt > 0 })
+      .then((result) => { if (id === run.current) { setExplanation(result.text); setCached(result.cached); } })
       .catch((cause) => { if (id === run.current) setError(String(cause)); })
-      .finally(() => { if (id === run.current) { running.current = false; setGenerating(false); } });
-    return () => {
-      ++run.current;
-      if (running.current) { running.current = false; void invoke("repository_cancel_commit_explanation", { path: repositoryPath }).catch(() => {}); }
-    };
+      .finally(() => { if (id === run.current) setGenerating(false); });
+    return () => { ++run.current; };
   }, [repositoryPath, ids, attempt]);
 
-  const close = () => {
-    if (running.current) { running.current = false; void invoke("repository_cancel_commit_explanation", { path: repositoryPath }).catch(() => {}); }
-    onClose();
+  const cancel = () => {
+    // The pending promise must not report an error once this request is abandoned.
+    ++run.current;
+    void invoke("repository_cancel_commit_explanation", { path: repositoryPath }).catch(() => {});
+    setGenerating(false);
   };
+  // Closing never cancels: the backend finishes the call and keeps the reply in its
+  // cache, so reopening the same commits shows it without another request.
+  const close = () => { ++run.current; onClose(); };
   const blocks = explanation ? parseMarkdown(explanation) : [];
   const short = commitIds.map((id) => id.slice(0, 7));
 
@@ -81,12 +86,14 @@ export default function CommitExplanationDialog({ repositoryPath, commitIds, onC
       {!generating && !error && blocks.length > 0 && <div className="commit-explanation-text"><Markdown blocks={blocks} /></div>}
     </div>
     <footer>
+      {cached && !generating && !error && <span className="commit-explanation-cached"><Icon name="archive" size={12} />{t("commitExplanation.cached")}</span>}
       <span className="dialog-spacer" />
       {explanation && !generating && <CopyButton value={explanation} label={t("commitExplanation.copy")}><Icon name="copy" size={12} /><span>{t("commitExplanation.copy")}</span></CopyButton>}
       {!generating && (error
         ? <button type="button" onClick={() => setAttempt((value) => value + 1)}><Icon name="refresh-cw" size={12} />{t("common.retry")}</button>
         : <button type="button" onClick={() => setAttempt((value) => value + 1)}><Icon name="refresh-cw" size={12} />{t("commitExplanation.regenerate")}</button>)}
-      <button type="button" className={generating ? undefined : "primary"} onClick={close}>{generating ? t("common.cancel") : t("common.close")}</button>
+      {generating && <button type="button" onClick={() => { cancel(); close(); }}>{t("common.cancel")}</button>}
+      <button type="button" className={generating ? undefined : "primary"} onClick={close}>{t("common.close")}</button>
     </footer>
   </dialog>;
 }

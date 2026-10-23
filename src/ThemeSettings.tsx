@@ -19,6 +19,13 @@ import "./ThemeSettings.css";
 
 type AiModel = { slug: string; name: string; description: string; defaultReasoning: string; reasoning: string[] };
 
+// The cache holds prose, so kilobytes matter more than an exact byte count.
+function cacheSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export type SettingsSection = "general" | "layout" | "graph" | "editor" | "git" | "accounts" | "gitlab";
 // Sections go from the whole app, to the repository window from top to bottom, to Git.
 const settingsSections: { id: SettingsSection; group: string; label: string; description: string; icon: string }[] = [
@@ -93,6 +100,16 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
+  const [cacheInfo, setCacheInfo] = useState<{ entries: number; bytes: number } | null>(null);
+  const [cacheBusy, setCacheBusy] = useState(false);
+  const [cacheMessage, setCacheMessage] = useState("");
+  const loadCacheInfo = () => { invoke<{ entries: number; bytes: number }>("commit_explanation_cache_info").then(setCacheInfo, () => setCacheInfo(null)); };
+  useEffect(() => { if (open) { setCacheMessage(""); loadCacheInfo(); } }, [open]);
+  const clearCache = () => {
+    setCacheBusy(true);
+    setCacheMessage("");
+    invoke<number>("clear_commit_explanation_cache").then((removed) => { setCacheInfo({ entries: 0, bytes: 0 }); setCacheMessage(t("settings.git.commitExplanationCacheCleared", { count: removed })); }, () => { loadCacheInfo(); setCacheMessage(t("settings.git.commitExplanationCacheClearFailed")); }).finally(() => { setCacheBusy(false); });
+  };
   const refreshKeyStatus = () => { invoke<{ configured: boolean; fromEnvironment: boolean }>("ai_openrouter_key_status").then(setKeyStatus, () => setKeyStatus(null)); };  // A typed key must not survive closing the dialog or switching provider.
   useEffect(() => { setKeyDraft(""); setKeyError(""); }, [open, gitOptions.aiProvider]);
   useEffect(() => { if (open && gitOptions.aiProvider === "openrouter") refreshKeyStatus(); }, [open, gitOptions.aiProvider]);
@@ -159,6 +176,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     ...(gitOptions.aiProvider === "openrouter" ? [] : [aiRow("aiReasoning", "settings.git.aiReasoning", <select className="settings-select" aria-label={t("settings.git.aiReasoning")} value={gitOptions.aiReasoning} onChange={(event) => setGitPreferences({ aiReasoning: event.target.value })}><option value="">{selectedModel?.defaultReasoning ? t("settings.git.aiDefaultLevel", { level: selectedModel.defaultReasoning }) : t("settings.git.aiDefault", { provider: providerName })}</option>{reasoningLevels.map((level) => <option key={level} value={level}>{level}</option>)}{gitOptions.aiReasoning && !reasoningLevels.includes(gitOptions.aiReasoning) && <option value={gitOptions.aiReasoning}>{gitOptions.aiReasoning}</option>}</select>)]),
     { id: "commit-message-prompt", section: "git", title: "settings.git.commitMessagePrompt", description: "settings.git.commitMessagePromptDescription", keywords: "settings.git.commitMessagePromptKeywords", wide: true, modified: gitOptions.commitMessagePrompt !== defaultGitPreferences.commitMessagePrompt, onReset: () => setGitPreferences({ commitMessagePrompt: defaultGitPreferences.commitMessagePrompt }), control: <textarea className="settings-textarea" aria-label={t("settings.git.commitMessagePrompt")} value={gitOptions.commitMessagePrompt} placeholder={defaultCommitMessagePrompt} rows={7} spellCheck={false} onChange={(event) => setGitPreferences({ commitMessagePrompt: event.target.value })} /> },
     { id: "commit-explanation-prompt", section: "git", title: "settings.git.commitExplanationPrompt", description: "settings.git.commitExplanationPromptDescription", keywords: "settings.git.commitExplanationPromptKeywords", wide: true, modified: gitOptions.commitExplanationPrompt !== defaultGitPreferences.commitExplanationPrompt, onReset: () => setGitPreferences({ commitExplanationPrompt: defaultGitPreferences.commitExplanationPrompt }), control: <textarea className="settings-textarea" aria-label={t("settings.git.commitExplanationPrompt")} value={gitOptions.commitExplanationPrompt} placeholder={defaultCommitExplanationPrompt} rows={7} spellCheck={false} onChange={(event) => setGitPreferences({ commitExplanationPrompt: event.target.value })} /> },
+    { id: "commit-explanation-cache", section: "git", title: "settings.git.commitExplanationCache", description: "settings.git.commitExplanationCacheDescription", keywords: "settings.git.commitExplanationCacheKeywords", wide: true, control: <span className="setting-stack"><span className="openrouter-key-row"><button type="button" className="settings-button" disabled={cacheBusy || !cacheInfo?.entries} onClick={clearCache}>{t("settings.git.commitExplanationCacheClear")}</button><span className="setting-hint">{!cacheInfo ? t("settings.git.commitExplanationCacheUnavailable") : cacheInfo.entries ? t("settings.git.commitExplanationCacheSize", { count: cacheInfo.entries, size: cacheSize(cacheInfo.bytes) }) : t("settings.git.commitExplanationCacheEmpty")}</span></span>{cacheMessage && <small className="setting-hint" role="status">{cacheMessage}</small>}</span> },
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
   ];
   const searching = query.trim() !== "";

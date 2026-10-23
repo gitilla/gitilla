@@ -13,6 +13,8 @@
 .commit-explanation-text code { padding: 1px 4px; border-radius: var(--radius-s); background: var(--raised); font: 11px var(--mono); }
 .commit-explanation-text pre { margin: 0 0 8px; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); }
 .commit-explanation-text pre code { padding: 0; background: transparent; font: 11px/1.5 var(--mono); }
+.commit-explanation-cached { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
+.commit-explanation-cached .icon { color: var(--muted); }
 .commit-explanation-dialog footer { align-items: center; }
 .commit-explanation-dialog footer .copy-value { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: transparent; color: var(--text); font-size: 12px; font-weight: 400; }
 .commit-explanation-dialog footer .copy-value:hover { background: var(--hover); }

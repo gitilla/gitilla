@@ -1,12 +1,14 @@
 use crate::{
     commit_message::{AiChoice, provider_name, run_provider, validate_choice},
+    explanation_cache,
     repository::{git_command, inspect_repository},
 };
+use serde::Serialize;
 use std::{
     collections::HashMap,
     path::Path,
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -17,6 +19,41 @@ use std::{
 #[derive(Default)]
 pub struct CommitExplanations {
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    // Requests for the very same prompt share one provider call: closing and reopening
+    // the dialog must not pay for the same answer twice.
+    flights: Mutex<HashMap<String, Arc<Flight>>>,
+}
+
+/// One provider call other threads can wait for, by cache key.
+#[derive(Default)]
+struct Flight {
+    result: Mutex<Option<Result<String, String>>>,
+    ready: Condvar,
+}
+
+impl Flight {
+    fn wait(&self) -> Result<String, String> {
+        let mut slot = self.result.lock().unwrap();
+        loop {
+            if let Some(result) = slot.clone() {
+                return result;
+            }
+            slot = self.ready.wait(slot).unwrap();
+        }
+    }
+
+    fn complete(&self, result: Result<String, String>) {
+        *self.result.lock().unwrap() = Some(result);
+        self.ready.notify_all();
+    }
+}
+
+/// The reply and whether it came from the cache instead of a new provider call.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitExplanation {
+    pub text: String,
+    pub cached: bool,
 }
 
 /// A commit is explained from its metadata and its diff against the first parent.
@@ -45,13 +82,47 @@ impl CommitExplanations {
         }
     }
 
+    /// Answers from the disk cache when the same prompt was already explained; otherwise
+    /// asks the provider and stores the reply. `refresh` skips the cache, which the
+    /// Regenerate button uses. A request identical to one already running waits for it
+    /// instead of paying for a second answer.
     pub fn explain(
         &self,
         path: &str,
         commit_ids: &[String],
         instructions: &str,
         choice: &AiChoice,
-    ) -> Result<String, String> {
+        cache: Option<&Path>,
+        refresh: bool,
+    ) -> Result<CommitExplanation, String> {
+        let (prompt, count) = prepare(Path::new(path), commit_ids, instructions, choice)?;
+        let key =
+            explanation_cache::key(&choice.provider, &choice.model, &choice.reasoning, &prompt);
+        if !refresh
+            && let Some(dir) = cache
+            && let Some(text) = explanation_cache::read(dir, &key)
+        {
+            return Ok(CommitExplanation { text, cached: true });
+        };
+
+        let (flight, leader) = {
+            let mut flights = self.flights.lock().unwrap();
+            match flights.get(&key) {
+                Some(flight) => (flight.clone(), false),
+                None => {
+                    let flight = Arc::new(Flight::default());
+                    flights.insert(key.clone(), flight.clone());
+                    (flight, true)
+                }
+            }
+        };
+        if !leader {
+            // Whoever started the call writes the cache; this one just reuses the answer.
+            return flight
+                .wait()
+                .map(|text| CommitExplanation { text, cached: true });
+        }
+
         let cancelled = Arc::new(AtomicBool::new(false));
         if let Some(previous) = self
             .running
@@ -61,7 +132,16 @@ impl CommitExplanations {
         {
             previous.store(true, Ordering::SeqCst);
         }
-        let result = explain(Path::new(path), commit_ids, instructions, choice, &cancelled);
+        let result = ask(&prompt, choice, &cancelled);
+        // An interrupted or failed reply is not worth keeping, and the next attempt must
+        // reach the provider again.
+        if let (Ok(reply), Some(dir)) = (&result, cache) {
+            explanation_cache::write(dir, &key, reply, &choice.provider, &choice.model, count);
+        }
+        // Completed before leaving the map: a request that arrives while this one is
+        // finishing finds the flight and reuses the reply instead of paying again.
+        flight.complete(result.clone());
+        self.flights.lock().unwrap().remove(&key);
         let mut running = self.running.lock().unwrap();
         if running
             .get(path)
@@ -69,17 +149,20 @@ impl CommitExplanations {
         {
             running.remove(path);
         }
-        result
+        result.map(|text| CommitExplanation {
+            text,
+            cached: false,
+        })
     }
 }
 
-fn explain(
+/// Validates the request and turns the commits into the prompt the provider reads.
+fn prepare(
     path: &Path,
     commit_ids: &[String],
     instructions: &str,
     choice: &AiChoice,
-    cancelled: &AtomicBool,
-) -> Result<String, String> {
+) -> Result<(String, usize), String> {
     validate_choice(choice)?;
     if commit_ids.is_empty() {
         return Err("Seleziona almeno un commit da spiegare.".into());
@@ -100,7 +183,24 @@ fn explain(
     // Oldest first, so the explanation reads as a story even when the graph is newest first.
     commits.sort_by_key(|commit| commit.timestamp);
     let prompt = build_prompt(instructions, &commits);
-    let reply = run_provider(&prompt, choice, cancelled)?;
+    Ok((prompt, commit_ids.len()))
+}
+
+/// Test helper: the explanation text, without the cache.
+#[cfg(test)]
+fn explain(
+    path: &Path,
+    commit_ids: &[String],
+    instructions: &str,
+    choice: &AiChoice,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
+    let (prompt, _) = prepare(path, commit_ids, instructions, choice)?;
+    ask(&prompt, choice, cancelled)
+}
+
+fn ask(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String, String> {
+    let reply = run_provider(prompt, choice, cancelled)?;
     let reply = reply.trim();
     if reply.is_empty() {
         return Err(format!(
@@ -447,6 +547,34 @@ mod tests {
         f.commit("base");
         let error = read_commits(&f.0, &["0".repeat(40)]).unwrap_err();
         assert!(error.contains("Impossibile leggere il commit"), "{error}");
+    }
+
+    #[test]
+    fn a_cached_prompt_answers_without_calling_the_provider() {
+        let f = Fixture::new();
+        f.write("base", "base\n");
+        let id = f.commit("base");
+        let instructions = "spiega i commit";
+        let choice = AiChoice::default();
+        let (prompt, count) = prepare(&f.0, &[id.clone()], instructions, &choice).unwrap();
+        let key =
+            explanation_cache::key(&choice.provider, &choice.model, &choice.reasoning, &prompt);
+        let cache = f.0.join("cache");
+        explanation_cache::write(&cache, &key, "Spiegazione salvata.", "", "", count);
+        let path = f.0.to_string_lossy().into_owned();
+        let explanations = CommitExplanations::default();
+        let reply = explanations
+            .explain(&path, &[id], instructions, &choice, Some(&cache), false)
+            .unwrap();
+        assert_eq!(reply.text, "Spiegazione salvata.");
+        assert!(reply.cached);
+        // With no cache to read the same request has to reach the provider, which is not
+        // configured here, so it fails instead of returning the stored text.
+        assert!(
+            explanations
+                .explain(&path, &["0".repeat(40)], instructions, &choice, None, true)
+                .is_err()
+        );
     }
 
     #[test]

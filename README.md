@@ -99,6 +99,10 @@ Le stelline accanto al riepilogo generano il messaggio dal diff. In **Impostazio
 
 Il prompt è modificabile e vale per entrambi i provider. La generazione si annulla con lo stesso pulsante. La [ricostruzione GK-279](docs/GK-279.md) documenta il flusso, la scelta del portachiavi e le verifiche.
 
+## Spiegare i commit con l'AI (GK-281)
+
+Il menu del grafo e le stelline nel pannello del commit chiedono all'AI di spiegare uno o più commit. Le spiegazioni già generate restano nella cache dell'app (`app_cache_dir()/explanations`), indicizzata dall'hash di prompt, modello e provider: riaprire lo stesso commit è immediato e non consuma token. **Impostazioni → Git → Cache delle spiegazioni** mostra quante voci occupano quanto spazio e le svuota; la cache si mantiene entro 8 MiB e 300 voci. La [ricostruzione GK-281](docs/GK-281.md) descrive backend, prompt e verifiche.
+
 ## Creare, modificare ed eliminare file (GK-027)
 
 Il pulsante **+** sopra le liste apre **Crea file**. Le azioni **Crea file**, **Modifica file** ed **Elimina file** sono disponibili anche nel menu contestuale dei file e nella palette (⌘/Ctrl+P). Il percorso è relativo al repository; il nome precompilato può essere cambiato per aprire anche un file senza modifiche locali. Per creare un file in una sottocartella, la cartella deve già esistere.
