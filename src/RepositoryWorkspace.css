@@ -172,8 +172,9 @@
 .ref-folder > summary > .icon:first-child { flex-shrink: 0; transition: transform var(--motion-fast) var(--motion-ease); }
 .ref-folder:not([open]) > summary > .icon:first-child { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) { .ref-folder > summary > .icon:first-child { transition: none; } }
-.sync-count { margin-left: 2px; padding: 0 6px; border-radius: var(--radius-l); background: var(--selected); color: var(--accent); font-size: 11px; font-variant-numeric: tabular-nums; }
-.pull-trigger .sync-count { background: var(--blue-bg); color: var(--blue); }
+/* Commit counts ride on the icon like a notification badge. */
+.sync-glyph { position: relative; display: inline-flex; flex-shrink: 0; }
+.sync-count { position: absolute; top: -4px; right: -4px; display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font: 600 10px/1 var(--sans); font-variant-numeric: tabular-nums; pointer-events: none; }
 .status-sync { font-variant-numeric: tabular-nums; }
 button.status-path { padding: 0; border: 0; background: transparent; color: inherit; font-weight: 400; cursor: copy; }
 button.status-path:hover { color: var(--text); }
@@ -216,15 +217,14 @@ button.status-path { font: inherit; }
 .sync-group > .push-control { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
 .git-actions-toolbar .sync-group .pull-menu { left: auto; right: 0; }
 .sync-group > .pull-control + .push-control { border-left: 1px solid var(--divider); }
-.git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 4px 0 9px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); font: 12px var(--mono); }
-.git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-height: 26px; padding: 0 6px 0 2px; border-radius: 0; color: var(--muted); }
+.git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 7px 0 6px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); }
+.git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-width: 20px; min-height: 26px; padding: 0 4px; border-radius: 0; color: var(--muted); }
 .sync-group .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sync-group .push-publish .control-label { position: static; width: auto; height: auto; clip-path: none; font-family: var(--sans); white-space: nowrap; }
-.sync-group .sync-count { margin: 0; padding: 0; background: none; color: inherit; font-size: 12px; }
 .sync-group .icon { color: inherit; }
-.sync-behind .pull-control, .sync-ahead .push-control { background: var(--accent); }
-.git-actions-toolbar .sync-behind .pull-control > button, .git-actions-toolbar .sync-ahead .push-control > button { color: var(--on-accent); }
-.git-actions-toolbar .sync-diverged .pull-control > button, .git-actions-toolbar .sync-diverged .push-control > button { color: var(--yellow); }
+.sync-group .sync-glyph > .icon { color: var(--muted); }
+.sync-behind .pull-control .sync-glyph > .icon, .sync-ahead .push-control .sync-glyph > .icon { color: var(--accent); }
+.sync-diverged .pull-control .sync-glyph > .icon, .sync-diverged .push-control .sync-glyph > .icon { color: var(--yellow); }
 .sync-diverged { border-color: var(--yellow-border); }
 .git-actions-toolbar .git-account-selector { margin-left: 2px; }
 .git-actions-toolbar .git-account-selector > summary { padding: 2px; border-radius: 50%; }
@@ -251,8 +251,8 @@ button.status-path { font: inherit; }
 .header-toolbar-slot { container: header-toolbar / inline-size; }
 .header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 420px; }
 @container header-toolbar (max-width: 920px) {
-  .git-actions-toolbar .undo-toolbar .control-label, .git-actions-toolbar .stash-toolbar .control-label { display: none; }
-  .git-actions-toolbar .undo-trigger, .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }
+  .git-actions-toolbar .stash-toolbar .control-label { display: none; }
+  .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }
 }
 @container header-toolbar (max-width: 720px) {
   .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; }

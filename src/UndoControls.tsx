@@ -100,7 +100,7 @@ export default function useUndo({ repositoryPath, refreshRevision, active, bare,
   }, [repositoryPath]);
 
   const disabled = (direction: Direction) => busy || bare || !!unavailable(direction);
-  const button = (direction: Direction) => <button type="button" className={`undo-trigger${direction === "redo" ? " undo-redo" : ""}`} aria-label={tooltip(direction)} title={tooltip(direction)} disabled={disabled(direction)} onClick={() => void run(direction)}><Icon name="undo-2" /><span className="control-label">{direction === "undo" ? "Undo" : "Redo"}</span></button>;
+  const button = (direction: Direction) => <button type="button" className={`undo-trigger${direction === "redo" ? " undo-redo" : ""}`} aria-label={tooltip(direction)} title={tooltip(direction)} disabled={disabled(direction)} onClick={() => void run(direction)}><Icon name="undo-2" /></button>;
   const command = (direction: Direction): Command => {
     const step = state[direction];
     return { id: direction, label: step ? `${direction === "undo" ? "Undo" : "Redo"}: ${title(step)}` : direction === "undo" ? "Undo" : "Redo", icon: "undo-2", shortcut: direction === "undo" ? [modifierKey, "Z"] : [modifierKey, "⇧", "Z"], disabled: disabled(direction), disabledReason: unavailable(direction) ?? undefined, run: () => void run(direction) };

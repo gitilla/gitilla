@@ -35,7 +35,7 @@ Color must carry meaning. Allowed uses:
 | Added / ahead / success, Stage actions | `--green` (`--green-bg`, `--green-border` for the Stage all pill) |
 | Removed / destructive / error | `--red`, `--danger`, `--red-bg`, `--red-border` |
 | Warning / diverged / over-length | `--yellow` |
-| Pull/Push side with pending commits | `--accent` (blue by default), yellow when diverged |
+| Pull/Push side with pending commits | `--accent` icon and count badge (blue by default), yellow when diverged |
 
 Everything else is neutral (`--text`, `--muted`, `--border`). No tinted pills for every state, no decorative gradients, no colored section headers.
 
@@ -89,7 +89,7 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 - Tabs must read as real tabs: icon, name, close button; the active one has a filled background, bold name and the branch switcher attached (`repo / branch ▾`). Inactive tabs are grey.
 - **Repository groups** (`src/repoGroups.ts`, `src/RepoGroupViews.tsx`): related repositories (e.g. microservices) open together without a workspace file. A group is only a name and a list of paths, saved in `gitilla.repoGroups`; nothing is written into the repositories. The **group switcher** sits before the tabs (`shop 5 ▾`): the bar shows only the active group's tabs, in the group's order, or the ungrouped tabs under "Senza gruppo", so it never grows with the number of groups. Other groups' tabs stay loaded. Switching group opens its repositories that aren't open yet; activating a repository of another group (palette, Ctrl+Tab, closing a tab) switches group with it. ⌃1…⌃9 pick groups in the switcher's order. Groups are created from the open tabs or from a folder (its direct child repositories) in a `.git-dialog`.
 - The **group view** is an activity-bar entry (layers icon) sharing the repository panel's slot: each repository's branch (lane color), ↑/↓ against its upstream and local changes, from one `git status --porcelain=v2` per repository (`repository_group_status`). Fetch runs on every repository; Pull is fast-forward only and runs on the ones behind, with one toast for the successes and one error toast per failure. Deleting a group only forgets it, with Annulla in the toast.
-- Pull and Push are one group with ahead/behind counts; only the side with work is colored. No upstream → "Publish branch".
+- Pull and Push are one icon-only group with ahead/behind counts on the icons, like a notification badge; only the side with work is colored, yellow when diverged. No upstream → "Publish branch".
 - The author is shown as an avatar only; name and email in tooltip and menu.
 - Don't repeat information already visible elsewhere (e.g. no "Current branch: main" in the graph header).
 - Panel widths are resizable and persisted per repository (`gitilla.layout:<path>`).
@@ -174,7 +174,7 @@ Reference: `ConflictResolution.tsx`, rendered by `DiffPanel` in place of the dif
 
 ### Undo and redo
 Reference: `UndoControls.tsx` (toolbar, palette, ⌘Z / ⇧⌘Z) and `src-tauri/src/undo.rs` (journal).
-- **Undo** and **Redo** sit in the toolbar before Pull/Push, as icon + label buttons like Stash/Pop. ⌘/Ctrl+Z undoes, ⇧⌘/Ctrl+Shift+Z (and Ctrl+Y) redoes, outside text fields and dialogs; the conflict editor keeps ⌘Z for its own line choices. Both are palette commands too.
+- **Undo** and **Redo** sit in the toolbar before Pull/Push as icon-only buttons (the tooltip names the action). ⌘/Ctrl+Z undoes, ⇧⌘/Ctrl+Shift+Z (and Ctrl+Y) redoes, outside text fields and dialogs; the conflict editor keeps ⌘Z for its own line choices. Both are palette commands too.
 - The tooltip names the operation and lists what will change (`main: a1b2c3d4 → 9f8e7d6c`, "Elimina il branch feature"); unavailable steps stay visible and disabled with the reason.
 - Supported, only when started from Gitilla in this app session: commit, amend, checkout, branch create/rename/delete (local part), tag, reset, merge and fast-forward, rebase, cherry-pick, revert, pull, stash creation and stash deletion. Operations stopped on conflicts are recorded when Continue completes them. Apply/Pop stash, discard, restore, hunk staging, fetch and push are not undoable.
 - The backend records HEAD, local branches, tags and stashes before and after each operation. A step runs only if every ref it touches is still where the operation left it; otherwise it is disabled ("Il repository è cambiato…"). It never discards local changes: the checked-out branch goes back with `reset --soft` (commit, amend), `--mixed`, or `--keep` (merge, pull, rebase, hard reset), which refuses to overwrite local edits.

@@ -1,6 +1,4 @@
 .undo-toolbar { display: flex; align-items: center; gap: 2px; }
-.undo-trigger { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; padding: 8px; font-size: 12px; }
+.undo-trigger { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; }
 .undo-trigger .icon { color: var(--muted); }
 .undo-redo .icon { transform: scaleX(-1); }
-@media (max-width: 1150px) { .undo-trigger { padding: 7px; } }
-@media (max-width: 1000px) { .undo-trigger .control-label { display: none; } }

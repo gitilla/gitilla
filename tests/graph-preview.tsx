@@ -100,6 +100,14 @@ mockIPC(async (command, args) => {
     return null;
   }
   if (command === "repository_git_account") return { id: null, name: "Autore fixture", email: authorEmail, sshKeyPath: null };
+  // Counts feed the sync badges on the pull and push icons.
+  if (command === "repository_sync_status") {
+    const path = values.path ?? "";
+    if (path === "/fixture/bare" || path === "/fixture/push-no-upstream" || path === "/fixture/push-detached" || path === "/fixture/empty") return null;
+    if (path === "/fixture/clean") return { ahead: 0, behind: 0 };
+    if (path === "/fixture/merge") return { ahead: 0, behind: 140 };
+    return { ahead: 3, behind: 2 };
+  }
   if (command === "repository_cherry_pick" && values.action === "status") return { active: false, conflicts: 0, detail: "" };
   if (command === "select_clone_directory") return "/fixture";
   if (command === "clone_repository") {
