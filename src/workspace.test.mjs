@@ -410,8 +410,8 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
 test('theme choices expose every palette and apply all colors including light mode and graph lanes', async () => {
   const { themes, themeLanes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
   const { ThemeChoices } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
-  assert.equal(themes.length, 10);
-  assert.equal(new Set(themes.map(theme => theme.id)).size, 10);
+  assert.equal(themes.length, 12);
+  assert.equal(new Set(themes.map(theme => theme.id)).size, 12);
   for (const flavor of ['latte', 'frappe', 'macchiato', 'mocha']) assert(themes.some(theme => theme.id === `catppuccin-${flavor}`));
   for (const value of [null, '', 'missing', '__proto__']) assert.equal(resolveTheme(value), 'gitilla');
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');

@@ -2,7 +2,7 @@
 
 Impostazioni → Tema dell’app, accessibili dall’ingranaggio nella barra superiore o dalla barra laterale del repository. La selezione si applica immediatamente a tutta l’app ed è memorizzata in `gitilla.theme`. Se la preferenza è assente/non valida o lo storage è bloccato, il tema iniziale è Gitilla. Il tema salvato viene applicato prima del rendering iniziale dell’entrypoint desktop.
 
-Palette disponibili: Gitilla, GitHub Dark, GitHub Light, Dracula, Nord, Catppuccin (Latte, Frappé, Macchiato, Mocha), Tokyo Night. La selezione non pretende una classifica misurata di popolarità: sono schemi noti, adattati ai ruoli visivi di Gitilla.
+Palette disponibili: Gitilla, GitHub Dark, GitHub Light, Dracula, Nord, Catppuccin (Latte, Frappé, Macchiato, Mocha), Tokyo Night, Gruvbox (Dark, Light). La selezione non pretende una classifica misurata di popolarità: sono schemi noti, adattati ai ruoli visivi di Gitilla.
 
 Riferimenti primari consultati il 17 ottobre 2026 e ricontrollati il 23 ottobre 2026 (GitHub segue i token funzionali di Primer Primitives v10):
 
@@ -11,6 +11,7 @@ Riferimenti primari consultati il 17 ottobre 2026 e ricontrollati il 23 ottobre 
 - [Nord, colori e palette](https://www.nordtheme.com/docs/colors-and-palettes/).
 - [Catppuccin, palette Latte, Frappé, Macchiato e Mocha](https://catppuccin.com/palette/).
 - [Tokyo Night, palette Night](https://github.com/folke/tokyonight.nvim/blob/main/lua/tokyonight/colors/night.lua).
+- [Gruvbox, palette](https://github.com/morhetz/gruvbox#palette).
 
 Ogni colore viene dalla palette ufficiale, con due sole eccezioni dichiarate nel codice: il testo secondario di Dracula (la specifica ha solo Comment `#6272a4`, troppo tenue per le etichette, quindi si usa la metà fra Comment e Foreground, `#adb5cb`) e quello di Nord (nord3 è troppo scuro, quindi si mescola nord4 con nord3, `#aeb5c3`). In Catppuccin Latte il testo secondario è subtext1 invece di subtext0 per restare sopra 4.5:1.
 
