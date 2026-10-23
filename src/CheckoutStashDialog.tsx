@@ -21,7 +21,7 @@ export default function CheckoutStashDialog({ label, changes, busy, onStash, onC
     dialog.current?.showModal();
     return () => { dialog.current?.close(); if (previous?.isConnected) previous.focus(); };
   }, []);
-  return <dialog className="git-dialog confirm-dialog" ref={dialog} aria-labelledby={id} aria-describedby={`${id}-description`} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
+  return <dialog className="git-dialog confirm-dialog checkout-stash-dialog" ref={dialog} aria-labelledby={id} aria-describedby={`${id}-description`} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <header className="dialog-header"><span className="dialog-glyph"><Icon name="archive" size={14} /></span><h2 id={id}>{t("branch.stash.title")}</h2></header>
     <p id={`${id}-description`}>{changes > 0 ? t("branch.stash.descriptionCount", { name: label, count: changes }) : t("branch.stash.description", { name: label })}</p>
     <p className="dialog-note"><Icon name="info" size={14} />{t("branch.stash.reapplyHint")}</p>
