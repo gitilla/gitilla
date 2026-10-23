@@ -12,6 +12,13 @@
 .stash-entry > summary .icon { color: var(--muted); }
 .stash-entry[open] > summary { background: var(--selected); color: var(--accent); }
 .stash-entry.stash-entry-selected > summary { font-weight: 600; }
+.stash-entry.stash-entry-picked > summary { background: var(--selected); }
+.stash-entry.stash-entry-picked > summary > .icon:first-child { color: var(--accent); }
+.stash-picked-bar { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 3px 6px 3px 28px; font-size: 11px; color: var(--muted); }
+.stash-picked-bar > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stash-picked-bar > button { display: flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 4px 6px; font-size: 11px; }
+.stash-picked-bar > .stash-delete { color: var(--red); }
+.stash-picked-bar > button:hover:enabled { background: var(--selected); }
 .stash-entry.stash-entry-selected > summary > .icon:first-child { color: var(--lane-0); }
 .stash-entry-actions { display: flex; flex-direction: column; padding: 4px 8px 8px 42px; }
 .stash-entry-actions small { padding: 6px; color: var(--muted); font-size: 11px; }
@@ -29,6 +36,9 @@
 .stash-dialog input { width: 100%; margin-top: 6px; }
 .stash-dialog footer { justify-content: flex-end; margin-top: 20px; }
 .stash-dialog blockquote { margin: 16px 0; padding: 10px; background: var(--chrome); overflow-wrap: anywhere; }
+.stash-drop-list { max-height: 240px; overflow: auto; margin: 16px 0; }
+.stash-drop-list blockquote + blockquote { margin-top: 6px; }
+.stash-drop-list blockquote { margin: 0; }
 .stash-dialog blockquote small { display: block; margin-top: 7px; color: var(--muted); }
 .stash-paths { max-height: 180px; overflow: auto; padding-left: 22px; font-size: 12px; overflow-wrap: anywhere; }
 .stash-danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }

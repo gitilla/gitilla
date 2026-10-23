@@ -299,6 +299,20 @@ test('stash list exposes Apply, Pop and Delete with immutable identities and esc
   assert.match(render(false, 'it', 'stash unavailable'), /role="alert"/);
 });
 
+test('stash list marks picked stashes and offers to delete them together', async () => {
+  const { StashList } = await server.ssrLoadModule('/src/StashControls.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const stashes = [{ id: 'a'.repeat(40), selector: 'stash@{0}', message: 'First' }, { id: 'b'.repeat(40), selector: 'stash@{1}', message: 'Second' }, { id: 'c'.repeat(40), selector: 'stash@{2}', message: 'Third' }];
+  const render = (picked, language = 'it') => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(StashList, { stashes, busy: false, loading: false, error: '', onAction() {}, onRefresh() {}, picked, onPick() {}, onDeletePicked() {}, onClearPicked() {} })));
+  assert.doesNotMatch(render([]), /stash-picked-bar|stash-entry-picked/);
+  const html = render([stashes[0].id, stashes[2].id]);
+  assert.equal((html.match(/stash-entry-picked/g) ?? []).length, 2);
+  assert.match(html, /Stash selezionati: 2/);
+  assert.match(html, /title="Elimina 2 stash"/);
+  assert.match(html, /Maiusc-clic per selezionare più stash/);
+  assert.match(render([stashes[1].id], 'en'), /Stashes selected: 1/);
+});
+
 test('graph visibility controls hide badges without altering branch merge links', async () => {
   const { CommitGraph, graphViewMenuItems } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const { GraphVisibilityButton } = await server.ssrLoadModule('/src/WorkspaceControls.tsx');
