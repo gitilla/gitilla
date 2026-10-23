@@ -157,3 +157,7 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .repository-tab-item { flex: 0 1 auto; min-width: 88px; }
 /* The active tab stays in view at either edge of the strip while the others scroll under it. */
 .repository-tab-item[data-active="true"] { flex-shrink: 0; max-width: min(280px, 100%); position: sticky; left: 0; right: 0; z-index: 1; }
+/* A linked worktree's tab sits against its repository's tab, named by its branch (GK-116). */
+.repository-tab-item.is-worktree-tab { min-width: 0; margin-left: -2px; border-left: 1px solid var(--divider); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.repository-tab-item.is-worktree-tab .repository-tab > .icon { color: var(--lane, var(--muted)); }
+.repository-tab-item.is-worktree-tab .worktree-tab-label { color: var(--lane, var(--text)); font: 11px var(--mono); }

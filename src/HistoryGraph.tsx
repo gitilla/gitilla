@@ -8,6 +8,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { toWindowPoint } from "./zoom";
+import { folderName, isWorktreeNode, worktreeNodeId, type Worktree } from "./worktrees";
+import type { WorktreeSource } from "./WorktreeControls";
 import { graphEdgePath, layoutGraph, firstParentIds, selectCommits, branchColorIndex, strandNames, remoteBranchName, branchVisibilityKeys, type GraphVisibility } from "./graph";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import "./HistoryGraph.css";
@@ -104,7 +106,7 @@ function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; wid
 // Fits refresh, the hidden count and the gear, so the end column never changes width.
 const headerCapWidth = 112;
 
-export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, onExplain, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], columnMenuExtras = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, onLoadMore, matches = null, tools }: { matches?: Set<string> | null; tools?: ReactNode; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; columnMenuExtras?: NonNullable<MenuOptions["items"]>; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; onExplain?: (ids: string[]) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
+export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, onExplain, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], columnMenuExtras = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, onLoadMore, matches = null, tools, worktrees = [], onOpenWorktree, onCreateWorktree }: { worktrees?: Worktree[]; onOpenWorktree?: (path: string) => void; onCreateWorktree?: (source: WorktreeSource) => void; matches?: Set<string> | null; tools?: ReactNode; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; columnMenuExtras?: NonNullable<MenuOptions["items"]>; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; onExplain?: (ids: string[]) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
   const { t, locale, message } = useI18n();
   const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
   // Author photos need room; plain nodes sit on narrow lanes so lines stay easy to follow.
@@ -209,6 +211,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     return showMenu([
       ...(onCheckoutCommit ? [{ id: "checkout-commit", text: t("graph.menu.checkoutCommit"), enabled: !branchDisabled && commits.length === 1, action: () => onCheckoutCommit(id) }] : []),
       ...(onCreateBranch ? [{ id: "create-branch-here", text: t("graph.menu.createBranchHere"), enabled: !branchDisabled, action: () => onCreateBranch(id) }] : []),
+      ...(onCreateWorktree ? [
+        ...history.refs.filter((reference) => reference.target === id && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD")))).map((reference) => ({ id: `create-worktree:${reference.kind}:${reference.name}`, text: t("worktrees.createFrom", { name: reference.name }), action: () => onCreateWorktree({ kind: reference.kind as "local" | "remote", name: reference.name }) })),
+        { id: "create-worktree-here", text: t("graph.menu.createWorktreeHere"), enabled: commits.length === 1, action: () => onCreateWorktree({ kind: "commit", name: id }) },
+      ] : []),
       ...(onTag ? [{ id: "create-tag-here", text: t("graph.menu.createTagHere"), enabled: !branchDisabled && commits.length === 1, action: () => onTag(id) }] : []),
       { item: "Separator" as const },
       ...(onCherryPick ? [{ id: "cherry-pick", text: commits.length > 1 ? t("graph.menu.cherryPickCount", { count: commits.length }) : t("graph.menu.cherryPickCommit"), enabled: !commitOperationDisabled && commits.length > 0 && commits.every((commit) => commit.parents.length < 2), action: () => onCherryPick(commits) }] : []),
@@ -254,8 +260,13 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const wipSelected = worktreeSelected && selected === null;
   const nodes = [
     ...(dirty ? [{ id: "work-in-progress", parents: wip.parent && history.commits.some((commit) => commit.id === wip.parent) ? [wip.parent] : [] }] : []),
+    // Other worktrees with changes get their own WIP row, linked to the commit they have checked out (GK-115).
+    ...worktrees.filter((worktree) => history.commits.some((commit) => commit.id === worktree.head)).map((worktree) => ({ id: worktreeNodeId(worktree.path), parents: [worktree.head] })),
     ...history.commits,
   ];
+  // Rows above the first commit: the working directory and the other worktrees' WIP rows.
+  const lead = nodes.length - history.commits.length;
+  const worktreeByNode = new Map(worktrees.map((worktree) => [worktreeNodeId(worktree.path), worktree]));
   const refsByTarget = new Map<string, GitRef[]>();
   const currentBranch = history.refs.find((reference) => reference.kind === "local" && reference.current);
   const currentBranchTarget = currentBranch?.target;
@@ -319,7 +330,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     ...(hoverRow !== null && inView(hoverRow, hoverRow) && !highlightedRows.includes(hoverRow) ? [<span key="hover" className="graph-row-highlight graph-row-hover" style={{ top: (hoverRow - start) * rowHeight, height: rowHeight }} />] : [])];
   function activateRow(index: number, event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
     const id = nodes[index].id;
-    if (id === "work-in-progress") onWorktree?.(); else if (stashIds.has(id)) onSelect(id); else selectCommit(id, event);
+    if (id === "work-in-progress") onWorktree?.(); else if (isWorktreeNode(id)) return; else if (stashIds.has(id)) onSelect(id); else selectCommit(id, event);
   }
   const graphSvg = <svg aria-hidden="true" width={graphWidth} height={(end - start) * rowHeight} viewBox={`0 ${start * rowHeight} ${graphWidth} ${(end - start) * rowHeight}`}>
     {nodes.flatMap((node, index) => layout.rows[index].parents.map((parent, parentIndex) => {
@@ -330,7 +341,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       if (!inView(index, endRow ?? nodes.length)) return null;
       const endY = endRow === undefined ? nodes.length * rowHeight : endRow * rowHeight + rowHeight / 2;
       const path = graphEdgePath({ x: startX, y: startY }, x(parent.via), { x: endX, y: endY }, rowHeight / 2);
-      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={paint(parent.color)} strokeWidth="2" fill="none" opacity={hoverStrand !== null ? parent.color === hoverStrand ? 1 : .2 : !focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : sideOpacity} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
+      return <path key={`${node.id}:${parentIndex}`} d={path} stroke={paint(parent.color)} strokeWidth="2" fill="none" opacity={hoverStrand !== null ? parent.color === hoverStrand ? 1 : .2 : !focusedIds.size || ((focusedIds.has(node.id) || (node.id === "work-in-progress" && node.parents[0] === head)) && parentIndex === 0) ? 1 : sideOpacity} strokeDasharray={stashIds.has(node.id) ? "1 3" : node.id === "work-in-progress" || isWorktreeNode(node.id) ? "4 4" : undefined} strokeLinecap={stashIds.has(node.id) ? "round" : undefined} />;
     }))}
     {head && positions.has(head) && <circle className="graph-head-ring" cx={x(layout.rows[positions.get(head)!].lane)} cy={positions.get(head)! * rowHeight + rowHeight / 2} r={avatars ? Math.min(9, rowHeight / 2 - 4) : 6.5} fill="none" stroke={paint(layout.rows[positions.get(head)!].color)} strokeWidth="1.5" opacity={nodeOpacity(head)}><title>{t("graph.youAreHere")}</title></circle>}
     {refsBesideGraph && nodes.map((node, index) => {
@@ -341,10 +352,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     {nodes.map((node, index) => {
       if (index < start || index >= end) return null;
       const row = layout.rows[index];
-      const isWip = node.id === "work-in-progress";
+      const isWip = node.id === "work-in-progress" || isWorktreeNode(node.id);
       // Hovering a node names its author and the branch its strand belongs to.
       const branch = names.get(row.color);
-      const tooltip = [history.commits[index - (dirty ? 1 : 0)]?.author, branch !== undefined ? `${t("graph.ref.branch")}: ${branch}` : undefined].filter(Boolean).join("\n");
+      const tooltip = [history.commits[index - lead]?.author, branch !== undefined ? `${t("graph.ref.branch")}: ${branch}` : undefined].filter(Boolean).join("\n");
       const onContextMenu = (event: MouseEvent<SVGElement>) => {
         event.stopPropagation();
         if (isWip || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain)) return;
@@ -357,7 +368,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       </g>;
       if (!isWip && node.parents.length > 1) {
         // Merges carry their own glyph so they stand out from ordinary commits (automatic merges a bit smaller).
-        const auto = autoMerge.test(history.commits[index - (dirty ? 1 : 0)]?.subject ?? "");
+        const auto = autoMerge.test(history.commits[index - lead]?.subject ?? "");
         const radius = (avatars ? 11 : 7) - (auto ? 1 : 0), glyph = Math.round(radius * 1.3);
         return <g key={node.id} className="graph-merge-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onContextMenu={onContextMenu}>
           <title>{`Merge\n${tooltip}`}</title>
@@ -366,7 +377,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
         </g>;
       }
       if (avatars && !isWip) {
-        const commit = history.commits[index - (dirty ? 1 : 0)];
+        const commit = history.commits[index - lead];
         return <g key={node.id} className="graph-avatar-node" opacity={nodeOpacity(node.id)} transform={`translate(${x(row.lane)} ${index * rowHeight + rowHeight / 2})`} style={{ cursor: "pointer", color: paint(row.color) }} onContextMenu={onContextMenu}>
           <title>{tooltip}</title>
           <GraphAvatar author={commit.author} url={authorAvatars[commit.authorEmail?.trim().toLowerCase() ?? ""]} />
@@ -447,7 +458,11 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       if ((event.ctrlKey || event.metaKey) && !first && !last) return;
       event.preventDefault(); event.stopPropagation();
       const index = nodes.findIndex((node) => node.id === (wipSelected ? "work-in-progress" : selected));
-      const next = first ? 0 : last ? nodes.length - 1 : nextItemIndex(index, nodes.length, key === "arrowup" || key === "k");
+      let next = first ? 0 : last ? nodes.length - 1 : nextItemIndex(index, nodes.length, key === "arrowup" || key === "k");
+      // Other worktrees' WIP rows are not selectable: the keys move past them.
+      const step = first || (!last && (key === "arrowdown" || key === "j")) ? 1 : -1;
+      while (isWorktreeNode(nodes[next].id) && next + step >= 0 && next + step < nodes.length) next += step;
+      if (isWorktreeNode(nodes[next].id)) return;
       if (nodes[next].id === "work-in-progress") onWorktree?.(); else onSelect(nodes[next].id);
       pendingFocus.current = nodes[next].id;
       revealRow(next);
@@ -533,13 +548,14 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           if (aids.hover && hovered !== null && layout.rows[hovered].color !== hoverStrand) setHoverStrand(layout.rows[hovered].color);
         }}>{start > 0 && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: start * rowHeight }} /></tr>}{nodes.slice(start, end).map((node, offset) => {
           const index = start + offset;
-          const isWip = node.id === "work-in-progress";
-          const commit = isWip ? null : history.commits[index - (dirty ? 1 : 0)];
-          const previous = index - (dirty ? 1 : 0) > 0 ? history.commits[index - (dirty ? 1 : 0) - 1] : null;
+          const linked = worktreeByNode.get(node.id);
+          const isWip = node.id === "work-in-progress" || !!linked;
+          const commit = isWip ? null : history.commits[index - lead];
+          const previous = index - lead > 0 ? history.commits[index - lead - 1] : null;
           const period = timeSeparators && commit ? timePeriod(commit.timestamp * 1000, locale) : null;
           const periodStart = period && (!previous || timePeriod(previous.timestamp * 1000, locale).key !== period.key) ? period : null;
           const periodLabel = periodStart && (periodStart.label ?? t(periodStart.unit === "today" ? "graph.period.today" : periodStart.unit === "yesterday" ? "graph.period.yesterday" : "graph.period.last7Days"));
-          return <tr key={node.id} data-node={node.id} className={`${pickedIds.includes(node.id) || (isWip && wipSelected) ? "selected-commit" : index === hoverRow ? "hovered-row" : ""} ${isWip ? "wip-row" : ""}${periodStart ? index === 0 ? " period-start period-first" : " period-start" : ""}${hoverStrand !== null && !litIds.has(node.id) ? " graph-dimmed" : ""}${matches && !isWip && !matches.has(node.id) ? " graph-filtered-out" : ""}`} data-merge-target={onMerge && node.id === currentRef?.target ? "" : undefined} onContextMenu={(event) => {
+          return <tr key={node.id} data-node={node.id} className={`${pickedIds.includes(node.id) || (isWip && wipSelected) ? "selected-commit" : index === hoverRow ? "hovered-row" : ""} ${isWip ? "wip-row" : ""}${linked ? " worktree-wip-row" : ""}${periodStart ? index === 0 ? " period-start period-first" : " period-start" : ""}${hoverStrand !== null && !litIds.has(node.id) ? " graph-dimmed" : ""}${matches && !isWip && !matches.has(node.id) ? " graph-filtered-out" : ""}`} data-merge-target={onMerge && node.id === currentRef?.target ? "" : undefined} onContextMenu={(event) => {
             if (stashIds.has(node.id) && onStashAction && !(event.target instanceof Element && event.target.closest(".graph-cell"))) { event.preventDefault(); event.stopPropagation(); void showStashMenu(node.id, event.clientX, event.clientY); return; }
             if (isWip || stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain) || (event.target instanceof Element && event.target.closest(".graph-cell"))) return;
             event.preventDefault(); event.stopPropagation(); void showCommitMenu(node.id, event.clientX, event.clientY);
@@ -553,8 +569,8 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
                   const row = start + Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
                   if (row >= start && row < end) activateRow(row, event);
                 }}>{graphHighlights}{graphSvg}</td> : null;
-                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column"><RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} onMenu={onTagMenu && reference.kind === "tag" ? (x, y) => onTagMenu(reference.name, x, y) : undefined} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} /></td>;
-                case "commit": return <td key="commit" data-column="commit">{isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("common.workingDirectory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("graph.changesLower")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)}                 aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase || onExplain) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
+                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column">{linked ? <div className="commit-refs"><span className="worktree-wip-label" style={{ "--lane": paint(layout.rows[index].color) } as CSSProperties} title={linked.path}><Icon name="folder-git-2" size={12} />{folderName(linked.path)}</span></div> : <RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} onMenu={onTagMenu && reference.kind === "tag" ? (x, y) => onTagMenu(reference.name, x, y) : undefined} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} />}</td>;
+                case "commit": return <td key="commit" data-column="commit">{linked ? <button className="commit-subject commit-select wip-select worktree-wip-select" disabled={!onOpenWorktree} title={t("graph.worktreeWipHint", { path: linked.path })} onClick={() => onOpenWorktree?.(linked.path)}><span>{t("graph.worktreeWip", { branch: linked.branch ?? linked.head.slice(0, 7) })}</span><span className="wip-badge">{linked.changes} {t("graph.changesLower")}</span></button> : isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("common.workingDirectory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("graph.changesLower")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)}                 aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase || onExplain) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
                               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();
               const bounds = event.currentTarget.getBoundingClientRect();
@@ -614,7 +630,7 @@ export function HiddenRefs({ visibility, refs, onChange }: { visibility: GraphVi
   </fieldset></details>;
 }
 
-export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutRef, onMerge, mergeItems, mergeDisabled, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, active = true, repositoryPath, refreshRevision, onRefresh, onHistory, onOpenSearch, onSettings, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, onExplain, commitOperationDisabled, branchDisabled, visibility, onVisibilityChange, filterRequest }: { filterRequest?: { query: string; advanced: boolean; id: number } | null; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; active?: boolean; visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; onOpenSearch?: () => void; onSettings?: () => void; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; onCherryPick: (commits: Commit[]) => void; onRevert: (commit: Commit) => void; onRebase: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; onExplain?: (ids: string[]) => void; commitOperationDisabled: boolean; branchDisabled: boolean }) {
+export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutRef, onMerge, mergeItems, mergeDisabled, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, active = true, repositoryPath, refreshRevision, onRefresh, onHistory, onOpenSearch, onSettings, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, onExplain, commitOperationDisabled, branchDisabled, visibility, onVisibilityChange, filterRequest, worktrees, onOpenWorktree, onCreateWorktree }: { worktrees?: Worktree[]; onOpenWorktree?: (path: string) => void; onCreateWorktree?: (source: WorktreeSource) => void; filterRequest?: { query: string; advanced: boolean; id: number } | null; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; active?: boolean; visibility: GraphVisibility; onVisibilityChange: (value: GraphVisibility) => void; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onHistory: (history: History) => void; onOpenSearch?: () => void; onSettings?: () => void; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree: () => void; onCreateBranch: (id: string) => void; onCherryPick: (commits: Commit[]) => void; onRevert: (commit: Commit) => void; onRebase: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; onExplain?: (ids: string[]) => void; commitOperationDisabled: boolean; branchDisabled: boolean }) {
   const { t, message } = useI18n();
   const historyId = useId();
   const [avatars, setAvatars] = useLayoutValue("authorPhotos");
@@ -747,7 +763,7 @@ export default function HistoryGraph({ onStashAction, stashDisabled, onCheckoutR
         {filtering && <button type="button" className="search-filters-reset" onClick={() => { setFilters(emptyFilters); setResults([]); }}>{t("graph.search.clearFilters")}</button>}</div>}
       {searchError && <p className="error" role="alert">{message(searchError)}</p>}</div>}
     {error && <div className="error" role="alert"><strong>{history ? t("graph.outOfDate") : t("graph.error.loadFailed")}</strong><p>{message(error)}</p></div>}
-    {history ? <CommitGraph matches={matches} tools={tools} onStashAction={onStashAction} stashDisabled={stashDisabled} onCheckoutRef={onCheckoutRef} avatars={avatars} authorAvatars={authorAvatars} onToggleAvatars={() => setAvatars((value) => !value)} active={active} key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} hiddenBranches={visibility.hiddenBranches} columnMenuExtras={graphViewMenuItems(visibility, onVisibilityChange, t, onSettings)} history={history} selected={selected} worktreeSelected={worktreeSelected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} onRevert={onRevert} onRebase={onRebase} onReword={onReword} onSquash={onSquash} onDrop={onDrop} onExplain={onExplain} compact={compact} onCheckoutCommit={onCheckoutCommit} onTag={onTag} onTagMenu={onTagMenu} onReset={onReset} onLoadMore={history.hasMore && !busy && limit < maxCommits ? () => setLimit((value) => Math.min(value + 500, maxCommits)) : undefined} commitOperationDisabled={commitOperationDisabled} branchDisabled={branchDisabled} onMerge={onMerge} mergeItems={mergeItems} mergeDisabled={mergeDisabled} /> : busy ? <>{tools}<Skeleton rows={12} className="graph-skeleton" label={t("graph.loading")} /></> : <>{tools}<p className="history-empty" role="status">{t("graph.tryRefreshing")}</p></>}
+    {history ? <CommitGraph matches={matches} tools={tools} onStashAction={onStashAction} stashDisabled={stashDisabled} onCheckoutRef={onCheckoutRef} avatars={avatars} authorAvatars={authorAvatars} onToggleAvatars={() => setAvatars((value) => !value)} active={active} key={repositoryPath} repositoryPath={repositoryPath} showTags={visibility.tags} showStashes={visibility.stashes} hiddenBranches={visibility.hiddenBranches} columnMenuExtras={graphViewMenuItems(visibility, onVisibilityChange, t, onSettings)} history={history} selected={selected} worktreeSelected={worktreeSelected} onSelect={onSelect} onWorktree={onWorktree} onCreateBranch={onCreateBranch} onCherryPick={onCherryPick} onRevert={onRevert} onRebase={onRebase} onReword={onReword} onSquash={onSquash} onDrop={onDrop} onExplain={onExplain} compact={compact} onCheckoutCommit={onCheckoutCommit} onTag={onTag} onTagMenu={onTagMenu} onReset={onReset} onLoadMore={history.hasMore && !busy && limit < maxCommits ? () => setLimit((value) => Math.min(value + 500, maxCommits)) : undefined} commitOperationDisabled={commitOperationDisabled} branchDisabled={branchDisabled} onMerge={onMerge} mergeItems={mergeItems} mergeDisabled={mergeDisabled} worktrees={worktrees} onOpenWorktree={onOpenWorktree} onCreateWorktree={onCreateWorktree} /> : busy ? <>{tools}<Skeleton rows={12} className="graph-skeleton" label={t("graph.loading")} /></> : <>{tools}<p className="history-empty" role="status">{t("graph.tryRefreshing")}</p></>}
     {history && <div className="history-footer"><span>{history.commits.length} {" "}{t("graph.commitsSeparatorLower")}{" "}{history.refs.filter((reference) => reference.kind === "local").length} {" "}{t("graph.localBranchesLower")}</span><span>{t("graph.dateOrder")}</span></div>}
     {history?.hasMore && <div className="graph-pagination"><span>{t("graph.moreCommitsAvailable")}</span>{limit < maxCommits ? <button disabled={busy} onClick={() => setLimit((value) => Math.min(value + 500, maxCommits))}>{busy ? t("common.loading") : t("graph.loadMore")}</button> : <span>{t("graph.showingFirstCount", { count: maxCommits })}</span>}</div>}
   </section>;

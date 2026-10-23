@@ -31,6 +31,19 @@ function initialChanges(path?: string | null): WorktreeChanges {
 }
 const hunkPatches = new Map<string, string>();
 const editedFiles = new Map<string, string>();
+type WorktreeFixture = { path: string; head: string; branch: string | null; main: boolean; current: boolean; bare: boolean; locked: string | null; prunable: boolean; changes: number | null };
+const worktreeSnapshots = new Map<string, WorktreeFixture[]>();
+// Only the shop repositories have linked worktrees, so the other fixtures keep a single main worktree.
+function worktreeFixtures(root: string): WorktreeFixture[] {
+  const main: WorktreeFixture = { path: root, head: sha(4), branch: "main", main: true, current: false, bare: false, locked: null, prunable: false, changes: 6 };
+  if (!worktreeSnapshots.has(root)) worktreeSnapshots.set(root, root.startsWith("/fixture/shop/") ? [main,
+    { path: `${root}.worktrees/feature-login`, head: sha(2), branch: "feature/login", main: false, current: false, bare: false, locked: null, prunable: false, changes: 3 },
+    { path: `${root}.worktrees/hotfix`, head: sha(3), branch: "hotfix/iva", main: false, current: false, bare: false, locked: "Su disco esterno", prunable: false, changes: 0 },
+    { path: `${root}.worktrees/review`, head: sha(1), branch: null, main: false, current: false, bare: false, locked: null, prunable: false, changes: 0 },
+    { path: `${root}-old`, head: sha(1), branch: "release/2.3", main: false, current: false, bare: false, locked: null, prunable: true, changes: null },
+  ] : [main]);
+  return worktreeSnapshots.get(root)!;
+}
 const stashSnapshots = new Map<string, { id: string; message: string; changes: WorktreeChanges }[]>();
 let nextStash = 9000;
 const stageSnapshots = new Map<string, WorktreeChanges>();
@@ -158,6 +171,20 @@ mockIPC(async (command, args) => {
     stageSnapshots.set(path, changes);
     return null;
   }
+  if (command === "repository_worktrees") {
+    const path = values.path ?? "";
+    const linked = /^(.*)\.worktrees\/[^/]+$/.exec(path);
+    return worktreeFixtures(linked ? linked[1] : path).map((entry) => ({ ...entry, current: entry.path === path }));
+  }
+  if (command === "repository_worktree_suggestion") return `${values.path}.worktrees/${String(values.name).replace(/[\\/:*?"<>|\s]+/g, "-")}`;
+  if (command === "repository_add_worktree") {
+    const root = values.path ?? "";
+    worktreeSnapshots.set(root, [...worktreeFixtures(root), { path: values.target, head: values.mode === "checkout" ? sha(2) : sha(4), branch: values.mode === "detach" ? null : values.mode === "create" ? values.newBranch : values.reference, main: false, current: false, bare: false, locked: null, prunable: false, changes: 0 }]);
+    return values.target;
+  }
+  if (command === "repository_remove_worktree") { const root = values.path ?? ""; worktreeSnapshots.set(root, worktreeFixtures(root).filter((entry) => entry.path !== values.worktree)); return null; }
+  if (command === "repository_lock_worktree") { const root = values.path ?? ""; worktreeSnapshots.set(root, worktreeFixtures(root).map((entry) => entry.path === values.worktree ? { ...entry, locked: values.lock ? values.reason : null } : entry)); return null; }
+  if (command === "repository_prune_worktrees") { const root = values.path ?? ""; worktreeSnapshots.set(root, worktreeFixtures(root).filter((entry) => !entry.prunable || entry.locked !== null)); return null; }
   if (command === "repository_stashes") {
     return (stashSnapshots.get(values.path ?? "") ?? []).map((entry, index) => ({ id: entry.id, message: entry.message, selector: `stash@{${index}}` }));
   }
@@ -312,6 +339,8 @@ mockIPC(async (command, args) => {
     if (values.path === "/cancel") return null;
     if (values.path === "/invalid") throw "Il percorso selezionato non è un repository Git.";
     const path = values.path ?? "/fixture/merge";
+    const linked = /^(.*)\.worktrees\/([^/]+)$/.exec(path);
+    if (linked) return { name: linked[2], path, gitDir: `${linked[1]}/.git/worktrees/${linked[2]}`, branch: worktreeFixtures(linked[1]).find((entry) => entry.path === path)?.branch ?? null, head: sha(2), bare: false };
     return { name: path.split("/").pop(), path, gitDir: `${path}/.git`, branch: "main", head: sha(4), bare: path === "/fixture/bare" };
   }
   if (command === "repository_changes") {

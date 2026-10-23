@@ -36,6 +36,7 @@ mod terminal;
 mod test_support;
 mod undo;
 mod worktree;
+mod worktrees;
 
 use repository::{Repository, inspect_repository};
 use tauri::Manager;
@@ -354,6 +355,64 @@ async fn repository_prune_worktrees(path: String) -> Result<(), String> {
     })
     .await
     .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_worktrees(path: String) -> Result<Vec<worktrees::Worktree>, String> {
+    tauri::async_runtime::spawn_blocking(move || worktrees::list_worktrees(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_worktree_suggestion(path: String, name: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || worktrees::suggest_path(std::path::Path::new(&path), &name))
+        .await
+        .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_add_worktree(
+    path: String,
+    target: String,
+    mode: String,
+    kind: String,
+    reference: String,
+    new_branch: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worktrees::add_worktree(std::path::Path::new(&path), &target, &mode, &kind, &reference, &new_branch)
+    })
+    .await
+    .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_remove_worktree(
+    path: String,
+    worktree: String,
+    force: bool,
+    branch: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worktrees::remove_worktree(std::path::Path::new(&path), &worktree, force, &branch)
+    })
+    .await
+    .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+}
+
+#[tauri::command]
+async fn repository_lock_worktree(
+    path: String,
+    worktree: String,
+    lock: bool,
+    reason: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worktrees::lock_worktree(std::path::Path::new(&path), &worktree, lock, &reason)
+    })
+    .await
+    .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
 }
 
 #[tauri::command]
@@ -1351,6 +1410,11 @@ pub fn run() {
             repository_branch,
             repository_branch_worktree,
             repository_prune_worktrees,
+            repository_worktrees,
+            repository_worktree_suggestion,
+            repository_add_worktree,
+            repository_remove_worktree,
+            repository_lock_worktree,
             repository_delete_branches,
             repository_commit_operation,
             repository_undo_state,
