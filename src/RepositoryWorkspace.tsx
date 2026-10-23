@@ -30,13 +30,14 @@ import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest, type ResetMode } from "./BranchDialog";
 import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialog";
+import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import RewordDialog from "./RewordDialog";
 import SquashDialog from "./SquashDialog";
 import CommitExplanationDialog from "./CommitExplanationDialog";
 import CopyButton from "./CopyButton";
 import { buildRefTree, refTreeRefs, type RefTree } from "./refTree";
-import useStashes from "./StashControls";
+import useStashes, { type Stash } from "./StashControls";
 import useTags from "./TagControls";
 import useCommitOperation from "./CommitOperationControls";
 import useUndo from "./UndoControls";
@@ -217,10 +218,32 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       await invoke("repository_branch", { path: repositoryPath, action: "checkout", kind: reference.kind, name: reference.name, newName: "" });
       showWorktree(); showToast({ text: t("repository.checkoutNamed", { name: reference.name }) });
     } catch (error) {
+      if (blockedByLocalChanges(error)) { setBlockedCheckout({ label: reference.name, request: { action: "checkout", kind: reference.kind, name: reference.name, newName: "" } }); return; }
       const worktree = reference.kind === "local" ? await findBranchWorktree(reference.name) : null;
       if (worktree) setHeldBranch({ name: reference.name, worktree });
       else showToast({ text: message(String(error)), error: true });
     }
+    finally { operation.current = false; setOperationBusy(false); onRefresh(); }
+  }
+  const [blockedCheckout, setBlockedCheckout] = useState<BlockedCheckout | null>(null);
+  // Stashes everything, checks out, and pops the stash back on the target when asked; a failed checkout gets the changes back.
+  async function stashAndCheckout(reapply: boolean) {
+    if (!blockedCheckout || operation.current) return;
+    const { label, request } = blockedCheckout;
+    operation.current = true; setOperationBusy(true);
+    try {
+      const listStashes = () => invoke<Stash[]>("repository_stashes", { path: repositoryPath });
+      const before = new Set((await listStashes()).map((entry) => entry.id));
+      await invoke("repository_stash_create", { path: repositoryPath, message: t("branch.stash.message", { name: label }), paths: null });
+      const id = (await listStashes()).find((entry) => !before.has(entry.id))?.id;
+      try { await invoke("repository_branch", { path: repositoryPath, ...request }); }
+      catch (error) { if (id) await invoke("repository_stash_action", { path: repositoryPath, id, action: "pop" }).catch(() => undefined); throw error; }
+      setBlockedCheckout(null); showWorktree();
+      if (reapply && id) {
+        const { conflicts } = await invoke<{ conflicts: boolean }>("repository_stash_action", { path: repositoryPath, id, action: "pop" });
+        showToast({ text: t(conflicts ? "branch.stash.conflicts" : "branch.stash.reapplied", { name: label }), error: conflicts });
+      } else showToast({ text: t("branch.stash.kept", { name: label }) });
+    } catch (error) { setBlockedCheckout(null); showToast({ text: message(String(error)), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
   async function resolveHeldBranch(choice: "detach" | "prune") {
@@ -601,7 +624,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {terminalCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><TerminalPanel path={repositoryPath} view={toolView} onViewChange={showToolView} busy={mutating || commitOperation.active || !!changes?.conflicts.length} onCommandsChange={setToolCommands} onLiveCount={reportTerminals} refreshRevision={refreshRevision} visible={terminalOpen} active={active} onHide={() => { setTerminalOpen(false); onRefresh(); terminalTrigger.current?.focus(); }} onRefresh={onRefresh} /></Suspense>}
     {fileRequest && <FileDialog request={fileRequest} repositoryPath={repositoryPath} operation={operation} onBusyChange={setOperationBusy} onClose={() => setFileRequest(null)} onDraft={(draft) => { setFileRequest(null); setFileDraft(draft); setDiffMaximized(false); }} onDeleted={() => { setFileRequest(null); setSelection(null); onRefresh(); }} />}
     {filePicker && <FilePickerDialog repositoryPath={repositoryPath} revision={selectedCommit ?? history?.refs.find((ref) => ref.kind === "head")?.target ?? null} title={t(filePicker === "blame" ? "diff.fileBlame" : "fileHistory.titleAlt")} onPick={(path) => { if (selectedCommit) setCommitFile(path); else setRevisionFile({ path, revision: history?.refs.find((ref) => ref.kind === "head")?.target ?? "HEAD" }); setHistoryRequest({ path, view: filePicker }); }} onClose={() => setFilePicker(null)} />}
-    {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} localChanges={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} onBranchInWorktree={(name, worktree) => setHeldBranch({ name, worktree })} />}
+    {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} localChanges={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} onBranchInWorktree={(name, worktree) => setHeldBranch({ name, worktree })} onLocalChanges={setBlockedCheckout} />}
+    {blockedCheckout && <CheckoutStashDialog label={blockedCheckout.label} changes={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} busy={mutating} onClose={() => setBlockedCheckout(null)} onStash={(reapply) => void stashAndCheckout(reapply)} />}
     {heldBranch && <BranchWorktreeDialog name={heldBranch.name} worktree={heldBranch.worktree} busy={mutating} onClose={() => setHeldBranch(null)} onOpen={() => { const { path } = heldBranch.worktree; setHeldBranch(null); onOpenRepository?.(path); }} onDetach={() => void resolveHeldBranch("detach")} onPrune={() => void resolveHeldBranch("prune")} />}
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}

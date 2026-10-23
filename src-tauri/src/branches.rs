@@ -1,4 +1,4 @@
-use crate::repository::{Repository, ensure_idle, git, inspect_repository};
+use crate::repository::{Repository, ensure_idle, git, git_command, inspect_repository};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -11,6 +11,26 @@ fn run(path: &Path, args: &[&str]) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Git words its errors in the user's locale, so checkout runs in the C locale to recognise
+/// local changes that block it and let the UI offer to stash them.
+fn checkout(path: &Path, args: &[&str]) -> Result<(), String> {
+    let output = crate::activity::output(path, git_command(path).env("LC_ALL", "C").args(args))
+        .map_err(|e| format!("Impossibile eseguire Git: {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let error = String::from_utf8_lossy(&output.stderr);
+    if error.contains("would be overwritten by checkout")
+        || error.contains("commit your changes or stash them")
+    {
+        return Err(format!(
+            "Le modifiche locali bloccano il checkout.\n{}",
+            error.trim()
+        ));
+    }
+    Err(format!("Operazione branch non riuscita: {}", error.trim()))
 }
 
 fn valid_name(path: &Path, name: &str) -> Result<(), String> {
@@ -70,7 +90,7 @@ pub fn update_branch(
     match action {
         "create" => {
             valid_name(root, new_name)?;
-            run(
+            checkout(
                 root,
                 &[
                     "checkout",
@@ -89,7 +109,7 @@ pub fn update_branch(
         }
         "checkout" if kind == "local" => {
             valid_name(root, name)?;
-            run(
+            checkout(
                 root,
                 &[
                     "checkout",
@@ -105,7 +125,7 @@ pub fn update_branch(
                 .split_once('/')
                 .ok_or("Riferimento remoto non valido.")?;
             valid_name(root, local)?;
-            run(
+            checkout(
                 root,
                 &[
                     "checkout",
@@ -119,7 +139,7 @@ pub fn update_branch(
             )?;
         }
         "checkout" if kind == "tag" || kind == "commit" => {
-            run(
+            checkout(
                 root,
                 &[
                     "checkout",
@@ -519,6 +539,37 @@ mod tests {
                 .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
                 .unwrap(),
             "main"
+        );
+    }
+
+    #[test]
+    fn reports_local_changes_that_block_checkout() {
+        let f = Fixture::new("branch-blocked");
+        f.write("file", "main");
+        f.commit("first");
+        f.run(&["checkout", "-q", "-b", "other"]);
+        f.write("file", "other");
+        f.write("extra", "tracked");
+        f.commit("other");
+        f.run(&["checkout", "-q", "main"]);
+        f.write("file", "edited");
+        let error = update_branch(&f.0, "checkout", "local", "other", "").unwrap_err();
+        assert!(
+            error.starts_with("Le modifiche locali bloccano il checkout."),
+            "{error}"
+        );
+        // An untracked file that the target branch tracks blocks it the same way.
+        f.write("file", "main");
+        f.write("extra", "untracked");
+        let error = update_branch(&f.0, "checkout", "local", "other", "").unwrap_err();
+        assert!(
+            error.starts_with("Le modifiche locali bloccano il checkout."),
+            "{error}"
+        );
+        assert!(
+            !update_branch(&f.0, "checkout", "local", "missing", "")
+                .unwrap_err()
+                .starts_with("Le modifiche locali")
         );
     }
 
