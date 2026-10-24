@@ -7,6 +7,7 @@ mod commit_explanation;
 mod commit_message;
 mod commit_details;
 mod conflicts;
+mod diagnostics;
 mod diff;
 mod explanation_cache;
 mod file_history;
@@ -47,6 +48,66 @@ async fn repository_activity(path: String) -> Result<Vec<activity::Entry>, Strin
     tauri::async_runtime::spawn_blocking(move || activity::read(std::path::Path::new(&path)))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn diagnostics_info() -> Result<diagnostics::Info, String> {
+    diagnostics::info()
+}
+
+#[tauri::command]
+fn diagnostics_set_extended(extended: bool) -> Result<(), String> {
+    diagnostics::set_extended(extended)
+}
+
+#[tauri::command]
+async fn diagnostics_record(entries: Vec<diagnostics::ClientEntry>) {
+    let _ = tauri::async_runtime::spawn_blocking(move || diagnostics::record(entries)).await;
+}
+
+#[tauri::command]
+fn diagnostics_open(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = diagnostics::path()?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Impossibile aprire il log diagnostico: {e}"))
+}
+
+#[tauri::command]
+fn diagnostics_reveal(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .reveal_item_in_dir(diagnostics::path()?)
+        .map_err(|e| format!("Impossibile mostrare il log diagnostico: {e}"))
+}
+
+#[tauri::command]
+async fn diagnostics_export(
+    app: tauri::AppHandle,
+    language: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(target) = app
+            .dialog()
+            .file()
+            .set_title(if language.as_deref() == Some("en") {
+                "Export diagnostic log"
+            } else {
+                "Esporta il log diagnostico"
+            })
+            .set_file_name(diagnostics::export_name())
+            .add_filter("Log", &["log", "txt"])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let target = target.into_path().map_err(|e| e.to_string())?;
+        diagnostics::export(&target)?;
+        Ok(Some(target.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1384,6 +1445,13 @@ pub fn run() {
         .manage(std::sync::Arc::new(
             commit_explanation::CommitExplanations::default(),
         ))
+        .setup(|app| {
+            let path = app.path();
+            if let (Ok(logs), Ok(config)) = (path.app_log_dir(), path.app_config_dir()) {
+                diagnostics::init(logs, config);
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window
@@ -1405,6 +1473,12 @@ pub fn run() {
             terminal::terminal_resize,
             terminal::terminal_close,
             repository_activity,
+            diagnostics_info,
+            diagnostics_set_extended,
+            diagnostics_record,
+            diagnostics_open,
+            diagnostics_reveal,
+            diagnostics_export,
             open_repository,
             select_ssh_key,
             repository_branch,

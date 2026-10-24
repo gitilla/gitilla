@@ -5,8 +5,10 @@ import { applyTheme, savedTheme } from "./themes";
 import { I18nProvider } from "./i18n";
 import ErrorBoundary from "./ErrorBoundary";
 import "./dialogBackdrop";
+import { installDiagnostics } from "./diagnostics";
 
 function start() {
+  installDiagnostics();
   applyTheme(savedTheme());
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>

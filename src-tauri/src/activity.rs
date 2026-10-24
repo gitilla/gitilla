@@ -139,7 +139,12 @@ fn hooks(path: &Path) -> (Vec<Hook>, bool, bool) {
 }
 
 fn diagnostics(bytes: &[u8]) -> String {
-    let mut text = String::from_utf8_lossy(&bytes[..bytes.len().min(8192)]).into_owned();
+    redact(&String::from_utf8_lossy(&bytes[..bytes.len().min(8192)]))
+}
+
+/// Hides the credentials of every `scheme://user:secret@host` in `text`.
+pub fn redact(text: &str) -> String {
+    let mut text = text.to_owned();
     let mut offset = 0;
     while let Some(scheme) = text[offset..].find("://") {
         let start = offset + scheme + 3;
@@ -159,6 +164,8 @@ fn diagnostics(bytes: &[u8]) -> String {
 
 pub struct Capture {
     id: u64,
+    operation: String,
+    path: String,
     started: Instant,
     directory: Option<PathBuf>,
     finished: bool,
@@ -198,8 +205,8 @@ impl Capture {
         if let Ok(mut entries) = log().lock() {
             entries.push_back(Entry {
                 id,
-                path,
-                operation,
+                path: path.clone(),
+                operation: operation.clone(),
                 started_at,
                 duration_ms: None,
                 status: "running".into(),
@@ -216,6 +223,8 @@ impl Capture {
         }
         Some(Self {
             id,
+            operation,
+            path,
             started: Instant::now(),
             directory,
             finished: false,
@@ -238,6 +247,26 @@ impl Capture {
     }
 
     fn complete(&mut self, status: &str, code: Option<i32>, output: &str, truncated: bool) {
+        let duration = self.started.elapsed().as_millis() as u64;
+        // The diagnostics log keeps failures and slow operations past a restart; the panel
+        // above only lives for this session.
+        let level = if status == "success" {
+            crate::diagnostics::Level::Perf
+        } else {
+            crate::diagnostics::Level::Error
+        };
+        let exit = code.map(|c| format!(", exit code {c}")).unwrap_or_default();
+        let detail = if status == "success" || output.is_empty() {
+            String::new()
+        } else {
+            format!("\n{output}")
+        };
+        crate::diagnostics::write(
+            level,
+            &self.operation,
+            &format!("{status}{exit} in {}{detail}", self.path),
+            Some(duration),
+        );
         let trace = self
             .directory
             .as_ref()
@@ -247,7 +276,7 @@ impl Capture {
                 entry.status = status.into();
                 entry.exit_code = code;
                 entry.output = output.into();
-                entry.duration_ms = Some(self.started.elapsed().as_millis() as u64);
+                entry.duration_ms = Some(duration);
                 entry.truncated = truncated;
                 if let Some((hooks, available, truncated)) = trace {
                     entry.hooks = hooks;

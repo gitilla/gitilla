@@ -17,6 +17,7 @@ import CloneForm from "./CloneForm";
 import StartPage from "./StartPage";
 import { Icon } from "./WorkspaceControls";
 import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
+import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs from "./RepositoryTabs";
@@ -347,6 +348,15 @@ function App() {
   }, [desktop, showOpen, busy]);
 
   const viewGroup = t("menu.view");
+  const extendedLogging = useExtendedLogging();
+  const diagnosticsGroup = t("diagnostics.group");
+  const diagnosticsFailed = (cause: unknown) => showToast({ text: message(String(cause)), error: true });
+  const diagnosticsCommands: Command[] = [
+    { id: "diagnostics-open", label: t("diagnostics.open"), group: diagnosticsGroup, icon: "file", disabled: !desktop, disabledReason: t("repository.openDesktopAppHint"), run: () => void openDiagnosticsLog().catch(diagnosticsFailed) },
+    { id: "diagnostics-reveal", label: t("diagnostics.reveal"), group: diagnosticsGroup, icon: "folder-open", disabled: !desktop, disabledReason: t("repository.openDesktopAppHint"), run: () => void revealDiagnosticsLog().catch(diagnosticsFailed) },
+    { id: "diagnostics-export", label: t("diagnostics.exportEllipsis"), group: diagnosticsGroup, icon: "arrow-down-to-line", disabled: !desktop, disabledReason: t("repository.openDesktopAppHint"), run: () => void exportDiagnosticsLog(language).then((path) => { if (path) showToast({ text: t("diagnostics.exported", { path }) }); }, diagnosticsFailed) },
+    { id: "diagnostics-extended", label: t(extendedLogging ? "diagnostics.disableExtended" : "diagnostics.enableExtended"), group: diagnosticsGroup, icon: "settings-2", disabled: !desktop, disabledReason: t("repository.openDesktopAppHint"), run: () => void saveExtendedLogging(!extendedLogging).then(() => showToast({ text: t(extendedLogging ? "diagnostics.extendedDisabled" : "diagnostics.extendedEnabled") }), diagnosticsFailed) },
+  ];
   const paletteCommands: Command[] = [
     { id: "zoom-in", label: t("zoom.in"), group: viewGroup, icon: "plus", shortcut: [modifierKey, "+"], disabled: zoom >= zoomLevels[zoomLevels.length - 1], disabledReason: t("zoom.alreadyMax"), run: () => setZoom((current) => stepZoom(current, 1)) },
     { id: "zoom-out", label: t("zoom.out"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("zoom.alreadyMin"), run: () => setZoom((current) => stepZoom(current, -1)) },
@@ -363,6 +373,7 @@ function App() {
     { id: "group-view", label: groupViewOpen ? t("groups.hideView") : t("groups.showView"), group: viewGroup, icon: "layers", disabled: !repository, disabledReason: t("groups.openRepositoryForView"), run: () => setGroupViewOpen((value) => !value) },
     ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("groups.switchTo", { name: group.name }), group: t("groups.title"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("tabs.switchTo", { name: tab.repository.name }), group: t("menu.goTo"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
+    ...diagnosticsCommands,
   ];
   // The start page has no repository to act on: it offers opening one, tabs, groups, zoom and settings.
   const repositoryGroup = t("common.repository");
@@ -376,7 +387,7 @@ function App() {
     { id: "start-clone", label: t("clone.repositoryEllipsis"), group: repositoryGroup, icon: "arrow-down-to-line", disabled: busy, run: () => setOpenMode("clone") },
     { id: "start-init", label: t("init.repositoryEllipsis"), group: repositoryGroup, icon: "file-plus", disabled: busy, run: () => setOpenMode("init") },
     ...(repository ? [{ id: "start-return", label: t("repository.returnToName", { name: repository.name }), group: t("menu.goTo"), icon: "arrow-left", disabled: busy, run: () => setShowOpen(false) }] : []),
-    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:)/.test(command.id)),
+    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|diagnostics-)/.test(command.id)),
     { id: "settings", label: t("settings.title"), icon: "settings-2", run: () => openSettings() },
   ];
 

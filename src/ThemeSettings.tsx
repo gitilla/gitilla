@@ -15,12 +15,13 @@ import { modifierKey, type Command } from "./CommandPalette";
 import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
 import { matchesSearch, searchRanges } from "./settingsSearch";
 import { SearchSelect } from "./SearchSelect";
+import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
 
 type AiModel = { slug: string; name: string; description: string; defaultReasoning: string; reasoning: string[] };
 
-// The cache holds prose, so kilobytes matter more than an exact byte count.
+// Caches and logs are read in kilobytes; an exact byte count would not help.
 function cacheSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -177,6 +178,15 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     setCacheMessage("");
     invoke<number>("clear_commit_explanation_cache").then((removed) => { setCacheInfo({ entries: 0, bytes: 0 }); setCacheMessage(t("settings.git.commitExplanationCacheCleared", { count: removed })); }, () => { loadCacheInfo(); setCacheMessage(t("settings.git.commitExplanationCacheClearFailed")); }).finally(() => { setCacheBusy(false); });
   };
+  const extendedLogging = useExtendedLogging();
+  const [logInfo, setLogInfo] = useState<{ path: string; bytes: number } | null>(null);
+  const [logMessage, setLogMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const loadLogInfo = () => { invoke<{ path: string; bytes: number }>("diagnostics_info").then(setLogInfo, () => setLogInfo(null)); };
+  useEffect(() => { if (open) { setLogMessage(null); loadLogInfo(); } }, [open]);
+  const logAction = (action: Promise<unknown>, done?: (result: unknown) => string) => {
+    setLogMessage(null);
+    action.then((result) => { loadLogInfo(); const text = done?.(result); if (text) setLogMessage({ text, error: false }); }, (error) => setLogMessage({ text: message(String(error)), error: true }));
+  };
   const refreshKeyStatus = () => { invoke<{ configured: boolean; fromEnvironment: boolean }>("ai_openrouter_key_status").then(setKeyStatus, () => setKeyStatus(null)); };  // A typed key must not survive closing the dialog or switching provider.
   useEffect(() => { setKeyDraft(""); setKeyError(""); }, [open, gitOptions.aiProvider]);
   useEffect(() => { if (open && gitOptions.aiProvider === "openrouter") refreshKeyStatus(); }, [open, gitOptions.aiProvider]);
@@ -211,6 +221,17 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
     { id: "theme", section: "general", title: "settings.theme.label", description: "settings.theme.description", keywords: `Chiaro Scuro Automatico ${themes.map((theme) => theme.name).join(" ")}`, control: <ThemeChoices selected={selected} onChange={onChange} /> },
     { id: "zoom", section: "general", title: "settings.zoom.label", description: t("settings.zoom.description", { modifier: modifierKey }), keywords: "settings.zoom.keywords", modified: zoom !== defaultZoom, onReset: () => onZoomChange(defaultZoom), control: <div className="zoom-control" role="group" aria-label={t("settings.zoom.label")}><button type="button" className="icon-button" disabled={zoom <= zoomLevels[0]} onClick={() => onZoomChange(stepZoom(zoom, -1))} aria-label={t("zoom.out")} title={t("zoom.out")}><Icon name="minus" size={14} /></button><output aria-live="polite">{Math.round(zoom * 100)}%</output><button type="button" className="icon-button" disabled={zoom >= zoomLevels[zoomLevels.length - 1]} onClick={() => onZoomChange(stepZoom(zoom, 1))} aria-label={t("zoom.in")} title={t("zoom.in")}><Icon name="plus" size={14} /></button></div> },
+    { id: "extended-logging", section: "general", title: "settings.diagnostics.extended", description: "settings.diagnostics.extendedDescription", keywords: "settings.diagnostics.extendedKeywords", modified: extendedLogging, onReset: () => logAction(saveExtendedLogging(false)), control: checkbox(extendedLogging, (value) => logAction(saveExtendedLogging(value)), "settings.diagnostics.extended") },
+    { id: "diagnostic-log", section: "general", title: "settings.diagnostics.log", description: "settings.diagnostics.logDescription", keywords: "settings.diagnostics.logKeywords", wide: true, control: <span className="setting-stack">
+      <span className="openrouter-key-row">
+        <button type="button" className="settings-button" disabled={!logInfo} onClick={() => logAction(openDiagnosticsLog())}>{t("diagnostics.openShort")}</button>
+        <button type="button" className="settings-button" disabled={!logInfo} onClick={() => logAction(revealDiagnosticsLog())}>{t("diagnostics.revealShort")}</button>
+        <button type="button" className="settings-button" disabled={!logInfo} onClick={() => logAction(exportDiagnosticsLog(language), (path) => path ? t("diagnostics.exported", { path: String(path) }) : "")}>{t("diagnostics.exportShort")}</button>
+        <span className="setting-hint">{logInfo ? t("settings.diagnostics.logSize", { size: cacheSize(logInfo.bytes) }) : t("settings.diagnostics.logUnavailable")}</span>
+      </span>
+      {logInfo && <small className="setting-hint"><code>{logInfo.path}</code></small>}
+      {logMessage && <small className={logMessage.error ? "setting-error" : "setting-hint"} role={logMessage.error ? "alert" : "status"}>{logMessage.text}</small>}
+    </span> },
     { id: "single-row-header", section: "layout", title: "settings.layout.singleRowHeader", description: "settings.layout.singleRowHeaderDescription", keywords: "settings.layout.singleRowHeaderKeywords", modified: panelPreferences.singleRowHeader !== defaultPanelPreferences.singleRowHeader, onReset: () => panel("singleRowHeader", defaultPanelPreferences.singleRowHeader), control: checkbox(panelPreferences.singleRowHeader, (value) => panel("singleRowHeader", value), "settings.layout.singleRowHeader") },
     { id: "group-worktree-tabs", section: "layout", title: "settings.layout.groupWorktreeTabs", description: "settings.layout.groupWorktreeTabsDescription", keywords: "settings.layout.groupWorktreeTabsKeywords", modified: panelPreferences.groupWorktreeTabs !== defaultPanelPreferences.groupWorktreeTabs, onReset: () => panel("groupWorktreeTabs", defaultPanelPreferences.groupWorktreeTabs), control: checkbox(panelPreferences.groupWorktreeTabs, (value) => panel("groupWorktreeTabs", value), "settings.layout.groupWorktreeTabs") },
     { id: "commit-panel-in-menu", section: "layout", title: "settings.layout.commitPanelInMenu", description: "settings.layout.commitPanelInMenuDescription", keywords: "settings.layout.commitPanelInMenuKeywords", modified: panelPreferences.commitPanelInMenu !== defaultPanelPreferences.commitPanelInMenu, onReset: () => panel("commitPanelInMenu", defaultPanelPreferences.commitPanelInMenu), control: checkbox(panelPreferences.commitPanelInMenu, (value) => panel("commitPanelInMenu", value), "settings.layout.commitPanelInMenu") },

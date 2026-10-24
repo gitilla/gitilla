@@ -1,13 +1,17 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
+import { logEntry } from "./diagnostics";
 import "./ErrorBoundary.css";
 
 // Keeps a crash inside one panel from blanking the whole window.
 export default class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: unknown; fullScreen?: boolean }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
   static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(error: Error, info: ErrorInfo) { console.error(error, info.componentStack); }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(error, info.componentStack);
+    logEntry({ level: "error", category: "render", message: `${error.stack || error.message || String(error)}${info.componentStack ?? ""}` });
+  }
   componentDidUpdate(previous: { resetKey?: unknown }) {
     // A different selection gets a fresh attempt instead of the old error.
     if (this.state.error && previous.resetKey !== this.props.resetKey) this.setState({ error: null });
