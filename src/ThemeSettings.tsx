@@ -10,6 +10,7 @@ import { defaultPanelPreferences, type PanelPreferences } from "./panelPreferenc
 import { defaultGraphPreferences, setGraphPreferences, useGraphPreferences, type GraphPreferences } from "./graphPreferences";
 import { aiProviders, defaultCommitExplanationPrompt, defaultCommitMessagePrompt, defaultGitPreferences, setGitPreferences, useGitPreferences, type AiProvider } from "./gitPreferences";
 import { invoke } from "@tauri-apps/api/core";
+import { defaultExternalTools, setExternalTools, useExternalTools, type ExternalTools } from "./externalTools";
 import { Icon } from "./WorkspaceControls";
 import { modifierKey, type Command } from "./CommandPalette";
 import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
@@ -216,6 +217,8 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const selectedModel = models.find((model) => model.slug === gitOptions.aiModel);
   const reasoningLevels = selectedModel ? selectedModel.reasoning : [...new Set(models.flatMap((model) => model.reasoning))];
   const aiRow = (key: "aiProvider" | "aiModel" | "aiReasoning", title: string, control: ReactNode): SettingRow => ({ id: `git-${key}`, section: "git", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: gitOptions[key] !== defaultGitPreferences[key], onReset: () => setGitPreferences(key === "aiProvider" ? { aiProvider: defaultGitPreferences.aiProvider, aiModel: "", aiReasoning: "" } : { [key]: defaultGitPreferences[key] }), control });
+  const tools = useExternalTools();
+  const toolRow = (key: keyof ExternalTools, title: string): SettingRow => ({ id: `external-${key}`, section: "general", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: tools[key] !== defaultExternalTools[key], onReset: () => setExternalTools({ [key]: defaultExternalTools[key] }), control: <input type="text" className="settings-command-input" aria-label={t(title)} value={tools[key]} placeholder={defaultExternalTools[key]} autoComplete="off" spellCheck={false} onChange={(event) => setExternalTools({ [key]: event.target.value })} /> });
   const rows: SettingRow[] = [
     { id: "gitlab", section: "gitlab", title: "settings.gitlab.label", description: "settings.gitlab.description", keywords: "settings.gitlab.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("gitlabSettings.title")}</button> },
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
@@ -232,6 +235,8 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
       {logInfo && <small className="setting-hint"><code>{logInfo.path}</code></small>}
       {logMessage && <small className={logMessage.error ? "setting-error" : "setting-hint"} role={logMessage.error ? "alert" : "status"}>{logMessage.text}</small>}
     </span> },
+    toolRow("editor", "settings.externalEditor"),
+    toolRow("terminal", "settings.externalTerminal"),
     { id: "single-row-header", section: "layout", title: "settings.layout.singleRowHeader", description: "settings.layout.singleRowHeaderDescription", keywords: "settings.layout.singleRowHeaderKeywords", modified: panelPreferences.singleRowHeader !== defaultPanelPreferences.singleRowHeader, onReset: () => panel("singleRowHeader", defaultPanelPreferences.singleRowHeader), control: checkbox(panelPreferences.singleRowHeader, (value) => panel("singleRowHeader", value), "settings.layout.singleRowHeader") },
     { id: "group-worktree-tabs", section: "layout", title: "settings.layout.groupWorktreeTabs", description: "settings.layout.groupWorktreeTabsDescription", keywords: "settings.layout.groupWorktreeTabsKeywords", modified: panelPreferences.groupWorktreeTabs !== defaultPanelPreferences.groupWorktreeTabs, onReset: () => panel("groupWorktreeTabs", defaultPanelPreferences.groupWorktreeTabs), control: checkbox(panelPreferences.groupWorktreeTabs, (value) => panel("groupWorktreeTabs", value), "settings.layout.groupWorktreeTabs") },
     { id: "commit-panel-in-menu", section: "layout", title: "settings.layout.commitPanelInMenu", description: "settings.layout.commitPanelInMenuDescription", keywords: "settings.layout.commitPanelInMenuKeywords", modified: panelPreferences.commitPanelInMenu !== defaultPanelPreferences.commitPanelInMenu, onReset: () => panel("commitPanelInMenu", defaultPanelPreferences.commitPanelInMenu), control: checkbox(panelPreferences.commitPanelInMenu, (value) => panel("commitPanelInMenu", value), "settings.layout.commitPanelInMenu") },

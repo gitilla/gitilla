@@ -1,13 +1,16 @@
 import { useI18n } from "./i18n";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { Menu } from "@tauri-apps/api/menu";
+import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { toWindowPoint } from "./zoom";
 import { parsePatch, splitRows, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, type DiffMode, type FileDiff, type DiffLine } from "./diff";
 import { ignoresShortcuts } from "./keyboard";
 import type { FileSelection } from "./worktree";
 import { highlightDiff, type HighlightedDiff } from "./syntax";
 import "./DiffPanel.css";
 import ConflictResolution from "./ConflictResolution";
-import { runFileAction } from "./fileActions";
+import { fileActionErrors, runFileAction, type FileAction } from "./fileActions";
 import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
 import FilePreview, { type FileContent } from "./FilePreview";
@@ -199,21 +202,32 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [activeHunk, hunks, blocked, mode, view, selection, editorPreferences.wordWrap, onWordWrapChange]);
-  async function fileAction(action: "reveal" | "copy") {
+  async function fileAction(action: FileAction) {
     if (!selection) return;
     setActionError("");
     try {
       await runFileAction(repositoryPath, [selection.path], action);
       if (action === "copy") setNotice(t("file.pathCopied"));
-    } catch (cause) { setActionError(`${t(action === "copy" ? "file.error.copyPathFailed" : "file.error.revealFailed")}: ${String(cause)}`); }
+    } catch (cause) { setActionError(`${t(fileActionErrors[action])}: ${String(cause)}`); }
   }
+  // Right-clicking the file name offers the same file actions as the change list (GK-029).
+  const showFileMenu = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    const missing = diff?.status === "deleted";
+    void Menu.new({ items: [
+      { id: "open-editor", text: t("file.openInExternalEditor"), enabled: !missing, action: () => void fileAction("editor") },
+      { id: "open-default", text: t("file.openWithDefaultApp"), enabled: !missing, action: () => void fileAction("default") },
+      { id: "reveal", text: t("file.revealInFinder"), action: () => void fileAction("reveal") },
+      { id: "copy-path", text: t("file.copyFullPath"), action: () => void fileAction("copy") },
+    ] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => setActionError(String(cause)));
+  };
   // A conflicted text file opens the merge editor in place of the diff, like the graph gives way to the diff.
   // Binary conflicts open it too, in whole-file mode.
   if (!commitId && selection?.group === "conflicts" && !diff?.image) return <ConflictResolution key={selection.path} repositoryPath={repositoryPath} filePath={selection.path} operation={operation} onBusyChange={onBusyChange} onClose={() => { onClose(); onRefresh(); }} onResolved={() => { if (onConflictResolved) onConflictResolved(selection.path); else onClose(); onRefresh(); }} />;
   const lineRow = (line: DiffLine, key: string | number) => <tr key={key} className={line.kind}>{editorPreferences.lineNumbers && <><td className="diff-number">{line.oldLine}</td><td className="diff-number">{line.newLine}</td></>}<td className={`diff-code ${line.kind}`}><span className="diff-sign" aria-hidden="true">{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span>{line.kind === "note" ? t("diff.noNewlineAtEof") : <CodeText line={line} side={line.kind === "removed" ? "old" : "new"} syntax={syntax} />}</td></tr>;
   return <section ref={panel} className="diff-panel" aria-labelledby={`${diffId}-title`} aria-busy={busy || pending}>
     <div className="diff-toolbar" data-tauri-drag-region={maximized && !embedded ? true : undefined}><div className="file-view-tabs" role="group" aria-label={t("diff.fileView")}>{([['diff', 'diff.view.diff'], ['code', 'diff.view.code'], ['preview', 'diff.view.preview']] as const).map(([id, label]) => <button key={id} aria-pressed={view === id} disabled={!selection || (id === "diff" && !diffEnabled)} title={id === "diff" && !diffEnabled ? t("diff.noDiffAtRevision") : undefined} onClick={() => setView(id)}>{t(label)}</button>)}{historyEnabled && <button data-file-history-trigger disabled={!selection} aria-pressed={view === "history"} onClick={() => setView("history")}>{t("file.history")}</button>}{(historyEnabled || commitId) && <button disabled={!selection} aria-pressed={view === "blame"} onClick={() => setView("blame")}>{t("file.blame")}</button>}</div>{view === "diff" && <><DiffNavigation current={activeHunk} count={blocked ? 0 : hunks.length} onNavigate={navigate} /><DiffOptions ignoreWhitespace={ignoreWhitespace} whitespaceDisabled={!selection || pending || externalBusy} onIgnoreWhitespaceChange={onIgnoreWhitespaceChange} wordWrap={editorPreferences.wordWrap} wordWrapDisabled={!selection || !onWordWrapChange} onWordWrapChange={(value) => onWordWrapChange?.(value)} /><div className="diff-mode" role="group" aria-label={t("diff.display")}><button disabled={blocked || !selection} aria-pressed={mode === "hunk"} onClick={() => onModeChange("hunk")} title={t("diff.hunkView")}>Hunk</button><button disabled={blocked || !selection} aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("diff.sideBySideView")}>{t("diff.split")}</button><button disabled={blocked || !selection} aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("diff.inlineView")}>{t("diff.unified")}</button></div></>}{embedded ? <button className="icon-button" aria-label={t("diff.showCommitInGraph")} title={t("diff.showCommitInGraph")} disabled={!onSelectCommit || !commitId} onClick={() => { if (commitId) onSelectCommit?.(commitId); }}><Icon name="git-commit-horizontal" /></button> : <button className="diff-maximize icon-button" aria-label={maximized ? t("diff.restore") : t("diff.maximize")} title={maximized ? t("diff.restore") : t("diff.maximize")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button>}</div>
-    {!embedded && <header className="diff-header"><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("diff.placeholderTitle")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span>{view === "diff" && <span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span>}<button className="icon-button" aria-label={t("file.revealInFinder")} title={t("file.revealInFinder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("file.copyFullPath")} title={t("file.copyFullPath")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("diff.close")} title={t("diff.close")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>}
+    {!embedded && <header className="diff-header" onContextMenu={selection ? showFileMenu : undefined}><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("diff.placeholderTitle")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span>{view === "diff" && <span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span>}<button className="icon-button" aria-label={t("file.openInExternalEditor")} title={t("file.openInExternalEditor")} disabled={diff?.status === "deleted"} onClick={() => void fileAction("editor")}><Icon name="square-arrow-out-up-right" size={14} /></button><button className="icon-button" aria-label={t("file.revealInFinder")} title={t("file.revealInFinder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("file.copyFullPath")} title={t("file.copyFullPath")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("diff.close")} title={t("diff.close")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>}
     {busy && selection && view === "diff" && <div className="diff-loading" role="status">{t("diff.readingDifferences")}</div>}
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${diffId}-discard-title`} onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>

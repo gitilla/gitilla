@@ -44,6 +44,7 @@ import useCommitOperation from "./CommitOperationControls";
 import useUndo from "./UndoControls";
 import { showToast } from "./Toasts";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { openInExternalEditor, openInExternalTerminal, openWithDefaultApp } from "./externalTools";
 import { remoteWebUrl, type RemoteLocation } from "./remoteWeb";
 import { branchDragHandlers } from "./branchDrag";
 import "./RepositoryWorkspace.css";
@@ -415,6 +416,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("sidebar.cannotDeleteCurrentBranch") : targets.length > 1 ? t("sidebar.deleteBranchesCount", { count: targets.length }) : t("sidebar.deleteBranch"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
     ] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
+  const openExternally = (open: () => Promise<unknown>) => void open().catch((cause) => showToast({ text: String(cause), error: true }));
   const commands: Command[] = [
     ...([['create', 'fileEditor.createFile', 'plus'], ['edit', 'fileEditor.editFile', 'square-pen'], ['delete', 'file.delete', 'trash-2']] as const).map(([action, label, icon]): Command => ({ id: `file-${action}`, label: t(label), group: changesGroup, icon, danger: action === "delete", disabled: filesDisabled, disabledReason: filesDisabled ? filesDisabledReason : undefined, run: () => openFileAction(action) })),
     { id: "pipelines", label: t("pipelines.gitlabPipelines"), group: go, icon: "workflow", run: showPipelines },
@@ -454,6 +456,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     { id: "tags", label: visibility.tags ? t("sidebar.hideAllTags") : t("graph.showAllTags"), group: viewGroup, icon: visibility.tags ? "eye-off" : "eye", run: () => setVisibility((value) => ({ ...value, tags: !value.tags })) },
     { id: "stashes", label: visibility.stashes ? t("sidebar.hideAllStashes") : t("graph.showAllStashes"), group: viewGroup, icon: visibility.stashes ? "eye-off" : "eye", run: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })) },
     { id: "open", label: t("repository.openTitle"), group: appGroup, icon: "folder-open", disabled: mutating, run: onOpen },
+    { id: "open-in-terminal", label: t("repository.openInTerminal"), group: appGroup, icon: "terminal", search: t("repository.openInTerminalKeywords"), run: () => openExternally(() => openInExternalTerminal(repositoryPath)) },
+    { id: "open-in-editor", label: t("repository.openInEditor"), group: appGroup, icon: "square-arrow-out-up-right", search: t("repository.openInEditorKeywords"), run: () => openExternally(() => openInExternalEditor(repositoryPath)) },
+    ...([['editor', 'file.openInExternalEditor'], ['default', 'file.openWithDefaultApp']] as const).map(([target, label]): Command => ({ id: `file-open-${target}`, label: t(label), group: changesGroup, icon: "square-arrow-out-up-right", disabled: !diffSelection, disabledReason: diffSelection ? undefined : t("file.openNeedsSelection"), run: () => { if (diffSelection) openExternally(() => target === "editor" ? openInExternalEditor(repositoryPath, [diffSelection.path]) : openWithDefaultApp(repositoryPath, [diffSelection.path])); } })),
     ...paletteCommands.map((command) => ({ group: appGroup, ...command })),
     { id: "settings", label: t("settings.title"), group: appGroup, icon: "settings-2", run: () => onSettings?.() },
     { id: "help", label: t("shortcuts.title"), group: appGroup, icon: "keyboard", shortcut: ["?"], run: click(".keyboard-help-trigger") },
@@ -484,6 +489,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
           <button className="action-trigger" disabled={mutating} onClick={() => { repositoryMenu.current!.open = false; onOpen(); }}><Icon name="folder-git-2" /><span>{t("repository.openTitle")}</span></button>
           <WipButton label="Fetch" icon="refresh-cw" /><button className="action-trigger" disabled={mergeDisabled} onClick={() => { repositoryMenu.current!.open = false; openMerge(null); }}><Icon name="git-merge" /><span>Merge</span></button><button className="action-trigger" onClick={() => { repositoryMenu.current!.open = false; toggleTerminal(); }}><Icon name="terminal" /><span>{t(terminalOpen && toolView === "terminal" ? "terminal.hide" : "terminal.show")}</span></button>
           <button className="action-trigger" onClick={() => { repositoryMenu.current!.open = false; showToolView("activity"); }}><Icon name="list-filter" /><span>{t("activity.show")}</span></button>
+          <button className="action-trigger" onClick={() => { repositoryMenu.current!.open = false; openExternally(() => openInExternalTerminal(repositoryPath)); }}><Icon name="terminal" /><span>{t("repository.openInTerminal")}</span></button>
+          <button className="action-trigger" onClick={() => { repositoryMenu.current!.open = false; openExternally(() => openInExternalEditor(repositoryPath)); }}><Icon name="square-arrow-out-up-right" /><span>{t("repository.openInEditor")}</span></button>
           <section className="repository-menu-info" aria-label={t("repository.information")}><strong>{repositoryName}</strong><p>{bare ? t("repository.bare") : t("diff.workingDirectory")}</p><p>{repositoryPath}</p><p>{t("repository.gitDirectory")}{" "}<code>{gitDir}</code></p></section>
         </div></details>
       </div>

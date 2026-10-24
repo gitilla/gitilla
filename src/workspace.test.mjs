@@ -935,7 +935,7 @@ test('the file picker searches tracked files and shows the revision', async () =
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom', 'extended-logging', 'diagnostic-log'], layout: ['single-row-header', 'group-worktree-tabs', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
+  const rows = { general: ['language', 'theme', 'zoom', 'extended-logging', 'diagnostic-log', 'external-editor', 'external-terminal'], layout: ['single-row-header', 'group-worktree-tabs', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
@@ -1289,9 +1289,15 @@ test('file actions copy complete paths and reveal the selected files without she
         if (args.paths.some(path => path.endsWith('deleted.txt'))) throw new Error('File not found');
         return;
       }
+      if (command === 'open_with_default_app' || command === 'open_in_external_editor') return;
       throw new Error(command);
     } } } });
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async value => copied.push(value) } } });
+    await runFileAction('/repo con spazi', paths, 'default');
+    assert.deepEqual(calls.at(-1), ['open_with_default_app', { repository: '/repo con spazi', paths }]);
+    await runFileAction('/repo con spazi', paths, 'editor');
+    assert.deepEqual(calls.at(-1), ['open_in_external_editor', { repository: '/repo con spazi', paths, editor: 'code' }]);
+    calls.length = 0;
     await runFileAction('/repo con spazi', paths, 'copy');
     assert.deepEqual(copied, ['/repo con spazi/src/guida è nuova.txt\n/repo con spazi/docs/$draft`notes`.md']);
     assert(!calls.some(([command]) => command.startsWith('plugin:opener')));

@@ -101,3 +101,5 @@
 .zoom-control output { min-width: 44px; text-align: center; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 .settings-content .git-account-settings { border: 0; margin: 0; padding: 0; }
 @media (max-width: 640px) { .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }.settings-sidebar { border-right: 0; border-bottom: 1px solid var(--divider); }.settings-navigation { flex-direction: row; overflow-x: auto; }.settings-navigation button { padding: 0 8px; }.settings-content { padding: 18px; }.setting-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }.setting-control { justify-content: flex-start; } }
+.settings-command-input { width: 220px; max-width: 100%; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: var(--mono); font-size: 12px; }
+.settings-command-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -10,6 +10,7 @@ mod conflicts;
 mod diagnostics;
 mod diff;
 mod explanation_cache;
+mod external;
 mod file_history;
 mod file_view;
 mod files;
@@ -1472,6 +1473,9 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
+            external::open_with_default_app,
+            external::open_in_external_editor,
+            external::open_in_external_terminal,
             repository_activity,
             diagnostics_info,
             diagnostics_set_extended,
