@@ -21,6 +21,7 @@ export default function KeyboardHelp() {
     <div><dt>{t("shortcuts.keys.arrows")}</dt><dd>{t("shortcuts.previousNextItem")}</dd></div>
     <div><dt>⌘ / Ctrl + F</dt><dd>{t("shortcuts.searchCommits")}</dd></div>
     <div><dt>Ctrl + Tab / Ctrl + Shift + Tab</dt><dd>{t("shortcuts.nextPreviousRepository")}</dd></div>
+    <div><dt>⌘ / Ctrl + N</dt><dd>{t("shortcuts.newRepositoryTab")}</dd></div>
     <div><dt>⌘ / Ctrl + W</dt><dd>{t("shortcuts.closeRepositoryTab")}</dd></div>
     <div><dt>Home / End · ⌘+↑ / ↓</dt><dd>{t("shortcuts.firstLastItem")}</dd></div>
     <div><dt>→ / L</dt><dd>{t("shortcuts.openFirstFile")}</dd></div>

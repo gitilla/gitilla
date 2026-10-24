@@ -203,6 +203,18 @@ function App() {
     return () => { active = false; stop?.(); window.removeEventListener("keydown", keys, true); };
   }, [desktop]);
   useEffect(() => {
+    // ⌘N / Ctrl+N: opens the repository picker as a new tab. Preventing the default also stops WebView2 from opening a new window on Windows.
+    const keys = (event: KeyboardEvent) => {
+      const mac = modifierKey === "⌘";
+      if (event.defaultPrevented || event.altKey || event.shiftKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "n") return;
+      event.preventDefault(); event.stopPropagation();
+      if (busy || event.repeat || document.querySelector("dialog[open]")) return;
+      setShowOpen(true);
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, [busy]);
+  useEffect(() => {
     const refresh = () => { if (session.activePath && !showOpen) refreshRepository(session.activePath); };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);

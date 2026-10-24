@@ -1499,6 +1499,7 @@
   "shortcuts.keys.tabEnter": "Tab / Shift + Tab · Enter / Space",
   "shortcuts.moveFocus": "Move focus · activate control",
   "shortcuts.closeRepositoryTab": "Close the current repository tab",
+  "shortcuts.newRepositoryTab": "Open a new repository tab",
   "shortcuts.nextPreviousRepository": "Next / previous repository",
   "shortcuts.openFirstFile": "Open the first file of the selected commit or local changes",
   "shortcuts.openPalette": "Open the command palette",
