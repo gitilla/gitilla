@@ -98,6 +98,8 @@
 .changes-panel > .commit-form:has(.commit-description:not([open])) { flex: 0 1 auto; }
 .changes-panel > .commit-form > header { flex-shrink: 0; }
 .changes-panel > .commit-form > fieldset { flex: 1 0 auto; }
+/* The open description takes the composer's spare height, so the commit button stays at the bottom. */
+.changes-panel > .commit-form .commit-description[open] { display: flex; flex: 1 0 auto; flex-direction: column; }
 .changes-panel > .commit-form textarea { flex: 1 0 60px; }
 
 @media (hover: none) { .file-stage-action { opacity: 1; } }
