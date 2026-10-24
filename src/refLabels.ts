@@ -6,8 +6,51 @@ const badgeGap = 4;
 const minBadge = badgeChrome + 10 * refCharWidth; // Room for a couple of letters, the ellipsis and the kept end.
 const tailLength = 10;
 
-export function refBadgeWidth(name: string, synced?: string) {
-  return badgeChrome + name.length * refCharWidth + (synced ? 7 + (synced.length + 2) * refCharWidth : 0);
+// Where a local branch stands against its copy on a remote: same commit, commits apart, or never pushed.
+export type RefSync = { state: "synced"; remote: string } | { state: "diverged"; remote: string; ahead: number; behind: number } | { state: "unpublished" };
+
+export function syncText(sync: Extract<RefSync, { state: "diverged" }>) {
+  return [sync.ahead ? `↑${sync.ahead}` : "", sync.behind ? `↓${sync.behind}` : ""].filter(Boolean).join(" ");
+}
+
+export function refBadgeWidth(name: string, sync?: RefSync) {
+  const state = !sync ? 0 : sync.state === "synced" ? 5 + 12 : sync.state === "unpublished" ? 5 + 11 : 5 + syncText(sync).length * refCharWidth;
+  return badgeChrome + name.length * refCharWidth + state;
+}
+
+type Node = { id: string; parents: string[] };
+const parentMaps = new WeakMap<readonly Node[], Map<string, string[]>>();
+const syncCounts = new WeakMap<readonly Node[], Map<string, [number, number] | null>>();
+
+function reachable(parents: Map<string, string[]>, start: string) {
+  const seen = new Set<string>();
+  for (const stack = [start]; stack.length;) {
+    const id = stack.pop()!;
+    if (seen.has(id) || !parents.has(id)) continue;
+    seen.add(id);
+    stack.push(...parents.get(id)!);
+  }
+  return seen;
+}
+
+// Commits only the local tip reaches and commits only the remote tip reaches, within the loaded history; null when a tip is not loaded.
+export function aheadBehind(commits: readonly Node[], local: string, remote: string): [number, number] | null {
+  let parents = parentMaps.get(commits);
+  if (!parents) parentMaps.set(commits, parents = new Map(commits.map((commit) => [commit.id, commit.parents])));
+  let cache = syncCounts.get(commits);
+  if (!cache) syncCounts.set(commits, cache = new Map());
+  const key = `${local}:${remote}`;
+  if (!cache.has(key)) {
+    if (!parents.has(local) || !parents.has(remote)) cache.set(key, null);
+    else {
+      const ours = reachable(parents, local), theirs = reachable(parents, remote);
+      let ahead = 0, behind = 0;
+      for (const id of ours) if (!theirs.has(id)) ahead++;
+      for (const id of theirs) if (!ours.has(id)) behind++;
+      cache.set(key, [ahead, behind]);
+    }
+  }
+  return cache.get(key)!;
 }
 
 export function moreChipWidth(hidden: number) {

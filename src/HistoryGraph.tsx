@@ -2,7 +2,7 @@ import { useI18n } from "./i18n";
 import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { splitRefName, fittingRefs, refBadgeWidth, refsFitWidth } from "./refLabels";
+import { splitRefName, fittingRefs, refBadgeWidth, refsFitWidth, aheadBehind, syncText, type RefSync } from "./refLabels";
 import { graphColumns, columnWidth, readGraphColumns, columnMenuItems, readGraphColumnOrder, reorderGraphColumns, type GraphColumnId } from "./graphColumns";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
@@ -43,14 +43,18 @@ const overscanRows = 20, initialRows = 60;
 const autoMerge = /^Merge (branch|branches|remote-tracking branch|pull request|tag) /;
 
 
-function RefBadge({ reference, lane, synced, drag, onCheckout, onMenu, disabled = false }: { reference: GitRef; lane?: string; synced?: string; drag?: HTMLAttributes<HTMLSpanElement>; onCheckout?: () => void; onMenu?: (x: number, y: number) => void; disabled?: boolean }) {
+const refIcons: Record<string, string> = { tag: "tag", stash: "archive", remote: "cloud", local: "laptop", head: "git-commit-horizontal" };
+
+function RefBadge({ reference, lane, sync, drag, onCheckout, onMenu, disabled = false }: { reference: GitRef; lane?: string; sync?: RefSync; drag?: HTMLAttributes<HTMLSpanElement>; onCheckout?: () => void; onMenu?: (x: number, y: number) => void; disabled?: boolean }) {
   const { t } = useI18n();
-  const label = reference.kind === "tag" ? "Tag" : reference.kind === "stash" ? "Stash" : reference.kind === "remote" ? t("graph.ref.remote") : reference.kind === "head" ? "HEAD" : "Branch";
+  const label = reference.kind === "tag" ? "Tag" : reference.kind === "stash" ? "Stash" : reference.kind === "remote" ? t("graph.ref.remote") : reference.kind === "head" ? "HEAD" : t("graph.ref.local");
+  const syncLabel = !sync ? "" : sync.state === "synced" ? t("graph.ref.inSyncWith", { remote: sync.remote }) : sync.state === "unpublished" ? t("graph.ref.unpublished")
+    : [sync.ahead ? t("graph.ref.aheadOf", { count: sync.ahead, remote: sync.remote }) : "", sync.behind ? t("graph.ref.behind", { count: sync.behind, remote: sync.remote }) : ""].filter(Boolean).join(" · ");
   const unavailable = disabled || reference.current;
   const checkout = () => { if (!unavailable) onCheckout?.(); };
-  return <span {...drag} role={onCheckout ? "button" : undefined} tabIndex={onCheckout && !unavailable ? 0 : undefined} aria-disabled={onCheckout ? unavailable : undefined} onClick={onCheckout ? (event) => { if (event.detail !== 2) return; event.preventDefault(); event.stopPropagation(); checkout(); } : undefined} onKeyDown={onCheckout ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); checkout(); } } : undefined} onContextMenu={onMenu ? (event) => { event.preventDefault(); event.stopPropagation(); onMenu(event.clientX, event.clientY); } : undefined} className={`ref-badge${onCheckout ? " ref-checkout" : ""} ref-${reference.kind} ${reference.current ? "ref-current" : ""}${drag ? " ref-draggable" : ""}`} style={lane ? { "--lane": lane } as CSSProperties : undefined} title={`${label}: ${reference.name}${reference.current ? t("graph.ref.currentSuffix") : ""}${drag ? t("graph.ref.dragToMergeSuffix") : ""}${onCheckout && !reference.current ? t(disabled ? "graph.ref.checkoutUnavailableSuffix" : "graph.ref.doubleClickSuffix") : ""}`}>
-    <Icon name={reference.kind === "tag" ? "tag" : reference.kind === "stash" ? "archive" : reference.kind === "remote" ? "cloud" : reference.kind === "local" ? "house" : "git-branch"} size={11} />
-    <span className="sr-only">{label}: </span><RefName name={reference.name} />{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("branch.currentLower")}</span>}{synced && <span className="ref-synced" title={t("graph.ref.inSyncWith", { remote: `${synced}/${reference.name}` })}>= {synced}</span>}
+  return <span {...drag} role={onCheckout ? "button" : undefined} tabIndex={onCheckout && !unavailable ? 0 : undefined} aria-disabled={onCheckout ? unavailable : undefined} onClick={onCheckout ? (event) => { if (event.detail !== 2) return; event.preventDefault(); event.stopPropagation(); checkout(); } : undefined} onKeyDown={onCheckout ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); checkout(); } } : undefined} onContextMenu={onMenu ? (event) => { event.preventDefault(); event.stopPropagation(); onMenu(event.clientX, event.clientY); } : undefined} className={`ref-badge${onCheckout ? " ref-checkout" : ""} ref-${reference.kind} ${reference.current ? "ref-current" : ""}${drag ? " ref-draggable" : ""}`} style={lane ? { "--lane": lane } as CSSProperties : undefined} title={`${label}: ${reference.name}${reference.current ? t("graph.ref.currentSuffix") : ""}${drag ? t("graph.ref.dragToMergeSuffix") : ""}${onCheckout && !reference.current ? t(disabled ? "graph.ref.checkoutUnavailableSuffix" : "graph.ref.doubleClickSuffix") : ""}${syncLabel ? `\n${syncLabel}` : ""}`}>
+    <Icon name={reference.current && reference.kind === "local" ? "check" : refIcons[reference.kind] ?? "git-branch"} size={11} />
+    <span className="sr-only">{label}: </span><RefName name={reference.name} />{reference.current && reference.kind === "local" && <span className="ref-current-label">{t("branch.currentLower")}</span>}{sync && <span className={`ref-sync ref-sync-${sync.state}`}>{sync.state === "synced" ? <Icon name="cloud-check" size={12} /> : sync.state === "unpublished" ? <Icon name="cloud-off" size={11} /> : syncText(sync)}<span className="sr-only">{syncLabel}</span></span>}
   </span>;
 }
 
@@ -293,20 +297,35 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     if (reference.current) refs.unshift(displayReference); else refs.push(displayReference);
     refsByTarget.set(reference.target, refs);
   }
+  // Each local branch against its copy on a remote (origin first): same commit, commits apart, or never pushed.
+  const copies = new Map<string, GitRef[]>();
+  for (const reference of history.refs) if (reference.kind === "remote" && !reference.name.endsWith("/HEAD")) {
+    const name = remoteBranchName(reference.name, remotes);
+    copies.set(name, [...(copies.get(name) ?? []), reference]);
+  }
+  const syncs = new Map<string, RefSync>();
+  if (remotes.length) for (const local of history.refs) {
+    if (local.kind !== "local") continue;
+    const copy = copies.get(local.name)?.find((reference) => reference.name.startsWith("origin/")) ?? copies.get(local.name)?.[0];
+    if (!copy) { syncs.set(local.name, { state: "unpublished" }); continue; }
+    if (copy.target === local.target) { syncs.set(local.name, { state: "synced", remote: copy.name }); continue; }
+    const counts = aheadBehind(history.commits, local.target, copy.target);
+    if (counts && (counts[0] || counts[1])) syncs.set(local.name, { state: "diverged", remote: copy.name, ahead: counts[0], behind: counts[1] });
+  }
   // A local branch and its remote on the same commit read as one label.
-  const syncedRemotes = new Map<string, string>();
+  const syncedRemotes = new Set<string>();
   for (const [target, refs] of refsByTarget) {
     const locals = new Set(refs.filter((reference) => reference.kind === "local").map((reference) => reference.name));
     const kept = refs.filter((reference) => {
       if (!aids.fuseRemotes || reference.kind !== "remote" || reference.name.endsWith("/HEAD")) return true;
       const name = remoteBranchName(reference.name, remotes);
       if (!locals.has(name) || syncedRemotes.has(`${target}:${name}`)) return true;
-      syncedRemotes.set(`${target}:${name}`, reference.name.slice(0, reference.name.length - name.length - 1));
+      syncedRemotes.add(`${target}:${name}`);
       return false;
     });
     refsByTarget.set(target, kept);
   }
-  const refWidths = (target: string) => (refsByTarget.get(target) ?? []).map((reference) => refBadgeWidth(reference.name, reference.kind === "local" ? syncedRemotes.get(`${target}:${reference.name}`) : undefined));
+  const refWidths = (target: string) => (refsByTarget.get(target) ?? []).map((reference) => refBadgeWidth(reference.name, reference.kind === "local" ? syncs.get(reference.name) : undefined));
   // Hovering a row lights its branch: the strand itself plus the commits where it forks off and merges back.
   const litIds = new Set<string>();
   if (hoverStrand !== null) layout.rows.forEach((row, index) => {
@@ -569,7 +588,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
                   const row = start + Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
                   if (row >= start && row < end) activateRow(row, event);
                 }}>{graphHighlights}{graphSvg}</td> : null;
-                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column">{linked ? <div className="commit-refs"><span className="worktree-wip-label" style={{ "--lane": paint(layout.rows[index].color) } as CSSProperties} title={linked.path}><Icon name="folder-git-2" size={12} />{folderName(linked.path)}</span></div> : <RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} onMenu={onTagMenu && reference.kind === "tag" ? (x, y) => onTagMenu(reference.name, x, y) : undefined} lane={paint(layout.rows[index].color)} synced={reference.kind === "local" ? syncedRemotes.get(`${node.id}:${reference.name}`) : undefined} />} />}</td>;
+                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column">{linked ? <div className="commit-refs"><span className="worktree-wip-label" style={{ "--lane": paint(layout.rows[index].color) } as CSSProperties} title={linked.path}><Icon name="folder-git-2" size={12} />{folderName(linked.path)}</span></div> : <RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} onMenu={onTagMenu && reference.kind === "tag" ? (x, y) => onTagMenu(reference.name, x, y) : undefined} lane={paint(layout.rows[index].color)} sync={reference.kind === "local" ? syncs.get(reference.name) : undefined} />} />}</td>;
                 case "commit": return <td key="commit" data-column="commit">{linked ? <button className="commit-subject commit-select wip-select worktree-wip-select" disabled={!onOpenWorktree} title={t("graph.worktreeWipHint", { path: linked.path })} onClick={() => onOpenWorktree?.(linked.path)}><span>{t("graph.worktreeWip", { branch: linked.branch ?? linked.head.slice(0, 7) })}</span><span className="wip-badge">{linked.changes} {t("graph.changesLower")}</span></button> : isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span>{t("common.workingDirectory")}</span><span className="wip-badge">{wip!.staged + wip!.unstaged + wip!.untracked + wip!.conflicts} {t("graph.changesLower")}</span></button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)}                 aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase || onExplain) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
                               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();

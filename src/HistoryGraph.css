@@ -152,8 +152,11 @@
 .commit-table .graph-cell { padding-left: 6px; }
 .commit-table .commit-refs-column { padding-left: 0; }
 .ref-local:not(.ref-current), .ref-remote { box-shadow: inset 0 0 0 1px var(--lane-border); }
-.ref-synced { margin-left: 2px; color: var(--muted); font-size: 11px; }
-.ref-current .ref-synced { color: inherit; opacity: .7; }
+.ref-sync { display: inline-flex; align-items: center; color: var(--muted); font-size: 11px; }
+.ref-badge .ref-sync .icon { color: inherit; }
+.ref-sync-synced { color: var(--green); }
+.ref-sync-diverged { color: var(--text); }
+.ref-current .ref-sync { color: inherit; opacity: .8; }
 .commit-message.auto-merge { color: var(--muted); }
 .quiet-merges .merge-label { display: none; }
 .commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .45; transition: opacity var(--motion-fast) var(--motion-ease); }
@@ -186,7 +189,7 @@
 .ref-name { display: flex; min-width: 0; overflow: hidden; }
 .ref-name-head { min-width: 2ch; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .ref-name-tail { flex-shrink: 0; white-space: pre; }
-.ref-synced { flex-shrink: 1000; min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap; } /* "= origin" gives way before the name does. */
+.ref-sync { flex-shrink: 1000; min-width: 0; overflow: hidden; white-space: nowrap; } /* The sync state gives way before the name does. */
 .ref-more { flex-shrink: 0; padding: 2px 5px; border: 0; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11px/14px var(--mono); }
 .ref-more:hover:enabled, .ref-more[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .ref-overflow { position: fixed; z-index: 40; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: min(420px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--raised); box-shadow: var(--shadow-pop); }

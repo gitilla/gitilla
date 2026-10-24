@@ -1020,7 +1020,7 @@ test('branch and tag badges have a dedicated hideable column, including with old
     const html = render({ author: { visible: false } });
     assert.match(html, /data-column="refs"[^>]*aria-haspopup="menu"/);
     assert.match(html, /aria-label="Ridimensiona colonna Branch \/ Tag"/);
-    assert.match(html, /class="commit-refs"[^>]*>.*feature\/column.*origin\/feature\/column.*v1\.0-test(<\/span>){3}<\/div>/);
+    assert.match(html, /class="commit-refs"[^>]*>[\s\S]*feature\/column[\s\S]*origin\/feature\/column[\s\S]*v1\.0-test(<\/span>){3}<\/div>/);
     assert.doesNotMatch(html.match(/<button class="commit-subject commit-select".*?<\/button>/)?.[0] ?? '', /ref-badge/);
     const hidden = render({ refs: { visible: false } });
     // The graph node tooltip still names the branch, so only the column markup must disappear.
@@ -1510,12 +1510,12 @@ test('graph branch labels expose checkout without making Git tags or HEAD aliase
   ], wip: null, hasMore: false };
   const render = (branchDisabled) => renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onCheckoutRef() {}, onMerge() {}, branchDisabled }));
   const badges = render(false).match(/<span\b[^>]*class="ref-badge[^>]*>/g);
-  const main = badges.find(badge => badge.includes('title="Branch: main'));
+  const main = badges.find(badge => badge.includes('title="Branch locale: main'));
   assert.match(main, /role="button"/); assert.match(main, /tabindex="0"/); assert.match(main, /aria-disabled="false"/);
   assert.match(main, /ref-draggable/);
-  assert.match(badges.find(badge => badge.includes('title="Branch: feature')), /aria-disabled="true"/);
+  assert.match(badges.find(badge => badge.includes('title="Branch locale: feature')), /aria-disabled="true"/);
   for (const badge of badges.filter(badge => badge.includes('ref-tag') || badge.includes('origin/HEAD'))) assert.doesNotMatch(badge, /role="button"/);
-  const busy = render(true).match(/<span\b[^>]*class="ref-badge[^>]*>/g).find(badge => badge.includes('title="Branch: main'));
+  const busy = render(true).match(/<span\b[^>]*class="ref-badge[^>]*>/g).find(badge => badge.includes('title="Branch locale: main'));
   assert.match(busy, /aria-disabled="true"/); assert.doesNotMatch(busy, /tabindex="0"/);
 });
 
@@ -1586,7 +1586,8 @@ test('invalid saved graph aids keep defaults while explicit false stays disabled
     for (const [saved, fused] of [['{"hover":0,"fuseRemotes":null,"refLinks":"false"}', true], ['null', true], ['[]', true], ['{"fuseRemotes":false}', false]]) {
       Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.graphAids' ? saved : null; } } });
       const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {} }));
-      assert.equal(html.includes('class="ref-synced"'), fused, saved);
+      assert.equal(html.includes('ref-remote'), !fused, saved);
+      assert.match(html, /ref-sync-synced/, saved);
     }
   } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; }
 });
