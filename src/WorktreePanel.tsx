@@ -293,8 +293,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("changes.fileListOutOfDate") : t("changes.error.readFailed")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("common.operationFailed")}</strong><p>{message(actionError)}</p></div>}
     {changes?.bare ? <p className="files-empty files-message">{t("changes.bareRepositoryHint")}</p> : changes ? <>
-      {total === 0 && <p className="clean-worktree"><span className="success-dot" /> {" "}{t("changes.clean")}</p>}
-      <div className="file-groups" style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
+      {total === 0 ? <div className="changes-empty" role="status"><Icon name="circle-check" size={28} /><strong>{t("changes.noChanges")}</strong><span>{branch ? t("changes.allCommittedOnBranch", { branch }) : t("changes.allCommitted")}</span></div> : <div className="file-groups" style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
         {conflict && <FileGroup key="conflicts" group="conflicts" title={t("changes.conflictedFiles")} files={changes.conflicts} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled onAction={act} />}
         {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title={t("changes.group.unstaged")} files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
         <div className="changes-resizer" role="separator" aria-label={t("layout.changeListSizes")} aria-orientation="horizontal" aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(split)} aria-valuetext={t("changes.sizeAnnouncement", { unstaged: Math.round(split), staged: 100 - Math.round(split) })} tabIndex={0} title={t("changes.resizeListsHint")} onPointerDown={(event) => {
@@ -313,7 +312,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
         }} />
         <FileGroup key={`staged-${conflict}`} group="staged" title={conflict ? t("changes.resolvedStaged") : t("changes.group.staged")} files={changes.staged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />
         {conflict && changes.unstaged.length > 0 && <FileGroup key="unstaged-other" group="unstaged" title={t("changes.otherUnstaged")} files={changes.unstaged} tree={tree} descending={descending} defaultOpen={false} selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
-      </div>
+      </div>}
     </> : busy ? <Skeleton rows={5} label={t("changes.loading")} /> : <p className="files-empty files-message">{t("changes.refreshToRetry")}</p>}
     {!changes?.bare && <ResizeHandle className="commit-composer-resizer" hidden={!descriptionOpen} label={t("layout.commitAndStashPanelHeight")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
     {!changes?.bare && <CommitForm unstaged={changes?.unstaged.length ?? 0} repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} onMessageChange={onCommitMessage} />}
