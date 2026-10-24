@@ -20,7 +20,6 @@ export default function ResizeHandle({ label, orientation, value, min, max, onCh
       event.currentTarget.parentElement!.dataset.resizing = "true";
       drag.current = { position: horizontal ? event.clientY : event.clientX, value, total };
       event.currentTarget.setPointerCapture(event.pointerId);
-      event.currentTarget.focus();
     }}
     onPointerMove={(event) => {
       if (!drag.current) return;
@@ -28,7 +27,11 @@ export default function ResizeHandle({ label, orientation, value, min, max, onCh
       onChange(resizedValue(drag.current.value, delta, min, max));
     }}
     onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
-    onLostPointerCapture={(event) => { drag.current = null; delete event.currentTarget.parentElement!.dataset.resizing; }}
+    onLostPointerCapture={(event) => {
+      drag.current = null; delete event.currentTarget.parentElement!.dataset.resizing;
+      // A handle left focused after a drag turns :focus-visible on the next key press and paints a full-height accent strip.
+      if (document.activeElement === event.currentTarget) event.currentTarget.blur();
+    }}
     onKeyDown={(event) => {
       const backward = horizontal ? "ArrowUp" : "ArrowLeft";
       const forward = horizontal ? "ArrowDown" : "ArrowRight";
