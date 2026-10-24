@@ -1210,6 +1210,19 @@ test('the opening screen shows saved recent repositories and allows removing una
 });
 
 
+test('the start page shortens repository folders and recognizes pasted paths and clone URLs on every platform', async () => {
+  const { parentFolder, looksLikePath, looksLikeCloneUrl } = await server.ssrLoadModule('/src/StartPage.tsx');
+  assert.equal(parentFolder('/Users/ada/Documents/work/project'), '~/Documents/work');
+  assert.equal(parentFolder('/home/ada/project/'), '~');
+  assert.equal(parentFolder('C:\\Users\\Ada\\src\\project'), '~\\src');
+  assert.equal(parentFolder('/srv/git/project'), '/srv/git');
+  assert.equal(parentFolder('/project'), '/');
+  for (const path of ['/Users/ada/project', 'C:\\work\\project', 'd:/work/project', '\\\\server\\share\\project']) assert(looksLikePath(path), path);
+  for (const text of ['project', '~/project', 'https://example.test/team/project.git']) assert(!looksLikePath(text), text);
+  for (const url of ['https://example.test/team/project.git', 'ssh://git@example.test/team/project.git', 'git@example.test:team/project.git']) assert(looksLikeCloneUrl(url), url);
+  for (const text of ['project', '/Users/ada/project', 'C:\\work\\project']) assert(!looksLikeCloneUrl(text), text);
+});
+
 test('current branch has an explicit badge and head marker while hidden branch badges disappear', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const history = { commits: [{ id: 'head', parents: [], subject: 'Shared commit', author: 'Test', timestamp: 1780000000 }], refs: [

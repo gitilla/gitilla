@@ -7,11 +7,11 @@ export function cloneName(url: string) {
   return url.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split(/[/:]/).pop()?.replace(/\.git$/, "") ?? "";
 }
 
-export default function CloneForm({ mode = "clone", desktop, busy, onBusyChange, onOpen }: { mode?: "clone" | "init"; desktop: boolean; busy: boolean; onBusyChange: (busy: boolean) => void; onOpen: (repository: Repository) => void }) {
+export default function CloneForm({ mode = "clone", initialUrl = "", desktop, busy, onBusyChange, onOpen }: { mode?: "clone" | "init"; initialUrl?: string; desktop: boolean; busy: boolean; onBusyChange: (busy: boolean) => void; onOpen: (repository: Repository) => void }) {
   const { t, message } = useI18n();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [parent, setParent] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => cloneName(initialUrl));
   const [branch, setBranch] = useState("main");
   const [error, setError] = useState("");
   const working = useRef(false);

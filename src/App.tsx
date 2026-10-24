@@ -14,6 +14,7 @@ import { formatRelativeTime } from "./relativeTime";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import BrandMark from "./BrandMark";
 import CloneForm from "./CloneForm";
+import StartPage from "./StartPage";
 import { Icon } from "./WorkspaceControls";
 import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
@@ -97,6 +98,7 @@ function App() {
   const [restoreFailures, setRestoreFailures] = useState<{ path: string; error: string }[]>([]);
   const [showOpen, setShowOpen] = useState(true);
   const [openMode, setOpenMode] = useState<"open" | "clone" | "init">("open");
+  const [cloneUrl, setCloneUrl] = useState("");
   const [path, setPath] = useState(preferences.lastPath);
   const [openingBusy, setOpeningBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -394,25 +396,18 @@ function App() {
       <main className={repository ? "has-repository" : undefined}>
         {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("session.someRepositoriesUnavailable")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("common.close")} title={t("common.close")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
         {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
-          <div className="open-tabs" role="group" aria-label={t("common.repository")}><button disabled={busy} aria-pressed={openMode === "open"} onClick={() => setOpenMode("open")}>{t("common.open")}</button><button disabled={busy} aria-pressed={openMode === "clone"} onClick={() => setOpenMode("clone")}>{t("clone.fromUrl")}</button><button disabled={busy} aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}>{t("init.action")}</button></div>
-          <h1 id="open-title">{t(openMode === "init" ? "init.title" : openMode === "clone" ? "clone.fromUrl" : "repository.openLocal")}</h1>
-          {restoring ? <p className="intro" role="status">{t("session.restoring")}</p> : openMode !== "open" ? <CloneForm key={openMode} mode={openMode} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
-          {recent.length > 0 && <section className="recent-repositories" aria-labelledby="recent-repositories-title"><h2 id="recent-repositories-title">{t("repository.recent")}</h2><ul>{recent.map((entry) => <li key={entry.path}><button className="recent-repository" disabled={busy || !desktop} title={entry.path} onClick={() => void openRepository(false, entry.path)}><Icon name="folder-git-2" /><span><strong>{entry.name}</strong>{(entry.branch || entry.openedAt) && <small className="recent-repository-meta">{entry.branch && <em>{entry.branch}</em>}{entry.branch && entry.openedAt ? " · " : ""}{entry.openedAt ? formatRelativeTime(entry.openedAt, locale) : ""}</small>}<small>{entry.path}</small></span><Icon name="arrow-right" size={14} /></button><button className="icon-button" disabled={busy} aria-label={t("repository.removeFromRecent", { name: entry.name })} title={t("repository.removeFromRecent", { name: entry.name })} onClick={() => setRecent((current) => current.filter((item) => item.path !== entry.path))}><Icon name="x" size={12} /></button></li>)}</ul></section>}
-          <p className="intro">{t("welcome.chooseFolderHint")}</p>
-          <button className="primary browse" disabled={busy || !desktop} onClick={() => openRepository(true)}>
-            <Icon name="folder-open" /> {busy ? t("repository.opening") : t("repository.browseFolders")}
-          </button>
-          <div className="separator"><span>{t("repository.orEnterPath")}</span></div>
-          <form onSubmit={(event) => { event.preventDefault(); void openRepository(false); }}>
-            <label htmlFor="repository-path">{t("repository.path")}</label>
-            <div className="path-row">
-              <input id="repository-path" value={path} onChange={(event) => setPath(event.target.value)}
-                placeholder="/percorso/al/repository" autoComplete="off" spellCheck={false}
-                disabled={busy || !desktop} aria-describedby={error ? "open-error" : "path-hint"} />
-              <button type="submit" disabled={busy || !desktop || !path.trim()}>{t("common.open")}</button>
+          <div className="start-header">
+            {openMode !== "open" && <button className="icon-button" disabled={busy} aria-label={t("start.back")} title={t("start.back")} onClick={() => setOpenMode("open")}><Icon name="arrow-left" /></button>}
+            <h1 id="open-title">{t(openMode === "init" ? "init.title" : openMode === "clone" ? "clone.fromUrl" : "start.title")}</h1>
+            <div className="start-actions" role="group" aria-label={t("common.repository")}>
+              <button disabled={busy} aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}><Icon name="file-plus" size={14} />{t("init.action")}</button>
+              <button disabled={busy} aria-pressed={openMode === "clone"} onClick={() => { setCloneUrl(""); setOpenMode("clone"); }}><Icon name="arrow-down-to-line" size={14} />{t("start.clone")}</button>
+              <button className="primary" disabled={busy || !desktop} onClick={() => { setOpenMode("open"); void openRepository(true); }}><Icon name="folder-open" size={14} />{busy ? t("repository.opening") : t("start.openFolder")}</button>
             </div>
-            <p className="hint" id="path-hint">{t("repository.folderWillBeChecked")} {desktop && t("repository.dragHint")}</p>
-          </form>
+          </div>
+          {restoring ? <p className="intro" role="status">{t("session.restoring")}</p> : openMode !== "open" ? <CloneForm key={`${openMode}:${cloneUrl}`} mode={openMode} initialUrl={cloneUrl} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
+          <StartPage recent={recent} tabs={session.tabs} busy={busy} desktop={desktop} onOpen={(target) => void openRepository(false, target)} onActivate={activate}
+            onClone={(url) => { setCloneUrl(url); setOpenMode("clone"); }} onRemove={(target) => setRecent((current) => current.filter((item) => item.path !== target))} />
           {!desktop && <p className="notice">{t("repository.openDesktopAppHint")}</p>}
           {error && <div className="error" id="open-error" role="alert"><strong>{t("repository.error.openFailed")}</strong><p>{message(error)}</p></div>}
           </>}
