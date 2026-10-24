@@ -1,4 +1,7 @@
-use crate::repository::{ensure_idle, git, inspect_repository};
+use crate::{
+    repository::{ensure_idle, git, inspect_repository},
+    staging::IndexTransaction,
+};
 use std::{
     fs,
     io::{Read, Write},
@@ -136,6 +139,64 @@ pub fn tracked_files(path: &Path, revision: Option<&str>) -> Result<Vec<String>,
     Ok(files)
 }
 
+/// `mode hash` of the exact `file` blob in a NUL-separated `ls-files --stage` listing
+/// (`mode hash stage`) or, with `tree`, an `ls-tree` listing (`mode type hash`).
+fn entry_for(listing: &[u8], file: &str, tree: bool) -> Result<Option<String>, String> {
+    for record in listing.split(|b| *b == 0).filter(|v| !v.is_empty()) {
+        let tab = record
+            .iter()
+            .position(|b| *b == b'\t')
+            .ok_or("Indice Git non valido.")?;
+        if &record[tab + 1..] != file.as_bytes() {
+            continue;
+        }
+        let header = std::str::from_utf8(&record[..tab]).map_err(|_| "Indice Git non valido.")?;
+        let columns: Vec<&str> = header.split(' ').collect();
+        return Ok(match (tree, columns.as_slice()) {
+            (false, [mode, hash, _]) => Some(format!("{mode} {hash}")),
+            (true, [mode, "blob", hash]) => Some(format!("{mode} {hash}")),
+            _ => None,
+        });
+    }
+    Ok(None)
+}
+
+/// Deletes the file and drops what is staged for it, so a deleted file never lingers in the
+/// staged list: a file HEAD does not have leaves the index, and a tracked one goes back to
+/// its HEAD entry, ending up as a plain unstaged deletion. A file already missing from disk
+/// can still be deleted while the index holds staged content for it.
+fn delete_file(root: &Path, file: &str, head: Option<&str>) -> Result<Option<String>, String> {
+    let transaction = IndexTransaction::new(root)?;
+    let staged = entry_for(
+        &transaction.run(root, &["ls-files", "--stage", "-z", "--", file], &[])?.stdout,
+        file,
+        false,
+    )?;
+    let committed = match head {
+        Some(head) => entry_for(
+            &transaction.run(root, &["ls-tree", "-z", head, "--", file], &[])?.stdout,
+            file,
+            true,
+        )?,
+        None => None,
+    };
+    let target = checked_path(root, file)?;
+    match fs::remove_file(&target) {
+        Ok(()) => (),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && staged.is_some() && staged != committed => (),
+        Err(e) => return Err(e.to_string()),
+    }
+    if staged == committed {
+        return Ok(None);
+    }
+    transaction.run(root, &["update-index", "--force-remove", "-z", "--stdin"], format!("{file}\0").as_bytes())?;
+    if let Some(entry) = committed {
+        transaction.run(root, &["update-index", "-z", "--index-info"], format!("{entry}\t{file}\0").as_bytes())?;
+    }
+    transaction.publish()?;
+    Ok(None)
+}
+
 pub fn file_action(
     path: &Path,
     file: &str,
@@ -164,8 +225,7 @@ pub fn file_action(
         if !confirmed {
             return Err("Conferma l’eliminazione definitiva del file.".into());
         }
-        fs::remove_file(checked_path(root, file)?).map_err(|e| e.to_string())?;
-        return Ok(None);
+        return delete_file(root, file, repository.head.as_deref());
     }
     let content = content.ok_or("Contenuto del file mancante.")?;
     validate_text(content)?;
@@ -332,6 +392,44 @@ mod tests {
         file_action(&f.0, "tracked.txt", "delete", None, None, true).unwrap();
         assert_eq!(fs::read(f.0.join(".git/index")).unwrap(), index);
         assert!(f.run(&["status", "--porcelain"]).contains(" D tracked.txt"));
+    }
+
+    #[test]
+    fn deleting_a_staged_file_also_drops_what_is_staged_for_it() {
+        let f = Fixture::new("file-delete-staged");
+        f.write("modified.txt", "one\n");
+        f.write("partial.txt", "one\n");
+        f.write("clean.txt", "one\n");
+        f.commit("initial");
+        f.write("added.txt", "new\n");
+        f.write("modified.txt", "two\n");
+        f.write("partial.txt", "two\n");
+        f.run(&["add", "--all"]);
+        f.write("partial.txt", "three\n");
+        for file in ["added.txt", "modified.txt", "partial.txt", "clean.txt"] {
+            file_action(&f.0, file, "delete", None, None, true).unwrap();
+            assert!(!f.0.join(file).exists(), "{file}");
+        }
+        // The new file leaves the index; tracked files become plain unstaged deletions.
+        assert!(f.run(&["ls-files", "--", "added.txt"]).is_empty());
+        let status = f.run(&["status", "--porcelain"]);
+        for file in ["modified.txt", "partial.txt", "clean.txt"] {
+            assert!(status.contains(&format!(" D {file}")), "{status}");
+        }
+        assert!(!status.contains("added.txt"), "{status}");
+        // Nothing staged and nothing on disk is left to delete.
+        assert!(file_action(&f.0, "added.txt", "delete", None, None, true).is_err());
+        assert!(file_action(&f.0, "clean.txt", "delete", None, None, true).is_err());
+    }
+
+    #[test]
+    fn deletes_a_staged_file_already_missing_from_disk_and_in_an_unborn_repository() {
+        let f = Fixture::new("file-delete-missing");
+        f.write("added.txt", "new\n");
+        f.run(&["add", "added.txt"]);
+        fs::remove_file(f.0.join("added.txt")).unwrap();
+        file_action(&f.0, "added.txt", "delete", None, None, true).unwrap();
+        assert!(f.run(&["status", "--porcelain"]).is_empty());
     }
 
     #[test]

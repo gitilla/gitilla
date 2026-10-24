@@ -616,7 +616,7 @@
   "fileEditor.createDescription": "Choose an existing folder. The file is created when you save in the editor, without overwriting existing files.",
   "fileEditor.createFile": "Create file",
   "fileEditor.created": "File created.",
-  "fileEditor.deleteDescription": "The file will be permanently deleted. Git cannot recover untracked files or changes not saved in a commit. Staging stays unchanged. This cannot be undone.",
+  "fileEditor.deleteDescription": "The file will be permanently deleted. Git cannot recover untracked files or changes not saved in a commit. Anything staged for it is dropped as well. This cannot be undone.",
   "fileEditor.deleted": "File deleted.",
   "fileEditor.discardDescription": "Unsaved edits will be lost. The file on disk stays unchanged.",
   "fileEditor.discardTitle": "Discard editor changes?",
