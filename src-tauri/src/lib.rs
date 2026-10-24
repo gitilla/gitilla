@@ -349,6 +349,19 @@ async fn repository_delete_branches(
 }
 
 #[tauri::command]
+async fn repository_rename_remote(
+    path: String,
+    name: String,
+    new_name: String,
+) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        branches::rename_remote(std::path::Path::new(&path), &name, &new_name)
+    })
+    .await
+    .map_err(|e| format!("Rinomina del remote non riuscita: {e}"))?
+}
+
+#[tauri::command]
 async fn repository_branch(
     journal: tauri::State<'_, undo::Journal>,
     path: String,
@@ -1486,6 +1499,7 @@ pub fn run() {
             open_repository,
             select_ssh_key,
             repository_branch,
+            repository_rename_remote,
             repository_branch_worktree,
             repository_prune_worktrees,
             repository_worktrees,

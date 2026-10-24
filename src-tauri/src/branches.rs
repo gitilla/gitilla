@@ -352,6 +352,38 @@ pub fn delete_branches(
     inspect_repository(root)
 }
 
+/// Renames a remote with `git remote rename`, which also moves its remote-tracking branches
+/// and the upstream settings of the local branches that follow it.
+pub fn rename_remote(path: &Path, name: &str, new_name: &str) -> Result<Repository, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let remotes = String::from_utf8_lossy(&git(root, &["remote"])?.stdout).into_owned();
+    let remotes: Vec<&str> = remotes.lines().collect();
+    if !remotes.contains(&name) {
+        return Err("Il remote non esiste più. Aggiorna il repository.".into());
+    }
+    if remotes.contains(&new_name) {
+        return Err(format!("Esiste già un remote chiamato {new_name}."));
+    }
+    // Same rule Git applies to remote names: they must form a valid `refs/remotes/<name>/…`.
+    if new_name.is_empty()
+        || new_name.starts_with('-')
+        || !git(root, &["check-ref-format", &format!("refs/remotes/{new_name}/HEAD")])?
+            .status
+            .success()
+    {
+        return Err("Nome remote non valido.".into());
+    }
+    let output = git(root, &["remote", "rename", "--", name, new_name])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Rinomina del remote non riuscita: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    inspect_repository(root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,6 +510,32 @@ mod tests {
         assert!(update_branch(&f.0, "checkout", "commit", "--force", "").is_err());
         f.write(".git/MERGE_HEAD", "pending");
         assert!(update_branch(&f.0, "checkout", "local", "main", "").is_err());
+    }
+
+    #[test]
+    fn renames_remote_and_rejects_invalid_or_taken_names() {
+        let f = Fixture::new("branches-remote-rename");
+        f.commit("base");
+        let remote = f.0.join("remote.git");
+        f.run(&["init", "-q", "--bare", remote.to_str().unwrap()]);
+        f.run(&["remote", "add", "origin", remote.to_str().unwrap()]);
+        f.run(&["remote", "add", "backup", remote.to_str().unwrap()]);
+        f.run(&["push", "-q", "-u", "origin", "main"]);
+        assert!(rename_remote(&f.0, "missing", "other").is_err());
+        assert!(rename_remote(&f.0, "origin", "backup").is_err());
+        assert!(rename_remote(&f.0, "origin", "bad name").is_err());
+        assert!(rename_remote(&f.0, "origin", "-x").is_err());
+        rename_remote(&f.0, "origin", "upstream").unwrap();
+        let remotes = String::from_utf8_lossy(&git(&f.0, &["remote"]).unwrap().stdout).into_owned();
+        assert_eq!(remotes.lines().collect::<Vec<_>>(), vec!["backup", "upstream"]);
+        let tracking = git(&f.0, &["config", "branch.main.remote"]).unwrap();
+        assert_eq!(String::from_utf8_lossy(&tracking.stdout).trim(), "upstream");
+        assert!(
+            git(&f.0, &["show-ref", "--verify", "--quiet", "refs/remotes/upstream/main"])
+                .unwrap()
+                .status
+                .success()
+        );
     }
 
     #[test]

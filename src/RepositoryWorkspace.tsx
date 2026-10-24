@@ -33,6 +33,7 @@ import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialo
 import useWorktrees from "./WorktreeControls";
 import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
+import RenameRemoteDialog from "./RenameRemoteDialog";
 import RewordDialog from "./RewordDialog";
 import SquashDialog from "./SquashDialog";
 import CommitExplanationDialog from "./CommitExplanationDialog";
@@ -193,6 +194,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
+  const [renameRemote, setRenameRemote] = useState<string | null>(null);
   const [rewordCommit, setRewordCommit] = useState<string | null>(null);
   const [squashCommits, setSquashCommits] = useState<string[] | null>(null);
   const [explainCommits, setExplainCommits] = useState<string[] | null>(null);
@@ -397,9 +399,10 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       await openUrl(url);
     } catch (cause) { showToast({ text: String(cause), error: true }); }
   }
+  const renameRemoteItem = (remote: string) => ({ id: "rename-remote", text: t("remote.rename", { remote }), enabled: !mutating, action: () => setRenameRemote(remote) });
   const showReferenceViewMenu = (event: MouseEvent, remote?: string) => {
     event.preventDefault();
-    void Menu.new({ items: [...(remote ? [{ id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
+    void Menu.new({ items: [...(remote ? [{ id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, renameRemoteItem(remote)] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   const showBranchMenu = (event: MouseEvent, kind: "local" | "remote", name: string) => {
     event.preventDefault();
@@ -409,6 +412,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       ...(remote ? [
         { id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) },
         { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) },
+        renameRemoteItem(remote),
         ...(name.endsWith("/HEAD") ? [] : [{ id: "open-remote-branch", text: t("remote.openBranchInBrowser"), action: () => void openRemoteInBrowser(remote, name.slice(remote.length + 1)) }]),
       ] : []),
       ...mergeItems(kind, name),
@@ -642,6 +646,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}
+    {renameRemote && <RenameRemoteDialog remote={renameRemote} remotes={[...new Set((history?.refs ?? []).filter((ref) => ref.kind === "remote").map((ref) => ref.name.split("/")[0]))]} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRenameRemote(null)} onRefresh={onRefresh} />}
     {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
     {stash.dialogs}
     {tags.dialog}
