@@ -566,7 +566,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         })}
         <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={() => onSettings?.()} aria-label={t("settings.title")} title={t("settings.title")}><Icon name="settings-2" /></button>
       </nav>
-      {pipelinesCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><GitLabPipelines repositoryPath={repositoryPath} branch={history ? currentBranch : initialBranch} visible={pipelinesOpen && active} refreshRevision={refreshRevision} onSettings={() => onSettings?.("gitlab")} onClose={closePipelines} /></Suspense>}
+      {pipelinesCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><GitLabPipelines repositoryPath={repositoryPath} branch={history ? currentBranch : initialBranch} refs={history?.refs ?? []} visible={pipelinesOpen && active} refreshRevision={refreshRevision} onSettings={() => onSettings?.("gitlab")} onClose={closePipelines} /></Suspense>}
       <aside id={sidebarId} className="repository-sidebar" inert={pipelinesOpen || !sidebarOpen} aria-label={showGroup ? t("groups.repositoryGroup") : t("sidebar.references")}>
         {showGroup ? groupView : <div className="sidebar-scroll">
           <div className="sidebar-heading">{t("common.repository")}<div className="sidebar-heading-actions"><WipButton label={t("repository.options")} icon="ellipsis" className="icon-only" /><button className="icon-button collapse-sidebar" onClick={toggleSidebar} title={t("layout.hideRepositoryPanel")} aria-label={t("layout.hideRepositoryPanel")}><Icon name="chevron-down" size={14} /></button></div></div>
