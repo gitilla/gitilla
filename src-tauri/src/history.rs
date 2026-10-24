@@ -153,6 +153,10 @@ pub fn read_history_revealing(
         let (kind, name) = if let Some(name) = fields[0].strip_prefix("refs/heads/") {
             ("local", name)
         } else if let Some(name) = fields[0].strip_prefix("refs/remotes/") {
+            // `<remote>/HEAD` only points at the remote's default branch, which is already listed.
+            if name.ends_with("/HEAD") {
+                continue;
+            }
             ("remote", name)
         } else if let Some(name) = fields[0].strip_prefix("refs/tags/") {
             ("tag", name)
@@ -681,6 +685,23 @@ mod tests {
         }
         repo.run(&["remote", "set-url", "origin", "https://gitlab.com/team/project.git"]);
         assert!(read_history(&repo.0, 20).unwrap().github_repository.is_none());
+    }
+
+    #[test]
+    fn remote_head_alias_is_not_listed() {
+        let repo = Fixture::new();
+        repo.init();
+        let main = repo.commit("base");
+        repo.run(&["update-ref", "refs/remotes/origin/main", &main]);
+        repo.run(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+        let names: Vec<_> = read_history(&repo.0, 20)
+            .unwrap()
+            .refs
+            .into_iter()
+            .filter(|reference| reference.kind == "remote")
+            .map(|reference| reference.name)
+            .collect();
+        assert_eq!(names, ["origin/main"]);
     }
 
     #[test]
