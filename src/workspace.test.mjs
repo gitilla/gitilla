@@ -435,10 +435,11 @@ test('theme choices expose every palette and apply all colors including light mo
       assert.equal(new Set(lanes).size, 7, `${theme.id}: graph lanes repeat a color`);
       lanes.forEach((color, index) => assert.equal(values.get(`--lane-${index}`), color));
       const html = renderToStaticMarkup(createElement(ThemeChoices, { selected: theme.id, onChange() {} }));
-      assert.equal((html.match(/type="radio"/g) ?? []).length, themes.length + 1);
-      assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+      // Closed, the select shows only the saved theme; the list opens on demand.
+      assert.match(html, /aria-haspopup="listbox"/);
+      assert.match(html, /aria-expanded="false"/);
       assert(html.includes(theme.name));
-      assert.match(html, /name="app-theme"/);
+      assert(!html.includes('role="option"'));
     }
     // The palette list previews the highlighted theme, restores the saved one on cancel and saves only on run.
     let chosen = null;

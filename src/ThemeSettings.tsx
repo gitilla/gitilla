@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { nextItemIndex } from "./keyboard";
 import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
 import GitLabSettings from "./GitLabSettings";
@@ -42,32 +43,76 @@ const settingsSections: { id: SettingsSection; group: string; label: string; des
 // section pages and the search results always show the same rows in the same order.
 type SettingRow = { id: string; section: SettingsSection; title: string; description: string; keywords: string; control: ReactNode; modified?: boolean; onReset?: () => void; wide?: boolean };
 
-// Each theme is one row: a tile in its background with its accent, its name and its branch colors.
-function ThemeRow({ name, detail, tile, swatches }: { name: string; detail?: string; tile: CSSProperties; swatches: readonly string[] }) {
-  return <>
-    <span className="theme-tile" aria-hidden="true" style={tile}><i /></span>
-    <span className="theme-choice-name">{name}{detail && <small>{detail}</small>}</span>
-    <span className="theme-swatches" aria-hidden="true">{swatches.map((color, index) => <i key={index} style={{ background: color }} />)}</span>
-  </>;
-}
+type ThemeOption = { id: ThemePreference; name: string; detail?: string; group: string; tile: string; accent: string; swatches: readonly string[] };
 
+// The theme setting is a compact select: each option shows a tile in the theme's background with its
+// accent and its branch colors. While the list is open the highlighted theme previews on the whole app;
+// a click or Enter keeps it, Escape or a click outside goes back to the saved one.
 export function ThemeChoices({ selected, onChange }: { selected: ThemePreference; onChange: (id: ThemePreference) => void }) {
   const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState(0);
+  // The settings card clips its content, so the open list is placed in the viewport next to the button.
+  const [place, setPlace] = useState<CSSProperties>({});
+  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
   const light = themes.find((theme) => theme.id === "github-light")!, dark = themes[0];
-  const choice = (theme: Theme) => <label className={`theme-choice${selected === theme.id ? " theme-selected" : ""}`} key={theme.id}>
-    <input type="radio" name="app-theme" value={theme.id} checked={selected === theme.id} onChange={() => onChange(theme.id)} />
-    <ThemeRow name={theme.name} tile={{ background: theme.bg, "--tile-accent": theme.accent } as CSSProperties} swatches={themeLanes(theme)} />
-  </label>;
-  return <fieldset className="theme-choices"><legend className="sr-only">{t("settings.theme.label")}</legend><div className="theme-list">
-    <label className={`theme-choice${selected === "system" ? " theme-selected" : ""}`}>
-      <input type="radio" name="app-theme" value="system" checked={selected === "system"} onChange={() => onChange("system")} />
-      <ThemeRow name={t("settings.theme.automatic")} detail={`${t("settings.theme.followsSystem")} · ${light.name} / ${dark.name}`} tile={{ background: `linear-gradient(135deg, ${light.bg} 50%, ${dark.bg} 50%)`, "--tile-accent": dark.accent } as CSSProperties} swatches={[]} />
-    </label>
-    <div className="theme-group" aria-hidden="true">{t("settings.theme.darkThemes")}</div>
-    {themes.filter((theme) => theme.mode === "dark").map(choice)}
-    <div className="theme-group" aria-hidden="true">{t("settings.theme.lightThemes")}</div>
-    {themes.filter((theme) => theme.mode === "light").map(choice)}
-  </div></fieldset>;
+  const option = (theme: Theme, group: string): ThemeOption => ({ id: theme.id, name: theme.name, group, tile: theme.bg, accent: theme.accent, swatches: themeLanes(theme) });
+  const options: ThemeOption[] = [
+    { id: "system", name: t("settings.theme.automatic"), detail: `${light.name} / ${dark.name}`, group: "", tile: `linear-gradient(135deg, ${light.bg} 50%, ${dark.bg} 50%)`, accent: dark.accent, swatches: [] },
+    ...themes.filter((theme) => theme.mode === "dark").map((theme) => option(theme, t("settings.theme.darkThemes"))),
+    ...themes.filter((theme) => theme.mode === "light").map((theme) => option(theme, t("settings.theme.lightThemes"))),
+  ];
+  const current = options.find((entry) => entry.id === selected) ?? options[0];
+  const close = (keep?: ThemePreference) => { setOpen(false); if (keep) onChange(keep); else applyTheme(selected); };
+  useEffect(() => { if (open) applyTheme(options[index].id); }, [open, index]);
+  useEffect(() => {
+    if (!open) return;
+    list.current?.focus({ preventScroll: true });
+    const outside = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) close(); };
+    // The list stays where it opened, so scrolling or wheeling the page outside it closes it.
+    const away = (event: Event) => { if (!list.current?.contains(event.target as Node)) close(); };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("wheel", away, true);
+    return () => { document.removeEventListener("mousedown", outside); document.removeEventListener("wheel", away, true); };
+  }, [open, selected]);
+  // Scroll only the list: scrollIntoView would also move the settings page under the fixed list.
+  useEffect(() => {
+    const box = list.current, item = document.getElementById(`${listId}-${index}`);
+    if (!open || !box || !item) return;
+    if (item.offsetTop < box.scrollTop) box.scrollTop = item.offsetTop - 30;
+    else if (item.offsetTop + item.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = item.offsetTop + item.offsetHeight - box.clientHeight + 6;
+  }, [open, index, listId]);
+  const face = (entry: ThemeOption) => <>
+    <span className="theme-tile" aria-hidden="true" style={{ background: entry.tile, "--tile-accent": entry.accent } as CSSProperties}><i /></span>
+    <span className="theme-option-name">{entry.name}{entry.detail && <small>{entry.detail}</small>}</span>
+  </>;
+  return <div className="theme-select" ref={root}>
+    <button type="button" className="search-select-trigger theme-select-trigger" aria-label={t("settings.theme.label")} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={(event) => {
+      if (open) { close(); return; }
+      const box = event.currentTarget.getBoundingClientRect(), below = innerHeight - box.bottom - 12, above = box.top - 12;
+      setPlace({ right: innerWidth - box.right, ...(below >= Math.min(420, above) ? { top: box.bottom + 4, maxHeight: Math.min(420, below) } : { bottom: innerHeight - box.top + 4, maxHeight: Math.min(420, above) }) });
+      setIndex(Math.max(0, options.indexOf(current))); setOpen(true);
+    }}>
+      {face(current)}<Icon name="chevron-down" size={13} />
+    </button>
+    {open && <div className="search-select-popup theme-select-popup" style={place} ref={list} id={listId} role="listbox" tabIndex={-1} aria-label={t("settings.theme.label")} aria-activedescendant={`${listId}-${index}`} onKeyDown={(event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setIndex((value) => nextItemIndex(value, options.length, event.key === "ArrowUp")); }
+      else if (event.key === "Home" || event.key === "End") { event.preventDefault(); setIndex(event.key === "Home" ? 0 : options.length - 1); }
+      else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); close(options[index].id); }
+      else if (event.key === "Escape" || event.key === "Tab") { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); } close(); }
+    }}>
+      {options.map((entry, position) => <Fragment key={entry.id}>
+        {entry.group && entry.group !== options[position - 1]?.group && <div className="theme-select-group" aria-hidden="true">{entry.group}</div>}
+        <div id={`${listId}-${position}`} role="option" aria-selected={entry.id === selected} className={`theme-option${position === index ? " is-active" : ""}`} onMouseEnter={() => setIndex(position)} onClick={() => close(entry.id)}>
+          {face(entry)}
+          <span className="theme-swatches" aria-hidden="true">{entry.swatches.map((color, swatch) => <i key={swatch} style={{ background: color }} />)}</span>
+          <span className="theme-option-check">{entry.id === selected && <Icon name="check" size={13} />}</span>
+        </div>
+      </Fragment>)}
+    </div>}
+  </div>;
 }
 
 /** The "Change theme" palette command: a list that previews each theme on the whole app while it is highlighted. */
@@ -164,7 +209,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const rows: SettingRow[] = [
     { id: "gitlab", section: "gitlab", title: "settings.gitlab.label", description: "settings.gitlab.description", keywords: "settings.gitlab.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("gitlabSettings.title")}</button> },
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
-    { id: "theme", section: "general", title: "settings.theme.label", description: "settings.theme.description", keywords: `Chiaro Scuro Automatico ${themes.map((theme) => theme.name).join(" ")}`, wide: true, control: <ThemeChoices selected={selected} onChange={onChange} /> },
+    { id: "theme", section: "general", title: "settings.theme.label", description: "settings.theme.description", keywords: `Chiaro Scuro Automatico ${themes.map((theme) => theme.name).join(" ")}`, control: <ThemeChoices selected={selected} onChange={onChange} /> },
     { id: "zoom", section: "general", title: "settings.zoom.label", description: t("settings.zoom.description", { modifier: modifierKey }), keywords: "settings.zoom.keywords", modified: zoom !== defaultZoom, onReset: () => onZoomChange(defaultZoom), control: <div className="zoom-control" role="group" aria-label={t("settings.zoom.label")}><button type="button" className="icon-button" disabled={zoom <= zoomLevels[0]} onClick={() => onZoomChange(stepZoom(zoom, -1))} aria-label={t("zoom.out")} title={t("zoom.out")}><Icon name="minus" size={14} /></button><output aria-live="polite">{Math.round(zoom * 100)}%</output><button type="button" className="icon-button" disabled={zoom >= zoomLevels[zoomLevels.length - 1]} onClick={() => onZoomChange(stepZoom(zoom, 1))} aria-label={t("zoom.in")} title={t("zoom.in")}><Icon name="plus" size={14} /></button></div> },
     { id: "single-row-header", section: "layout", title: "settings.layout.singleRowHeader", description: "settings.layout.singleRowHeaderDescription", keywords: "settings.layout.singleRowHeaderKeywords", modified: panelPreferences.singleRowHeader !== defaultPanelPreferences.singleRowHeader, onReset: () => panel("singleRowHeader", defaultPanelPreferences.singleRowHeader), control: checkbox(panelPreferences.singleRowHeader, (value) => panel("singleRowHeader", value), "settings.layout.singleRowHeader") },
     { id: "group-worktree-tabs", section: "layout", title: "settings.layout.groupWorktreeTabs", description: "settings.layout.groupWorktreeTabsDescription", keywords: "settings.layout.groupWorktreeTabsKeywords", modified: panelPreferences.groupWorktreeTabs !== defaultPanelPreferences.groupWorktreeTabs, onReset: () => panel("groupWorktreeTabs", defaultPanelPreferences.groupWorktreeTabs), control: checkbox(panelPreferences.groupWorktreeTabs, (value) => panel("groupWorktreeTabs", value), "settings.layout.groupWorktreeTabs") },
