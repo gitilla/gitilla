@@ -9,8 +9,17 @@ export function resolveLanguage(saved: string | null, browser = "it"): Language 
   if (saved === "it" || saved === "en") return saved;
   return browser.toLowerCase().split(/[-_]/)[0] === "en" ? "en" : "it";
 }
+// A key with {count} holds the general ("other") form; `<key>_one` and the other CLDR categories
+// override it when the language needs a different wording for that number.
+const pluralRules: Record<Language, Intl.PluralRules> = { it: new Intl.PluralRules("it-IT"), en: new Intl.PluralRules("en-US") };
+function pluralForm(language: Language, key: string, count: Parameters[string] | undefined): string | undefined {
+  const value = typeof count === "number" ? count : typeof count === "string" && count.trim() !== "" ? Number(count) : NaN;
+  if (!Number.isFinite(value)) return undefined;
+  const candidate = catalogs[language][`${key}_${pluralRules[language].select(value)}`];
+  return typeof candidate === "string" ? candidate : undefined;
+}
 export function translate(language: Language, key: string, parameters: Parameters = {}): string {
-  const candidate = catalogs[language][key];
+  const candidate = pluralForm(language, key, parameters.count) ?? catalogs[language][key];
   const text = typeof candidate === "string" ? candidate : key;
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => String(parameters[name] ?? placeholder));
 }
@@ -18,6 +27,8 @@ const aliases = new Map<string, string>();
 const messagePatterns: { key: string; names: string[]; pattern: RegExp }[] = [];
 const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 for (const key of Object.keys(it)) {
+  // Plural variants are reached through their base key, which carries the count.
+  if (/_(zero|one|two|few|many|other)$/.test(key)) continue;
   for (const text of new Set([key, catalogs.it[key], catalogs.en[key]])) {
     aliases.set(text, key);
     const names = [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
