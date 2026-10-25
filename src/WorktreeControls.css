@@ -8,7 +8,7 @@
 .worktree-row .worktree-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font: 12px var(--mono); }
 .worktree-row .worktree-name.is-detached { color: var(--muted); font-family: var(--sans); }
 .worktree-row .worktree-name code { color: var(--text); font: 12px var(--mono); }
-.worktree-row .worktree-folder { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.worktree-row .worktree-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
 .worktree-row .worktree-meta { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 11px; }
 .worktree-row .worktree-changes { display: inline-flex; align-items: center; gap: 4px; color: var(--yellow); }
 .worktree-row .worktree-changes::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

@@ -33,6 +33,7 @@
 .commit-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .merge-label { margin-left: auto; font-size: 11px; color: var(--muted); }
 .wip-badge { font-size: 12px; border-radius: var(--radius-s); padding: 3px 7px; color: var(--accent); background: var(--selected); }
+.commit-author-avatar { display: block; margin: 0 auto; color: var(--border); }
 .commit-author { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .commit-date { white-space: nowrap; color: var(--muted); font-size: 12px; }
 .commit-sha { color: var(--muted); font-size: 12px; }

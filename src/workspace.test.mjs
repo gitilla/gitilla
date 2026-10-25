@@ -407,6 +407,34 @@ test('graph column preferences clamp widths, retain Commit and control actual ta
   }
 });
 
+test('graph columns fit the panel: Commit takes spare room, then SHA hides and Author keeps its avatar', async () => {
+  const { readGraphColumns, fitGraphColumns, compactAuthorWidth } = await server.ssrLoadModule('/src/graphColumns.ts');
+  const columns = readGraphColumns(null);
+  const ids = ['graph', 'refs', 'commit', 'author', 'sha', 'date'];
+  const sum = (fit) => Object.values(fit.widths).reduce((total, width) => total + width, 0);
+  // Not measured yet: the saved widths stay.
+  assert.deepEqual(fitGraphColumns(ids, columns, 0, 112, 46).widths, Object.fromEntries(ids.map((id) => [id, columns[id].width])));
+  const wide = fitGraphColumns(ids, columns, 1200, 112, 46);
+  assert.equal(wide.widths.commit, columns.commit.width + 96);
+  assert.deepEqual(wide.squeezed, []);
+  // The 576px panel of a 1280px window: every column but SHA stays on screen without scrolling.
+  const narrow = fitGraphColumns(ids, columns, 576, 112, 46);
+  assert.deepEqual(narrow.squeezed, ['sha']);
+  assert.equal(narrow.widths.sha, undefined);
+  assert.equal(narrow.widths.author, compactAuthorWidth);
+  assert.equal(narrow.compactAuthor, true);
+  assert.equal(narrow.compactDate, true);
+  assert.equal(narrow.widths.refs, 120);
+  assert.ok(narrow.widths.commit >= 140);
+  assert.equal(sum(narrow) + 112, 576);
+  // Lanes in use are never cut.
+  assert.ok(fitGraphColumns(ids, columns, 576, 112, 90).widths.graph >= 90);
+  // Columns the person hid are not counted.
+  const noSha = fitGraphColumns(['graph', 'refs', 'commit', 'date'], columns, 576, 112, 46);
+  assert.equal(noSha.compactAuthor, false);
+  assert.deepEqual(noSha.squeezed, []);
+});
+
 test('theme choices expose every palette and apply all colors including light mode and graph lanes', async () => {
   const { themes, themeLanes, resolveTheme, savedTheme, applyTheme } = await server.ssrLoadModule('/src/themes.ts');
   const { ThemeChoices, themePaletteCommand } = await server.ssrLoadModule('/src/ThemeSettings.tsx');

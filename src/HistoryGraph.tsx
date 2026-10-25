@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSP
 import { createPortal } from "react-dom";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { splitRefName, fittingRefs, refBadgeWidth, refsFitWidth, aheadBehind, syncText, type RefSync } from "./refLabels";
-import { graphColumns, columnWidth, readGraphColumns, columnMenuItems, readGraphColumnOrder, reorderGraphColumns, type GraphColumnId } from "./graphColumns";
+import { graphColumns, columnWidth, fitGraphColumns, readGraphColumns, columnMenuItems, readGraphColumnOrder, reorderGraphColumns, type GraphColumnId } from "./graphColumns";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
@@ -122,7 +122,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const aids = useGraphPreferences(), timeSeparators = aids.timeSeparators;
   const toggleAid = (key: keyof GraphPreferences) => setGraphPreferences({ [key]: !aids[key] });
   // Only the rows near the viewport are rendered; spacer rows keep the scroll height.
-  const [viewport, setViewport] = useState({ top: 0, height: 0 });
+  const [viewport, setViewport] = useState({ top: 0, height: 0, width: 0 });
   const [columns, setColumns] = useState(() => {
     try { return readGraphColumns(localStorage.getItem(`gitilla.graphColumns:${repositoryPath}`)); }
     catch { return readGraphColumns(null); }
@@ -248,7 +248,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   }
   function showColumnMenu(left: number, top: number) {
     return showMenu([
-      ...columnMenuItems(columns, t, (id) => setColumns((current) => ({ ...current, [id]: { ...current[id], visible: !current[id].visible } })), () => { setColumns(readGraphColumns(null)); setColumnOrder(readGraphColumnOrder(null)); }),
+      ...columnMenuItems(columns, t, (id) => setColumns((current) => ({ ...current, [id]: { ...current[id], visible: !current[id].visible } })), () => { setColumns(readGraphColumns(null)); setColumnOrder(readGraphColumnOrder(null)); }, fit.squeezed),
       { item: "Separator" as const },
       ...(onToggleAvatars ? [{ id: "author-photos", text: t("settings.graph.authorAvatars"), checked: avatars, action: onToggleAvatars }] : []),
       { id: "time-separators", text: t("settings.graph.timeSeparators"), checked: timeSeparators, action: () => toggleAid("timeSeparators") },
@@ -277,6 +277,10 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
   const head = currentBranchTarget ?? history.refs.find((reference) => reference.kind === "head")?.target ?? history.wip?.parent ?? null;
   const focusedIds = firstParentIds(history.commits, head);
   const layout = layoutGraph(nodes, dirty && wip.parent === head ? new Set([...focusedIds, "work-in-progress"]) : focusedIds);
+  // The saved widths are preferences: the columns are fitted to the panel so Author and When stay on screen.
+  const fit = fitGraphColumns(visible.map((column) => column.id), columns, viewport.width, tools ? headerCapWidth : 0, x(layout.lanes - 1) + 16);
+  const shown = visible.filter((column) => fit.widths[column.id] !== undefined);
+  const widthOf = (id: GraphColumnId) => fit.widths[id] ?? columns[id].width;
   const allRefs = new Map<string, GitRef[]>();
   // Hidden branches do not name lines either, so main's merged history stays grey instead of taking their color.
   for (const reference of history.refs) if (!hiddenBranches.includes(`${reference.kind}:${reference.name}`)) allRefs.set(reference.target, [...(allRefs.get(reference.target) ?? []), reference]);
@@ -338,7 +342,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
     return sideOpacity;
   }
   const refsBesideGraph = aids.refLinks && visible[visible.findIndex((column) => column.id === "graph") + 1]?.id === "refs";
-  const graphWidth = Math.max(x(layout.lanes - 1) + 12, refsBesideGraph ? columns.graph.width - 6 : 0);
+  const graphWidth = Math.max(x(layout.lanes - 1) + 12, refsBesideGraph ? widthOf("graph") - 6 : 0);
   const positions = new Map(nodes.map((node, index) => [node.id, index]));
   const start = Math.max(0, Math.min(Math.floor(viewport.top / rowHeight), nodes.length) - overscanRows);
   const end = Math.min(nodes.length, (viewport.height ? Math.ceil((viewport.top + viewport.height) / rowHeight) : initialRows) + overscanRows);
@@ -408,7 +412,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
 
   const graphScroll = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
-  const measure = () => { const scroll = graphScroll.current; if (scroll) setViewport({ top: scroll.scrollTop, height: scroll.clientHeight }); };
+  const measure = () => { const scroll = graphScroll.current; if (scroll) setViewport({ top: scroll.scrollTop, height: scroll.clientHeight, width: scroll.clientWidth }); };
   useLayoutEffect(() => {
     const scroll = graphScroll.current;
     if (!scroll) return;
@@ -487,12 +491,12 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
       revealRow(next);
     }}>
       {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("graph.backToTip", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
-      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${visible.reduce((total, column) => total + columns[column.id].width, tools ? headerCapWidth : 0)}px)` }}>
-        <colgroup>{visible.map((column) => <col key={column.id} style={{ width: columns[column.id].width }} />)}{tools && <col style={{ width: headerCapWidth }} />}</colgroup>
+      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${shown.reduce((total, column) => total + widthOf(column.id), tools ? headerCapWidth : 0)}px)` }}>
+        <colgroup>{shown.map((column) => <col key={column.id} style={{ width: widthOf(column.id) }} />)}{tools && <col style={{ width: headerCapWidth }} />}</colgroup>
         <caption className="sr-only">{t("graph.description")}</caption>
         <thead ref={headerRef} onContextMenu={(event) => {
           event.preventDefault(); event.stopPropagation(); void showColumnMenu(event.clientX, event.clientY);
-        }}><tr>{visible.map((column) => <th key={column.id} scope="col" data-column={column.id} tabIndex={0} aria-haspopup="menu" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title={`${t("graph.column.reorderHint")} · ${t("graph.column.headerHint")}`} className={columnDrag?.id === column.id ? "column-dragging" : columnDrag?.target === column.id ? columnDrag.after ? "column-drop-after" : "column-drop-before" : undefined} onPointerDown={(event) => {
+        }}><tr>{shown.map((column) => <th key={column.id} scope="col" data-column={column.id} tabIndex={0} aria-haspopup="menu" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title={`${t("graph.column.reorderHint")} · ${t("graph.column.headerHint")}`} className={columnDrag?.id === column.id ? "column-dragging" : columnDrag?.target === column.id ? columnDrag.after ? "column-drop-after" : "column-drop-before" : undefined} onPointerDown={(event) => {
           if (event.button !== 0 || (event.target instanceof Element && event.target.closest(".graph-column-resizer"))) return;
           event.currentTarget.focus({ preventScroll: true });
           dragging.current = { id: column.id, pointer: event.pointerId, x: event.clientX, active: false, target: null, after: false };
@@ -538,15 +542,9 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
             event.preventDefault(); event.stopPropagation(); const bounds = event.currentTarget.getBoundingClientRect();
             void showColumnMenu(bounds.left, bounds.bottom);
           }
-        }}>{t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("graph.column.resize", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
+        }}>{fit.compactAuthor && column.id === "author" ? <span className="sr-only">{t(column.label)}</span> : t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("graph.column.resize", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault(); event.stopPropagation();
-          const widths = Array.from(headerRef.current!.querySelectorAll<HTMLTableCellElement>("th[data-column]")).map((cell) => [cell.dataset.column as GraphColumnId, cell.getBoundingClientRect().width] as const);
-          setColumns((current) => {
-            const next = { ...current };
-            for (const [id, width] of widths) next[id] = { ...next[id], width: columnWidth(id, width) };
-            return next;
-          });
           resize.current = { id: column.id, x: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width };
           event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.focus();
         }} onPointerMove={(event) => {
@@ -565,7 +563,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           const hovered = row >= start && row < end ? row : null;
           if (hovered !== hoverRow) setHoverRow(hovered);
           if (aids.hover && hovered !== null && layout.rows[hovered].color !== hoverStrand) setHoverStrand(layout.rows[hovered].color);
-        }}>{start > 0 && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: start * rowHeight }} /></tr>}{nodes.slice(start, end).map((node, offset) => {
+        }}>{start > 0 && <tr className="graph-spacer" aria-hidden="true"><td colSpan={shown.length} style={{ height: start * rowHeight }} /></tr>}{nodes.slice(start, end).map((node, offset) => {
           const index = start + offset;
           const linked = worktreeByNode.get(node.id);
           const isWip = node.id === "work-in-progress" || !!linked;
@@ -581,7 +579,7 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
           }} onClick={(event) => {
             if (event.target instanceof Element && !event.target.closest("button, .graph-cell")) activateRow(index, event);
           }}>
-            {visible.map((column) => {
+            {shown.map((column) => {
               switch (column.id) {
                 case "graph": return index === start ? <td key="graph" data-column="graph" className="graph-cell" rowSpan={end - start} onClick={(event) => {
                   // The graph cell spans every rendered row, so the clicked row comes from the pointer height.
@@ -595,13 +593,13 @@ export function CommitGraph({ onStashAction, stashDisabled = false, onCheckoutRe
               const bounds = event.currentTarget.getBoundingClientRect();
               void showCommitMenu(node.id, bounds.left, bounds.bottom);
             }} aria-pressed={pickedIds.includes(node.id)} title={commit!.subject}>{periodLabel && <span className="period-label">{periodLabel}</span>}<span className={`commit-message${autoMerge.test(commit!.subject) ? " auto-merge" : ""}`}>{commit!.subject || t("commit.noMessage")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>;
-                case "author": return <td key="author" data-column="author" className="commit-author-column"><div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div></td>;
+                case "author": return <td key="author" data-column="author" className="commit-author-column">{fit.compactAuthor && commit ? <svg className="commit-author-avatar" width="24" height="24" viewBox="-12 -12 24 24" role="img" aria-label={commit.author}><title>{commit.author}</title><GraphAvatar author={commit.author} url={authorAvatars[commit.authorEmail?.trim().toLowerCase() ?? ""]} /></svg> : <div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div>}</td>;
                 case "sha": return <td key="sha" data-column="sha" className="commit-sha-column">{commit ? <CopyButton value={commit.id} label={t("commit.copySha")}><code className="commit-sha">{commit.id.slice(0, 7)}</code></CopyButton> : "—"}</td>;
-                case "date": return <td key="date" data-column="date" className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale) : t("time.now")}</div></td>;
+                case "date": return <td key="date" data-column="date" className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale, Date.now(), fit.compactDate ? "narrow" : "long") : t("time.now")}</div></td>;
               }
             })}
           </tr>;
-        })}{end < nodes.length && <tr className="graph-spacer" aria-hidden="true"><td colSpan={visible.length} style={{ height: (nodes.length - end) * rowHeight }} /></tr>}</tbody>
+        })}{end < nodes.length && <tr className="graph-spacer" aria-hidden="true"><td colSpan={shown.length} style={{ height: (nodes.length - end) * rowHeight }} /></tr>}</tbody>
       </table>
     </div></div> : <div className="history-empty">{t(history.refs.length ? "graph.emptyFiltered" : "graph.emptyRepository")}</div>}
   </>;

@@ -8,6 +8,7 @@
   --accent-hover: color-mix(in srgb, var(--accent) 85%, var(--text));
   --accent-border: color-mix(in srgb, var(--accent) 40%, var(--border));
   --red-bg: color-mix(in srgb, var(--red) 13%, var(--bg));
+  --scrim: color-mix(in srgb, var(--bg) 55%, transparent); /* Veil behind a floating panel. */
   --red-border: color-mix(in srgb, var(--red) 45%, var(--border));
   --green-bg: color-mix(in srgb, var(--green) 13%, var(--bg));
   --green-border: color-mix(in srgb, var(--green) 35%, var(--border));

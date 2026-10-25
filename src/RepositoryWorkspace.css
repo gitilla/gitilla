@@ -26,7 +26,7 @@
 .sidebar-row .sidebar-count { margin-left: auto; color: var(--muted); }
 .sidebar-selected { color: var(--on-accent); background: var(--accent); border-radius: var(--radius-s); }
 .sidebar-selected .icon, .sidebar-selected button, .sidebar-selected .sidebar-count { color: inherit; }
-.reference-section > summary, .sidebar-section-title { display: flex; align-items: center; gap: 7px; padding: 16px 12px 7px; min-height: 36px; color: var(--muted); font-size: 12px; list-style: none; }
+.reference-section > summary, .sidebar-section-title { white-space: nowrap; display: flex; align-items: center; gap: 7px; padding: 16px 12px 7px; min-height: 36px; color: var(--muted); font-size: 12px; list-style: none; }
 .reference-section > summary { cursor: pointer; }
 .reference-section > summary::-webkit-details-marker { display: none; }
 .reference-section:not([open]) > summary > .icon:first-child { transform: rotate(-90deg); }
@@ -111,9 +111,12 @@
   .sidebar-collapsed > .repository-resizer { display: block; visibility: hidden; }
 }
 @media (max-width: 1150px) {
-  .sidebar-open .repository-sidebar { animation: sidebar-enter var(--motion-panel) var(--motion-ease); width: clamp(200px, var(--repository-size), 70%); }
-  .sidebar-open .repository-resizer { left: calc(var(--rail-width, 56px) + clamp(200px, var(--repository-size), 70%)); }
+  /* Floating panel: wide enough for one-line headings; a veil over the rest says a click there closes it. */
+  .sidebar-open .repository-sidebar { animation: sidebar-enter var(--motion-panel) var(--motion-ease); width: clamp(240px, var(--repository-size), 70%); }
+  .sidebar-open .repository-resizer { left: calc(var(--rail-width, 56px) + clamp(240px, var(--repository-size), 70%)); }
+  .repository-content.sidebar-open:not(.commit-in-menu)::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: calc(var(--rail-width, 56px) + clamp(240px, var(--repository-size), 70%)); z-index: 9; background: var(--scrim); animation: scrim-enter var(--motion-panel) var(--motion-ease); }
 }
+@keyframes scrim-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sidebar-enter { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
 
 .commit-panel-toggle[aria-expanded="true"] { color: var(--accent); }

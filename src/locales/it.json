@@ -742,6 +742,7 @@
   "graph.column.moved": "Colonna {name} spostata alla posizione {position}",
   "graph.column.reorderHint": "Trascina per riordinare · Alt+← / →",
   "graph.column.reset": "Ripristina colonne",
+  "graph.column.squeezed": "spazio insufficiente",
   "graph.column.resize": "Ridimensiona colonna {name}",
   "graph.column.when": "Quando",
   "graph.columns": "Colonne del grafo",
