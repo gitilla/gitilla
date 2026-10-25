@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch, splitRows, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition } from './diff.ts';
+import { parsePatch, splitRows, splitColumns, lineColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition } from './diff.ts';
 
 test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
@@ -111,4 +111,13 @@ test('lockfiles are recognized by name in any folder and suggest the command tha
   assert.equal(lockfileCommand('src-tauri/Cargo.lock'), 'cargo check');
   assert.equal(lockfileCommand('docs/pnpm-lock.yaml.md'), null);
   assert.equal(lockfileCommand('src/conflicts.ts'), null);
+});
+
+test('measures split columns with tabs, wide characters and the end-of-file note', () => {
+  assert.equal(lineColumns('\tab', 4), 6);
+  assert.equal(lineColumns('a\tb', 4), 5);
+  assert.equal(lineColumns('名前', 4), 4);
+  const lines = [{ kind: 'context', text: 'short', oldLine: 1, newLine: 1 }, { kind: 'added', text: 'a much longer line', oldLine: null, newLine: 2, noNewline: true }];
+  assert.equal(splitColumns(lines, 4), 18 + 32);
+  assert.equal(splitColumns([], 4), 0);
 });

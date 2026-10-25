@@ -25,6 +25,21 @@ export function parsePatch(patch: string): DiffHunk[] {
   return hunks;
 }
 
+/** Widest line in monospace columns, so split mode can give both halves the same width without measuring the DOM. */
+export function lineColumns(text: string, tabWidth: number): number {
+  let columns = 0;
+  for (const char of text) {
+    if (char === "\t") columns += tabWidth - (columns % tabWidth);
+    else columns += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|[\u{1F300}-\u{1FAFF}]/u.test(char) ? 2 : 1;
+  }
+  return columns;
+}
+
+export function splitColumns(lines: DiffLine[], tabWidth: number): number {
+  // The end-of-file note is short localized text; reserving room for it is cheaper than measuring it.
+  return lines.reduce((widest, line) => Math.max(widest, lineColumns(line.text, tabWidth) + (line.noNewline ? 32 : 0)), 0);
+}
+
 export function splitRows(lines: DiffLine[]): SplitRow[] {
   const rows: SplitRow[] = [];
   let removed: DiffLine[] = [], added: DiffLine[] = [];

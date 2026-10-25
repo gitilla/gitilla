@@ -37,10 +37,10 @@
 .diff-code.added .diff-sign { color: var(--accent); }.diff-code.removed .diff-sign { color: var(--red); }
 .diff-code.gap { background: repeating-linear-gradient(135deg,var(--panel),var(--panel) 3px,var(--raised) 3px,var(--raised) 6px); }
 .diff-code.note { color: var(--yellow); font-style: italic; }
-.diff-table.split { min-width: 560px; }.diff-table.split:not(.wrap) { width: max-content; min-width: max(560px, 100%); }
+/* Split halves share the width the panel computes from the widest line, so they are equal and line up with the side labels. */
+.diff-table.split { table-layout: fixed; min-width: 560px; }.diff-table.split .diff-code { overflow: hidden; }
 /* Wrapped lines grow their own table row, so both sides and the line numbers stay on the same row. */
 .diff-table.wrap .diff-code, .diff-table.wrap .diff-hunk td { white-space: pre-wrap; }
-.diff-table.split.wrap { table-layout: fixed; }.diff-table.split.wrap .diff-code { overflow: hidden; }
 .diff-table.split td:nth-child(3) { border-left: 1px solid var(--muted); }
 .diff-table.split:not(.has-line-numbers) td:nth-child(2) { border-left: 1px solid var(--muted); }
 .diff-hunk td { padding: 7px 12px !important; color: var(--muted); background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; white-space: pre; }
@@ -60,6 +60,11 @@
 
 .diff-side-labels { min-height: 27px; background: var(--chrome); color: var(--muted); }
 .diff-side-labels .diff-counts { display: none; }
+/* Same gutter and horizontal offset as the diff below: the panel mirrors its scrollLeft here. */
+.diff-side-labels.split { overflow: hidden; scrollbar-gutter: stable; padding: 0; }
+.diff-side-track { display: grid; grid-template-columns: 1fr 1fr; flex: none; min-width: 560px; align-items: center; font: var(--code-size) var(--code-font); }
+.diff-side-track > span { padding: 6px 12px; font: 12px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diff-side-track > span + span { border-left: 1px solid var(--muted); }
 .close-diff.icon-button { margin-left: 0; padding: 0; }
 @media (max-width: 900px) { .diff-toolbar { gap: 12px; padding: 0 12px; } .diff-header { padding: 0 12px; gap: 6px; } .diff-group { display: none; } }
 @media (max-width: 650px) { .diff-toolbar { gap: 8px; } .diff-toolbar > .wip-control:not(.icon-only) { display: none; } }
@@ -130,6 +135,16 @@
 .conflict-resolve-action { display: flex; align-items: center; gap: 12px; font-size: 12px; }
 .conflict-resolve-action button { flex-shrink: 0; padding: 7px 12px; font-size: 12px; }
 
-.diff-toolbar { flex-wrap: wrap; padding-block: 4px; }
+/* One row at every width, so the bar keeps the same height from file to file: the view tabs shrink,
+   and below the width that fits everything the layout mode moves into the options menu. */
+.diff-toolbar { flex-wrap: nowrap; white-space: nowrap; }
+.diff-toolbar > * { flex-shrink: 0; }
+.diff-toolbar > .file-view-tabs { flex-shrink: 1; min-width: 0; overflow: hidden; }
+.file-view-tabs button { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.diff-options-mode { display: none; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--divider); }
+@container (max-width: 760px) {
+  .diff-toolbar > .diff-mode { display: none; }
+  .diff-options-mode { display: block; }
+}
 .discard-hunk-dialog footer { padding-top: 12px; border-top: 1px solid var(--divider); }
 .discard-hunk-dialog footer button { height: 28px; padding: 0 12px; }
