@@ -162,7 +162,7 @@
 .commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .45; transition: opacity var(--motion-fast) var(--motion-ease); }
 .commit-table td[data-column="commit"] { position: relative; }
 .commit-table tr.period-start > td:not(.graph-cell) { box-shadow: inset 0 1px var(--border); }
-.period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
+.period-label { position: absolute; top: 0; right: 8px; z-index: 1; box-sizing: content-box; width: 17ch; text-align: left; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .period-first .period-label { transform: none; top: 1px; }
 .selected-commit .period-label { background: transparent; }
 .commit-table th.graph-header-cap { position: sticky; right: 0; z-index: 2; padding: 0 4px 0 0; overflow: visible; background: var(--chrome); box-shadow: inset 1px 0 var(--divider); cursor: default; }
