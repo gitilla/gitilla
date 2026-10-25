@@ -1801,7 +1801,7 @@ test('commit explanation errors are translated in both languages and match the R
     assert.ok(catalogs.en[id], `missing en: ${id}`);
     assert.notEqual(catalogs.it[id], catalogs.en[id], `untranslated: ${id}`);
   }
-  for (const key of ['title', 'oneCommit', 'manyCommits', 'generating', 'copy', 'regenerate', 'error.failed']) {
+  for (const key of ['title', 'commitCount', 'commitCount_one', 'generating', 'copy', 'regenerate', 'error.failed']) {
     const id = `commitExplanation.${key}`;
     assert.ok(catalogs.it[id], `missing it: ${id}`);
     assert.ok(catalogs.en[id], `missing en: ${id}`);

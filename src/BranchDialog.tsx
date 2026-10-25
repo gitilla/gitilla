@@ -105,7 +105,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
           </div>
         </div>}
         {action === "reset" && <div className="reset-modes" role="radiogroup" aria-label={t("reset.mode")}>{Object.entries(resetModes).map(([value, [label, hint]]) => <label key={value} className={`reset-mode${value === "hard" ? " is-danger" : ""}`}><input type="radio" name="reset-mode" value={value} checked={name === value} onChange={() => setName(value)} /><span><strong>{label}</strong><small>{t(hint)}</small></span></label>)}</div>}
-        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} /><span>{localChanges > 0 && <>{localChanges === 1 ? t("reset.hardChangesOne") : t("reset.hardChanges", { count: localChanges })} </>}{t("reset.hardWarning")}</span></p>}
+        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} /><span>{localChanges > 0 && <>{t("reset.hardChanges", { count: localChanges })} </>}{t("reset.hardWarning")}</span></p>}
         {action === "tag" && <label className="dialog-field">{t("tag.name")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="v1.0.0" /></label>}
         {action === "rename" && nameField}
         {action === "checkout" && (kind === "tag" || kind === "commit") && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("branch.detachedHeadWarning")}</p>}

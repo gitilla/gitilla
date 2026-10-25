@@ -48,7 +48,7 @@ export function StashList({ stashes, busy, loading, error, onAction, onRefresh, 
     {error ? <div className="stash-list-error" role="alert"><p>{message(error)}</p><button disabled={busy || loading} onClick={onRefresh}>{t("common.retry")}</button></div> : !loading && !stashes.length && <p className="sidebar-empty">{t("stash.empty")}</p>}
     {picked.length > 0 && <div className="stash-picked-bar" role="group" aria-label={t("stash.selectedCount", { count: picked.length })}>
       <span>{t("stash.selectedCount", { count: picked.length })}</span>
-      <button className="stash-delete" disabled={busy || loading} onClick={() => onDeletePicked?.()} title={t("stash.deleteTitleMany", { count: picked.length })}><Icon name="trash-2" size={13} />{t("common.delete")}</button>
+      <button className="stash-delete" disabled={busy || loading} onClick={() => onDeletePicked?.()} title={t("stash.deleteTitle", { count: picked.length })}><Icon name="trash-2" size={13} />{t("common.delete")}</button>
       <button className="icon-button" aria-label={t("stash.clearSelection")} title={t("stash.clearSelection")} onClick={onClearPicked}><Icon name="x" size={13} /></button>
     </div>}
     {stashes.map((stash) => <LayoutDetails section={`stash:${stash.id}`} defaultOpen={false} className={`stash-entry${selected === stash.id ? " stash-entry-selected" : ""}${picked.includes(stash.id) ? " stash-entry-picked" : ""}`} key={stash.id} onToggle={(event) => {
@@ -168,7 +168,7 @@ export default function useStashes({ commitMessage, repositoryPath, refreshRevis
         await invoke("repository_stash_action", { path: repositoryPath, id: stash.id, action: "drop" });
         dropped.push(stash.id);
       }
-      setNotice(targets.length === 1 ? t("stash.deleted") : t("stash.deletedCount", { count: targets.length }));
+      setNotice(t("stash.deletedCount", { count: targets.length }));
       setPicked((ids) => ids.filter((id) => !dropped.includes(id)));
       close();
     } catch (cause) {
@@ -250,14 +250,14 @@ export default function useStashes({ commitMessage, repositoryPath, refreshRevis
     dialogs: <>
       <dialog ref={dialog} className="stash-dialog" aria-labelledby={`${stashId}-title`} onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
         {prompt && <form aria-busy={pending} onSubmit={(event) => { event.preventDefault(); if (prompt.kind === "create") void run("create"); else void dropAll(prompt.stashes); }}>
-          <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("stash.create") : prompt.stashes.length > 1 ? t("stash.deleteTitleMany", { count: prompt.stashes.length }) : t("stash.deleteTitle")}</h2><button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
+          <header><h2 id={`${stashId}-title`}><Icon name="archive" />{prompt.kind === "create" ? t("stash.create") : t("stash.deleteTitle", { count: prompt.stashes.length })}</h2><button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" /></button></header>
           {prompt.kind === "create" ? <>
             <p>{prompt.paths ? t("stash.saveSelectedDescription", { count: prompt.paths.length }) : t("stash.saveAllDescription")}</p>
             {prompt.paths && <ul className="stash-paths">{prompt.paths.map((path) => <li key={path}>{path}</li>)}</ul>}
             <label htmlFor={`${stashId}-message`}>{t("stash.messagePlaceholder")}</label><input autoFocus id={`${stashId}-message`} value={summary} disabled={pending} onChange={(event) => setSummary(event.target.value)} placeholder={t("stash.wipOnCurrentBranch")} />
-          </> : <><p>{prompt.stashes.length > 1 ? t("stash.deleteConfirmMany", { count: prompt.stashes.length }) : t("stash.deleteConfirm")}</p><div className="stash-drop-list">{prompt.stashes.map((stash) => <blockquote key={stash.id}>{stash.message}<small>{stash.selector} · {stash.id.slice(0, 7)}</small></blockquote>)}</div></>}
+          </> : <><p>{t("stash.deleteConfirm", { count: prompt.stashes.length })}</p><div className="stash-drop-list">{prompt.stashes.map((stash) => <blockquote key={stash.id}>{stash.message}<small>{stash.selector} · {stash.id.slice(0, 7)}</small></blockquote>)}</div></>}
           {error && <div className="stash-dialog-error" role="alert">{message(error)}</div>}
-          <footer><button type="button" disabled={pending} onClick={close}>{t("common.cancel")}</button><button className={prompt.kind === "drop" ? "stash-danger" : "primary"} disabled={pending} type="submit">{pending ? t("operation.inProgress") : prompt.kind === "drop" ? (prompt.stashes.length > 1 ? t("stash.deleteTitleMany", { count: prompt.stashes.length }) : t("stash.delete")) : t("stash.create")}</button></footer>
+          <footer><button type="button" disabled={pending} onClick={close}>{t("common.cancel")}</button><button className={prompt.kind === "drop" ? "stash-danger" : "primary"} disabled={pending} type="submit">{pending ? t("operation.inProgress") : prompt.kind === "drop" ? (prompt.stashes.length > 1 ? t("stash.deleteTitle", { count: prompt.stashes.length }) : t("stash.delete")) : t("stash.create")}</button></footer>
         </form>}
       </dialog>
     </>,

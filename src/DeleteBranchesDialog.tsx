@@ -36,13 +36,13 @@ export default function DeleteBranchesDialog({ branches, repositoryPath, busy, o
       if (deleted) { showToast({ text: t("branchDelete.deletedCount", { count: branches.length }) }); onClose(true); }
     }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><div>
-        <h2 id={titleId}>{branches.length === 1 ? t("branchDelete.title") : t("branchDelete.titleMany", { count: branches.length })}</h2>
+        <h2 id={titleId}>{t("branchDelete.title", { count: branches.length })}</h2>
         <p>{t("common.cannotBeUndone")}</p>
       </div></header>
       <fieldset disabled={busy}>
         <ul className="branch-delete-list">{branches.map((key) => { const [kind, ...parts] = key.split(":"); const name = parts.join(":"); return <li key={key}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(kind === "remote" ? remoteBranchName(name) : name)})` } as CSSProperties} /><span className="ref-name">{name}</span>{kind === "remote" && <small>{t("common.remoteLower")}</small>}</li>; })}</ul>
         {remote && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("branchDelete.remoteWarning")}</p>}
-        {unmerged.length > 0 && <p className="dialog-note is-danger" role="alert"><Icon name="info" size={14} />{unmerged.length === 1 ? t("branchDelete.unmergedOne", { name: unmerged[0] }) : t("branchDelete.unmergedMany", { names: unmerged.join(", ") })}</p>}
+        {unmerged.length > 0 && <p className="dialog-note is-danger" role="alert"><Icon name="info" size={14} />{t("branchDelete.unmerged", { count: unmerged.length, names: unmerged.join(", ") })}</p>}
         {unmerged.length > 0 && <label className="reset-mode is-danger"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} /><span>{t(unmerged.length === 1 ? "branchDelete.deleteAnyway" : "branchDelete.deleteUnmergedAnyway")}</span></label>}
         {error && <p className="error" role="alert">{message(error)}</p>}
         <footer><span className="dialog-spacer" /><button type="button" onClick={() => onClose(false)}>{t("common.cancel")}</button><button className="dialog-danger" autoFocus disabled={unmerged.length > 0 && !force}>{busy ? t("common.pleaseWait") : t("common.delete")}</button></footer>

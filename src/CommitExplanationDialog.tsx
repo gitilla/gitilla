@@ -78,7 +78,7 @@ export default function CommitExplanationDialog({ repositoryPath, commitIds, onC
   return <dialog ref={dialog} className="git-dialog commit-explanation-dialog" aria-labelledby={titleId} aria-busy={generating} onCancel={(event) => { event.preventDefault(); close(); }} onKeyDown={(event) => event.stopPropagation()}>
     <header className="dialog-header"><span className="dialog-glyph"><Icon name="sparkles" size={14} /></span><div>
       <h2 id={titleId}>{t("commitExplanation.title")}</h2>
-      <p>{commitIds.length === 1 ? t("commitExplanation.oneCommit") : t("commitExplanation.manyCommits", { count: commitIds.length })} <code>{short.join(" · ")}</code></p>
+      <p>{t("commitExplanation.commitCount", { count: commitIds.length })} <code>{short.join(" · ")}</code></p>
     </div></header>
     <div className="commit-explanation-body">
       {generating && <p className="commit-explanation-status" role="status"><Icon name="sparkles" size={14} />{t("commitExplanation.generating")}</p>}

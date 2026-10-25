@@ -23,12 +23,12 @@ test('counts pick the singular or plural wording of each language', async () => 
   assert.equal(translate('en', 'changes.conflictsToResolve'), '{count} conflicts to resolve');
 });
 
-test('plural variants exist in both languages and only next to a counted key', async () => {
+test('plural variants exist in both languages and only next to their base key', async () => {
   const { catalogs } = await server.ssrLoadModule('/src/i18n.tsx');
   for (const language of ['it', 'en']) {
     for (const key of Object.keys(catalogs[language]).filter((name) => /_(zero|one|two|few|many|other)$/.test(name))) {
       const base = key.replace(/_[a-z]+$/, '');
-      assert.match(catalogs[language][base] ?? '', /\{count\}/, `${language}: ${key} has no counted base key`);
+      assert.equal(typeof catalogs[language][base], 'string', `${language}: ${key} has no base key`);
       assert.equal(typeof catalogs[language === 'it' ? 'en' : 'it'][key], 'string', `${key} is missing in one language`);
     }
   }

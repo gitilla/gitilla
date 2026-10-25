@@ -31,7 +31,7 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
         <p>{t("push.force.rejected", { destination })}</p>
       </div></header>
       <fieldset disabled={busy}>
-        <p className="dialog-note is-danger"><Icon name="info" size={14} />{request.lost === 1 ? t("push.force.lostOne", { destination, branch: request.source.branch }) : request.lost > 1 ? t("push.force.lostMany", { count: request.lost, destination, branch: request.source.branch }) : t("push.force.replaces", { destination, branch: request.source.branch })}</p>
+        <p className="dialog-note is-danger"><Icon name="info" size={14} />{request.lost > 0 ? t("push.force.lost", { count: request.lost, destination, branch: request.source.branch }) : t("push.force.replaces", { destination, branch: request.source.branch })}</p>
         <p className="dialog-note"><Icon name="info" size={14} />{t("push.force.leaseNote", { destination })}</p>
         <footer><span className="dialog-spacer" /><button type="button" autoFocus onClick={onClose}>{t("common.cancel")}</button><button className="dialog-danger">{busy ? t("common.pleaseWait") : t("push.force.confirm")}</button></footer>
       </fieldset>

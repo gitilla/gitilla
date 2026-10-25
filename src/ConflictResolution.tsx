@@ -108,7 +108,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
               <label className="merge-block-pick">
                 <PickBox checked={lines.length > 0 && chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled || lines.length === 0} label={t("conflicts.takeBlockFromSide", { block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? lines.map((_, i) => i) : [])} />
                 <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
-                <span className="merge-block-label">{lines.length ? <><strong>{t("conflicts.takeSide", { side: letter(side) })}</strong><span>{lines.length === 1 ? t("conflicts.oneLine") : t("conflicts.lineCount", { count: lines.length })}</span></> : t("conflicts.noLinesInVersion")}</span>
+                <span className="merge-block-label">{lines.length ? <><strong>{t("conflicts.takeSide", { side: letter(side) })}</strong><span>{t("conflicts.lineCount", { count: lines.length })}</span></> : t("conflicts.noLinesInVersion")}</span>
               </label>
               {side === "theirs" && <span className="merge-hunk-actions">
                 {both && <button type="button" className="merge-ghost" disabled={disabled} title={t("conflicts.swapOrder")} onClick={() => onChange({ ...choices, [index]: { ...selected!, theirsFirst: !selected!.theirsFirst } })}>{selected!.theirsFirst ? t("conflicts.orderBThenA") : t("conflicts.orderAThenB")}</button>}
