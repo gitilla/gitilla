@@ -16,7 +16,7 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// read or delete the key a developer stored for real use.
 fn entry_for(service: &str, account: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(service, account)
-        .map_err(|error| format!("Portachiavi di sistema non disponibile: {error}"))
+        .map_err(|error| app_error!("commitMessage.error.keychainUnavailable", error = error))
 }
 
 /// The key from the environment first, then the keychain. `None` when neither has one.
@@ -33,7 +33,7 @@ fn openrouter_key_in(service: &str, account: &str) -> Result<Option<String>, Str
         Ok(key) if !key.trim().is_empty() => Ok(Some(key.trim().to_owned())),
         Ok(_) => Ok(None),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Impossibile leggere la chiave dal portachiavi: {error}")),
+        Err(error) => Err(app_error!("commitMessage.error.keychainRead", error = error)),
     }
 }
 
@@ -63,14 +63,14 @@ pub fn set_openrouter_key(key: &str) -> Result<(), String> {
 fn set_openrouter_key_in(service: &str, account: &str, key: &str) -> Result<(), String> {
     let key = key.trim();
     if key.is_empty() {
-        return Err("Inserisci una chiave API OpenRouter.".into());
+        return Err(app_error!("commitMessage.error.keyEmpty"));
     }
     if !valid_key(key) {
-        return Err("La chiave API OpenRouter non è valida.".into());
+        return Err(app_error!("commitMessage.error.keyInvalid"));
     }
     entry_for(service, account)?
         .set_password(key)
-        .map_err(|error| format!("Impossibile salvare la chiave nel portachiavi: {error}"))
+        .map_err(|error| app_error!("commitMessage.error.keychainWrite", error = error))
 }
 
 pub fn clear_openrouter_key() -> Result<(), String> {
@@ -80,9 +80,7 @@ pub fn clear_openrouter_key() -> Result<(), String> {
 fn clear_openrouter_key_in(service: &str, account: &str) -> Result<(), String> {
     match entry_for(service, account)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(error) => Err(format!(
-            "Impossibile rimuovere la chiave dal portachiavi: {error}"
-        )),
+        Err(error) => Err(app_error!("commitMessage.error.keychainDelete", error = error)),
     }
 }
 

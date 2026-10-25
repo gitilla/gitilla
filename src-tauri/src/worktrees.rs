@@ -25,17 +25,18 @@ pub struct Worktree {
     pub changes: Option<usize>,
 }
 
-fn failure(output: &std::process::Output, prefix: &str) -> String {
-    format!(
-        "{prefix}: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
+/// `key` names a message that takes Git's stderr as `detail`.
+fn failure(output: &std::process::Output, key: &str) -> String {
+    crate::app_error::encode(
+        key,
+        &[("detail", String::from_utf8_lossy(&output.stderr).trim().to_owned())],
     )
 }
 
-fn run(path: &Path, args: &[&str], prefix: &str) -> Result<(), String> {
+fn run(path: &Path, args: &[&str], key: &str) -> Result<(), String> {
     let output = git(path, args)?;
     if !output.status.success() {
-        return Err(failure(&output, prefix));
+        return Err(failure(&output, key));
     }
     Ok(())
 }
@@ -88,7 +89,7 @@ pub fn list_worktrees(path: &Path) -> Result<Vec<Worktree>, String> {
     let root = Path::new(&repository.path);
     let output = git(root, &["worktree", "list", "--porcelain"])?;
     if !output.status.success() {
-        return Err(failure(&output, "Impossibile leggere i worktree"));
+        return Err(failure(&output, "worktrees.error.listFailed"));
     }
     let mut worktrees = parse_worktrees(&String::from_utf8_lossy(&output.stdout));
     for worktree in &mut worktrees {
@@ -105,7 +106,7 @@ fn find_worktree(root: &Path, path: &str) -> Result<Worktree, String> {
     list_worktrees(root)?
         .into_iter()
         .find(|worktree| same_path(Path::new(&worktree.path), Path::new(path)))
-        .ok_or_else(|| "Il worktree non esiste più. Aggiorna il repository.".into())
+        .ok_or_else(|| app_error!("worktrees.error.missing"))
 }
 
 /// A folder name that is valid on every platform: branch separators and characters Windows
@@ -130,7 +131,7 @@ pub fn suggest_path(path: &Path, name: &str) -> Result<String, String> {
     let main = worktrees
         .first()
         .map(|worktree| PathBuf::from(&worktree.path))
-        .ok_or("Impossibile leggere i worktree.")?;
+        .ok_or_else(|| app_error!("worktrees.error.unreadable"))?;
     let repository = main
         .file_name()
         .map(|name| name.to_string_lossy().trim_end_matches(".git").to_owned())
@@ -163,14 +164,14 @@ pub fn add_worktree(
     let root = Path::new(&repository.path);
     let target_path = Path::new(target);
     if target.trim().is_empty() || !target_path.is_absolute() {
-        return Err("Scegli una cartella con un percorso completo.".into());
+        return Err(app_error!("worktrees.error.absolutePathRequired"));
     }
     if target_path.exists()
         && std::fs::read_dir(target_path)
             .map(|mut entries| entries.next().is_some())
             .unwrap_or(true)
     {
-        return Err("La cartella esiste già e non è vuota.".into());
+        return Err(app_error!("worktrees.error.folderNotEmpty"));
     }
     let full = match kind {
         "local" => format!("refs/heads/{reference}"),
@@ -179,14 +180,14 @@ pub fn add_worktree(
         "commit" if reference.len() >= 7 && reference.bytes().all(|c| c.is_ascii_hexdigit()) => {
             reference.into()
         }
-        _ => return Err("Riferimento Git non valido.".into()),
+        _ => return Err(app_error!("branch.error.invalidReference")),
     };
     if reference.starts_with('-')
         || !git(root, &["rev-parse", "--verify", "--quiet", &format!("{full}^{{commit}}")])?
             .status
             .success()
     {
-        return Err("Il riferimento non esiste più. Aggiorna il repository.".into());
+        return Err(app_error!("branch.error.referenceMissing"));
     }
     let mut args = vec!["worktree", "add"];
     match mode {
@@ -198,16 +199,16 @@ pub fn add_worktree(
                     .status
                     .success()
             {
-                return Err("Nome branch non valido.".into());
+                return Err(app_error!("branch.error.invalidName"));
             }
             args.extend(["-b", new_branch]);
             args.push(if kind == "remote" { "--track" } else { "--no-track" });
             args.extend(["--", target, &full]);
         }
         "detach" => args.extend(["--detach", "--", target, &full]),
-        _ => return Err("Operazione worktree non valida.".into()),
+        _ => return Err(app_error!("worktrees.error.invalidOperation")),
     }
-    run(root, &args, "Creazione del worktree non riuscita")?;
+    run(root, &args, "worktrees.error.createFailed")?;
     Ok(canonical(target_path)
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| target.into()))
@@ -225,13 +226,13 @@ pub fn remove_worktree(
     let root = Path::new(&repository.path);
     let found = find_worktree(root, worktree)?;
     if found.main {
-        return Err("Il worktree principale non si può rimuovere.".into());
+        return Err(app_error!("worktrees.error.cannotRemoveMain"));
     }
     if found.current {
-        return Err("Apri un altro worktree prima di rimuovere questo.".into());
+        return Err(app_error!("worktrees.error.openAnotherFirst"));
     }
     if found.locked.is_some() {
-        return Err("Il worktree è bloccato: sbloccalo prima di rimuoverlo.".into());
+        return Err(app_error!("worktrees.error.locked"));
     }
     let name = found.branch.clone().filter(|_| branch != "none");
     let upstream = match (&name, branch) {
@@ -242,7 +243,7 @@ pub fn remove_worktree(
             )?;
             let upstream = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             if upstream.is_empty() {
-                return Err(format!("{name} non ha un branch remoto collegato."));
+                return Err(app_error!("worktrees.error.noUpstream", name = name));
             }
             Some(upstream)
         }
@@ -253,7 +254,7 @@ pub fn remove_worktree(
         args.push("--force");
     }
     args.extend(["--", &found.path]);
-    run(root, &args, "Rimozione del worktree non riuscita")?;
+    run(root, &args, "worktrees.error.removeFailed")?;
     if let Some(name) = name {
         ensure_idle(root)?;
         let mut entries = vec![format!("local:{name}")];
@@ -268,7 +269,7 @@ pub fn lock_worktree(path: &Path, worktree: &str, lock: bool, reason: &str) -> R
     let root = Path::new(&repository.path);
     let found = find_worktree(root, worktree)?;
     if found.main {
-        return Err("Il worktree principale non si può bloccare.".into());
+        return Err(app_error!("worktrees.error.cannotLockMain"));
     }
     let reason = reason.trim();
     let mut args = vec!["worktree", if lock { "lock" } else { "unlock" }];
@@ -276,7 +277,7 @@ pub fn lock_worktree(path: &Path, worktree: &str, lock: bool, reason: &str) -> R
         args.extend(["--reason", reason]);
     }
     args.extend(["--", &found.path]);
-    run(root, &args, "Operazione sul worktree non riuscita")
+    run(root, &args, "worktrees.error.updateFailed")
 }
 
 #[cfg(test)]

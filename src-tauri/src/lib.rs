@@ -1,3 +1,5 @@
+#[macro_use]
+mod app_error;
 mod activity;
 mod ai_secrets;
 mod branches;
@@ -72,7 +74,7 @@ fn diagnostics_open(app: tauri::AppHandle) -> Result<(), String> {
     let path = diagnostics::path()?;
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| format!("Impossibile aprire il log diagnostico: {e}"))
+        .map_err(|e| app_error!("diagnostics.error.openFailed", error = e))
 }
 
 #[tauri::command]
@@ -80,7 +82,7 @@ fn diagnostics_reveal(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .reveal_item_in_dir(diagnostics::path()?)
-        .map_err(|e| format!("Impossibile mostrare il log diagnostico: {e}"))
+        .map_err(|e| app_error!("diagnostics.error.revealFailed", error = e))
 }
 
 #[tauri::command]
@@ -345,7 +347,7 @@ async fn repository_delete_branches(
         )
     })
     .await
-    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+    .map_err(|e| app_error!("branch.error.operationFailed", detail = e))?
 }
 
 #[tauri::command]
@@ -358,7 +360,7 @@ async fn repository_rename_remote(
         branches::rename_remote(std::path::Path::new(&path), &name, &new_name)
     })
     .await
-    .map_err(|e| format!("Rinomina del remote non riuscita: {e}"))?
+    .map_err(|e| app_error!("remote.error.renameFailed", detail = e))?
 }
 
 #[tauri::command]
@@ -376,7 +378,7 @@ async fn repository_branch(
         let path = std::path::Path::new(&path);
         let hard = action == "reset" && new_name == "hard";
         if hard && confirmed != Some(true) {
-            return Err("Conferma il reset hard: le modifiche locali verranno scartate.".into());
+            return Err(app_error!("reset.hardConfirmRequired"));
         }
         let run = || branches::update_branch(path, &action, &kind, &name, &new_name);
         let entry = match action.as_str() {
@@ -408,7 +410,7 @@ async fn repository_branch(
         journal.record(path, entry, run, |_| undo::Outcome::Done)
     })
     .await
-    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+    .map_err(|e| app_error!("branch.error.operationFailed", detail = e))?
 }
 
 #[tauri::command]
@@ -420,7 +422,7 @@ async fn repository_branch_worktree(
         branches::branch_worktree(std::path::Path::new(&path), &name)
     })
     .await
-    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+    .map_err(|e| app_error!("branch.error.operationFailed", detail = e))?
 }
 
 #[tauri::command]
@@ -429,21 +431,21 @@ async fn repository_prune_worktrees(path: String) -> Result<(), String> {
         branches::prune_worktrees(std::path::Path::new(&path))
     })
     .await
-    .map_err(|e| format!("Operazione branch non riuscita: {e}"))?
+    .map_err(|e| app_error!("branch.error.operationFailed", detail = e))?
 }
 
 #[tauri::command]
 async fn repository_worktrees(path: String) -> Result<Vec<worktrees::Worktree>, String> {
     tauri::async_runtime::spawn_blocking(move || worktrees::list_worktrees(std::path::Path::new(&path)))
         .await
-        .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+        .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
 async fn repository_worktree_suggestion(path: String, name: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || worktrees::suggest_path(std::path::Path::new(&path), &name))
         .await
-        .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+        .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
@@ -459,7 +461,7 @@ async fn repository_add_worktree(
         worktrees::add_worktree(std::path::Path::new(&path), &target, &mode, &kind, &reference, &new_branch)
     })
     .await
-    .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+    .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
@@ -473,7 +475,7 @@ async fn repository_remove_worktree(
         worktrees::remove_worktree(std::path::Path::new(&path), &worktree, force, &branch)
     })
     .await
-    .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+    .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
@@ -487,7 +489,7 @@ async fn repository_lock_worktree(
         worktrees::lock_worktree(std::path::Path::new(&path), &worktree, lock, &reason)
     })
     .await
-    .map_err(|e| format!("Operazione worktree non riuscita: {e}"))?
+    .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
@@ -509,7 +511,7 @@ async fn clone_repository(url: String, parent: String, name: String) -> Result<R
         clone::clone_repository(&url, std::path::Path::new(&parent), &name)
     })
     .await
-    .map_err(|e| format!("Impossibile clonare il repository: {e}"))?
+    .map_err(|e| app_error!("clone.error.cloneFailed", error = e))?
 }
 
 #[tauri::command]
@@ -577,7 +579,7 @@ async fn repository_stashes(path: String) -> Result<Vec<stash::Stash>, String> {
         stash::read_stashes(path)
     })
         .await
-        .map_err(|e| format!("Impossibile leggere gli stash: {e}"))?
+        .map_err(|e| app_error!("stash.error.readFailed", error = e))?
 }
 
 #[tauri::command]
@@ -598,7 +600,7 @@ async fn repository_stash_create(
         )
     })
     .await
-    .map_err(|e| format!("Impossibile creare lo stash: {e}"))?
+    .map_err(|e| app_error!("stash.error.createFailed", error = e))?
 }
 
 #[tauri::command]
@@ -628,7 +630,7 @@ async fn repository_stash_action(
         )
     })
     .await
-    .map_err(|e| format!("Impossibile completare l’operazione stash: {e}"))?
+    .map_err(|e| app_error!("stash.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
@@ -654,7 +656,7 @@ async fn repository_stash_remove_file(
         )
     })
     .await
-    .map_err(|e| format!("Impossibile togliere il file dallo stash: {e}"))?
+    .map_err(|e| app_error!("stash.error.removeFileFailed", error = e))?
 }
 
 #[tauri::command]
@@ -666,7 +668,7 @@ async fn repository_commit_details(
         commit_details::read_commit_details(std::path::Path::new(&path), &commit_id)
     })
     .await
-    .map_err(|error| format!("Impossibile leggere il commit: {error}"))?
+    .map_err(|error| app_error!("commitDetails.error.readWithDetail", error = error))?
 }
 
 #[tauri::command]
@@ -685,14 +687,14 @@ async fn repository_commit_diff(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile leggere il diff del commit: {error}"))?
+    .map_err(|error| app_error!("commitDetails.error.diffReadFailed", error = error))?
 }
 
 #[tauri::command]
 async fn repository_pull_info(path: String) -> Result<pull::PullInfo, String> {
     tauri::async_runtime::spawn_blocking(move || pull::read_pull_info(std::path::Path::new(&path)))
         .await
-        .map_err(|error| format!("Impossibile preparare il pull: {error}"))?
+        .map_err(|error| app_error!("pull.error.prepareFailed", error = error))?
 }
 
 #[tauri::command]
@@ -711,7 +713,7 @@ async fn repository_configure_pull_upstream(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile configurare l’upstream: {error}"))?
+    .map_err(|error| app_error!("upstream.error.configureFailed", error = error))?
 }
 
 #[tauri::command]
@@ -738,7 +740,7 @@ async fn repository_pull(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile completare il pull: {error}"))?
+    .map_err(|error| app_error!("pull.error.completeFailed", error = error))?
 }
 
 #[tauri::command]
@@ -750,21 +752,21 @@ async fn repository_fetch(
         pull::fetch_remotes(std::path::Path::new(&path), remote.as_deref())
     })
     .await
-    .map_err(|error| format!("Impossibile completare il fetch: {error}"))?
+    .map_err(|error| app_error!("fetch.error.completeFailed", error = error))?
 }
 
 #[tauri::command]
 async fn repository_tag(path: String, name: String) -> Result<tags::TagDetails, String> {
     tauri::async_runtime::spawn_blocking(move || tags::read_tag(std::path::Path::new(&path), &name))
         .await
-        .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+        .map_err(|e| app_error!("tag.error.failed", error = e))?
 }
 
 #[tauri::command]
 async fn repository_tag_remotes(path: String) -> Result<tags::TagRemotes, String> {
     tauri::async_runtime::spawn_blocking(move || tags::read_remotes(std::path::Path::new(&path)))
         .await
-        .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+        .map_err(|e| app_error!("tag.error.failed", error = e))?
 }
 
 #[tauri::command]
@@ -788,7 +790,7 @@ async fn repository_create_tag(
         )
     })
     .await
-    .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+    .map_err(|e| app_error!("tag.error.failed", error = e))?
 }
 
 #[tauri::command]
@@ -809,7 +811,7 @@ async fn repository_push_tags(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile completare il push: {error}"))?
+    .map_err(|error| app_error!("push.error.completeFailed", error = error))?
 }
 
 #[tauri::command]
@@ -835,14 +837,14 @@ async fn repository_delete_tag(
         )
     })
     .await
-    .map_err(|e| format!("Operazione sul tag non riuscita: {e}"))?
+    .map_err(|e| app_error!("tag.error.failed", error = e))?
 }
 
 #[tauri::command]
 async fn repository_push_info(path: String) -> Result<push::PushInfo, String> {
     tauri::async_runtime::spawn_blocking(move || push::read_push_info(std::path::Path::new(&path)))
         .await
-        .map_err(|error| format!("Impossibile preparare il push: {error}"))?
+        .map_err(|error| app_error!("push.error.prepareFailed", error = error))?
 }
 
 #[tauri::command]
@@ -864,7 +866,7 @@ async fn repository_group_status(paths: Vec<String>) -> Vec<groups::GroupReposit
 async fn find_repositories(folder: String) -> Result<Vec<groups::FoundRepository>, String> {
     tauri::async_runtime::spawn_blocking(move || groups::find_repositories(std::path::Path::new(&folder)))
         .await
-        .map_err(|error| format!("Impossibile cercare i repository: {error}"))?
+        .map_err(|error| app_error!("repository.error.searchFailed", error = error))?
 }
 
 #[tauri::command]
@@ -873,7 +875,7 @@ async fn repository_sync_status(path: String) -> Result<Option<push::SyncStatus>
         push::read_sync_status(std::path::Path::new(&path))
     })
     .await
-    .map_err(|error| format!("Impossibile leggere lo stato di sincronizzazione: {error}"))?
+    .map_err(|error| app_error!("repository.error.syncStatusFailed", error = error))?
 }
 
 #[tauri::command]
@@ -896,7 +898,7 @@ async fn repository_push(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile completare il push: {error}"))?
+    .map_err(|error| app_error!("push.error.completeFailed", error = error))?
 }
 
 #[tauri::command]
@@ -909,7 +911,7 @@ async fn repository_force_push_preview(
         push::force_push_preview(std::path::Path::new(&path), &remote, &target_branch)
     })
     .await
-    .map_err(|error| format!("Impossibile preparare il push: {error}"))?
+    .map_err(|error| app_error!("push.error.prepareFailed", error = error))?
 }
 
 #[tauri::command]
@@ -936,7 +938,7 @@ async fn repository_force_push(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile completare il push: {error}"))?
+    .map_err(|error| app_error!("push.error.completeFailed", error = error))?
 }
 
 #[tauri::command]
@@ -964,7 +966,7 @@ async fn repository_commit(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile creare il commit: {error}"))?
+    .map_err(|error| app_error!("commit.error.createFailed", error = error))?
 }
 
 #[tauri::command]
@@ -976,7 +978,7 @@ async fn repository_reword_preview(
         reword::preview_reword(std::path::Path::new(&path), &commit_id)
     })
     .await
-    .map_err(|error| format!("Impossibile leggere il commit: {error}"))?
+    .map_err(|error| app_error!("commitDetails.error.readWithDetail", error = error))?
 }
 
 #[tauri::command]
@@ -1009,7 +1011,7 @@ async fn repository_reword(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile modificare il messaggio: {error}"))?
+    .map_err(|error| app_error!("reword.error.editFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1021,7 +1023,7 @@ async fn repository_squash_preview(
         squash::preview_squash(std::path::Path::new(&path), &commit_ids)
     })
     .await
-    .map_err(|error| format!("Impossibile leggere i commit: {error}"))?
+    .map_err(|error| app_error!("squash.error.read", error = error))?
 }
 
 #[tauri::command]
@@ -1054,14 +1056,14 @@ async fn repository_squash(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile unire i commit: {error}"))?
+    .map_err(|error| app_error!("squash.error.failed", error = error))?
 }
 
 #[tauri::command]
 async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChanges, String> {
     tauri::async_runtime::spawn_blocking(move || staging::discard_all(std::path::Path::new(&path)))
         .await
-        .map_err(|error| format!("Impossibile scartare le modifiche: {error}"))?
+        .map_err(|error| app_error!("changes.error.discardFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1074,7 +1076,7 @@ async fn repository_ignore(
         ignore::ignore_files(std::path::Path::new(&path), &patterns, untrack)
     })
     .await
-    .map_err(|error| format!("Impossibile ignorare i file: {error}"))?
+    .map_err(|error| app_error!("ignore.error.failed", error = error))?
 }
 
 #[tauri::command]
@@ -1086,7 +1088,7 @@ async fn repository_untrack(
         ignore::untrack_files(std::path::Path::new(&path), &paths)
     })
     .await
-    .map_err(|error| format!("Impossibile interrompere il tracciamento: {error}"))?
+    .map_err(|error| app_error!("ignore.error.untrackFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1100,7 +1102,7 @@ async fn repository_restore_files(
         restore::restore_files(std::path::Path::new(&path), &commit_id, &paths, overwrite)
     })
     .await
-    .map_err(|error| format!("Impossibile ripristinare i file: {error}"))?
+    .map_err(|error| app_error!("restore.error.failed", error = error))?
 }
 
 #[tauri::command]
@@ -1113,7 +1115,7 @@ async fn repository_stage(
         staging::update_stage(std::path::Path::new(&path), paths, &action)
     })
     .await
-    .map_err(|error| format!("Impossibile aggiornare lo stage: {error}"))?
+    .map_err(|error| app_error!("hunk.error.stagingUpdateFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1136,7 +1138,7 @@ async fn repository_hunk(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile aggiornare il blocco: {error}"))?
+    .map_err(|error| app_error!("hunk.error.updateFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1155,7 +1157,7 @@ async fn repository_diff(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile caricare il diff: {error}"))?
+    .map_err(|error| app_error!("diff.error.loadFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1218,7 +1220,7 @@ async fn repository_changes(path: String) -> Result<worktree::WorktreeChanges, S
         worktree::read_worktree_changes(std::path::Path::new(&path))
     })
     .await
-    .map_err(|error| format!("Impossibile caricare le modifiche: {error}"))?
+    .map_err(|error| app_error!("changes.error.loadFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1264,7 +1266,7 @@ async fn repository_history(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile caricare la cronologia: {error}"))?
+    .map_err(|error| app_error!("history.error.loadFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1298,7 +1300,7 @@ async fn open_repository(
         inspect_repository(&path).map(Some)
     })
     .await
-    .map_err(|error| format!("Impossibile completare l’apertura: {error}"))?
+    .map_err(|error| app_error!("repository.error.openCompleteFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1319,14 +1321,14 @@ async fn repository_generate_commit_message(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile generare il messaggio: {error}"))?
+    .map_err(|error| app_error!("commitMessage.error.generateFailed", error = error))?
 }
 
 #[tauri::command]
 async fn ai_models(provider: String) -> Result<Vec<commit_message::AiModel>, String> {
     tauri::async_runtime::spawn_blocking(move || commit_message::list_models(&provider))
         .await
-        .map_err(|error| format!("Impossibile leggere i modelli AI: {error}"))?
+        .map_err(|error| app_error!("commitMessage.error.aiModelsFailed", error = error))?
 }
 
 /// Whether an OpenRouter key is available, and where it comes from. The key itself never
@@ -1348,21 +1350,21 @@ async fn ai_openrouter_key_status() -> Result<OpenRouterKeyStatus, String> {
         })
     })
     .await
-    .map_err(|error| format!("Impossibile leggere lo stato della chiave: {error}"))?
+    .map_err(|error| app_error!("commitMessage.error.keyStatusFailed", error = error))?
 }
 
 #[tauri::command]
 async fn ai_set_openrouter_key(key: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || ai_secrets::set_openrouter_key(&key))
         .await
-        .map_err(|error| format!("Impossibile salvare la chiave: {error}"))?
+        .map_err(|error| app_error!("commitMessage.error.keySaveFailed", error = error))?
 }
 
 #[tauri::command]
 async fn ai_clear_openrouter_key() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(ai_secrets::clear_openrouter_key)
         .await
-        .map_err(|error| format!("Impossibile rimuovere la chiave: {error}"))?
+        .map_err(|error| app_error!("commitMessage.error.keyRemoveFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1402,7 +1404,7 @@ async fn repository_explain_commits(
         )
     })
     .await
-    .map_err(|error| format!("Impossibile spiegare i commit: {error}"))?
+    .map_err(|error| app_error!("commitExplanation.error.spawnFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1414,10 +1416,10 @@ async fn commit_explanation_cache_info(
         .path()
         .app_cache_dir()
         .map(|dir| dir.join("explanations"))
-        .map_err(|error| format!("Impossibile leggere la cache: {error}"))?;
+        .map_err(|error| app_error!("commitExplanation.error.cacheReadFailed", error = error))?;
     tauri::async_runtime::spawn_blocking(move || Ok(explanation_cache::info(&dir)))
         .await
-        .map_err(|error| format!("Impossibile leggere la cache: {error}"))?
+        .map_err(|error| app_error!("commitExplanation.error.cacheReadFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1427,10 +1429,10 @@ async fn clear_commit_explanation_cache(app: tauri::AppHandle) -> Result<usize, 
         .path()
         .app_cache_dir()
         .map(|dir| dir.join("explanations"))
-        .map_err(|error| format!("Impossibile svuotare la cache: {error}"))?;
+        .map_err(|error| app_error!("commitExplanation.error.cacheClearFailed", error = error))?;
     tauri::async_runtime::spawn_blocking(move || explanation_cache::clear(&dir))
         .await
-        .map_err(|error| format!("Impossibile svuotare la cache: {error}"))?
+        .map_err(|error| app_error!("commitExplanation.error.cacheClearFailed", error = error))?
 }
 
 #[tauri::command]

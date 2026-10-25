@@ -83,7 +83,7 @@ pub fn read_group_status(path: &str) -> GroupRepositoryStatus {
 /// Does not descend past the first level, so a folder of microservices is read in no time.
 pub fn find_repositories(folder: &Path) -> Result<Vec<FoundRepository>, String> {
     let folder = crate::repository::canonical(folder)
-        .map_err(|error| format!("Cartella non accessibile: {}. {error}", folder.display()))?;
+        .map_err(|error| app_error!("groups.error.folderInaccessible", path = folder.display(), error = error))?;
     let mut found = Vec::new();
     let mut add = |path: &Path| {
         if path.join(".git").exists() {
@@ -98,10 +98,7 @@ pub fn find_repositories(folder: &Path) -> Result<Vec<FoundRepository>, String> 
     };
     add(&folder);
     let entries = std::fs::read_dir(&folder).map_err(|error| {
-        format!(
-            "Impossibile leggere la cartella {}. {error}",
-            folder.display()
-        )
+        app_error!("groups.error.folderReadFailed", path = folder.display(), error = error)
     })?;
     let mut children: Vec<_> = entries
         .filter_map(Result::ok)

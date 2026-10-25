@@ -107,10 +107,7 @@ fn text(root: &Path, args: &[&str]) -> Result<Option<String>, String> {
 fn required(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(root, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Operazione Git non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("reword.error.gitFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout)
         .trim_end()
@@ -321,7 +318,7 @@ impl Journal {
         let inner = self
             .0
             .lock()
-            .map_err(|_| "Registro undo non disponibile.")?;
+            .map_err(|_| app_error!("undo.error.journalUnavailable"))?;
         let Some(stacks) = inner.repositories.get(&root) else {
             return Ok(UndoState::default());
         };
@@ -349,12 +346,12 @@ impl Journal {
         id: u64,
         confirmed: bool,
     ) -> Result<UndoState, String> {
-        let root = root_of(path)?.ok_or("Questa operazione richiede una directory di lavoro.")?;
+        let root = root_of(path)?.ok_or_else(|| app_error!("files.disabled.bareRepository"))?;
         {
             let mut inner = self
                 .0
                 .lock()
-                .map_err(|_| "Registro undo non disponibile.")?;
+                .map_err(|_| app_error!("undo.error.journalUnavailable"))?;
             let stacks = inner.repositories.entry(root.clone()).or_default();
             let stack = if undo {
                 &mut stacks.undo
@@ -362,7 +359,7 @@ impl Journal {
                 &mut stacks.redo
             };
             if stack.last().map(|entry| entry.id) != Some(id) {
-                return Err("L’operazione da annullare o ripetere è cambiata. Riprova.".into());
+                return Err(app_error!("undo.error.operationChanged"));
             }
             let mut entry = stack.pop().expect("checked above");
             let result = snapshot(&root).and_then(|current| {
@@ -373,7 +370,7 @@ impl Journal {
                 };
                 check(&root, &current, from, to, &entry.action, undo)?;
                 if !confirmed && !pushed(&root, from, to, entry.action.mode)?.is_empty() {
-                    return Err("Conferma l’operazione: tocca commit già inviati.".into());
+                    return Err(app_error!("undo.error.confirmPushed"));
                 }
                 transition(&root, from, to, &entry.action, undo)
             });
@@ -541,10 +538,10 @@ fn step(root: &Path, current: &Snapshot, entry: &Entry, undo: bool) -> Step {
     };
     let note = match (action.kind, action.detail.as_deref(), undo) {
         ("branch-delete", Some("remote"), true) => Some(
-            "Tornano solo i branch locali: quelli eliminati sul remoto restano eliminati.".into(),
+            app_error!("undo.deletedBranchesNote"),
         ),
         ("tag-delete", Some("remote"), true) => Some(
-            "Torna solo il tag locale: sui remote resta eliminato.".into(),
+            app_error!("undo.deletedTagNote"),
         ),
         _ => None,
     };
@@ -571,12 +568,12 @@ fn check(
 ) -> Result<(), String> {
     ensure_idle(root)?;
     if !read_worktree_changes(root)?.conflicts.is_empty() {
-        return Err("Risolvi i conflitti prima di annullare o ripetere.".into());
+        return Err(app_error!("undo.error.resolveConflictsFirst"));
     }
     let changed = if undo {
-        "Il repository è cambiato dopo questa operazione: non si può annullare in sicurezza."
+        app_error!("undo.error.cannotUndoSafely")
     } else {
-        "Il repository è cambiato dopo l’annullamento: non si può ripetere in sicurezza."
+        app_error!("undo.error.cannotRedoSafely")
     };
     let affected = affected(from, to);
     // Checkout must find its target branch where it was, so going back really is going back.
@@ -601,18 +598,17 @@ fn check(
             && (action.mode == Move::Checkout || Some(*name) != from.head.as_ref())
     });
     if moves_other || (action.mode != Move::Checkout && from.head != to.head) {
-        return Err("Questa operazione non si può annullare in sicurezza.".into());
+        return Err(app_error!("undo.error.unsafe"));
     }
     if matches!(action.mode, Move::Mixed | Move::Keep) && from.oid != to.oid && to.oid.is_none() {
-        return Err("Non si può tornare a prima del primo commit con questa operazione.".into());
+        return Err(app_error!("undo.error.beforeFirstCommit"));
     }
     if action.saved.is_some() && undo {
         let changes = read_worktree_changes(root)?;
         let tracked = |file: &crate::worktree::ChangedFile| file.status != "untracked";
         if changes.staged.iter().chain(&changes.unstaged).any(tracked) {
             return Err(
-                "Hai nuove modifiche locali: salvale o scartale prima di annullare il reset hard."
-                    .into(),
+                app_error!("reset.undoBlockedByChanges"),
             );
         }
     }
@@ -637,7 +633,7 @@ fn check(
             .chain(&changes.unstaged)
             .any(|file| files.contains(file.path.as_str()))
         {
-            return Err("Hai modifiche nei file dello stash: salvale o scartale prima.".into());
+            return Err(app_error!("undo.error.stashFilesChanged"));
         }
     }
     Ok(())
@@ -662,7 +658,7 @@ fn pushed(root: &Path, from: &Snapshot, to: &Snapshot, mode: Move) -> Result<Vec
         .map(|oid| format!("^{oid}\n"))
         .collect();
     let list = |extra: &[&str]| -> Result<Vec<String>, String> {
-        let failed = |error: std::io::Error| format!("Impossibile eseguire Git: {error}");
+        let failed = |error: std::io::Error| app_error!("stash.error.gitRunFailed", error = error);
         let mut child = git_command(root)
             .arg("rev-list")
             .args(tips.iter().map(|tip| tip.as_str()))
@@ -676,12 +672,12 @@ fn pushed(root: &Path, from: &Snapshot, to: &Snapshot, mode: Move) -> Result<Vec
         child
             .stdin
             .take()
-            .ok_or("Impossibile eseguire Git.")?
+            .ok_or_else(|| app_error!("git.error.runFailed"))?
             .write_all(keep.as_bytes())
             .map_err(failed)?;
         let output = child.wait_with_output().map_err(failed)?;
         if !output.status.success() {
-            return Err("Impossibile verificare i commit già inviati.".into());
+            return Err(app_error!("undo.error.pushedCheckFailed"));
         }
         Ok(String::from_utf8_lossy(&output.stdout)
             .lines()
@@ -752,7 +748,7 @@ fn transition(
     let mut saved = None;
     if action.hard_reset() && !undo {
         saved = save_local_changes(root)?;
-        let oid = to.oid.as_deref().ok_or("HEAD non valido.")?;
+        let oid = to.oid.as_deref().ok_or_else(|| app_error!("undo.error.invalidHead"))?;
         run(root, &["reset", "--hard", "-q", oid, "--"])?;
     } else if action.mode == Move::Checkout {
         if from.head != to.head || from.oid != to.oid {
@@ -771,7 +767,7 @@ fn transition(
                     root,
                     &["checkout", "--no-overwrite-ignore", "--detach", oid, "--"],
                 )?,
-                (None, None) => return Err("HEAD non valido.".into()),
+                (None, None) => return Err(app_error!("undo.error.invalidHead")),
             }
         }
     } else if from.oid != to.oid {
@@ -791,9 +787,9 @@ fn transition(
             (Move::Mixed, Some(oid)) => run(root, &["reset", "--mixed", "-q", oid, "--"])?,
             (Move::Keep, Some(oid)) => run(root, &["reset", "--keep", "-q", oid, "--"])
                 .map_err(|error| {
-                    format!("Le modifiche locali verrebbero sovrascritte: salvale o mettile in stash.\n{error}")
+                    app_error!("undo.error.wouldOverwrite", error = error)
                 })?,
-            _ => return Err("Questa operazione non si può annullare in sicurezza.".into()),
+            _ => return Err(app_error!("undo.error.unsafe")),
         }
     }
     if undo && let Some(changes) = &action.saved {
@@ -819,7 +815,7 @@ fn transition(
                 .stashes
                 .iter()
                 .find(|item| !from.stashes.contains(item))
-                .ok_or("Lo stash non è più disponibile.")?;
+                .ok_or_else(|| app_error!("undo.error.stashUnavailable"))?;
             run(root, &["stash", "store", "-m", subject, oid])?;
         }
         ("stash-edit", _) => {
@@ -828,7 +824,7 @@ fn transition(
                 .iter()
                 .zip(&to.stashes)
                 .position(|(before, after)| before != after)
-                .ok_or("Lo stash non esiste più.")?;
+                .ok_or_else(|| app_error!("stash.error.missing"))?;
             crate::stash::replace_stash_entry(
                 root,
                 index,
@@ -841,7 +837,7 @@ fn transition(
                 .stashes
                 .iter()
                 .position(|item| !to.stashes.contains(item))
-                .ok_or("Lo stash non esiste più.")?;
+                .ok_or_else(|| app_error!("stash.error.missing"))?;
             run(
                 root,
                 &["stash", "drop", "-q", &format!("stash@{{{index}}}")],

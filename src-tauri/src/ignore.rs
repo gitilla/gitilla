@@ -8,7 +8,7 @@ use std::{fs, path::Path};
 fn writable_root(path: &Path) -> Result<String, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non ha file da ignorare.".into());
+        return Err(app_error!("ignore.error.bare"));
     }
     Ok(repository.path)
 }
@@ -19,7 +19,7 @@ fn tracked_paths(output: &[u8]) -> Result<Vec<String>, String> {
         .filter(|value| !value.is_empty())
         .map(|value| {
             String::from_utf8(value.to_vec())
-                .map_err(|_| "Nome file nell’indice non UTF-8.".to_string())
+                .map_err(|_| app_error!("staging.error.indexNameNotUtf8"))
         })
         .collect()
 }
@@ -30,7 +30,7 @@ fn append_patterns(root: &Path, patterns: &[String]) -> Result<(), String> {
     let current = match fs::read_to_string(&file) {
         Ok(value) => value,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("Impossibile leggere .gitignore: {error}")),
+        Err(error) => return Err(app_error!("ignore.error.readFailed", error = error)),
     };
     let newline = if current.contains("\r\n") {
         "\r\n"
@@ -50,7 +50,7 @@ fn append_patterns(root: &Path, patterns: &[String]) -> Result<(), String> {
     }
     if next != current {
         fs::write(&file, next)
-            .map_err(|error| format!("Impossibile scrivere .gitignore: {error}"))?;
+            .map_err(|error| app_error!("ignore.error.writeFailed", error = error))?;
     }
     Ok(())
 }
@@ -62,13 +62,13 @@ pub fn ignore_files(
     untrack: bool,
 ) -> Result<WorktreeChanges, String> {
     if patterns.is_empty() {
-        return Err("Indica almeno un modello da ignorare.".into());
+        return Err(app_error!("ignore.error.noPattern"));
     }
     if patterns
         .iter()
         .any(|pattern| pattern.trim().is_empty() || pattern.contains(['\n', '\r', '\0']))
     {
-        return Err("Modello .gitignore non valido.".into());
+        return Err(app_error!("ignore.error.invalidPattern"));
     }
     let root = writable_root(path)?;
     let root = Path::new(&root);
@@ -107,7 +107,7 @@ pub fn ignore_files(
 /// Removes files from the index (`git rm --cached`) and leaves them on disk.
 pub fn untrack_files(path: &Path, paths: &[String]) -> Result<WorktreeChanges, String> {
     if paths.is_empty() {
-        return Err("Seleziona almeno un file.".into());
+        return Err(app_error!("stash.error.selectFile"));
     }
     let root = writable_root(path)?;
     let root = Path::new(&root);

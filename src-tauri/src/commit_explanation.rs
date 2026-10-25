@@ -165,16 +165,14 @@ fn prepare(
 ) -> Result<(String, usize), String> {
     validate_choice(choice)?;
     if commit_ids.is_empty() {
-        return Err("Seleziona almeno un commit da spiegare.".into());
+        return Err(app_error!("commitExplanation.error.noCommits"));
     }
     if commit_ids.len() > MAX_COMMITS {
-        return Err(format!(
-            "Puoi spiegare al massimo {MAX_COMMITS} commit alla volta."
-        ));
+        return Err(app_error!("commitExplanation.error.tooMany", count = MAX_COMMITS));
     }
     for id in commit_ids {
         if !valid_commit_id(id) {
-            return Err("SHA del commit non valido.".into());
+            return Err(app_error!("commitExplanation.error.invalidSha"));
         }
     }
     let repository = inspect_repository(path)?;
@@ -203,10 +201,7 @@ fn ask(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String
     let reply = run_provider(prompt, choice, cancelled)?;
     let reply = reply.trim();
     if reply.is_empty() {
-        return Err(format!(
-            "{} non ha restituito una spiegazione.",
-            provider_name(&choice.provider)
-        ));
+        return Err(app_error!("commitExplanation.error.emptyReply", provider = provider_name(&choice.provider)));
     }
     Ok(reply.to_owned())
 }
@@ -219,12 +214,9 @@ fn read_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = git_command(root)
         .args(args)
         .output()
-        .map_err(|error| format!("Impossibile eseguire Git: {error}"))?;
+        .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile leggere il commit: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("commitExplanation.error.readFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -246,13 +238,13 @@ fn read_commits(root: &Path, commit_ids: &[String]) -> Result<Vec<ExplainedCommi
         )?;
         let fields: Vec<&str> = raw.splitn(6, '\0').collect();
         if fields.len() != 6 {
-            return Err("Metadati del commit non validi.".into());
+            return Err(app_error!("commitExplanation.error.invalidMetadata"));
         }
         let parents: Vec<&str> = fields[1].split_whitespace().collect();
         let timestamp: i64 = fields[4]
             .trim()
             .parse()
-            .map_err(|_| "Data autore non valida.".to_owned())?;
+            .map_err(|_| app_error!("commitExplanation.error.invalidDate"))?;
         let diff = read_diff(root, id, parents.first().copied())?;
         let (diff, diff_omitted) = fit_budget(diff, &mut budget);
         commits.push(ExplainedCommit {
@@ -517,14 +509,14 @@ mod tests {
         let choice = AiChoice::default();
         let cancelled = AtomicBool::new(false);
         let error = explain(&f.0, &[], "x", &choice, &cancelled).unwrap_err();
-        assert!(error.contains("almeno un commit"), "{error}");
+        assert!(error.contains("commitExplanation.error.noCommits"), "{error}");
         let error = explain(&f.0, &["HEAD".into()], "x", &choice, &cancelled).unwrap_err();
-        assert_eq!(error, "SHA del commit non valido.");
+        assert_eq!(error, app_error!("commitExplanation.error.invalidSha"));
         let error = explain(&f.0, &["--all".into()], "x", &choice, &cancelled).unwrap_err();
-        assert_eq!(error, "SHA del commit non valido.");
+        assert_eq!(error, app_error!("commitExplanation.error.invalidSha"));
         let too_many: Vec<String> = (0..MAX_COMMITS + 1).map(|_| "a".repeat(40)).collect();
         let error = explain(&f.0, &too_many, "x", &choice, &cancelled).unwrap_err();
-        assert!(error.contains("al massimo"), "{error}");
+        assert!(error.contains("commitExplanation.error.tooMany"), "{error}");
     }
 
     #[test]
@@ -537,7 +529,7 @@ mod tests {
             reasoning: String::new(),
         };
         let error = explain(&f.0, &["a".repeat(40)], "x", &choice, &cancelled).unwrap_err();
-        assert!(error.contains("non è valido"), "{error}");
+        assert!(error.contains("commitMessage.error.invalidModel"), "{error}");
     }
 
     #[test]
@@ -546,7 +538,7 @@ mod tests {
         f.write("base", "base\n");
         f.commit("base");
         let error = read_commits(&f.0, &["0".repeat(40)]).unwrap_err();
-        assert!(error.contains("Impossibile leggere il commit"), "{error}");
+        assert!(error.contains("commitExplanation.error.readFailed"), "{error}");
     }
 
     #[test]

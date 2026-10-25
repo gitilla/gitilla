@@ -296,7 +296,7 @@ impl Drop for Capture {
             self.complete(
                 "error",
                 None,
-                "Operazione Git interrotta prima di ricevere un esito.",
+                &app_error!("activity.error.interrupted"),
                 false,
             );
         }

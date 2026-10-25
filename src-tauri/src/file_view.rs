@@ -50,7 +50,7 @@ fn bounded_git_blob(root: &Path, revision: &str) -> Result<(Vec<u8>, bool), Stri
     let read = child
         .stdout
         .take()
-        .ok_or("Output Git non disponibile.")?
+        .ok_or_else(|| app_error!("fileHistory.error.outputUnavailable"))?
         .take((MAX_FILE_BYTES + 1) as u64)
         .read_to_end(&mut bytes);
     let too_large = bytes.len() > MAX_FILE_BYTES;
@@ -60,7 +60,7 @@ fn bounded_git_blob(root: &Path, revision: &str) -> Result<(Vec<u8>, bool), Stri
     let status = child.wait().map_err(|error| error.to_string())?;
     read.map_err(|error| error.to_string())?;
     if !too_large && !status.success() {
-        return Err("Contenuto del file non disponibile in questo riferimento.".into());
+        return Err(app_error!("fileView.error.contentUnavailableAtRef"));
     }
     if too_large {
         bytes.clear();
@@ -75,13 +75,13 @@ fn worktree_file_path(root: &Path, file_path: &str) -> Result<std::path::PathBuf
         current.push(component.as_os_str());
         let metadata = fs::symlink_metadata(&current).map_err(|error| error.to_string())?;
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
-            return Err("Percorso del file non accessibile in sicurezza.".into());
+            return Err(app_error!("fileView.error.unsafePath"));
         }
     }
     current.push(
         components
             .last()
-            .ok_or("Percorso del file non valido.")?
+            .ok_or_else(|| app_error!("files.error.invalidPath"))?
             .as_os_str(),
     );
     Ok(current)
@@ -98,7 +98,7 @@ pub fn read_file_content(
             .components()
             .any(|part| !matches!(part, Component::Normal(_)))
     {
-        return Err("Percorso del file non valido.".into());
+        return Err(app_error!("files.error.invalidPath"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
@@ -106,7 +106,7 @@ pub fn read_file_content(
     let (bytes, too_large) = if let Some(commit) = commit_id {
         if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|byte| byte.is_ascii_hexdigit())
         {
-            return Err("SHA del commit non valido.".into());
+            return Err(app_error!("commitDetails.error.invalidSha"));
         }
         bounded_git_blob(root, &format!("{commit}:{file_path}"))?
     } else if group == Some("staged") {
@@ -117,7 +117,7 @@ pub fn read_file_content(
     } else {
         let absolute = worktree_file_path(root, file_path)?;
         let metadata = fs::symlink_metadata(&absolute)
-            .map_err(|error| format!("File non più accessibile: {error}"))?;
+            .map_err(|error| app_error!("filePreview.error.inaccessible", error = error))?;
         if metadata.file_type().is_symlink() {
             (
                 fs::read_link(absolute)
@@ -139,7 +139,7 @@ pub fn read_file_content(
             }
             (bytes, too_large)
         } else {
-            return Err("Anteprima non disponibile per questo tipo di file.".into());
+            return Err(app_error!("filePreview.error.unsupportedType"));
         }
     };
     if too_large {

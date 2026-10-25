@@ -51,7 +51,7 @@ pub enum Output {
 
 fn size(cols: u16, rows: u16) -> Result<PtySize, String> {
     if cols == 0 || rows == 0 || cols > 1000 || rows > 1000 {
-        return Err("Dimensioni del terminale non valide.".into());
+        return Err(app_error!("terminal.error.invalidSize"));
     }
     Ok(PtySize {
         rows,
@@ -69,7 +69,7 @@ impl Terminals {
             .get(&id)
             .filter(|s| s.owner == owner)
             .cloned()
-            .ok_or_else(|| "Sessione terminale terminata.".into())
+            .ok_or_else(|| app_error!("terminal.sessionExited"))
     }
 
     fn start(
@@ -83,7 +83,7 @@ impl Terminals {
         let path = crate::repository::canonical(std::path::Path::new(&path))
             .map_err(|e| e.to_string())?;
         if !path.is_dir() {
-            return Err("Cartella del terminale non valida.".into());
+            return Err(app_error!("terminal.error.invalidDirectory"));
         }
         let pair = native_pty_system()
             .openpty(size(cols, rows)?)
@@ -95,7 +95,7 @@ impl Terminals {
         command.env("TERM", "xterm-256color");
         let mut sessions = self.sessions.lock().map_err(|e| e.to_string())?;
         if sessions.values().filter(|s| s.owner == owner).count() >= 32 {
-            return Err("Limite di 32 terminali raggiunto.".into());
+            return Err(app_error!("terminal.limitReached"));
         }
         let child = Arc::new(Mutex::new(
             pair.slave
@@ -170,7 +170,7 @@ impl Terminals {
 
     fn close(&self, id: u64, owner: &str, confirmed: bool) -> Result<(), String> {
         if !confirmed {
-            return Err("Conferma la terminazione del terminale.".into());
+            return Err(app_error!("terminal.error.confirmTermination"));
         }
         let mut sessions = self.sessions.lock().map_err(|e| e.to_string())?;
         if let Some(session) = sessions.get(&id).filter(|s| s.owner == owner) {
@@ -203,7 +203,7 @@ pub async fn terminal_write(
     data: String,
 ) -> Result<(), String> {
     if data.len() > 65536 {
-        return Err("Input del terminale troppo grande.".into());
+        return Err(app_error!("terminal.error.inputTooLarge"));
     }
     let session = state.session(id, window.label())?;
     tauri::async_runtime::spawn_blocking(move || {

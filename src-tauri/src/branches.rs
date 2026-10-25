@@ -5,10 +5,7 @@ use std::path::{Path, PathBuf};
 fn run(path: &Path, args: &[&str]) -> Result<(), String> {
     let output = git(path, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Operazione branch non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("branch.error.operationFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(())
 }
@@ -17,7 +14,7 @@ fn run(path: &Path, args: &[&str]) -> Result<(), String> {
 /// local changes that block it and let the UI offer to stash them.
 fn checkout(path: &Path, args: &[&str]) -> Result<(), String> {
     let output = crate::activity::output(path, git_command(path).env("LC_ALL", "C").args(args))
-        .map_err(|e| format!("Impossibile eseguire Git: {e}"))?;
+        .map_err(|e| app_error!("stash.error.gitRunFailed", error = e))?;
     if output.status.success() {
         return Ok(());
     }
@@ -25,12 +22,9 @@ fn checkout(path: &Path, args: &[&str]) -> Result<(), String> {
     if error.contains("would be overwritten by checkout")
         || error.contains("commit your changes or stash them")
     {
-        return Err(format!(
-            "Le modifiche locali bloccano il checkout.\n{}",
-            error.trim()
-        ));
+        return Err(app_error!("branch.error.localChanges", error = error.trim()));
     }
-    Err(format!("Operazione branch non riuscita: {}", error.trim()))
+    Err(app_error!("branch.error.operationFailed", detail = error.trim()))
 }
 
 fn valid_name(path: &Path, name: &str) -> Result<(), String> {
@@ -41,7 +35,7 @@ fn valid_name(path: &Path, name: &str) -> Result<(), String> {
             .status
             .success()
     {
-        return Err("Nome branch non valido.".into());
+        return Err(app_error!("branch.error.invalidName"));
     }
     Ok(())
 }
@@ -55,7 +49,7 @@ pub fn update_branch(
 ) -> Result<Repository, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repository.path);
     ensure_idle(root)?;
@@ -74,7 +68,7 @@ pub fn update_branch(
                     .status
                     .success()
             {
-                return Err("Il riferimento non esiste più. Aggiorna il repository.".into());
+                return Err(app_error!("branch.error.referenceMissing"));
             }
             reference
         }
@@ -85,7 +79,7 @@ pub fn update_branch(
             name.into()
         }
         "head" if name == "HEAD" => "HEAD".into(),
-        _ => return Err("Riferimento Git non valido.".into()),
+        _ => return Err(app_error!("branch.error.invalidReference")),
     };
     match action {
         "create" => {
@@ -123,7 +117,7 @@ pub fn update_branch(
         "checkout" if kind == "remote" && !name.ends_with("/HEAD") => {
             let (_, local) = name
                 .split_once('/')
-                .ok_or("Riferimento remoto non valido.")?;
+                .ok_or_else(|| app_error!("branch.error.invalidRemoteReference"))?;
             valid_name(root, local)?;
             checkout(
                 root,
@@ -157,7 +151,7 @@ pub fn update_branch(
                     .status
                     .success()
             {
-                return Err("Nome tag non valido.".into());
+                return Err(app_error!("tag.error.invalidName"));
             }
             run(root, &["tag", new_name, &reference])?;
         }
@@ -167,11 +161,11 @@ pub fn update_branch(
         "undo-commit" if kind == "commit" => {
             let head = git(root, &["rev-parse", "HEAD"])?;
             if String::from_utf8_lossy(&head.stdout).trim() != name {
-                return Err("Il commit non è più l’ultimo: annullamento non disponibile.".into());
+                return Err(app_error!("branch.error.commitNotLatest"));
             }
             run(root, &["reset", "--soft", "HEAD~1", "--"])?;
         }
-        _ => return Err("Operazione branch non valida.".into()),
+        _ => return Err(app_error!("branch.error.invalidOperation")),
     }
     inspect_repository(root)
 }
@@ -198,10 +192,7 @@ pub fn branch_worktree(path: &Path, name: &str) -> Result<Option<BranchWorktree>
     valid_name(root, name)?;
     let output = git(root, &["worktree", "list", "--porcelain"])?;
     if !output.status.success() {
-        return Err(format!(
-            "Operazione branch non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("branch.error.operationFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
     }
     let branch = format!("refs/heads/{name}");
     let text = String::from_utf8_lossy(&output.stdout);
@@ -245,11 +236,11 @@ pub fn delete_branches(
     confirmed: bool,
 ) -> Result<Repository, String> {
     if !confirmed {
-        return Err("Conferma l’eliminazione dei branch.".into());
+        return Err(app_error!("branch.error.confirmDeletion"));
     }
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repository.path);
     ensure_idle(root)?;
@@ -257,11 +248,11 @@ pub fn delete_branches(
     let mut locals = Vec::new();
     let mut remote_branches: Vec<(&str, &str)> = Vec::new();
     for entry in branches {
-        let (kind, name) = entry.split_once(':').ok_or("Riferimento Git non valido.")?;
+        let (kind, name) = entry.split_once(':').ok_or_else(|| app_error!("branch.error.invalidReference"))?;
         let prefix = match kind {
             "local" => "heads",
             "remote" => "remotes",
-            _ => return Err("Si possono eliminare solo branch.".into()),
+            _ => return Err(app_error!("branch.error.onlyBranchesDeletable")),
         };
         let reference = format!("refs/{prefix}/{name}");
         if name.starts_with('-')
@@ -272,11 +263,11 @@ pub fn delete_branches(
                 .status
                 .success()
         {
-            return Err("Il riferimento non esiste più. Aggiorna il repository.".into());
+            return Err(app_error!("branch.error.referenceMissing"));
         }
         if kind == "local" {
             if repository.branch.as_deref() == Some(name) {
-                return Err(format!("Non puoi eliminare il branch corrente: {name}"));
+                return Err(app_error!("branch.error.cannotDeleteCurrent", name = name));
             }
             locals.push(name);
             continue;
@@ -287,10 +278,10 @@ pub fn delete_branches(
                 name.len() > remote.len() + 1 && name.starts_with(&format!("{remote}/"))
             })
             .max_by_key(|remote| remote.len())
-            .ok_or_else(|| format!("Remote non configurato per {name}"))?;
+            .ok_or_else(|| app_error!("branch.error.noRemoteFor", name = name))?;
         let branch = &name[remote.len() + 1..];
         if branch == "HEAD" || branch.starts_with('-') {
-            return Err("Riferimento remoto non valido.".into());
+            return Err(app_error!("branch.error.invalidRemoteReference"));
         }
         remote_branches.push((remote, branch));
     }
@@ -306,10 +297,7 @@ pub fn delete_branches(
             }
         }
         if !unmerged.is_empty() {
-            return Err(format!(
-                "Branch non uniti nel branch corrente: {}",
-                unmerged.join(", ")
-            ));
+            return Err(app_error!("branch.error.unmerged", names = unmerged.join(", ")));
         }
     }
     if !locals.is_empty() {
@@ -333,7 +321,7 @@ pub fn delete_branches(
                 .map(|(_, branch)| *branch),
         );
         let output = crate::activity::output(root, crate::push::non_interactive(root, &mut command)?)
-            .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
+            .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
         if !output.status.success() {
             let mut details = String::from_utf8_lossy(&output.stderr).trim().to_owned();
             let urls = git(root, &["remote", "get-url", "--push", "--all", remote])?;
@@ -344,10 +332,7 @@ pub fn delete_branches(
         }
     }
     if !failures.is_empty() {
-        return Err(format!(
-            "Eliminazione remota non riuscita.\n{}",
-            failures.join("\n")
-        ));
+        return Err(app_error!("branch.error.remoteDeletionFailed", details = failures.join("\n")));
     }
     inspect_repository(root)
 }
@@ -360,10 +345,10 @@ pub fn rename_remote(path: &Path, name: &str, new_name: &str) -> Result<Reposito
     let remotes = String::from_utf8_lossy(&git(root, &["remote"])?.stdout).into_owned();
     let remotes: Vec<&str> = remotes.lines().collect();
     if !remotes.contains(&name) {
-        return Err("Il remote non esiste più. Aggiorna il repository.".into());
+        return Err(app_error!("remote.error.missing"));
     }
     if remotes.contains(&new_name) {
-        return Err(format!("Esiste già un remote chiamato {new_name}."));
+        return Err(app_error!("remote.error.nameTaken", name = new_name));
     }
     // Same rule Git applies to remote names: they must form a valid `refs/remotes/<name>/…`.
     if new_name.is_empty()
@@ -372,14 +357,11 @@ pub fn rename_remote(path: &Path, name: &str, new_name: &str) -> Result<Reposito
             .status
             .success()
     {
-        return Err("Nome remote non valido.".into());
+        return Err(app_error!("remote.error.invalidName"));
     }
     let output = git(root, &["remote", "rename", "--", name, new_name])?;
     if !output.status.success() {
-        return Err(format!(
-            "Rinomina del remote non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("remote.error.renameFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
     }
     inspect_repository(root)
 }
@@ -566,7 +548,7 @@ mod tests {
         assert!(delete_branches(&f.0, &all(&["tag:merged"]), true, true).is_err());
         let error = delete_branches(&f.0, &all(&["local:merged", "local:unmerged"]), false, true)
             .unwrap_err();
-        assert_eq!(error, "Branch non uniti nel branch corrente: unmerged");
+        assert_eq!(error, app_error!("branch.error.unmerged", names = "unmerged"));
         assert!(!f.run(&["branch", "--list", "merged"]).is_empty());
         delete_branches(
             &f.0,
@@ -613,7 +595,7 @@ mod tests {
         f.write("file", "edited");
         let error = update_branch(&f.0, "checkout", "local", "other", "").unwrap_err();
         assert!(
-            error.starts_with("Le modifiche locali bloccano il checkout."),
+            error.contains("branch.error.localChanges"),
             "{error}"
         );
         // An untracked file that the target branch tracks blocks it the same way.
@@ -621,13 +603,13 @@ mod tests {
         f.write("extra", "untracked");
         let error = update_branch(&f.0, "checkout", "local", "other", "").unwrap_err();
         assert!(
-            error.starts_with("Le modifiche locali bloccano il checkout."),
+            error.contains("branch.error.localChanges"),
             "{error}"
         );
         assert!(
             !update_branch(&f.0, "checkout", "local", "missing", "")
                 .unwrap_err()
-                .starts_with("Le modifiche locali")
+                .contains("branch.error.localChanges")
         );
     }
 

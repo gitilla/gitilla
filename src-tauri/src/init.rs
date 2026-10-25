@@ -9,15 +9,15 @@ pub fn init_repository(parent: &Path, name: &str, branch: &str) -> Result<Reposi
         || !matches!(components.next(), Some(Component::Normal(_)))
         || components.next().is_some()
     {
-        return Err("Inserisci un nome di cartella valido, senza separatori.".into());
+        return Err(app_error!("clone.error.invalidFolderName"));
     }
     if parent.as_os_str().is_empty() {
-        return Err("Seleziona una cartella di destinazione.".into());
+        return Err(app_error!("clone.error.selectDestination"));
     }
     let parent = crate::repository::canonical(parent)
-        .map_err(|e| format!("Cartella di destinazione non accessibile: {e}"))?;
+        .map_err(|e| app_error!("clone.error.destinationInaccessible", error = e))?;
     if !parent.is_dir() {
-        return Err("Seleziona una cartella di destinazione.".into());
+        return Err(app_error!("clone.error.selectDestination"));
     }
     if branch.is_empty()
         || branch.starts_with('-')
@@ -30,12 +30,12 @@ pub fn init_repository(parent: &Path, name: &str, branch: &str) -> Result<Reposi
         .status
         .success()
     {
-        return Err("Nome branch non valido.".into());
+        return Err(app_error!("branch.error.invalidName"));
     }
     let destination = parent.join(name);
     // Reserve a new folder: never reinitialize or overwrite an existing destination.
     std::fs::create_dir(&destination)
-        .map_err(|e| format!("La destinazione deve essere una nuova cartella: {e}"))?;
+        .map_err(|e| app_error!("clone.error.destinationNotNew", error = e))?;
     let initialize = || {
         // Empty templates prevent user-configured hooks and files from entering the new project.
         let output = git(
@@ -47,9 +47,7 @@ pub fn init_repository(parent: &Path, name: &str, branch: &str) -> Result<Reposi
         }
         inspect_repository(&destination)
     };
-    initialize().map_err(|error| format!(
-        "Inizializzazione non riuscita. La cartella di destinazione può contenere dati parziali.\n{error}"
-    ))
+    initialize().map_err(|error| app_error!("init.error.failed", error = error))
 }
 
 #[cfg(test)]

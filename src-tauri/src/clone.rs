@@ -19,7 +19,7 @@ pub fn clone_repository(url: &str, parent: &Path, name: &str) -> Result<Reposito
         || url.contains(['\0', '\r', '\n'])
         || !(standard_url || local || scp)
     {
-        return Err("Inserisci un URL Git HTTPS/SSH valido o un percorso locale assoluto.".into());
+        return Err(app_error!("clone.error.invalidUrl"));
     }
     let mut components = Path::new(name).components();
     if name.is_empty()
@@ -28,17 +28,17 @@ pub fn clone_repository(url: &str, parent: &Path, name: &str) -> Result<Reposito
         || !matches!(components.next(), Some(Component::Normal(_)))
         || components.next().is_some()
     {
-        return Err("Inserisci un nome di cartella valido, senza separatori.".into());
+        return Err(app_error!("clone.error.invalidFolderName"));
     }
     let parent = crate::repository::canonical(parent)
-        .map_err(|e| format!("Cartella di destinazione non accessibile: {e}"))?;
+        .map_err(|e| app_error!("clone.error.destinationInaccessible", error = e))?;
     if !parent.is_dir() {
-        return Err("Seleziona una cartella di destinazione.".into());
+        return Err(app_error!("clone.error.selectDestination"));
     }
     let destination = parent.join(name);
     // Reserve the folder; a failed clone is kept for inspection instead of deleting user data.
     std::fs::create_dir(&destination)
-        .map_err(|e| format!("La destinazione deve essere una nuova cartella: {e}"))?;
+        .map_err(|e| app_error!("clone.error.destinationNotNew", error = e))?;
     let mut command = git_command(&parent);
     command
         .args([
@@ -63,13 +63,10 @@ pub fn clone_repository(url: &str, parent: &Path, name: &str) -> Result<Reposito
         command.env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes");
     }
     let output = crate::activity::output(&destination, &mut command)
-        .map_err(|e| format!("Impossibile clonare il repository: {e}"))?;
+        .map_err(|e| app_error!("clone.error.cloneFailed", error = e))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr).replace(url, "[URL]");
-        return Err(format!(
-            "Clonazione non riuscita. Verifica URL e credenziali. La cartella di destinazione può contenere dati parziali.\n{}",
-            detail.trim()
-        ));
+        return Err(app_error!("clone.error.failed", detail = detail.trim()));
     }
     inspect_repository(&destination)
 }

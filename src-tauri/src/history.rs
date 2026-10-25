@@ -51,10 +51,7 @@ pub struct WorkInProgress {
 fn output(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let result = git(path, args)?;
     if !result.status.success() {
-        return Err(format!(
-            "Impossibile leggere la cronologia Git: {}",
-            String::from_utf8_lossy(&result.stderr).trim()
-        ));
+        return Err(app_error!("history.error.readFailed", error = String::from_utf8_lossy(&result.stderr).trim()));
     }
     Ok(result.stdout)
 }
@@ -70,7 +67,7 @@ fn parse_commits(raw: &[u8]) -> Result<Vec<(Commit, i64)>, String> {
         fields.pop();
     }
     if fields.len() % 7 != 0 {
-        return Err("Risposta Git log non valida.".into());
+        return Err(app_error!("history.error.invalidLogResponse"));
     }
     fields
         .chunks_exact(7)
@@ -85,11 +82,11 @@ fn parse_commits(raw: &[u8]) -> Result<Vec<(Commit, i64)>, String> {
                     author_email: string(4),
                     timestamp: string(5)
                         .parse()
-                        .map_err(|_| "Data del commit Git non valida.")?,
+                        .map_err(|_| app_error!("history.error.invalidCommitDate"))?,
                 },
                 string(6)
                     .parse()
-                    .map_err(|_| "Data del commit Git non valida.")?,
+                    .map_err(|_| app_error!("history.error.invalidCommitDate"))?,
             ))
         })
         .collect()
@@ -150,7 +147,7 @@ pub fn read_history_revealing(
     for line in raw_refs.lines() {
         let fields: Vec<_> = line.split('\0').collect();
         if fields.len() != 5 {
-            return Err("Risposta Git refs non valida.".into());
+            return Err(app_error!("history.error.invalidRefsResponse"));
         }
         let (kind, name) = if let Some(name) = fields[0].strip_prefix("refs/heads/") {
             ("local", name)
@@ -406,10 +403,10 @@ pub fn search_commits_filtered(
         return Ok(vec![]);
     }
     if all.iter().any(|value| value.contains('\0') || value.len() > 1000) {
-        return Err("Testo di ricerca non valido.".into());
+        return Err(app_error!("history.error.invalidSearchText"));
     }
     if [&since, &until].iter().any(|value| !value.is_empty() && !is_date(value)) {
-        return Err("Data di ricerca non valida.".into());
+        return Err(app_error!("history.error.invalidSearchDate"));
     }
     let mut filter_args = Vec::new();
     if !author.is_empty() {
@@ -435,14 +432,14 @@ pub fn search_commits_filtered(
         revisions
     } else {
         if branch.starts_with('-') {
-            return Err("Branch di ricerca non trovato.".into());
+            return Err(app_error!("history.error.searchBranchNotFound"));
         }
         let resolved = git(
             root,
             &["rev-parse", "--verify", "--quiet", &format!("{branch}^{{commit}}")],
         )?;
         if !resolved.status.success() {
-            return Err("Branch di ricerca non trovato.".into());
+            return Err(app_error!("history.error.searchBranchNotFound"));
         }
         vec![String::from_utf8_lossy(&resolved.stdout).trim().into()]
     };
@@ -506,7 +503,7 @@ pub fn search_commits_filtered(
             fields.pop();
         }
         if fields.len() % 6 != 0 {
-            return Err("Risposta Git log non valida.".into());
+            return Err(app_error!("history.error.invalidLogResponse"));
         }
         for c in fields.chunks_exact(6) {
             let s = |i| String::from_utf8_lossy(c[i]).into_owned();
@@ -522,7 +519,7 @@ pub fn search_commits_filtered(
                     subject: s(2),
                     author: s(3),
                     author_email: s(4),
-                    timestamp: s(5).parse().map_err(|_| "Data commit non valida.")?,
+                    timestamp: s(5).parse().map_err(|_| app_error!("commitDetails.error.invalidCommitDate"))?,
                 });
             }
         }

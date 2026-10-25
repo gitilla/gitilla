@@ -60,13 +60,13 @@ struct Chain {
 /// current branch, in any order. Merge commits can't be part of a squash.
 fn chain(root: &Path, ids: &[String]) -> Result<Chain, String> {
     if ids.is_empty() || ids.len() > 2000 {
-        return Err("Seleziona da 1 a 2000 commit da unire.".into());
+        return Err(app_error!("squash.error.count"));
     }
     let mut selected = Vec::new();
     for id in ids {
         let id = full_id(root, id)?;
         if selected.contains(&id) {
-            return Err("Selezione di commit non valida.".into());
+            return Err(app_error!("sequence.error.invalidSelection"));
         }
         selected.push(id);
     }
@@ -74,16 +74,16 @@ fn chain(root: &Path, ids: &[String]) -> Result<Chain, String> {
     for id in &selected {
         let found = parents(root, id)?;
         if found.len() > 1 {
-            return Err("Non si possono unire commit di merge.".into());
+            return Err(app_error!("squash.error.merge"));
         }
         parent_of.insert(id.clone(), found.into_iter().next());
     }
     if selected.len() == 1 {
         let parent = parent_of[&selected[0]]
             .clone()
-            .ok_or("Il primo commit del repository non ha un genitore in cui unirlo.")?;
+            .ok_or_else(|| app_error!("squash.error.noParent"))?;
         if parents(root, &parent)?.len() > 1 {
-            return Err("Non si possono unire commit di merge.".into());
+            return Err(app_error!("squash.error.merge"));
         }
         selected.insert(0, parent);
     }
@@ -97,20 +97,20 @@ fn chain(root: &Path, ids: &[String]) -> Result<Chain, String> {
         })
         .collect();
     let [newest] = newest[..] else {
-        return Err("I commit da unire devono essere consecutivi.".into());
+        return Err(app_error!("squash.error.notConsecutive"));
     };
     let mut ordered = vec![newest.clone()];
     while ordered.len() < selected.len() {
         match parent_of.get(ordered.last().unwrap()).cloned().flatten() {
             Some(parent) if selected.contains(&parent) => ordered.push(parent),
-            _ => return Err("I commit da unire devono essere consecutivi.".into()),
+            _ => return Err(app_error!("squash.error.notConsecutive")),
         }
     }
     ordered.reverse();
     let head = head_containing(
         root,
         ordered.last().unwrap(),
-        "Si possono unire solo commit del branch corrente.",
+        &app_error!("squash.error.notOnBranch"),
     )?;
     Ok(Chain { ids: ordered, head })
 }
@@ -156,12 +156,12 @@ pub fn squash_commits(
     let root = worktree_root(path)?;
     ensure_idle(&root)?;
     let chain = chain(&root, ids)?;
-    let stale = "Il branch corrente è cambiato. Riapri l’unione dei commit.";
+    let stale = app_error!("squash.error.headChanged");
     if chain.head != expected_head {
         return Err(stale.into());
     }
     if !confirmed && !pushed(&root, &chain.ids[0])?.is_empty() {
-        return Err("Conferma l’unione: i commit sono già stati inviati.".into());
+        return Err(app_error!("squash.error.confirmPushed"));
     }
     let oldest = &chain.ids[0];
     let newest = chain.ids.last().unwrap();
@@ -179,7 +179,7 @@ pub fn squash_commits(
         &squashed,
         &chain.head,
         "gitilla: squash",
-        stale,
+        &stale,
     )?;
     Ok(SquashResult {
         id: squashed,

@@ -114,7 +114,7 @@ pub fn clear(dir: &Path) -> Result<usize, String> {
     let mut removed = 0;
     for path in files {
         fs::remove_file(&path)
-            .map_err(|error| format!("Impossibile svuotare la cache: {error}"))?;
+            .map_err(|error| app_error!("commitExplanation.error.cacheClearFailed", error = error))?;
         removed += 1;
     }
     Ok(removed)

@@ -26,9 +26,37 @@ for (const key of Object.keys(it)) {
 }
 messagePatterns.sort((a, b) => b.pattern.source.length - a.pattern.source.length);
 
+// The backend codes its messages as an i18n key plus parameters between \u0001 and \u0002
+// (see src-tauri/src/app_error.rs), so they can be found even inside other text.
+export type CodedMessage = { key: string; params: Record<string, string> };
+const codedMessages = /\u0001([^\u0001\u0002]*)\u0002/g;
+function parseCoded(payload: string): CodedMessage | null {
+  try {
+    const value = JSON.parse(payload) as { key?: unknown; params?: unknown };
+    if (typeof value.key !== "string") return null;
+    const params = value.params && typeof value.params === "object" ? Object.fromEntries(Object.entries(value.params).map(([name, text]) => [name, String(text)])) : {};
+    return { key: value.key, params };
+  } catch { return null; }
+}
+/** The coded message that makes up the whole of `raw`, if any. */
+export function decodeMessage(raw: unknown): CodedMessage | null {
+  const text = String(raw);
+  const match = /^\u0001([^\u0001\u0002]*)\u0002$/.exec(text);
+  return match ? parseCoded(match[1]) : null;
+}
+
 // Translate application messages only; paths, Git diagnostics and repository content stay intact.
 export function localizeMessage(language: Language, raw: string, depth = 0): string {
   if (!raw) return raw;
+  if (raw.includes("\u0001") && depth < 8) {
+    return raw.replace(codedMessages, (whole, payload: string) => {
+      const coded = parseCoded(payload);
+      if (!coded) return whole;
+      // Nested messages travel as parameters too; plain values such as paths are kept as they are.
+      const params = Object.fromEntries(Object.entries(coded.params).map(([name, value]) => [name, ["error", "detail"].includes(name) ? localizeMessage(language, value, depth + 1) : value]));
+      return translate(language, coded.key, params);
+    });
+  }
   const key = aliases.get(raw);
   if (key) return translate(language, key);
   if (depth >= 8) return raw;

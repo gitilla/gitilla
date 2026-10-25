@@ -28,7 +28,7 @@ pub fn update_hunk(
         (group, action),
         ("unstaged", "stage" | "discard") | ("staged", "unstage")
     ) {
-        return Err("Operazione sul blocco non valida.".into());
+        return Err(app_error!("hunk.error.invalidOperation"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
@@ -36,11 +36,11 @@ pub fn update_hunk(
     let transaction = IndexTransaction::new(root)?;
     let diff = read_diff(root, file_path, group)?;
     if diff.patch != expected_patch {
-        return Err("Il diff è cambiato. Aggiorna le modifiche e riprova.".into());
+        return Err(app_error!("hunk.error.diffChanged"));
     }
     if diff.conflict || diff.binary || diff.truncated || diff.patch.contains('\u{fffd}') {
         return Err(
-            "Operazione non disponibile per conflitti, diff binari, incompleti o non UTF-8.".into(),
+            app_error!("hunk.error.unsupportedDiff"),
         );
     }
     if diff.original_path.is_some()
@@ -50,7 +50,7 @@ pub fn update_hunk(
         )
     {
         return Err(
-            "Operazione sui blocchi non disponibile per rinominati, copie o cambi di tipo.".into(),
+            app_error!("hunk.error.renameOrTypeChange"),
         );
     }
     // Refuse symlinks at every path component; never traverse a symlink to write.
@@ -60,17 +60,17 @@ pub fn update_hunk(
         match fs::symlink_metadata(&current) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
                 return Err(
-                    "Operazione sui blocchi non disponibile per collegamenti simbolici.".into(),
+                    app_error!("hunk.error.symlink"),
                 );
             }
             Ok(metadata) if current == root.join(file_path) && !metadata.is_file() => {
                 return Err(
-                    "Operazione sui blocchi non disponibile per questo tipo di file.".into(),
+                    app_error!("hunk.error.fileType"),
                 );
             }
             Ok(_) => (),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
-            Err(error) => return Err(format!("File non accessibile: {error}")),
+            Err(error) => return Err(app_error!("hunk.error.fileInaccessible", error = error)),
         }
     }
     let lines: Vec<&str> = diff.patch.split_inclusive('\n').collect();
@@ -81,7 +81,7 @@ pub fn update_hunk(
         .collect();
     let start = *starts
         .get(index)
-        .ok_or("Blocco non più disponibile. Aggiorna le modifiche.")?;
+        .ok_or_else(|| app_error!("hunk.error.unavailable"))?;
     let header = &lines[..starts[0]];
     if header.iter().any(|line| {
         line.split_whitespace()
@@ -89,7 +89,7 @@ pub fn update_hunk(
             || line.starts_with("diff --cc ")
             || line.starts_with("diff --combined ")
     }) {
-        return Err("Operazione sui blocchi non disponibile per symlink o submodule.".into());
+        return Err(app_error!("hunk.error.symlinkOrSubmodule"));
     }
     let added = header
         .iter()
@@ -98,7 +98,7 @@ pub fn update_hunk(
         .iter()
         .find_map(|line| line.strip_prefix("deleted file mode "));
     if (added.is_some() || deleted.is_some()) && starts.len() != 1 {
-        return Err("Per aggiungere o eliminare questo file seleziona il file intero.".into());
+        return Err(app_error!("hunk.error.selectWholeFile"));
     }
     let old = quoted_path("a/", file_path);
     let new = quoted_path("b/", file_path);
@@ -128,12 +128,9 @@ pub fn update_hunk(
     transaction
         .run(root, &args, patch.as_bytes())
         .map_err(|error| {
-            format!(
-                "Impossibile aggiornare il blocco: {}",
-                error
-                    .strip_prefix("Impossibile aggiornare lo stage: ")
-                    .unwrap_or(&error)
-            )
+            let detail = crate::app_error::param(&error, "hunk.error.stagingUpdateFailed", "error")
+                .unwrap_or(error);
+            app_error!("hunk.error.updateFailed", error = detail)
         })?;
     if action != "discard" {
         transaction.publish()?;
@@ -228,7 +225,7 @@ mod tests {
                 .patch;
             assert!(patch.contains("+real change") && !patch.contains("+  line 1"));
             let error = update_hunk(&f.0, "file", group, 0, &patch, action).unwrap_err();
-            assert!(error.contains("Il diff è cambiato"));
+            assert!(error.contains("hunk.error.diffChanged"));
             assert_eq!(index, f.index());
             assert_eq!(changed, fs::read_to_string(f.0.join("file")).unwrap());
             assert!(!f.0.join(".git/index.lock").exists());
@@ -286,14 +283,14 @@ mod tests {
         assert!(
             update_hunk(&f.0, "file", "unstaged", 0, &patch, "discard")
                 .unwrap_err()
-                .contains("cambiato")
+                .contains("hunk.error.diffChanged")
         );
         assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "three\n");
         fs::write(f.0.join(".git/index.lock"), "external").unwrap();
         assert!(
             update_hunk(&f.0, "file", "unstaged", 0, &patch, "stage")
                 .unwrap_err()
-                .contains("occupato")
+                .contains("stash.error.indexBusy")
         );
     }
 

@@ -1,15 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./WorkspaceControls";
-import { useI18n } from "./i18n";
+import { decodeMessage, useI18n } from "./i18n";
 import "./RepositoryDialogs.css";
 import "./ConfirmDialog.css";
 
 export type CheckoutRequest = { action: "checkout" | "create"; kind: string; name: string; newName: string };
 export type BlockedCheckout = { label: string; request: CheckoutRequest };
 
-// The backend recognises Git's refusal in the C locale and reports it with this prefix.
-const localChangesError = "Le modifiche locali bloccano il checkout.\n";
-export const blockedByLocalChanges = (error: unknown) => String(error).startsWith(localChangesError);
+// The backend recognises Git's refusal in the C locale and reports it with this message.
+export const blockedByLocalChanges = (error: unknown) => decodeMessage(error)?.key === "branch.error.localChanges";
 
 /** Local changes that the checkout would overwrite can be stashed first, and optionally reapplied on the target. */
 export default function CheckoutStashDialog({ label, changes, busy, onStash, onClose }: { label: string; changes: number; busy: boolean; onStash: (reapply: boolean) => void; onClose: () => void }) {

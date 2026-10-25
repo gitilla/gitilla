@@ -5,10 +5,7 @@ use std::path::Path;
 fn run(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = git(root, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile ripristinare i file: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("restore.error.failed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(output.stdout)
 }
@@ -23,12 +20,12 @@ pub fn restore_files(
 ) -> Result<WorktreeChanges, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repository.path);
     ensure_idle(root)?;
     if paths.is_empty() || paths.iter().any(|path| path.is_empty()) {
-        return Err("Seleziona almeno un file da ripristinare.".into());
+        return Err(app_error!("restore.error.noFilesSelected"));
     }
     let commit = if commit_id.starts_with('-') {
         None
@@ -47,7 +44,7 @@ pub fn restore_files(
         .success()
         .then(|| commit_id)
     }
-    .ok_or("Il commit non esiste più. Aggiorna il repository.")?;
+    .ok_or_else(|| app_error!("restore.error.commitMissing"))?;
     for file in paths {
         let entry = run(
             root,
@@ -71,7 +68,7 @@ pub fn restore_files(
                 })
             });
         if !blob {
-            return Err(format!("Il file {file} non esiste in questo commit."));
+            return Err(app_error!("stash.error.fileNotInCommit", file = file));
         }
     }
     let mut args = vec![
@@ -84,7 +81,7 @@ pub fn restore_files(
     ];
     args.extend(paths.iter().map(String::as_str));
     if !overwrite && !run(root, &args)?.is_empty() {
-        return Err("I file hanno modifiche locali che verrebbero sovrascritte. Conferma il ripristino per continuare.".into());
+        return Err(app_error!("restore.error.wouldOverwrite"));
     }
     let mut unstage = vec!["--literal-pathspecs"];
     if repository.head.is_some() {
@@ -160,7 +157,7 @@ mod tests {
         f.run(&["add", "a.txt"]);
         f.write("a.txt", "dirty\n");
         let error = restore_files(&f.0, &old, &["a.txt".into()], false).unwrap_err();
-        assert!(error.contains("modifiche locali"), "{error}");
+        assert!(error.contains("restore.error.wouldOverwrite"), "{error}");
         assert_eq!(fs::read_to_string(f.0.join("a.txt")).unwrap(), "dirty\n");
         let changes = restore_files(&f.0, &old, &["a.txt".into()], true).unwrap();
         assert_eq!(fs::read_to_string(f.0.join("a.txt")).unwrap(), "one\n");

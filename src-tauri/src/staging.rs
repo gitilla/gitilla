@@ -38,15 +38,15 @@ impl IndexTransaction {
         )?;
         let index = PathBuf::from(
             String::from_utf8(output.stdout)
-                .map_err(|_| "Percorso indice non UTF-8.")?
+                .map_err(|_| app_error!("staging.error.indexPathNotUtf8"))?
                 .trim_end_matches('\n'),
         );
         if !output.status.success() || !index.is_absolute() {
-            return Err("Impossibile individuare l’indice Git.".into());
+            return Err(app_error!("staging.error.indexNotFound"));
         }
         let lock = PathBuf::from(format!("{}.lock", index.display()));
         let file = OpenOptions::new().write(true).create_new(true).open(&lock)
-            .map_err(|error| format!("Indice Git occupato o non accessibile. Attendi la fine delle altre operazioni Git e riprova. {error}"))?;
+            .map_err(|error| app_error!("stash.error.indexBusy", error = error))?;
         let temporary = index.with_file_name(format!(
             "gitilla-index-{}-{}",
             std::process::id(),
@@ -61,13 +61,13 @@ impl IndexTransaction {
         };
         if transaction.index.exists() {
             let bytes = fs::read(&transaction.index)
-                .map_err(|error| format!("Impossibile leggere l’indice: {error}"))?;
+                .map_err(|error| app_error!("stash.error.indexReadFailed", error = error))?;
             OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&transaction.temporary)
                 .and_then(|mut file| file.write_all(&bytes))
-                .map_err(|error| format!("Impossibile preparare l’indice: {error}"))?;
+                .map_err(|error| app_error!("stash.error.prepareIndexFailed", error = error))?;
         }
         Ok(transaction)
     }
@@ -108,33 +108,30 @@ impl IndexTransaction {
         let activity = crate::activity::Capture::start(root, &mut command);
         let mut child = command
             .spawn()
-            .map_err(|error| format!("Impossibile eseguire Git: {error}"))?;
+            .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))?;
         let written = child.stdin.take().unwrap().write_all(input);
         let output = child
             .wait_with_output()
-            .map_err(|error| format!("Impossibile attendere Git: {error}"))?;
+            .map_err(|error| app_error!("staging.error.waitFailed", error = error))?;
         if let Some(activity) = activity { activity.finish(&output); }
         if output.status.success() {
-            written.map_err(|error| format!("Impossibile inviare i percorsi a Git: {error}"))?;
+            written.map_err(|error| app_error!("staging.error.sendPathsFailed", error = error))?;
         }
         if !output.status.success() {
-            return Err(format!(
-                "Impossibile aggiornare lo stage: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
+            return Err(app_error!("hunk.error.stagingUpdateFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
         }
         Ok(output)
     }
     pub(crate) fn publish(mut self) -> Result<(), String> {
         let bytes = fs::read(&self.temporary)
-            .map_err(|error| format!("Impossibile leggere il nuovo indice: {error}"))?;
+            .map_err(|error| app_error!("staging.error.readNewIndexFailed", error = error))?;
         let file = self.file.as_mut().unwrap();
         file.write_all(&bytes)
             .and_then(|_| file.sync_all())
-            .map_err(|error| format!("Impossibile salvare l’indice: {error}"))?;
+            .map_err(|error| app_error!("staging.error.saveIndexFailed", error = error))?;
         self.file.take();
         fs::rename(&self.lock, &self.index)
-            .map_err(|error| format!("Impossibile aggiornare l’indice: {error}"))?;
+            .map_err(|error| app_error!("staging.error.indexUpdateFailed", error = error))?;
         self.published = true;
         Ok(())
     }
@@ -146,14 +143,14 @@ pub fn update_stage(
     action: &str,
 ) -> Result<WorktreeChanges, String> {
     if !matches!(action, "stage" | "unstage") {
-        return Err("Operazione stage non valida.".into());
+        return Err(app_error!("staging.error.invalidOperation"));
     }
     if paths.as_ref().is_some_and(Vec::is_empty) {
-        return Err("Seleziona almeno un file.".into());
+        return Err(app_error!("stash.error.selectFile"));
     }
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non ha file da mettere in stage.".into());
+        return Err(app_error!("staging.error.bareRepository"));
     }
     let root = Path::new(&repository.path);
     let transaction = IndexTransaction::new(root)?;
@@ -174,9 +171,7 @@ pub fn update_stage(
                     continue;
                 }
                 let file = files.iter().find(|file| file.path == path).ok_or_else(|| {
-                    format!(
-                        "Il file non appartiene più all’elenco selezionato o è in conflitto: {path}"
-                    )
+                    app_error!("stash.error.fileNotInList", path = path)
                 })?;
                 selected.push(file);
             }
@@ -214,10 +209,10 @@ pub fn update_stage(
             record
                 .iter()
                 .position(|b| *b == b'\t')
-                .ok_or("Indice Git non valido.")?
+                .ok_or_else(|| app_error!("staging.error.invalidIndex"))?
                 + 1,
         );
-        let path = std::str::from_utf8(path).map_err(|_| "Nome file nell’indice non UTF-8.")?;
+        let path = std::str::from_utf8(path).map_err(|_| app_error!("staging.error.indexNameNotUtf8"))?;
         if !targets.contains(path) {
             final_paths.insert(path.to_string());
         }
@@ -233,17 +228,17 @@ pub fn update_stage(
             let tab = record
                 .iter()
                 .position(|b| *b == b'\t')
-                .ok_or("Albero Git non valido.")?;
+                .ok_or_else(|| app_error!("staging.error.invalidTree"))?;
             let path = std::str::from_utf8(&record[tab + 1..])
-                .map_err(|_| "Nome file in HEAD non UTF-8.")?;
+                .map_err(|_| app_error!("staging.error.headNameNotUtf8"))?;
             if targets.contains(path) {
                 final_paths.insert(path.to_string());
                 let header =
-                    std::str::from_utf8(&record[..tab]).map_err(|_| "Albero Git non valido.")?;
+                    std::str::from_utf8(&record[..tab]).map_err(|_| app_error!("staging.error.invalidTree"))?;
                 let mut columns = header.split(' ');
-                let mode = columns.next().ok_or("Albero Git non valido.")?;
+                let mode = columns.next().ok_or_else(|| app_error!("staging.error.invalidTree"))?;
                 columns.next();
-                let hash = columns.next().ok_or("Albero Git non valido.")?;
+                let hash = columns.next().ok_or_else(|| app_error!("staging.error.invalidTree"))?;
                 restore.extend_from_slice(format!("{mode} {hash}\t{path}").as_bytes());
                 restore.push(0);
             }
@@ -252,9 +247,7 @@ pub fn update_stage(
     for path in &final_paths {
         for (offset, _) in path.match_indices('/') {
             if final_paths.contains(&path[..offset]) {
-                return Err(format!(
-                    "Seleziona anche le modifiche collegate alla conversione file/cartella: {path}"
-                ));
+                return Err(app_error!("stash.error.selectRelatedChanges", path = path));
             }
         }
     }
@@ -295,7 +288,7 @@ pub fn update_stage(
 pub fn discard_all(path: &Path) -> Result<WorktreeChanges, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non ha modifiche da scartare.".into());
+        return Err(app_error!("changes.error.bareNothingToDiscard"));
     }
     let root = Path::new(&repository.path);
     ensure_idle(root)?;
@@ -308,10 +301,7 @@ pub fn discard_all(path: &Path) -> Result<WorktreeChanges, String> {
     for args in [reset, &["clean", "-fdq", "--"]] {
         let output = git(root, args)?;
         if !output.status.success() {
-            return Err(format!(
-                "Impossibile scartare le modifiche: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
+            return Err(app_error!("changes.error.discardFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
         }
     }
     read_worktree_changes(root)
@@ -473,7 +463,7 @@ mod tests {
         assert!(
             update_stage(&f.0, None, "stage")
                 .unwrap_err()
-                .contains("occupato")
+                .contains("stash.error.indexBusy")
         );
         assert_eq!(
             fs::read(f.0.join(".git/index.lock")).unwrap(),
@@ -574,7 +564,7 @@ mod tests {
         assert!(
             update_stage(&f.0, Some(vec!["config/new".into()]), "stage")
                 .unwrap_err()
-                .contains("file/cartella")
+                .contains("stash.error.selectRelatedChanges")
         );
         assert_eq!(unchanged, fs::read(f.0.join(".git/index")).unwrap());
         update_stage(&f.0, None, "stage").unwrap();
@@ -582,7 +572,7 @@ mod tests {
         assert!(
             update_stage(&f.0, Some(vec!["config".into()]), "unstage")
                 .unwrap_err()
-                .contains("file/cartella")
+                .contains("stash.error.selectRelatedChanges")
         );
         assert_eq!(unchanged, fs::read(f.0.join(".git/index")).unwrap());
         f.apply("unstage", &["config/new"]);
@@ -602,7 +592,7 @@ mod tests {
         assert!(
             update_stage(&inverse.0, Some(vec!["config".into()]), "stage")
                 .unwrap_err()
-                .contains("file/cartella")
+                .contains("stash.error.selectRelatedChanges")
         );
         assert_eq!(before, fs::read(inverse.0.join(".git/index")).unwrap());
         inverse.apply("stage", &["config/old"]);
@@ -611,7 +601,7 @@ mod tests {
         assert!(
             update_stage(&inverse.0, Some(vec!["config/old".into()]), "unstage")
                 .unwrap_err()
-                .contains("file/cartella")
+                .contains("stash.error.selectRelatedChanges")
         );
         assert_eq!(before, fs::read(inverse.0.join(".git/index")).unwrap());
         update_stage(&inverse.0, None, "unstage").unwrap();

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test src/graph.test.mjs src/refLabels.test.mjs src/filetree.test.mjs src/diff.test.mjs src/syntax.test.mjs src/selection.test.mjs src/workspace.test.mjs src/repositorySession.test.mjs src/gitAccounts.test.mjs src/repositoryLayout.test.mjs src/commitAvatars.test.mjs src/relativeTime.test.mjs src/fuzzy.test.mjs src/zoom.test.mjs src/settingsSearch.test.mjs src/refTree.test.mjs src/gitlab.test.mjs src/repoGroups.test.mjs src/railOrder.test.mjs src/editorPreferences.test.mjs src/remoteWeb.test.mjs src/ignore.test.mjs src/worktrees.test.mjs src/diagnostics.test.mjs",
+    "test": "node --experimental-strip-types --test src/graph.test.mjs src/refLabels.test.mjs src/filetree.test.mjs src/diff.test.mjs src/syntax.test.mjs src/selection.test.mjs src/workspace.test.mjs src/repositorySession.test.mjs src/gitAccounts.test.mjs src/repositoryLayout.test.mjs src/commitAvatars.test.mjs src/relativeTime.test.mjs src/fuzzy.test.mjs src/zoom.test.mjs src/settingsSearch.test.mjs src/refTree.test.mjs src/gitlab.test.mjs src/repoGroups.test.mjs src/railOrder.test.mjs src/editorPreferences.test.mjs src/remoteWeb.test.mjs src/ignore.test.mjs src/worktrees.test.mjs src/diagnostics.test.mjs src/backendMessages.test.mjs",
     "dev": "vite",
     "sandbox": "node scripts/sandbox.mjs",
     "build": "tsc && vite build",

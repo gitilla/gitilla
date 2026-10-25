@@ -14,7 +14,7 @@ export type Activity = {
 };
 
 export default function ActivityLog({ path, visible, refreshRevision, id, labelledBy }: { path: string; visible: boolean; refreshRevision: number; id?: string; labelledBy?: string }) {
-  const { t, locale } = useI18n();
+  const { t, locale, message } = useI18n();
   const [entries, setEntries] = useState<Activity[] | null>(null);
   const [filter, setFilter] = useState<"all" | Activity["status"]>("all");
   const lastError = useRef("");
@@ -59,7 +59,7 @@ export default function ActivityLog({ path, visible, refreshRevision, id, labell
           {entry.hooks.map((hook, index) => <li key={index}><code>{hook.name}</code><span>{hook.exitCode === null ? t(entry.status === "running" ? "activity.status.running" : "activity.outcomeUnavailable") : status(hook.exitCode === 0 ? "success" : "error")}</span>{hook.exitCode !== null && <span>{t("activity.exitCode", { code: hook.exitCode })}</span>}{hook.durationMs !== null && <span>{t("activity.durationMs", { duration: hook.durationMs })}</span>}</li>)}
         </ul>
         {!entry.hooks.length && <p>{t(!entry.hooksAvailable ? "activity.hookDataUnavailable" : "activity.noHooksExecuted")}</p>}
-        {entry.output && <pre>{entry.output}</pre>}
+        {entry.output && <pre>{message(entry.output)}</pre>}
         {entry.truncated && <p>{t("activity.outputTruncated")}</p>}
       </details></li>)}
     </ol>}

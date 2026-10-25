@@ -30,7 +30,7 @@ fn status_name(code: u8) -> Result<&'static str, String> {
         b'C' => Ok("copied"),
         b'T' => Ok("typechanged"),
         b'?' => Ok("untracked"),
-        _ => Err("Stato Git non riconosciuto.".into()),
+        _ => Err(app_error!("changes.error.unrecognizedStatus")),
     }
 }
 
@@ -40,19 +40,19 @@ fn parse_status(bytes: &[u8]) -> Result<WorktreeChanges, String> {
         return Ok(changes);
     }
     if bytes.last() != Some(&0) {
-        return Err("Risposta Git status incompleta.".into());
+        return Err(app_error!("changes.error.incompleteStatus"));
     }
     let mut records = bytes[..bytes.len() - 1].split(|byte| *byte == 0);
     while let Some(record) = records.next() {
         if record.len() < 4 || record[2] != b' ' {
-            return Err("Risposta Git status non valida.".into());
+            return Err(app_error!("changes.error.invalidStatus"));
         }
         let (x, y) = (record[0], record[1]);
         let original_path = if matches!(x, b'R' | b'C') || matches!(y, b'R' | b'C') {
             let name = records
                 .next()
                 .filter(|name| !name.is_empty())
-                .ok_or("Risposta Git status incompleta per un file rinominato.")?;
+                .ok_or_else(|| app_error!("changes.error.incompleteRenameStatus"))?;
             Some(String::from_utf8_lossy(name).into_owned())
         } else {
             None
@@ -112,10 +112,7 @@ pub(crate) fn read_worktree(path: &Path, bare: bool) -> Result<WorktreeChanges, 
         ],
     )?;
     if !result.status.success() {
-        return Err(format!(
-            "Impossibile leggere i file modificati: {}",
-            String::from_utf8_lossy(&result.stderr).trim()
-        ));
+        return Err(app_error!("changes.error.readFilesFailed", error = String::from_utf8_lossy(&result.stderr).trim()));
     }
     parse_status(&result.stdout)
 }

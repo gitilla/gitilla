@@ -59,9 +59,9 @@ pub(crate) fn git_command(path: &Path) -> Command {
 pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
     crate::activity::output(path, git_command(path).args(args)).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            "Git non è disponibile. Installa Git e riavvia Gitilla.".into()
+            app_error!("repository.error.gitUnavailable")
         } else {
-            format!("Impossibile eseguire Git: {error}")
+            app_error!("stash.error.gitRunFailed", error = error)
         }
     })
 }
@@ -81,12 +81,12 @@ pub(crate) fn ensure_idle(path: &Path) -> Result<(), String> {
             &["rev-parse", "--path-format=absolute", "--git-path", state],
         )?;
         if !output.status.success() {
-            return Err("Impossibile verificare le operazioni Git in corso.".into());
+            return Err(app_error!("commit.error.checkOperationsFailed"));
         }
         let state_path =
-            String::from_utf8(output.stdout).map_err(|_| "Percorso dello stato Git non UTF-8.")?;
+            String::from_utf8(output.stdout).map_err(|_| app_error!("commit.error.statePathNotUtf8"))?;
         if Path::new(state_path.trim_end_matches('\n')).exists() {
-            return Err("Completa o annulla l’operazione Git in corso prima di continuare.".into());
+            return Err(app_error!("operation.error.inProgress"));
         }
     }
     Ok(())
@@ -95,29 +95,22 @@ pub(crate) fn ensure_idle(path: &Path) -> Result<(), String> {
 fn required_git(path: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(path, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile aprire il repository in {}. Verifica che sia un repository Git accessibile.\n{}",
-            path.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("repository.error.openAtPathFailed", path = path.display(), error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     String::from_utf8(output.stdout)
         .map(|value| value.trim_end_matches(['\r', '\n']).to_owned())
-        .map_err(|_| "Il percorso o i riferimenti Git non sono codificati in UTF-8.".into())
+        .map_err(|_| app_error!("repository.error.notUtf8"))
 }
 
 pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
     if path.as_os_str().is_empty() {
-        return Err("Inserisci il percorso di un repository locale.".into());
+        return Err(app_error!("repository.error.enterPath"));
     }
     let path = canonical(path).map_err(|error| {
-        format!(
-            "Percorso non valido o non accessibile: {}. {error}",
-            path.display()
-        )
+        app_error!("repository.error.invalidPath", path = path.display(), error = error)
     })?;
     if !path.is_dir() {
-        return Err("Seleziona una cartella, non un file.".into());
+        return Err(app_error!("repository.error.fileSelected"));
     }
     // Almost every command inspects the repository first: a single Git process covers the
     // usual case of a work tree with a commit checked out.
@@ -140,10 +133,7 @@ pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
         ),
         Some(1) => None,
         _ => {
-            return Err(format!(
-                "Impossibile leggere il branch: {}",
-                String::from_utf8_lossy(&branch_output.stderr)
-            ));
+            return Err(app_error!("repository.error.branchUnreadable", error = String::from_utf8_lossy(&branch_output.stderr)));
         }
     };
     let head_output = git(
@@ -159,7 +149,7 @@ pub fn inspect_repository(path: &Path) -> Result<Repository, String> {
     } else if branch.is_some() && head_output.status.code() == Some(1) {
         None
     } else {
-        return Err("Impossibile leggere HEAD: repository danneggiato o non accessibile.".into());
+        return Err(app_error!("repository.error.headUnreadable"));
     };
     Ok(repository(root, git_dir, branch, head, bare))
 }
@@ -301,7 +291,7 @@ mod tests {
         assert!(
             inspect_repository(&fixture.0.join("file"))
                 .unwrap_err()
-                .contains("non un file")
+                .contains("repository.error.fileSelected")
         );
     }
 

@@ -29,10 +29,7 @@ fn required(output: Output) -> Result<Output, String> {
     if output.status.success() {
         Ok(output)
     } else {
-        Err(format!(
-            "Operazione stash non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
+        Err(app_error!("stash.error.failedWithDetail", detail = String::from_utf8_lossy(&output.stderr).trim()))
     }
 }
 
@@ -46,13 +43,13 @@ pub fn read_stashes(path: &Path) -> Result<Vec<Stash>, String> {
     let mut stashes = Vec::new();
     while let Some(id) = records.next() {
         let id = std::str::from_utf8(id)
-            .map_err(|_| "Risposta stash non UTF-8.")?
+            .map_err(|_| app_error!("stash.error.responseNotUtf8"))?
             .trim_start_matches('\n');
         if id.is_empty() {
             continue;
         }
-        let selector = records.next().ok_or("Risposta stash incompleta.")?;
-        let message = records.next().ok_or("Risposta stash incompleta.")?;
+        let selector = records.next().ok_or_else(|| app_error!("stash.error.incompleteResponse"))?;
+        let message = records.next().ok_or_else(|| app_error!("stash.error.incompleteResponse"))?;
         stashes.push(Stash {
             id: id.into(),
             selector: String::from_utf8_lossy(selector).into_owned(),
@@ -91,7 +88,7 @@ impl StashIndex {
         )?)?;
         let index = PathBuf::from(
             std::str::from_utf8(&result.stdout)
-                .map_err(|_| "Indice non UTF-8.")?
+                .map_err(|_| app_error!("stash.error.indexPathNotUtf8"))?
                 .trim_end_matches('\n'),
         );
         let lock = PathBuf::from(format!("{}.lock", index.display()));
@@ -99,7 +96,7 @@ impl StashIndex {
             .write(true)
             .create_new(true)
             .open(&lock)
-            .map_err(|e| format!("Indice Git occupato o non accessibile: {e}"))?;
+            .map_err(|e| app_error!("stash.error.indexBusyWithDetail", detail = e))?;
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -118,13 +115,13 @@ impl StashIndex {
         };
         for target in [&transaction.temporary, &transaction.final_index] {
             let bytes = fs::read(&transaction.index)
-                .map_err(|e| format!("Impossibile leggere l’indice: {e}"))?;
+                .map_err(|e| app_error!("stash.error.indexReadFailed", error = e))?;
             OpenOptions::new()
                 .create_new(true)
                 .write(true)
                 .open(target)
                 .and_then(|mut f| f.write_all(&bytes))
-                .map_err(|e| format!("Impossibile preparare l’indice stash: {e}"))?;
+                .map_err(|e| app_error!("stash.error.prepareStashIndexFailed", detail = e))?;
         }
         Ok(transaction)
     }
@@ -137,49 +134,48 @@ impl StashIndex {
                 .env_remove("GIT_GLOB_PATHSPECS")
                 .env_remove("GIT_NOGLOB_PATHSPECS")
                 .env_remove("GIT_ICASE_PATHSPECS"))
-                .map_err(|e| format!("Impossibile eseguire Git: {e}"))?,
+                .map_err(|e| app_error!("stash.error.gitRunFailed", error = e))?,
         )
     }
     fn publish(&mut self) -> Result<(), String> {
         let bytes = fs::read(&self.final_index)
-            .map_err(|e| format!("Stash salvato, impossibile leggere l’indice aggiornato: {e}"))?;
+            .map_err(|e| app_error!("stash.error.savedIndexNotRead", detail = e))?;
         let file = self.file.as_mut().unwrap();
         file.write_all(&bytes)
             .and_then(|_| file.sync_all())
-            .map_err(|e| format!("Stash salvato, impossibile salvare l’indice aggiornato: {e}"))?;
+            .map_err(|e| app_error!("stash.error.savedIndexNotSaved", detail = e))?;
         self.file.take();
         fs::rename(&self.lock, &self.index)
-            .map_err(|e| format!("Stash salvato, impossibile aggiornare l’indice: {e}"))?;
+            .map_err(|e| app_error!("stash.error.savedIndexNotUpdated", detail = e))?;
         self.published = true;
         Ok(())
     }
 }
 
 pub fn create_stash(path: &Path, message: &str, paths: Option<Vec<String>>) -> Result<(), String> {
-    let _guard = MUTATION.lock().map_err(|_| "Operazione stash occupata.")?;
+    let _guard = MUTATION.lock().map_err(|_| app_error!("stash.error.alreadyRunning"))?;
     if message.contains('\0') {
-        return Err("Messaggio stash non valido.".into());
+        return Err(app_error!("stash.error.invalidMessage"));
     }
     let repository = inspect_repository(path)?;
     if repository.bare || repository.head.is_none() {
         return Err(
-            "Lo stash richiede un repository con almeno un commit e una directory di lavoro."
-                .into(),
+            app_error!("stash.error.requiresCommit"),
         );
     }
     let root = Path::new(&repository.path);
     let mut index = StashIndex::new(root)?;
     let changes = read_worktree_changes(root)?;
     if !changes.conflicts.is_empty() {
-        return Err("Risolvi i conflitti prima di creare uno stash.".into());
+        return Err(app_error!("stash.error.createConflicts"));
     }
     if changes.staged.is_empty() && changes.unstaged.is_empty() {
-        return Err("Non ci sono modifiche da salvare nello stash.".into());
+        return Err(app_error!("stash.error.nothingToStash"));
     }
     let mut targets = BTreeSet::new();
     if let Some(paths) = &paths {
         if paths.is_empty() {
-            return Err("Seleziona almeno un file.".into());
+            return Err(app_error!("stash.error.selectFile"));
         }
         for path in paths {
             let mut found = false;
@@ -204,9 +200,7 @@ pub fn create_stash(path: &Path, message: &str, paths: Option<Vec<String>>) -> R
                     .components()
                     .any(|part| matches!(part, std::path::Component::ParentDir))
             {
-                return Err(format!(
-                    "Il file non appartiene più alle modifiche selezionate: {path}"
-                ));
+                return Err(app_error!("stash.error.fileNotInChanges", path = path));
             }
         }
         for file in changes.staged.iter().chain(&changes.unstaged) {
@@ -216,10 +210,7 @@ pub fn create_stash(path: &Path, message: &str, paths: Option<Vec<String>>) -> R
                         || target.starts_with(&format!("{}/", file.path))
                 })
             {
-                return Err(format!(
-                    "Seleziona anche le modifiche collegate alla conversione file/cartella: {}",
-                    file.path
-                ));
+                return Err(app_error!("stash.error.selectRelatedChanges", path = file.path));
             }
         }
         // Native pathspec stash also captures unrelated stage; exclude it from the temporary index.
@@ -272,31 +263,31 @@ pub fn create_stash(path: &Path, message: &str, paths: Option<Vec<String>>) -> R
     let count = read_stashes(root)?.len();
     index.run(root, &index.temporary, &args)?;
     if read_stashes(root)?.len() <= count {
-        return Err("Git non ha creato uno stash. Le modifiche ai submodule devono essere salvate nel relativo repository.".into());
+        return Err(app_error!("stash.error.submoduleChanges"));
     }
     index.publish()
 }
 
 pub fn stash_action(path: &Path, id: &str, action: &str) -> Result<StashResult, String> {
-    let _guard = MUTATION.lock().map_err(|_| "Operazione stash occupata.")?;
+    let _guard = MUTATION.lock().map_err(|_| app_error!("stash.error.alreadyRunning"))?;
     if !matches!(action, "apply" | "pop" | "drop") {
-        return Err("Operazione stash non valida.".into());
+        return Err(app_error!("stash.error.invalidOperation"));
     }
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non supporta questa operazione stash.".into());
+        return Err(app_error!("stash.error.bareRepository"));
     }
     let root = Path::new(&repository.path);
     let current = || -> Result<Stash, String> {
         read_stashes(root)?
             .into_iter()
             .find(|stash| stash.id == id)
-            .ok_or_else(|| "Lo stash non esiste più. Aggiorna l’elenco e riprova.".into())
+            .ok_or_else(|| app_error!("stash.error.missingRefresh"))
     };
     current()?;
     if action != "drop" {
         if !read_worktree_changes(root)?.conflicts.is_empty() {
-            return Err("Risolvi i conflitti prima di applicare uno stash.".into());
+            return Err(app_error!("stash.error.applyConflicts"));
         }
         let _aside = UntrackedAside::new(root, id)?;
         let output = git(root, &["stash", "apply", id])?;
@@ -339,7 +330,7 @@ fn pending_pop(root: &Path) -> Result<PathBuf, String> {
 /// Drops the stash of a conflicted Pop once its conflicts are resolved. A working directory
 /// left without changes means the pop was abandoned (changes discarded), so the stash is kept.
 pub fn finish_pending_pop(path: &Path) -> Result<(), String> {
-    let _guard = MUTATION.lock().map_err(|_| "Operazione stash occupata.")?;
+    let _guard = MUTATION.lock().map_err(|_| app_error!("stash.error.alreadyRunning"))?;
     let repository = inspect_repository(path)?;
     if repository.bare {
         return Ok(());
@@ -435,15 +426,13 @@ impl UntrackedAside {
                 )?)
                 .is_ok_and(|output| output.stdout.is_empty());
             if !same {
-                return Err(format!(
-                    "Il file non tracciato {path} esiste già con un contenuto diverso da quello dello stash: spostalo o eliminalo e riprova."
-                ));
+                return Err(app_error!("stash.error.untrackedFileExists", path = path));
             }
             fs::create_dir_all(&aside.directory)
-                .map_err(|e| format!("Impossibile preparare lo stash: {e}"))?;
+                .map_err(|e| app_error!("stash.error.prepareFailed", error = e))?;
             let target = aside.directory.join(aside.moved.len().to_string());
             fs::rename(&worktree, &target)
-                .map_err(|e| format!("Impossibile preparare lo stash: {e}"))?;
+                .map_err(|e| app_error!("stash.error.prepareFailed", error = e))?;
             aside.moved.push((worktree, target));
         }
         Ok(aside)
@@ -460,7 +449,7 @@ pub fn replace_stash_entry(
 ) -> Result<(), String> {
     let stashes = read_stashes(root)?;
     if stashes.get(index).map(|stash| stash.id.as_str()) != Some(expected) {
-        return Err("Lo stash non esiste più. Aggiorna l’elenco e riprova.".into());
+        return Err(app_error!("stash.error.missingRefresh"));
     }
     let above = &stashes[..=index];
     let store = |stash: &Stash, oid: &str| {
@@ -507,7 +496,7 @@ impl ScratchIndex {
                 .args(args)
                 .env("GIT_INDEX_FILE", &self.0)
                 .output()
-                .map_err(|e| format!("Impossibile eseguire Git: {e}"))?,
+                .map_err(|e| app_error!("stash.error.gitRunFailed", error = e))?,
         )?;
         Ok(String::from_utf8_lossy(&output.stdout)
             .trim_end()
@@ -550,13 +539,13 @@ impl ScratchIndex {
 
 /// Removes one file from a stash; returns the id of the rewritten stash.
 pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, String> {
-    let _guard = MUTATION.lock().map_err(|_| "Operazione stash occupata.")?;
+    let _guard = MUTATION.lock().map_err(|_| app_error!("stash.error.alreadyRunning"))?;
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     let index = read_stashes(root)?
         .iter()
         .position(|stash| stash.id == id)
-        .ok_or("Lo stash non esiste più. Aggiorna l’elenco e riprova.")?;
+        .ok_or_else(|| app_error!("stash.error.missingRefresh"))?;
     let commit = |format: &str, oid: &str| -> Result<String, String> {
         let output = required(git(
             root,
@@ -579,7 +568,7 @@ pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, St
         .map(str::to_owned)
         .collect();
     if parents.len() < 2 {
-        return Err("Questo commit non è uno stash.".into());
+        return Err(app_error!("stash.error.notAStash"));
     }
     // The file and, for a rename, its original path go back to how they were before the stash.
     let mut paths = BTreeSet::new();
@@ -635,7 +624,7 @@ pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, St
         }
     }
     if paths.is_empty() {
-        return Err(format!("Il file non fa parte dello stash: {file}"));
+        return Err(app_error!("stash.error.fileNotInStash", file = file));
     }
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -662,7 +651,7 @@ pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, St
         && untracked_tree.as_ref().is_none_or(|(_, empty)| *empty)
     {
         return Err(
-            "È l’unico file dello stash: elimina lo stash invece di togliere il file.".into(),
+            app_error!("stash.error.lastFile"),
         );
     }
     // New commits keep the authors, dates and messages of the ones they replace.
@@ -673,7 +662,7 @@ pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, St
         )?;
         let meta: Vec<&str> = meta.splitn(8, '\0').collect();
         if meta.len() != 8 {
-            return Err("Metadati dello stash non validi.".into());
+            return Err(app_error!("stash.error.invalidMetadata"));
         }
         if meta[0] == tree && meta[1].split_whitespace().eq(parents.iter().copied()) {
             return Ok(original.to_owned());
@@ -698,7 +687,7 @@ pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, St
             "GIT_COMMITTER_DATE",
         ];
         command.envs(keys.into_iter().zip(&meta[2..8]));
-        let failed = |e: std::io::Error| format!("Impossibile eseguire Git: {e}");
+        let failed = |e: std::io::Error| app_error!("stash.error.gitRunFailed", error = e);
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -708,7 +697,7 @@ pub fn remove_stash_file(path: &Path, id: &str, file: &str) -> Result<String, St
         child
             .stdin
             .take()
-            .ok_or("Impossibile eseguire Git.")?
+            .ok_or_else(|| app_error!("git.error.runFailed"))?
             .write_all(message)
             .map_err(failed)?;
         let output = required(child.wait_with_output().map_err(failed)?)?;

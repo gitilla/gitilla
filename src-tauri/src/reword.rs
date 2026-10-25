@@ -38,10 +38,7 @@ pub struct RewordResult {
 pub(crate) fn text(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(root, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Operazione Git non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("reword.error.gitFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout)
         .trim_end()
@@ -51,14 +48,14 @@ pub(crate) fn text(root: &Path, args: &[&str]) -> Result<String, String> {
 pub(crate) fn worktree_root(path: &Path) -> Result<PathBuf, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     Ok(PathBuf::from(repository.path))
 }
 
 pub(crate) fn full_id(root: &Path, id: &str) -> Result<String, String> {
     if id.is_empty() || id.starts_with('-') || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err("Commit non valido.".into());
+        return Err(app_error!("reword.error.invalidCommit"));
     }
     text(
         root,
@@ -69,7 +66,7 @@ pub(crate) fn full_id(root: &Path, id: &str) -> Result<String, String> {
             &format!("{id}^{{commit}}"),
         ],
     )
-    .map_err(|_| "Commit non valido.".into())
+    .map_err(|_| app_error!("reword.error.invalidCommit"))
 }
 
 /// The commit must be in the history of HEAD, so only the checked-out branch moves.
@@ -77,19 +74,19 @@ fn ensure_on_head(root: &Path, id: &str) -> Result<String, String> {
     head_containing(
         root,
         id,
-        "Si può modificare solo il messaggio di un commit del branch corrente.",
+        &app_error!("reword.error.notOnBranch"),
     )
 }
 
 /// HEAD, when `id` is in its history; `outside` is the error otherwise.
 pub(crate) fn head_containing(root: &Path, id: &str, outside: &str) -> Result<String, String> {
     let head = text(root, &["rev-parse", "--verify", "HEAD"])
-        .map_err(|_| String::from("Il branch corrente non ha ancora commit."))?;
+        .map_err(|_| app_error!("reword.error.noCommits"))?;
     let output = git(root, &["merge-base", "--is-ancestor", id, &head])?;
     match output.status.code() {
         Some(0) => Ok(head),
         Some(1) => Err(outside.into()),
-        _ => Err("Impossibile verificare la cronologia del branch corrente.".into()),
+        _ => Err(app_error!("reword.error.history")),
     }
 }
 
@@ -169,7 +166,7 @@ pub(crate) fn recreate(
     let (Some(tree), Some(name), Some(email), Some(date)) =
         (fields.next(), fields.next(), fields.next(), fields.next())
     else {
-        return Err("Impossibile leggere il commit da riscrivere.".into());
+        return Err(app_error!("reword.error.read"));
     };
     let message = match message {
         Some(message) => message.as_bytes().to_vec(),
@@ -198,20 +195,17 @@ pub(crate) fn recreate(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let failed = |error: std::io::Error| format!("Impossibile eseguire Git: {error}");
+    let failed = |error: std::io::Error| app_error!("stash.error.gitRunFailed", error = error);
     let mut child = command.spawn().map_err(failed)?;
     child
         .stdin
         .take()
-        .ok_or("Impossibile eseguire Git.")?
+        .ok_or_else(|| app_error!("git.error.runFailed"))?
         .write_all(&message)
         .map_err(failed)?;
     let output = child.wait_with_output().map_err(failed)?;
     if !output.status.success() {
-        return Err(format!(
-            "Commit non riscritto: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("reword.error.failed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
@@ -220,10 +214,10 @@ pub(crate) fn recreate(
 pub(crate) fn compose_message(summary: &str, description: &str) -> Result<String, String> {
     let summary = summary.trim();
     if summary.is_empty() || summary.contains(['\n', '\r', '\0']) {
-        return Err("Inserisci un riepilogo non vuoto su una sola riga.".into());
+        return Err(app_error!("commit.error.invalidSummary"));
     }
     if description.contains('\0') {
-        return Err("La descrizione contiene un carattere non valido.".into());
+        return Err(app_error!("commit.error.invalidDescription"));
     }
     let description = description.trim();
     Ok(if description.is_empty() {
@@ -283,12 +277,12 @@ pub fn reword_commit(
     ensure_idle(&root)?;
     let id = full_id(&root, id)?;
     let head = ensure_on_head(&root, &id)?;
-    let stale = "Il branch corrente è cambiato. Riapri la modifica del messaggio.";
+    let stale = app_error!("reword.error.headChanged");
     if head != expected_head {
         return Err(stale.into());
     }
     if !confirmed && !pushed(&root, &id)?.is_empty() {
-        return Err("Conferma la modifica: il commit è già stato inviato.".into());
+        return Err(app_error!("reword.error.confirmPushed"));
     }
     let parents: Vec<String> = text(&root, &["rev-list", "--parents", "-n", "1", &id])?
         .split_whitespace()
@@ -296,7 +290,7 @@ pub fn reword_commit(
         .map(str::to_owned)
         .collect();
     let reworded = recreate(&root, &id, &parents, Some(&message), None)?;
-    let tip = rebuild_onto(&root, &id, &reworded, &head, "gitilla: reword", stale)?;
+    let tip = rebuild_onto(&root, &id, &reworded, &head, "gitilla: reword", &stale)?;
     Ok(RewordResult {
         id: reworded,
         head: tip,

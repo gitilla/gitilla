@@ -42,7 +42,7 @@ fn conflict_is_binary(root: &Path, file_path: &str) -> Result<bool, String> {
         .output()
         .map_err(|error| error.to_string())?;
     if !output.status.success() {
-        return Err("Impossibile leggere i dati del conflitto.".into());
+        return Err(app_error!("diff.error.conflictDataUnreadable"));
     }
     for entry in output
         .stdout
@@ -94,12 +94,12 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
     }
     let mut child = command
         .spawn()
-        .map_err(|error| format!("Impossibile eseguire Git: {error}"))?;
+        .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))?;
     let mut bytes = Vec::new();
     let read = child
         .stdout
         .take()
-        .ok_or("Output Git non disponibile.")?
+        .ok_or_else(|| app_error!("fileHistory.error.outputUnavailable"))?
         .take((MAX_PATCH_BYTES + 1) as u64)
         .read_to_end(&mut bytes);
     let truncated = bytes.len() > MAX_PATCH_BYTES;
@@ -108,11 +108,11 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
     }
     let status = child
         .wait()
-        .map_err(|error| format!("Impossibile attendere Git: {error}"))?;
-    read.map_err(|error| format!("Impossibile leggere il diff: {error}"))?;
+        .map_err(|error| app_error!("staging.error.waitFailed", error = error))?;
+    read.map_err(|error| app_error!("diff.error.readWithDetail", error = error))?;
     // --no-index returns 1 when it finds differences.
     if !truncated && !matches!(status.code(), Some(0 | 1)) {
-        return Err("Impossibile leggere il diff. Aggiorna l’elenco dei file e riprova.".into());
+        return Err(app_error!("diff.error.readRefresh"));
     }
     if truncated {
         bytes.clear();
@@ -136,7 +136,7 @@ pub fn read_diff_with(
             .components()
             .any(|part| !matches!(part, Component::Normal(_)))
     {
-        return Err("Percorso del file non valido.".into());
+        return Err(app_error!("files.error.invalidPath"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
@@ -145,12 +145,12 @@ pub fn read_diff_with(
         "staged" => changes.staged,
         "unstaged" => changes.unstaged,
         "conflicts" => changes.conflicts,
-        _ => return Err("Gruppo di modifiche non valido.".into()),
+        _ => return Err(app_error!("diff.error.invalidGroup")),
     };
     let file = files
         .into_iter()
         .find(|file| file.path == file_path)
-        .ok_or("Il file non è più presente in questo gruppo. Aggiorna le modifiche.")?;
+        .ok_or_else(|| app_error!("diff.error.fileNotInGroup"))?;
     let mut result = FileDiff {
         path: file.path.clone(),
         original_path: file.original_path.clone(),
@@ -189,15 +189,15 @@ pub fn read_diff_with(
     if file.status == "untracked" {
         // Git compares a symlink itself; it does not follow the link to its target.
         let metadata = std::fs::symlink_metadata(root.join(file_path))
-            .map_err(|error| format!("File non più accessibile: {error}"))?;
+            .map_err(|error| app_error!("filePreview.error.inaccessible", error = error))?;
         if !metadata.is_file() && !metadata.file_type().is_symlink() {
-            result.message = Some("Anteprima non disponibile per questo tipo di file.".into());
+            result.message = Some(app_error!("filePreview.error.unsupportedType"));
             return Ok(result);
         }
         absolute = root.join(file_path);
         let absolute = absolute
             .to_str()
-            .ok_or("Percorso non codificato in UTF-8.")?;
+            .ok_or_else(|| app_error!("diff.error.pathNotUtf8"))?;
         args.extend(["--no-index", "--", "/dev/null", absolute]);
     } else if group == "staged"
         && matches!(file.status.as_str(), "renamed" | "copied")
@@ -230,7 +230,7 @@ pub(crate) fn whitespace_notice(mut result: FileDiff, ignore_whitespace: bool) -
         && !hunks
         && !matches!(result.status.as_str(), "renamed" | "copied")
     {
-        result.message = Some("Nessuna differenza ignorando gli spazi.".into());
+        result.message = Some(app_error!("diff.noDifferencesIgnoringWhitespace"));
     }
     result
 }
@@ -241,9 +241,9 @@ pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool)
     if result.truncated {
         result.message = Some(
             if truncated {
-                "Diff superiore a 1 MiB: anteprima non disponibile."
+                app_error!("diff.error.tooLargeBytes")
             } else {
-                "Diff superiore a 10.000 righe: anteprima non disponibile."
+                app_error!("diff.error.tooManyLines")
             }
             .into(),
         );
@@ -255,7 +255,7 @@ pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool)
         .lines()
         .any(|line| line.starts_with("Binary files ") || line == "GIT binary patch");
     if result.binary {
-        result.message = Some("File binario: anteprima testuale non disponibile.".into());
+        result.message = Some(app_error!("diff.binaryFile"));
     }
     result
 }
@@ -486,7 +486,7 @@ mod tests {
         assert!(!spaces.patch.contains("@@"));
         assert_eq!(
             spaces.message.as_deref(),
-            Some("Nessuna differenza ignorando gli spazi.")
+            Some(app_error!("diff.noDifferencesIgnoringWhitespace").as_str())
         );
         let mixed = read_diff_with(&f.0, "mixed", "unstaged", true).unwrap();
         assert!(mixed.patch.contains("+changed") && !mixed.patch.contains("+  one"));
@@ -554,7 +554,7 @@ mod tests {
         f.write("many-lines", &"x\n".repeat(MAX_PATCH_LINES + 1));
         let lines = f.diff("many-lines", "unstaged");
         assert!(lines.truncated && lines.patch.is_empty());
-        assert!(lines.message.unwrap().contains("10.000 righe"));
+        assert!(lines.message.unwrap().contains("diff.error.tooManyLines"));
     }
 
     #[test]

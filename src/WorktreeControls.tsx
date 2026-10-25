@@ -234,7 +234,7 @@ export default function useWorktrees({ repositoryPath, refreshRevision, refs, ba
   /** Opens a worktree as a repository, in a new tab or in place of this one. */
   onOpen: (path: string, newTab: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t, message } = useI18n();
   const [worktrees, setWorktrees] = useState<Worktree[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -322,7 +322,7 @@ export default function useWorktrees({ repositoryPath, refreshRevision, refs, ba
       </span>
     </summary>
     {loading && <Skeleton rows={1} label={t("worktrees.loading")} />}
-    {error ? <p className="sidebar-empty" role="alert">{error}</p> : worktrees.map(row)}
+    {error ? <p className="sidebar-empty" role="alert">{message(error)}</p> : worktrees.map(row)}
   </LayoutDetails>;
 
   const props = { repositoryPath, busy, operation, onBusyChange, onRefresh, onClose: () => setPrompt(null) };

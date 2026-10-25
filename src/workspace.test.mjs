@@ -843,11 +843,10 @@ test('OpenRouter backend errors are translated in both languages', async () => {
     assert.ok(catalogs.en[id], `missing en: ${id}`);
     assert.notEqual(catalogs.it[id], catalogs.en[id], `untranslated: ${id}`);
   }
-  // The Rust strings must match the Italian catalogue exactly, or message() cannot map them.
+  // The backend sends these keys, so message() translates them in either language.
   const rust = readFileSync(new URL('../src-tauri/src/commit_message.rs', import.meta.url), 'utf8');
-  for (const text of ['OpenRouter ha rifiutato la chiave API. Controllala nelle impostazioni.', 'Il credito OpenRouter è esaurito.', 'OpenRouter ha troppe richieste in corso. Riprova tra poco.', 'Il modello scelto non esiste su OpenRouter. Scegline un altro.', 'Impossibile contattare OpenRouter. Controlla la connessione.', 'Impossibile leggere la risposta di OpenRouter.', 'Richiesta OpenRouter non valida.', 'OpenRouter ha restituito una risposta non riconosciuta.', 'OpenRouter non ha restituito un messaggio di commit.']) {
-    assert.ok(rust.includes(text), `Rust string drifted from it.json: ${text}`);
-    assert.ok(Object.values(catalogs.it).includes(text), `it.json missing: ${text}`);
+  for (const key of ['openrouterMissingKey', 'openrouterUnauthorized', 'openrouterCredit', 'openrouterRateLimited', 'openrouterUnknownModel', 'openrouterStatus', 'openrouterNetwork', 'openrouterRead', 'openrouterInvalidRequest', 'openrouterUnrecognized', 'openrouterEmptyReply', 'openrouterModelsFailed']) {
+    assert.ok(rust.includes(`app_error!("commitMessage.error.${key}"`), `Rust does not send commitMessage.error.${key}`);
   }
 });
 
@@ -1808,10 +1807,9 @@ test('commit explanation errors are translated in both languages and match the R
     assert.ok(catalogs.en[id], `missing en: ${id}`);
   }
   const rust = readFileSync(new URL('../src-tauri/src/commit_explanation.rs', import.meta.url), 'utf8');
-  for (const text of ['Seleziona almeno un commit da spiegare.', 'SHA del commit non valido.', 'Metadati del commit non validi.', 'Data autore non valida.']) {
-    assert.ok(rust.includes(text), `Rust string drifted from it.json: ${text}`);
-    assert.ok(Object.values(catalogs.it).includes(text), `it.json missing: ${text}`);
+  for (const key of ['noCommits', 'invalidSha', 'invalidMetadata', 'invalidDate', 'readFailed']) {
+    assert.ok(rust.includes(`app_error!("commitExplanation.error.${key}"`), `Rust does not send commitExplanation.error.${key}`);
   }
-  assert.match(rust, /Puoi spiegare al massimo \{MAX_COMMITS\} commit alla volta\./);
+  assert.match(rust, /app_error!\("commitExplanation\.error\.tooMany", count = MAX_COMMITS\)/);
   assert.match(catalogs.it['commitExplanation.error.tooMany'], /\{count\}/);
 });

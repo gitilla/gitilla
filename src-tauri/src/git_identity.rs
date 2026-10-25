@@ -43,12 +43,9 @@ fn repository_value(path: &Path, key: &str, local: bool) -> Result<Option<String
     match output.status.code() {
         Some(0) => String::from_utf8(output.stdout)
             .map(|value| Some(value.trim_end_matches('\n').to_owned()))
-            .map_err(|_| "Configurazione Git non UTF-8.".into()),
+            .map_err(|_| app_error!("identity.error.configNotUtf8")),
         Some(1) => Ok(None),
-        _ => Err(format!(
-            "Impossibile leggere la configurazione Git: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )),
+        _ => Err(app_error!("identity.error.configReadFailed", error = String::from_utf8_lossy(&output.stderr).trim())),
     }
 }
 
@@ -63,10 +60,7 @@ fn set_value(scope: &[&str], key: &str, value: Option<&str>) -> Result<(), Strin
     if output.status.success() || (value.is_none() && output.status.code() == Some(5)) {
         Ok(())
     } else {
-        Err(format!(
-            "Impossibile salvare la configurazione Git: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
+        Err(app_error!("identity.error.configSaveFailed", error = String::from_utf8_lossy(&output.stderr).trim()))
     }
 }
 
@@ -118,7 +112,7 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
                     value.trim().is_empty() || value.contains(['\n', '\r', '\0', '<', '>'])
                 })
         {
-            return Err("Inserisci un nome e un’email validi su una sola riga.".into());
+            return Err(app_error!("identity.error.invalidNameEmail"));
         }
         let key = account.ssh_key_path.as_str();
         if !key.is_empty()
@@ -128,7 +122,7 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
                 || key.contains(['\n', '\r', '\0']))
         {
             return Err(
-                "Seleziona un file di chiave SSH privata esistente, non il file .pub.".into(),
+                app_error!("identity.error.selectPrivateKey"),
             );
         }
     }
@@ -147,10 +141,10 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
         ],
     )?;
     if !location.status.success() {
-        return Err("Impossibile trovare la configurazione del repository.".into());
+        return Err(app_error!("identity.error.repositoryConfigNotFound"));
     }
     let location = String::from_utf8(location.stdout)
-        .map_err(|_| "Percorso della configurazione Git non UTF-8.")?;
+        .map_err(|_| app_error!("identity.error.configPathNotUtf8"))?;
     let location = PathBuf::from(location.trim_end_matches('\n'));
     let location = match crate::repository::canonical(&location) {
         Ok(path) => path,
@@ -161,7 +155,7 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
     lock_path.push(".lock");
     let lock_path = PathBuf::from(lock_path);
     let file = fs::OpenOptions::new().write(true).create_new(true).open(&lock_path)
-        .map_err(|error| format!("Impossibile bloccare la configurazione Git. Attendi le altre operazioni e riprova: {error}"))?;
+        .map_err(|error| app_error!("identity.error.configLocked", error = error))?;
     let lock = ConfigLock(lock_path);
     drop(file);
     match fs::read(&location) {
@@ -183,7 +177,7 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
         "--file",
         lock.0
             .to_str()
-            .ok_or("Percorso della configurazione Git non UTF-8.")?,
+            .ok_or_else(|| app_error!("identity.error.configPathNotUtf8"))?,
     ];
     apply_config(&scope, account)?;
     fs::rename(&lock.0, &location).map_err(|error| error.to_string())
@@ -201,7 +195,7 @@ fn worktree_config(path: &Path) -> Result<bool, String> {
         ],
     )?;
     if !extension.status.success() && extension.status.code() != Some(1) {
-        return Err("Impossibile leggere la configurazione del worktree.".into());
+        return Err(app_error!("identity.error.worktreeConfigUnreadable"));
     }
     Ok(extension.stdout.starts_with(b"true"))
 }
@@ -218,7 +212,7 @@ fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), Stri
     let original = value(scope, "gitilla.accountOriginal")?
         .map(|value| serde_json::from_str::<RepositoryIdentity>(&value))
         .transpose()
-        .map_err(|_| "La configurazione originale dell’account Git non è valida.".to_owned())?;
+        .map_err(|_| app_error!("identity.error.originalConfigInvalid"))?;
     let Some(account) = account else {
         if let Some(original) = original {
             set_value(scope, "user.name", original.name.as_deref())?;
@@ -264,7 +258,7 @@ fn config(args: &[&str]) -> Result<std::process::Output, String> {
     Command::new("git")
         .args(args)
         .output()
-        .map_err(|error| format!("Impossibile eseguire Git: {error}"))
+        .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))
 }
 
 fn value(scope: &[&str], key: &str) -> Result<Option<String>, String> {
@@ -279,10 +273,7 @@ fn value(scope: &[&str], key: &str) -> Result<Option<String>, String> {
                 .to_owned(),
         )),
         Some(1) => Ok(None),
-        _ => Err(format!(
-            "Impossibile leggere {key}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )),
+        _ => Err(app_error!("identity.error.keyReadFailed", key = key, error = String::from_utf8_lossy(&output.stderr).trim())),
     }
 }
 

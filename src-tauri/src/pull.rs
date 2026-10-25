@@ -28,32 +28,32 @@ fn config(path: &Path, key: &str) -> Result<Option<String>, String> {
     match output.status.code() {
         Some(0) => String::from_utf8(output.stdout)
             .map(|s| Some(s.trim_end_matches(['\r', '\n']).into()))
-            .map_err(|_| "Configurazione Git non UTF-8.".into()),
+            .map_err(|_| app_error!("identity.error.configNotUtf8")),
         Some(1) => Ok(None),
-        _ => Err("Impossibile leggere la configurazione del pull.".into()),
+        _ => Err(app_error!("identity.error.pullConfigUnreadable")),
     }
 }
 
 fn read(path: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(path, args)?;
     if !output.status.success() {
-        return Err("Impossibile leggere la configurazione del repository per il pull.".into());
+        return Err(app_error!("identity.error.repositoryPullConfigUnreadable"));
     }
     String::from_utf8(output.stdout)
         .map(|s| s.trim_end_matches(['\r', '\n']).into())
-        .map_err(|_| "Configurazione Git non UTF-8.".into())
+        .map_err(|_| app_error!("identity.error.configNotUtf8"))
 }
 
 pub fn read_pull_info(path: &Path) -> Result<PullInfo, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non permette il pull nella working directory.".into());
+        return Err(app_error!("pull.error.bareRepository"));
     }
     let branch = repository
         .branch
-        .ok_or("Seleziona un branch locale prima del pull: HEAD è separato.")?;
+        .ok_or_else(|| app_error!("pull.error.detachedHead"))?;
     if repository.head.is_none() {
-        return Err("Crea almeno un commit prima del pull.".into());
+        return Err(app_error!("pull.error.noCommits"));
     }
     let root = Path::new(&repository.path);
     let remotes: Vec<String> = read(root, &["remote"])?
@@ -66,12 +66,12 @@ pub fn read_pull_info(path: &Path) -> Result<PullInfo, String> {
         &["config", "--get-all", &format!("branch.{branch}.merge")],
     )?;
     if !matches!(merges.status.code(), Some(0) | Some(1)) {
-        return Err("Impossibile leggere il branch upstream.".into());
+        return Err(app_error!("pull.error.readUpstreamFailed"));
     }
-    let merges = String::from_utf8(merges.stdout).map_err(|_| "Upstream Git non UTF-8.")?;
+    let merges = String::from_utf8(merges.stdout).map_err(|_| app_error!("pull.error.upstreamNotUtf8"))?;
     let refs: Vec<_> = merges.lines().collect();
     if refs.len() > 1 {
-        return Err("Configura un solo branch upstream prima del pull.".into());
+        return Err(app_error!("pull.error.multipleUpstreams"));
     }
     let mut upstream_branch = refs
         .first()
@@ -104,23 +104,23 @@ pub fn configure_pull_upstream(
     ensure_idle(root)?;
     let info = read_pull_info(root)?;
     if info.branch != branch {
-        return Err("Il branch corrente è cambiato. Riapri Pull e riprova.".into());
+        return Err(app_error!("pull.error.branchChanged"));
     }
     if !info.remotes.iter().any(|r| r == remote) {
-        return Err("Scegli un remote configurato nel repository.".into());
+        return Err(app_error!("pull.error.unknownRemote"));
     }
     let source = format!("refs/heads/{target_branch}");
     let reference = format!("refs/remotes/{remote}/{target_branch}");
     for value in [&source, &reference] {
         if !git(root, &["check-ref-format", value])?.status.success() {
-            return Err("Il nome del branch upstream non è valido.".into());
+            return Err(app_error!("pull.error.invalidUpstreamName"));
         }
     }
     if git(root, &["symbolic-ref", "--quiet", &reference])?
         .status
         .success()
     {
-        return Err("Scegli un branch remoto, non un riferimento simbolico HEAD.".into());
+        return Err(app_error!("pull.error.symbolicHead"));
     }
     if !git(root, &["show-ref", "--verify", "--quiet", &reference])?
         .status
@@ -138,21 +138,18 @@ pub fn configure_pull_upstream(
         ]);
         prepare_network_command(root, &mut command)?;
         let output = crate::activity::output(root, &mut command)
-            .map_err(|e| format!("Impossibile recuperare il branch upstream: {e}"))?;
+            .map_err(|e| app_error!("pull.error.fetchUpstreamFailed", error = e))?;
         if !output.status.success() {
             let mut details = String::from_utf8_lossy(&output.stderr).into_owned();
             for url in urls.lines() {
                 details = details.replace(url, remote);
             }
-            return Err(format!(
-                "Impossibile recuperare {remote}/{target_branch}.\n{}",
-                details.trim()
-            ));
+            return Err(app_error!("fetch.error.remoteBranchFailed", remote = remote, target_branch = target_branch, detail = details.trim()));
         }
     }
     // Fetch can run hooks/helpers: revalidate the branch before changing its configuration.
     if inspect_repository(root)?.branch.as_deref() != Some(branch) {
-        return Err("Il branch corrente è cambiato durante il fetch. Riapri Pull.".into());
+        return Err(app_error!("fetch.error.branchChanged"));
     }
     ensure_idle(root)?;
     let output = git(
@@ -160,7 +157,7 @@ pub fn configure_pull_upstream(
         &["branch", "--set-upstream-to", &reference, "--", branch],
     )?;
     if !output.status.success() {
-        return Err("Impossibile configurare l’upstream del branch.".into());
+        return Err(app_error!("pull.error.configureUpstreamFailed"));
     }
     read_pull_info(root)
 }
@@ -198,11 +195,11 @@ fn ensure_idle(root: &Path) -> Result<(), String> {
             &["rev-parse", "--path-format=absolute", "--git-path", state],
         )?;
         if Path::new(&location).exists() {
-            return Err("Completa o annulla l’operazione Git in corso prima del pull.".into());
+            return Err(app_error!("pull.error.operationInProgress"));
         }
     }
     if !read_worktree_changes(root)?.conflicts.is_empty() {
-        return Err("Risolvi i file in conflitto prima del pull.".into());
+        return Err(app_error!("pull.error.unresolvedConflicts"));
     }
     Ok(())
 }
@@ -215,20 +212,20 @@ pub fn pull_branch(
     mode: &str,
 ) -> Result<PullResult, String> {
     if !matches!(mode, "merge" | "rebase" | "ff-only") {
-        return Err("Scegli merge, rebase o solo fast-forward.".into());
+        return Err(app_error!("pull.error.invalidMode"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     ensure_idle(root)?;
     let info = read_pull_info(root)?;
     if info.upstream_remote.is_none() || info.upstream_branch.is_none() {
-        return Err("Configura un upstream prima del pull.".into());
+        return Err(app_error!("pull.error.noUpstream"));
     }
     if info.branch != branch
         || info.upstream_remote.as_deref() != Some(remote)
         || info.upstream_branch.as_deref() != Some(target_branch)
     {
-        return Err("Il branch o l’upstream è cambiato. Riapri Pull e riprova.".into());
+        return Err(app_error!("pull.error.branchOrUpstreamChanged"));
     }
     let urls = if remote == "." {
         String::new()
@@ -259,7 +256,7 @@ pub fn pull_branch(
     command.args(["--", remote, &format!("refs/heads/{target_branch}")]);
     prepare_network_command(root, &mut command)?;
     let output = crate::activity::output(root, &mut command)
-        .map_err(|e| format!("Impossibile eseguire il pull: {e}"))?;
+        .map_err(|e| app_error!("pull.error.runFailed", error = e))?;
     let mut details = format!(
         "{}\n{}",
         String::from_utf8_lossy(&output.stderr).trim(),
@@ -271,22 +268,16 @@ pub fn pull_branch(
     if !read_worktree_changes(root)?.conflicts.is_empty() {
         return Ok(PullResult {
             status: "conflicts".into(),
-            message: format!(
-                "Il pull o il ripristino delle modifiche locali ha prodotto conflitti. Git conserva l’eventuale autostash per il recupero; risolvi i file e verifica lo stato del repository.\n{}",
-                details.trim()
-            ),
+            message: app_error!("pull.conflictsDescription", detail = details.trim()),
         });
     }
     if output.status.success() {
         return Ok(PullResult {
             status: "completed".into(),
-            message: format!("Pull completato da {remote}/{target_branch}."),
+            message: app_error!("pull.completedFrom", remote = remote, target_branch = target_branch),
         });
     }
-    Err(format!(
-        "Pull non riuscito da {remote}/{target_branch}.\n{}",
-        details.trim()
-    ))
+    Err(app_error!("pull.error.failedFrom", remote = remote, target_branch = target_branch, detail = details.trim()))
 }
 
 /// Fetches one remote, or every configured remote when `remote` is `None`.
@@ -300,12 +291,12 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, St
         .collect();
     if remotes.is_empty() {
         return Err(
-            "Nessun remote configurato. Aggiungi un remote al repository prima del fetch.".into(),
+            app_error!("fetch.error.noRemotes"),
         );
     }
     if let Some(name) = remote {
         if !remotes.iter().any(|r| r == name) {
-            return Err("Scegli un remote configurato nel repository.".into());
+            return Err(app_error!("pull.error.unknownRemote"));
         }
     }
     let mut urls = String::new();
@@ -324,13 +315,13 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, St
     };
     prepare_network_command(root, &mut command)?;
     let output = crate::activity::output(root, &mut command)
-        .map_err(|e| format!("Impossibile eseguire il fetch: {e}"))?;
+        .map_err(|e| app_error!("fetch.error.runFailed", error = e))?;
     if output.status.success() {
         return Ok(PullResult {
             status: "completed".into(),
             message: match remote {
-                Some(name) => format!("Fetch completato da {name}."),
-                None => "Fetch completato da tutti i remote.".into(),
+                Some(name) => app_error!("fetch.completedFromRemote", remote = name),
+                None => app_error!("fetch.completedAllRemotes"),
             },
         });
     }
@@ -338,7 +329,7 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, St
     for url in urls.lines().filter(|url| !url.is_empty()) {
         details = details.replace(url, remote.unwrap_or("remote"));
     }
-    Err(format!("Fetch non riuscito.\n{}", details.trim()))
+    Err(app_error!("fetch.error.failedWithDetail", detail = details.trim()))
 }
 
 #[cfg(test)]
@@ -504,7 +495,7 @@ mod tests {
                     .contains("<<<<<<<")
             );
             let index = f.run(&["ls-files", "--stage"]);
-            assert!(f.pull(mode).unwrap_err().contains("corso"));
+            assert!(f.pull(mode).unwrap_err().contains("pull.error.operationInProgress"));
             assert_eq!(f.run(&["ls-files", "--stage"]), index);
             assert!(
                 f.local
@@ -635,15 +626,15 @@ mod tests {
         }
         for state in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
             fs::write(f.local.join(".git").join(state), &head).unwrap();
-            assert!(f.pull("merge").unwrap_err().contains("corso"));
+            assert!(f.pull("merge").unwrap_err().contains("pull.error.operationInProgress"));
             fs::remove_file(f.local.join(".git").join(state)).unwrap();
         }
         f.run(&["config", "--unset", "branch.main.remote"]);
         assert!(read_pull_info(&f.local).unwrap().upstream_remote.is_none());
         f.run(&["checkout", "--detach"]);
-        assert!(read_pull_info(&f.local).unwrap_err().contains("separato"));
+        assert!(read_pull_info(&f.local).unwrap_err().contains("pull.error.detachedHead"));
         f.run(&["checkout", "--orphan", "empty"]);
-        assert!(read_pull_info(&f.local).unwrap_err().contains("commit"));
+        assert!(read_pull_info(&f.local).unwrap_err().contains("pull.error.noCommits"));
         let bare = f.root.join("bare.git");
         f.run_at(&f.root, &["init", "--bare", bare.to_str().unwrap()]);
         assert!(read_pull_info(&bare).unwrap_err().contains("bare"));
@@ -667,7 +658,7 @@ mod tests {
         assert!(error.contains("Hook refuses this merge"), "{error}");
         assert_eq!(f.run(&["rev-parse", "HEAD"]), local);
         assert!(f.local.join(".git/MERGE_HEAD").exists());
-        assert!(f.pull("merge").unwrap_err().contains("corso"));
+        assert!(f.pull("merge").unwrap_err().contains("pull.error.operationInProgress"));
     }
 
     #[test]
@@ -688,7 +679,7 @@ mod tests {
         fs::write(f.local.join("file.txt"), "dirty\n").unwrap();
         let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
         let result = fetch_remotes(&f.local, Some("origin")).unwrap();
-        assert_eq!(result.message, "Fetch completato da origin.");
+        assert_eq!(result.message, app_error!("fetch.completedFromRemote", remote = "origin"));
         assert_eq!(f.run(&["rev-parse", "origin/main"]), remote_head);
         assert!(
             git(
@@ -717,7 +708,7 @@ mod tests {
         assert!(
             fetch_remotes(&f.local, None)
                 .unwrap_err()
-                .contains("Nessun remote")
+                .contains("fetch.error.noRemotes")
         );
     }
 

@@ -35,10 +35,10 @@ fn state_path(root: &Path, name: &str) -> Result<std::path::PathBuf, String> {
         &["rev-parse", "--path-format=absolute", "--git-path", name],
     )?;
     if !output.status.success() {
-        return Err("Impossibile verificare l’operazione Git in corso.".into());
+        return Err(app_error!("sequence.error.operationCheckFailed"));
     }
     Ok(String::from_utf8(output.stdout)
-        .map_err(|_| "Percorso dello stato Git non UTF-8.")?
+        .map_err(|_| app_error!("commit.error.statePathNotUtf8"))?
         .trim_end_matches('\n')
         .into())
 }
@@ -82,17 +82,17 @@ pub fn preview_rebase(path: &Path, onto: &str) -> Result<RebasePreview, String> 
     let repo = inspect_repository(path)?;
     let branch = repo
         .branch
-        .ok_or("Il rebase richiede un branch locale attivo.")?;
-    let head = repo.head.ok_or("Il repository non ha un commit HEAD.")?;
+        .ok_or_else(|| app_error!("rebase.error.needsLocalBranch"))?;
+    let head = repo.head.ok_or_else(|| app_error!("rebase.error.noHead"))?;
     if !valid_oid(onto) {
-        return Err("Commit di destinazione non valido.".into());
+        return Err(app_error!("rebase.error.invalidTarget"));
     }
     let output = git(
         Path::new(&repo.path),
         &["rev-parse", "--verify", &format!("{onto}^{{commit}}")],
     )?;
     if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != onto {
-        return Err("Il commit di destinazione non esiste più.".into());
+        return Err(app_error!("rebase.error.targetMissing"));
     }
     let output = git(
         Path::new(&repo.path),
@@ -106,7 +106,7 @@ pub fn preview_rebase(path: &Path, onto: &str) -> Result<RebasePreview, String> 
         ],
     )?;
     if !output.status.success() {
-        return Err("Impossibile preparare l’anteprima del rebase.".into());
+        return Err(app_error!("rebase.error.previewFailed"));
     }
     let fields: Vec<_> = output.stdout.split(|b| *b == 0).collect();
     let mut commits = Vec::new();
@@ -161,7 +161,7 @@ pub fn run_operation(
     expected_branch: &str,
 ) -> Result<CommitOperationState, String> {
     if !["cherry-pick", "revert", "rebase"].contains(&kind) {
-        return Err("Operazione Git non valida.".into());
+        return Err(app_error!("sequence.error.invalidOperation"));
     }
     let rebasing = kind == "rebase";
     let reverting = kind == "revert";
@@ -174,7 +174,7 @@ pub fn run_operation(
     };
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repository.path);
     if action == "status" {
@@ -198,27 +198,23 @@ pub fn run_operation(
             if repository.head.as_deref() != Some(expected_head)
                 || repository.branch.as_deref() != Some(expected_branch)
             {
-                return Err(format!(
-                    "Il branch o HEAD è cambiato. Riapri {label} e riprova."
-                ));
+                return Err(app_error!("sequence.error.headChanged", operation = label));
             }
             let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
             if !status.status.success() || !status.stdout.is_empty() {
-                return Err(format!(
-                    "Salva o metti in stash le modifiche locali prima di {label}."
-                ));
+                return Err(app_error!("sequence.error.dirtyWorkingTree", operation = label));
             }
             if reverting && ids.len() != 1 {
-                return Err("Seleziona un solo commit per il revert.".into());
+                return Err(app_error!("revert.error.selectOne"));
             }
             if rebasing {
-                return Err("Usa l’anteprima del rebase prima di avviarlo.".into());
+                return Err(app_error!("rebase.error.usePreview"));
             }
             if !reverting && mainline.is_some() {
-                return Err("Genitore non valido per questa operazione.".into());
+                return Err(app_error!("sequence.error.invalidParent"));
             }
             if ids.is_empty() || ids.len() > 2000 {
-                return Err("Seleziona da 1 a 2000 commit per il cherry-pick.".into());
+                return Err(app_error!("cherryPick.error.selectionRange"));
             }
             let ignored = git(
                 root,
@@ -232,7 +228,7 @@ pub fn run_operation(
                 ],
             )?;
             if !ignored.status.success() {
-                return Err("Impossibile verificare i file ignorati locali.".into());
+                return Err(app_error!("sequence.error.ignoredFilesCheckFailed"));
             }
             let ignored: Vec<&[u8]> = ignored
                 .stdout
@@ -247,12 +243,12 @@ pub fn run_operation(
                     || !id.bytes().all(|c| c.is_ascii_hexdigit())
                     || !seen.insert(id)
                 {
-                    return Err("Selezione di commit non valida.".into());
+                    return Err(app_error!("sequence.error.invalidSelection"));
                 }
                 let output = git(root, &["rev-list", "--parents", "-n", "1", id])?;
                 if !output.status.success() || output.stdout.is_empty() {
                     return Err(
-                        "Un commit selezionato non esiste più. Aggiorna la cronologia.".into(),
+                        app_error!("sequence.error.commitMissing"),
                     );
                 }
                 let parents: Vec<String> = String::from_utf8_lossy(&output.stdout)
@@ -261,14 +257,14 @@ pub fn run_operation(
                     .map(str::to_owned)
                     .collect();
                 if parents.len() > 1 && !reverting {
-                    return Err("Il cherry-pick dei merge richiede la scelta di un genitore e non è ancora supportato.".into());
+                    return Err(app_error!("cherryPick.error.mergeUnsupported"));
                 }
                 if reverting
                     && ((parents.len() > 1
                         && !mainline.is_some_and(|n| n > 0 && n <= parents.len()))
                         || (parents.len() < 2 && mainline.is_some()))
                 {
-                    return Err("Scegli un genitore valido per il revert del merge.".into());
+                    return Err(app_error!("revert.error.invalidMainline"));
                 }
                 if !ignored.is_empty() {
                     let mut diff_args = vec![
@@ -286,7 +282,7 @@ pub fn run_operation(
                     diff_args.extend([id.as_str(), "--"]);
                     let touched = git(root, &diff_args)?;
                     if !touched.status.success() {
-                        return Err("Impossibile verificare i file ignorati locali.".into());
+                        return Err(app_error!("sequence.error.ignoredFilesCheckFailed"));
                     }
                     // Git's merge machinery may overwrite ignored files without warning.
                     for path in touched.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
@@ -299,10 +295,7 @@ pub fn run_operation(
                                     .strip_prefix(path)
                                     .is_some_and(|rest| rest.starts_with(b"/"))
                         }) {
-                            return Err(format!(
-                                "{label} toccherebbe file ignorati locali: {}. Spostali prima di continuare.",
-                                String::from_utf8_lossy(path)
-                            ));
+                            return Err(app_error!("sequence.error.ignoredFiles", operation = label, path = String::from_utf8_lossy(path)));
                         }
                     }
                 }
@@ -322,7 +315,7 @@ pub fn run_operation(
         }
         "continue" | "skip" | "abort" => {
             if read_state(root)?.kind.as_deref() != Some(kind) {
-                return Err(format!("Nessuna operazione {label} in corso."));
+                return Err(app_error!("sequence.error.noneInProgress", operation = label));
             }
             args.push(match action {
                 "continue" => "--continue",
@@ -330,7 +323,7 @@ pub fn run_operation(
                 _ => "--abort",
             });
         }
-        _ => return Err("Operazione Git non valida.".into()),
+        _ => return Err(app_error!("sequence.error.invalidOperation")),
     }
     let output = crate::activity::output(root, git_command(root)
         .args(args)
@@ -373,7 +366,7 @@ pub fn run_operation(
             }
         }
         if !state.active {
-            return Err(format!("{label} non completato: {}", state.detail));
+            return Err(app_error!("sequence.error.notCompleted", operation = label, detail = state.detail));
         }
     }
     Ok(state)
@@ -391,7 +384,7 @@ pub fn run_rebase(
 ) -> Result<CommitOperationState, String> {
     let repo = inspect_repository(path)?;
     if repo.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repo.path);
     if action == "status" {
@@ -405,14 +398,14 @@ pub fn run_rebase(
             ensure_idle(root)?;
             let preview = preview_rebase(root, onto)?;
             if preview.head != expected_head || preview.branch != expected_branch {
-                return Err("Il branch o HEAD è cambiato. Riapri il rebase e riprova.".into());
+                return Err(app_error!("rebase.error.headChanged"));
             }
             if preview.commits.is_empty() {
-                return Err("Non ci sono commit da spostare su questa destinazione.".into());
+                return Err(app_error!("rebase.error.nothingToMove"));
             }
             let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
             if !status.status.success() || !status.stdout.is_empty() {
-                return Err("Salva o metti in stash le modifiche locali prima del rebase.".into());
+                return Err(app_error!("rebase.error.dirtyWorkingTree"));
             }
             let ignored = git(
                 root,
@@ -437,7 +430,7 @@ pub fn run_rebase(
                 ],
             )?;
             if !ignored.status.success() || !touched.status.success() {
-                return Err("Impossibile verificare i file ignorati locali.".into());
+                return Err(app_error!("sequence.error.ignoredFilesCheckFailed"));
             }
             let ignored: Vec<_> = ignored
                 .stdout
@@ -455,10 +448,7 @@ pub fn run_rebase(
                             .strip_prefix(path)
                             .is_some_and(|rest| rest.starts_with(b"/"))
                 }) {
-                    return Err(format!(
-                        "Rebase toccherebbe file ignorati locali: {}. Spostali prima di continuare.",
-                        String::from_utf8_lossy(path)
-                    ));
+                    return Err(app_error!("rebase.error.ignoredFiles", path = String::from_utf8_lossy(path)));
                 }
             }
             if interactive {
@@ -468,7 +458,7 @@ pub fn run_rebase(
                 )?;
                 if !merges.stdout.is_empty() {
                     return Err(
-                        "Il rebase interattivo non riordina sequenze che contengono merge.".into(),
+                        app_error!("rebase.error.mergeCommitsInRange"),
                     );
                 }
                 let expected: std::collections::HashSet<_> =
@@ -480,7 +470,7 @@ pub fn run_rebase(
                     || supplied != expected
                     || ids.iter().any(|id| !valid_oid(id))
                 {
-                    return Err("L’ordine dei commit non è valido. Riapri l’anteprima.".into());
+                    return Err(app_error!("rebase.error.invalidOrder"));
                 }
                 // One action per commit, in the same order: pick, squash into the previous kept
                 // commit, or drop (GK-069, GK-070). No actions means pick everything.
@@ -491,19 +481,18 @@ pub fn run_rebase(
                             .any(|action| !["pick", "squash", "drop"].contains(&action.as_str()))
                     {
                         return Err(
-                            "Le azioni del rebase non sono valide. Riapri l’anteprima.".into()
+                            app_error!("rebase.error.invalidActions")
                         );
                     }
                     match actions.iter().find(|action| *action != "drop") {
                         None => {
                             return Err(
-                                "Tieni almeno un commit: per eliminarli tutti usa il reset.".into(),
+                                app_error!("rebase.error.allDropped"),
                             );
                         }
                         Some(first) if first == "squash" => {
                             return Err(
-                                "Il primo commit tenuto non ha un commit precedente in cui unirsi."
-                                    .into(),
+                                app_error!("rebase.error.squashFirst"),
                             );
                         }
                         _ => {}
@@ -521,7 +510,7 @@ pub fn run_rebase(
         }
         "continue" | "skip" | "abort" => {
             if read_state(root)?.kind.as_deref() != Some("rebase") {
-                return Err("Nessun rebase in corso.".into());
+                return Err(app_error!("rebase.error.noneInProgress"));
             }
             args.push(
                 match action {
@@ -532,7 +521,7 @@ pub fn run_rebase(
                 .into(),
             );
         }
-        _ => return Err("Operazione Git non valida.".into()),
+        _ => return Err(app_error!("sequence.error.invalidOperation")),
     }
     command
         .arg("rebase")
@@ -554,7 +543,7 @@ pub fn run_rebase(
         .trim()
         .into();
         if !state.active {
-            return Err(format!("Rebase non completato: {}", state.detail));
+            return Err(app_error!("rebase.error.notCompleted", detail = state.detail));
         }
     }
     Ok(state)
@@ -571,7 +560,7 @@ pub fn run_merge(
 ) -> Result<CommitOperationState, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repository.path);
     let message;
@@ -582,7 +571,7 @@ pub fn run_merge(
             if repository.head.as_deref() != Some(expected_head)
                 || repository.branch.as_deref() != Some(expected_branch)
             {
-                return Err("Il branch o HEAD è cambiato. Riapri Merge e riprova.".into());
+                return Err(app_error!("merge.error.headChanged"));
             }
             if !(source.starts_with("refs/heads/") || source.starts_with("refs/remotes/"))
                 || source == format!("refs/heads/{expected_branch}")
@@ -590,11 +579,11 @@ pub fn run_merge(
                     .status
                     .success()
             {
-                return Err("Scegli un altro branch esistente da unire.".into());
+                return Err(app_error!("merge.error.chooseOtherBranch"));
             }
             let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
             if !status.status.success() || !status.stdout.is_empty() {
-                return Err("Salva o metti in stash le modifiche locali prima del merge.".into());
+                return Err(app_error!("merge.error.dirtyWorkingTree"));
             }
             let ignored = git(
                 root,
@@ -619,7 +608,7 @@ pub fn run_merge(
                 ],
             )?;
             if !ignored.status.success() || !touched.status.success() {
-                return Err("Impossibile verificare i file ignorati locali.".into());
+                return Err(app_error!("sequence.error.ignoredFilesCheckFailed"));
             }
             // Git's merge machinery may overwrite ignored files without warning.
             for ignored in ignored.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
@@ -634,10 +623,7 @@ pub fn run_merge(
                                 .strip_prefix(*path)
                                 .is_some_and(|rest| rest.starts_with(b"/")))
                 }) {
-                    return Err(format!(
-                        "Il merge toccherebbe file ignorati locali: {}. Spostali prima di continuare.",
-                        String::from_utf8_lossy(path)
-                    ));
+                    return Err(app_error!("merge.error.ignoredFiles", path = String::from_utf8_lossy(path)));
                 }
             }
             // Full ref names avoid tag ambiguity; the message keeps Git's usual wording.
@@ -661,7 +647,7 @@ pub fn run_merge(
         }
         "continue" | "abort" => {
             if read_state(root)?.kind.as_deref() != Some("merge") {
-                return Err("Nessun merge in corso.".into());
+                return Err(app_error!("merge.error.noneInProgress"));
             }
             vec![
                 "merge",
@@ -672,7 +658,7 @@ pub fn run_merge(
                 },
             ]
         }
-        _ => return Err("Operazione Git non valida.".into()),
+        _ => return Err(app_error!("sequence.error.invalidOperation")),
     };
     let output = crate::activity::output(
         root,
@@ -693,7 +679,7 @@ pub fn run_merge(
         .trim()
         .into();
         if !state.active {
-            return Err(format!("Merge non completato: {}", state.detail));
+            return Err(app_error!("merge.error.notCompleted", detail = state.detail));
         }
     }
     Ok(state)
@@ -932,7 +918,7 @@ mod tests {
             assert!(
                 revert(&f, "start", &[target.clone()], &head)
                     .unwrap_err()
-                    .contains("ignorati")
+                    .contains("sequence.error.ignoredFiles")
             );
             assert_eq!(
                 fs::read_to_string(f.0.join(path)).unwrap(),
@@ -1304,7 +1290,7 @@ mod tests {
         assert!(
             cherry_pick(&f.0, "start", &[one, merge.clone()], &merge, "main")
                 .unwrap_err()
-                .contains("genitore")
+                .contains("cherryPick.error.mergeUnsupported")
         );
         assert_eq!(f.run(&["rev-parse", "HEAD"]), merge);
     }
@@ -1371,7 +1357,7 @@ mod tests {
             assert!(
                 cherry_pick(&f.0, "start", &[source.clone()], &head, "main")
                     .unwrap_err()
-                    .contains("ignorati")
+                    .contains("sequence.error.ignoredFiles")
             );
             assert_eq!(
                 fs::read_to_string(f.0.join(ignored_path)).unwrap(),

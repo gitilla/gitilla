@@ -46,7 +46,7 @@ fn checked_path(root: &Path, file: &str) -> Result<std::path::PathBuf, String> {
             .components()
             .any(|p| p.as_os_str().to_string_lossy().eq_ignore_ascii_case(".git"))
     {
-        return Err("Percorso del file non valido.".into());
+        return Err(app_error!("files.error.invalidPath"));
     }
     let mut path = root.to_path_buf();
     for component in Path::new(file).components() {
@@ -58,12 +58,12 @@ fn checked_path(root: &Path, file: &str) -> Result<std::path::PathBuf, String> {
                     || (path != root.join(file) && !m.is_dir()) =>
             {
                 return Err(
-                    "Risoluzione non disponibile per symlink, directory o file speciali.".into(),
+                    app_error!("conflicts.error.unsupportedFileType"),
                 );
             }
             Ok(_) => (),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(format!("File non accessibile: {e}")),
+            Err(e) => return Err(app_error!("hunk.error.fileInaccessible", error = e)),
         }
     }
     Ok(path)
@@ -78,18 +78,15 @@ fn editable(bytes: &[u8]) -> bool {
 
 fn text(bytes: Vec<u8>) -> Result<String, String> {
     if !editable(&bytes) {
-        return Err("L’editor dei conflitti supporta file di testo UTF-8 fino a 4 MiB e 50.000 righe. Per binari e file più grandi scegli una delle due versioni intere.".into());
+        return Err(app_error!("conflicts.error.unsupportedFile"));
     }
-    String::from_utf8(bytes).map_err(|_| "L’editor dei conflitti supporta solo testo UTF-8.".into())
+    String::from_utf8(bytes).map_err(|_| app_error!("conflicts.error.utf8Only"))
 }
 
 fn required(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = git(root, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile leggere il conflitto: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("conflicts.error.readFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(output.stdout)
 }
@@ -97,7 +94,7 @@ fn required(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
     let repo = inspect_repository(path)?;
     if repo.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repo.path);
     let target = checked_path(root, file)?;
@@ -113,20 +110,20 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
         ],
     )?;
     if raw.is_empty() {
-        return Err("Questo file non è più in conflitto. Aggiorna le modifiche.".into());
+        return Err(app_error!("conflicts.error.noLongerConflicted"));
     }
-    let entries = String::from_utf8(raw).map_err(|_| "Nome file nell’indice non UTF-8.")?;
+    let entries = String::from_utf8(raw).map_err(|_| app_error!("staging.error.indexNameNotUtf8"))?;
     let mut large = false;
     let mut versions = Vec::new();
     for entry in entries.split('\0').filter(|e| !e.is_empty()) {
-        let (header, name) = entry.split_once('\t').ok_or("Indice Git non valido.")?;
+        let (header, name) = entry.split_once('\t').ok_or_else(|| app_error!("staging.error.invalidIndex"))?;
         if name != file {
-            return Err("Indice Git non valido.".into());
+            return Err(app_error!("staging.error.invalidIndex"));
         }
         let fields: Vec<_> = header.split_whitespace().collect();
         if fields.len() != 3 || !matches!(fields[0], "100644" | "100755") {
             return Err(
-                "Risoluzione non disponibile per symlink, submodule o cambi di tipo.".into(),
+                app_error!("conflicts.error.unsupportedChangeType"),
             );
         }
         if matches!(fields[2], "2" | "3") {
@@ -134,7 +131,7 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
             let size = String::from_utf8_lossy(&size)
                 .trim()
                 .parse::<usize>()
-                .map_err(|_| "Oggetto Git non valido.")?;
+                .map_err(|_| app_error!("conflicts.error.invalidObject"))?;
             let bytes = if size > MAX_BYTES {
                 Vec::new()
             } else {
@@ -159,13 +156,13 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
             Some(bytes)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("File non accessibile: {e}")),
+        Err(e) => return Err(app_error!("hunk.error.fileInaccessible", error = e)),
     };
     let mut ours = None;
     let mut theirs = None;
     for (current, mut version, bytes) in versions {
         if !large {
-            version.text = String::from_utf8(bytes).map_err(|_| "Oggetto Git non valido.")?;
+            version.text = String::from_utf8(bytes).map_err(|_| app_error!("conflicts.error.invalidObject"))?;
         }
         if current {
             ours = Some(version);
@@ -179,14 +176,14 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
             let id = required(root, &["hash-object", "--no-filters", "--", file])?;
             Some(format!("hash:{}", String::from_utf8_lossy(&id).trim()))
         }
-        Some(bytes) => Some(String::from_utf8(bytes).map_err(|_| "Oggetto Git non valido.")?),
+        Some(bytes) => Some(String::from_utf8(bytes).map_err(|_| app_error!("conflicts.error.invalidObject"))?),
         None => None,
     };
     let mut file_mode = ours
         .as_ref()
         .or(theirs.as_ref())
         .map(|v| v.mode.clone())
-        .ok_or("Indice Git non valido.")?;
+        .ok_or_else(|| app_error!("staging.error.invalidIndex"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -218,7 +215,7 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
         .filter(|n| *n > 0)
         .unwrap_or(7);
     if marker_size > 1024 {
-        return Err("Dimensione dei marcatori di conflitto non supportata.".into());
+        return Err(app_error!("conflicts.error.unsupportedMarkerSize"));
     }
     Ok(ConflictFile {
         path: file.into(),
@@ -256,7 +253,7 @@ pub fn resolve_conflict(
     let transaction = IndexTransaction::new(root)?;
     let current = read_conflict(root, &expected.path)?;
     if &current != expected {
-        return Err("Il conflitto o il file è cambiato. Ricarica il file prima di salvare: le scelte non sono state applicate.".into());
+        return Err(app_error!("conflicts.error.changedReload"));
     }
     let side = |version: &Option<Version>| -> Result<(Option<Vec<u8>>, String), String> {
         let mode = version.as_ref().map(|v| v.mode.clone()).unwrap_or("100644".into());
@@ -272,15 +269,14 @@ pub fn resolve_conflict(
         "ours" => side(&current.ours)?,
         "theirs" => side(&current.theirs)?,
         "result" if !current.large => (Some(content.as_bytes().to_vec()), current.file_mode.clone()),
-        _ => return Err("Scelta di risoluzione non valida.".into()),
+        _ => return Err(app_error!("conflicts.error.invalidChoice")),
     };
     let mode = mode.as_str();
     if let Some(result) = result.as_deref().filter(|_| !current.large) {
         let result = text(result.to_vec())?;
         if has_markers(&result, current.marker_size) {
             return Err(
-                "Rimuovi tutti i marcatori di conflitto prima di segnare il file come risolto."
-                    .into(),
+                app_error!("conflicts.error.markersRemaining"),
             );
         }
     }
@@ -303,10 +299,10 @@ pub fn resolve_conflict(
             ],
             result,
         )?;
-        let id = String::from_utf8(blob.stdout).map_err(|_| "Oggetto Git non valido.")?;
+        let id = String::from_utf8(blob.stdout).map_err(|_| app_error!("conflicts.error.invalidObject"))?;
         let id = id.trim();
         if id.len() != hash_len || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
-            return Err("Oggetto Git non valido.".into());
+            return Err(app_error!("conflicts.error.invalidObject"));
         }
         index.push_str(&format!("{mode} {id}\t{}\0", current.path));
     }
@@ -317,11 +313,11 @@ pub fn resolve_conflict(
     )?;
     // Filters can run while building the index; recheck the file before replacing it.
     if read_conflict(root, &current.path)? != current {
-        return Err("Il conflitto o il file è cambiato. Ricarica il file prima di salvare: le scelte non sono state applicate.".into());
+        return Err(app_error!("conflicts.error.changedReload"));
     }
     checked_path(root, &current.path)?;
     if let Some(result) = result.as_deref() {
-        let parent = target.parent().ok_or("Percorso del file non valido.")?;
+        let parent = target.parent().ok_or_else(|| app_error!("files.error.invalidPath"))?;
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         checked_path(root, &current.path)?;
         let temp = parent.join(format!(
@@ -366,10 +362,8 @@ pub fn resolve_conflict(
     } else if target.exists() {
         fs::remove_file(&target).map_err(|e| e.to_string())?;
     }
-    let saved_error = |e| {
-        format!(
-            "Il risultato è stato salvato ma non aggiunto allo stage. Riapri il conflitto per riprovare. {e}"
-        )
+    let saved_error = |e: String| {
+        app_error!("conflicts.error.savedNotStaged", error = e)
     };
     if result.is_some() {
         // Populate this file's stat cache too; reset --merge must recognize the saved result as clean.
@@ -462,7 +456,7 @@ mod tests {
         assert!(
             resolve_conflict(&f.0, &original, "ours", "")
                 .unwrap_err()
-                .contains("cambiato")
+                .contains("conflicts.error.changedReload")
         );
         assert_eq!(
             fs::read_to_string(f.0.join("file")).unwrap(),

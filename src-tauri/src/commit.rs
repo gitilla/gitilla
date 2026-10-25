@@ -47,20 +47,20 @@ fn commit(
 ) -> Result<CommitResult, String> {
     let summary = summary.trim();
     if summary.is_empty() || summary.contains(['\n', '\r', '\0']) {
-        return Err("Inserisci un riepilogo non vuoto su una sola riga.".into());
+        return Err(app_error!("commit.error.invalidSummary"));
     }
     if description.contains('\0') {
-        return Err("La descrizione contiene un carattere non valido.".into());
+        return Err(app_error!("commit.error.invalidDescription"));
     }
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non ha modifiche da salvare con questo comando.".into());
+        return Err(app_error!("commit.error.bareNoChanges"));
     }
     let root = Path::new(&repository.path);
     if let Some(expected) = amend_head {
         if repository.head.as_deref() != Some(expected) {
             return Err(
-                "Il commit corrente è cambiato. Ricarica il messaggio prima dell’amend.".into(),
+                app_error!("commitForm.error.headChanged"),
             );
         }
     }
@@ -76,33 +76,29 @@ fn commit(
             &["rev-parse", "--path-format=absolute", "--git-path", state],
         )?;
         if !output.status.success() {
-            return Err("Impossibile verificare le operazioni Git in corso.".into());
+            return Err(app_error!("commit.error.checkOperationsFailed"));
         }
         let state_path =
-            String::from_utf8(output.stdout).map_err(|_| "Percorso dello stato Git non UTF-8.")?;
+            String::from_utf8(output.stdout).map_err(|_| app_error!("commit.error.statePathNotUtf8"))?;
         if Path::new(state_path.trim_end_matches('\n')).exists() {
             return Err(
-                "Completa il rebase, cherry-pick o revert in corso prima di creare un commit."
-                    .into(),
+                app_error!("commit.error.sequenceInProgress"),
             );
         }
     }
     let changes = read_worktree_changes(root)?;
     if !changes.conflicts.is_empty() {
         return Err(
-            "Risolvi tutti i file in conflitto e aggiungili allo stage prima del commit.".into(),
+            app_error!("commit.error.unresolvedConflicts"),
         );
     }
     let staged = git(root, &["diff", "--cached", "--quiet", "--exit-code"])?;
     match staged.status.code() {
         Some(0) if amend_head.is_some() => (),
-        Some(0) => return Err("Aggiungi almeno una modifica allo stage prima del commit.".into()),
+        Some(0) => return Err(app_error!("commit.error.nothingStaged")),
         Some(1) => (),
         _ => {
-            return Err(format!(
-                "Impossibile leggere lo stage: {}",
-                String::from_utf8_lossy(&staged.stderr).trim()
-            ));
+            return Err(app_error!("commit.error.readStagingFailed", error = String::from_utf8_lossy(&staged.stderr).trim()));
         }
     }
     let description = description.trim();
@@ -146,36 +142,31 @@ fn commit(
     let activity = crate::activity::Capture::start(root, &mut command);
     let mut child = command
         .spawn()
-        .map_err(|error| format!("Impossibile eseguire il commit: {error}"))?;
+        .map_err(|error| app_error!("commit.error.runFailed", error = error))?;
     let written = child.stdin.take().unwrap().write_all(message.as_bytes());
     let output = child
         .wait_with_output()
-        .map_err(|error| format!("Impossibile attendere il commit: {error}"))?;
+        .map_err(|error| app_error!("commit.error.waitFailed", error = error))?;
     if let Some(activity) = activity { activity.finish(&output); }
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        return Err(format!(
-            "Commit non creato: {}",
-            if stderr.trim().is_empty() {
+        return Err(app_error!("commit.error.notCreated", detail = if stderr.trim().is_empty() {
                 stdout.trim()
             } else {
                 stderr.trim()
-            }
-        ));
+            }));
     }
     written.map_err(|error| {
-        format!(
-            "Git ha completato il commit, ma l’invio del messaggio ha segnalato un errore: {error}"
-        )
+        app_error!("commit.error.messageSendFailed", error = error)
     })?;
     let head = git(root, &["log", "-1", "--format=%H%x00%s"])?;
     if !head.status.success() {
-        return Err("Git ha completato il commit, ma non è stato possibile leggerne i dettagli. Aggiorna il repository prima di riprovare.".into());
+        return Err(app_error!("commit.error.detailsUnreadable"));
     }
     let text = String::from_utf8_lossy(&head.stdout);
     let (id, actual_summary) = text.trim_end_matches('\n').split_once('\0')
-        .ok_or("Git ha completato il commit, ma ha restituito dettagli non validi. Aggiorna il repository prima di riprovare.")?;
+        .ok_or_else(|| app_error!("commit.error.invalidDetails"))?;
     Ok(CommitResult {
         id: id.into(),
         summary: actual_summary.into(),
@@ -338,7 +329,7 @@ mod tests {
         assert!(
             create_commit(&f.0, "Valid", "", false)
                 .unwrap_err()
-                .contains("stage")
+                .contains("commit.error.nothingStaged")
         );
         f.staged();
         let before = f.index();
@@ -355,7 +346,7 @@ mod tests {
         assert!(
             create_commit(&f.0, "Valid", "", false)
                 .unwrap_err()
-                .contains("rebase")
+                .contains("commit.error.sequenceInProgress")
         );
         assert_eq!(f.index(), before);
         assert!(inspect_repository(&f.0).unwrap().head.is_none());
@@ -387,7 +378,7 @@ mod tests {
         assert!(
             create_commit(&f.0, "Resolve", "", false)
                 .unwrap_err()
-                .contains("conflitto")
+                .contains("commit.error.unresolvedConflicts")
         );
         assert_eq!(before, f.index());
         assert_eq!(head, f.run(&["rev-parse", "HEAD"]));

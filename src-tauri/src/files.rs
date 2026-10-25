@@ -24,7 +24,7 @@ fn checked_path(root: &Path, file: &str) -> Result<PathBuf, String> {
                     .eq_ignore_ascii_case(".git")
         })
     {
-        return Err("Percorso del file non valido.".into());
+        return Err(app_error!("files.error.invalidPath"));
     }
     let target = root.join(file);
     let mut current = root.to_path_buf();
@@ -37,13 +37,12 @@ fn checked_path(root: &Path, file: &str) -> Result<PathBuf, String> {
                     || (current != target && (!m.is_dir() || current.join(".git").exists())) =>
             {
                 return Err(
-                    "Operazione non disponibile per symlink, directory, submodule o file speciali."
-                        .into(),
+                    app_error!("hunk.error.unsupportedFileType"),
                 );
             }
             Ok(_) => (),
             Err(e) if current == target && e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(format!("File o cartella non accessibile: {e}")),
+            Err(e) => return Err(app_error!("files.error.inaccessible", error = e)),
         }
     }
     Ok(target)
@@ -54,7 +53,7 @@ fn validate_text(text: &str) -> Result<(), String> {
         || text.contains('\0')
         || text.bytes().filter(|b| *b == b'\n').count() > 10_000
     {
-        return Err("L’editor supporta solo testo UTF-8 fino a 4 MiB e 10.000 righe.".into());
+        return Err(app_error!("files.error.unsupportedContent"));
     }
     Ok(())
 }
@@ -67,7 +66,7 @@ fn read_text(target: &Path) -> Result<String, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     let text = String::from_utf8(bytes)
-        .map_err(|_| "L’editor supporta solo testo UTF-8 fino a 4 MiB e 10.000 righe.")?;
+        .map_err(|_| app_error!("files.error.unsupportedContent"))?;
     validate_text(&text)?;
     Ok(text)
 }
@@ -80,27 +79,24 @@ pub fn tracked_files(path: &Path, revision: Option<&str>) -> Result<Vec<String>,
     const LIMIT: usize = 50_000;
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non ha file da elencare.".into());
+        return Err(app_error!("files.error.bareNoFiles"));
     }
     let root = Path::new(&repository.path);
     let revision = revision.map(str::trim).filter(|value| !value.is_empty());
     let revision = revision.unwrap_or("HEAD");
     // Only a commit or a ref that resolves to one: a path or an option must not reach Git.
     if revision.starts_with('-') || revision.contains(['\0', '\n', '\r']) {
-        return Err("Revisione non valida.".into());
+        return Err(app_error!("files.error.invalidRevision"));
     }
     let kind = git(root, &["cat-file", "-t", revision])?;
     if !kind.status.success() || kind.stdout != b"commit\n" {
-        return Err("La revisione scelta non è un commit.".into());
+        return Err(app_error!("files.error.revisionNotCommit"));
     }
     // ls-tree lists exactly what the revision contains, so a file deleted in the working tree
     // stays blamable and a file that only exists locally is not offered.
     let output = git(root, &["ls-tree", "-r", "--name-only", "-z", revision])?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile elencare i file: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("files.error.listFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     let mut files: Vec<String> = output
         .stdout
@@ -146,11 +142,11 @@ fn entry_for(listing: &[u8], file: &str, tree: bool) -> Result<Option<String>, S
         let tab = record
             .iter()
             .position(|b| *b == b'\t')
-            .ok_or("Indice Git non valido.")?;
+            .ok_or_else(|| app_error!("staging.error.invalidIndex"))?;
         if &record[tab + 1..] != file.as_bytes() {
             continue;
         }
-        let header = std::str::from_utf8(&record[..tab]).map_err(|_| "Indice Git non valido.")?;
+        let header = std::str::from_utf8(&record[..tab]).map_err(|_| app_error!("staging.error.invalidIndex"))?;
         let columns: Vec<&str> = header.split(' ').collect();
         return Ok(match (tree, columns.as_slice()) {
             (false, [mode, hash, _]) => Some(format!("{mode} {hash}")),
@@ -205,11 +201,11 @@ pub fn file_action(
     expected: Option<&str>,
     confirmed: bool,
 ) -> Result<Option<String>, String> {    if !matches!(action, "read" | "create" | "save" | "delete") {
-        return Err("Operazione sul file non valida.".into());
+        return Err(app_error!("files.error.invalidOperation"));
     }
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Questa operazione richiede una directory di lavoro.".into());
+        return Err(app_error!("files.disabled.bareRepository"));
     }
     let root = Path::new(&repository.path);
     let target = checked_path(root, file)?;
@@ -219,19 +215,19 @@ pub fn file_action(
     ensure_idle(root)?;
     let conflicts = git(root, &["ls-files", "--unmerged", "-z"])?;
     if !conflicts.status.success() || !conflicts.stdout.is_empty() {
-        return Err("Risolvi i conflitti prima di modificare i file.".into());
+        return Err(app_error!("files.error.resolveConflictsFirst"));
     }
     if action == "delete" {
         if !confirmed {
-            return Err("Conferma l’eliminazione definitiva del file.".into());
+            return Err(app_error!("files.error.confirmDeletion"));
         }
         return delete_file(root, file, repository.head.as_deref());
     }
-    let content = content.ok_or("Contenuto del file mancante.")?;
+    let content = content.ok_or_else(|| app_error!("files.error.contentMissing"))?;
     validate_text(content)?;
     let permissions = if action == "save" {
-        if read_text(&target)? != expected.ok_or("Versione originale del file mancante.")? {
-            return Err("Il file è cambiato sul disco. Le modifiche non sono state salvate: riapri il file dopo aver copiato il tuo testo.".into());
+        if read_text(&target)? != expected.ok_or_else(|| app_error!("files.error.originalMissing"))? {
+            return Err(app_error!("files.error.changedOnDisk"));
         }
         Some(
             fs::metadata(&target)
@@ -240,13 +236,13 @@ pub fn file_action(
         )
     } else {
         if target.exists() {
-            return Err("Esiste già un file con questo nome.".into());
+            return Err(app_error!("files.error.alreadyExists"));
         }
         None
     };
     let temp = target
         .parent()
-        .ok_or("Percorso del file non valido.")?
+        .ok_or_else(|| app_error!("files.error.invalidPath"))?
         .join(format!(
             ".gitilla-file-{}-{}",
             std::process::id(),
@@ -273,10 +269,10 @@ pub fn file_action(
         if action == "create" {
             // Publishing with a hard link refuses a target created while the editor was open.
             fs::hard_link(&temp, &target)
-                .map_err(|e| format!("Impossibile creare il file senza sovrascrivere dati: {e}"))?;
+                .map_err(|e| app_error!("files.error.wouldOverwrite", error = e))?;
         } else {
             if read_text(&target)? != expected.unwrap() {
-                return Err("Il file è cambiato sul disco. Le modifiche non sono state salvate: riapri il file dopo aver copiato il tuo testo.".into());
+                return Err(app_error!("files.error.changedOnDisk"));
             }
             fs::rename(&temp, &target).map_err(|e| e.to_string())?;
         }

@@ -97,7 +97,7 @@ impl CommitMessages {
 pub(crate) fn validate_choice(choice: &AiChoice) -> Result<(), String> {
     for value in [&choice.provider, &choice.reasoning] {
         if !value.is_empty() && !valid_name(value) {
-            return Err("Il modello AI scelto non è valido. Controlla le impostazioni.".into());
+            return Err(app_error!("commitMessage.error.invalidModel"));
         }
     }
     // OpenRouter slugs are `vendor/model`, so the slash is allowed only for that provider.
@@ -108,7 +108,7 @@ pub(crate) fn validate_choice(choice: &AiChoice) -> Result<(), String> {
             valid_name(&choice.model)
         }
     {
-        return Err("Il modello AI scelto non è valido. Controlla le impostazioni.".into());
+        return Err(app_error!("commitMessage.error.invalidModel"));
     }
     Ok(())
 }
@@ -123,7 +123,7 @@ fn generate(
     validate_choice(choice)?;
     let repository = inspect_repository(path)?;
     if repository.bare {
-        return Err("Un repository bare non ha modifiche da descrivere.".into());
+        return Err(app_error!("commitMessage.error.bare"));
     }
     let root = Path::new(&repository.path);
     let changes = read_changes(root, amend)?;
@@ -148,10 +148,7 @@ fn generate(
     ));
     let reply = run_provider(&prompt, choice, cancelled)?;
     parse_message(&reply).ok_or_else(|| {
-        format!(
-            "{} non ha restituito un messaggio di commit.",
-            provider_name(&choice.provider)
-        )
+        app_error!("commitMessage.error.providerEmptyReply", provider = provider_name(&choice.provider))
     })
 }
 
@@ -171,12 +168,9 @@ fn read_git(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = git_command(root)
         .args(args)
         .output()
-        .map_err(|error| format!("Impossibile eseguire Git: {error}"))?;
+        .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile leggere le modifiche: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("commitMessage.error.readChanges", detail = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -222,7 +216,7 @@ fn read_changes(root: &Path, amend: bool) -> Result<Changes, String> {
         text.push_str(&untracked);
     }
     if text.trim().is_empty() {
-        return Err("Non ci sono modifiche da descrivere.".into());
+        return Err(app_error!("commitMessage.error.noChanges"));
     }
     Ok(Changes {
         label: "Unstaged changes (all of them will be committed)",
@@ -298,7 +292,9 @@ fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-const CODEX_MISSING: &str = "Codex CLI non trovato. Installalo (ad esempio con brew install codex) ed esegui codex login, poi riprova.";
+fn codex_missing() -> String {
+    app_error!("commitMessage.error.codexMissing")
+}
 
 fn valid_name(value: &str) -> bool {
     value.len() <= 64
@@ -321,7 +317,7 @@ fn valid_model_slug(value: &str) -> bool {
 /// Codex with a PATH that also works for apps opened from the Finder.
 fn codex_command() -> Result<Command, String> {
     let extra = search_dirs();
-    let executable = codex_executable(&extra).ok_or_else(|| String::from(CODEX_MISSING))?;
+    let executable = codex_executable(&extra).ok_or_else(|| codex_missing())?;
     // Node-based installs need node, which usually sits next to codex.
     let mut dirs: Vec<PathBuf> = executable
         .parent()
@@ -340,7 +336,7 @@ fn codex_command() -> Result<Command, String> {
 }
 
 fn unsupported(provider: &str) -> String {
-    format!("Provider AI non supportato: {provider}")
+    app_error!("commitMessage.error.unsupportedProvider", provider = provider)
 }
 
 pub(crate) fn run_provider(
@@ -370,15 +366,12 @@ fn list_codex_models() -> Result<Vec<AiModel>, String> {
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
+        .map_err(|error| app_error!("commitMessage.error.startFailed", error = error))?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile leggere i modelli di Codex: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("commitMessage.error.modelsFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
     }
     parse_models(&output.stdout)
-        .ok_or_else(|| "Impossibile leggere i modelli di Codex: risposta non riconosciuta".into())
+        .ok_or_else(|| app_error!("commitMessage.error.codexModelsUnrecognized"))
 }
 
 fn parse_models(json: &[u8]) -> Option<Vec<AiModel>> {
@@ -422,7 +415,7 @@ fn run_codex(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<
         RUNS.fetch_add(1, Ordering::SeqCst)
     ));
     std::fs::create_dir_all(&workspace)
-        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
+        .map_err(|error| app_error!("commitMessage.error.startFailed", error = error))?;
     let result = run_in(command, &workspace, prompt, choice, cancelled);
     let _ = std::fs::remove_dir_all(&workspace);
     result
@@ -437,7 +430,7 @@ fn run_in(
 ) -> Result<String, String> {
     let reply = workspace.join("message.txt");
     let log = std::fs::File::create(workspace.join("codex.log"))
-        .map_err(|error| format!("Impossibile avviare Codex: {error}"))?;
+        .map_err(|error| app_error!("commitMessage.error.startFailed", error = error))?;
     command
         .args([
             "exec",
@@ -468,9 +461,9 @@ fn run_in(
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            CODEX_MISSING.to_owned()
+            codex_missing()
         } else {
-            format!("Impossibile avviare Codex: {error}")
+            app_error!("commitMessage.error.startFailed", error = error)
         }
     })?;
     let written = child
@@ -481,7 +474,7 @@ fn run_in(
     let status = loop {
         if let Some(status) = child
             .try_wait()
-            .map_err(|error| format!("Impossibile attendere Codex: {error}"))?
+            .map_err(|error| app_error!("commitMessage.error.waitFailed", error = error))?
         {
             break status;
         }
@@ -489,9 +482,9 @@ fn run_in(
         if cancelled.load(Ordering::SeqCst) || timed_out {
             stop(&mut child);
             return Err(if timed_out {
-                "Codex non ha risposto in tempo. Riprova.".into()
+                app_error!("commitMessage.error.timeout")
             } else {
-                "Generazione annullata.".into()
+                app_error!("commitMessage.error.cancelled")
             });
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -509,22 +502,20 @@ fn run_in(
                     .map(str::trim)
                     .find(|line| !line.is_empty())
             })
-            .unwrap_or("codex exec non è riuscito")
-            .chars()
-            .take(400)
-            .collect::<String>();
-        return Err(format!(
-            "Codex non è riuscito a generare il messaggio: {detail}"
-        ));
+            .map(|line| line.chars().take(400).collect::<String>())
+            .unwrap_or_else(|| app_error!("commitMessage.error.codexExecFailed"));
+        return Err(app_error!("commitMessage.error.failed", detail = detail));
     }
     if let Some(Err(error)) = written {
-        return Err(format!("Impossibile inviare le modifiche a Codex: {error}"));
+        return Err(app_error!("commitMessage.error.sendFailed", error = error));
     }
     std::fs::read_to_string(&reply)
-        .map_err(|_| "Codex non ha restituito un messaggio di commit.".into())
+        .map_err(|_| app_error!("commitMessage.error.emptyReply"))
 }
 
-const OPENROUTER_MISSING: &str = "Chiave API OpenRouter non configurata. Inseriscila in Impostazioni → Git, oppure imposta OPENROUTER_API_KEY.";
+fn openrouter_missing() -> String {
+    app_error!("commitMessage.error.openrouterMissingKey")
+}
 const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models";
 const OPENROUTER_DEFAULT_MODEL: &str = "openrouter/auto";
@@ -547,11 +538,11 @@ fn openrouter_agent() -> ureq::Agent {
 /// diff and the key travels in a header, so neither may end up in an error message.
 fn openrouter_error(status: u16) -> String {
     match status {
-        401 | 403 => "OpenRouter ha rifiutato la chiave API. Controllala nelle impostazioni.".into(),
-        402 => "Il credito OpenRouter è esaurito.".into(),
-        429 => "OpenRouter ha troppe richieste in corso. Riprova tra poco.".into(),
-        404 => "Il modello scelto non esiste su OpenRouter. Scegline un altro.".into(),
-        _ => format!("OpenRouter ha risposto con l’errore {status}."),
+        401 | 403 => app_error!("commitMessage.error.openrouterUnauthorized"),
+        402 => app_error!("commitMessage.error.openrouterCredit"),
+        429 => app_error!("commitMessage.error.openrouterRateLimited"),
+        404 => app_error!("commitMessage.error.openrouterUnknownModel"),
+        _ => app_error!("commitMessage.error.openrouterStatus", status = status),
     }
 }
 
@@ -569,13 +560,13 @@ where
     });
     loop {
         if cancelled.load(Ordering::SeqCst) {
-            return Err("Generazione annullata.".into());
+            return Err(app_error!("commitMessage.error.cancelled"));
         }
         match receiver.recv_timeout(Duration::from_millis(100)) {
             Ok(result) => return result,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                return Err("Impossibile contattare OpenRouter. Controlla la connessione.".into());
+                return Err(app_error!("commitMessage.error.openrouterNetwork"));
             }
         }
     }
@@ -586,9 +577,9 @@ fn run_openrouter(
     choice: &AiChoice,
     cancelled: &AtomicBool,
 ) -> Result<String, String> {
-    let key = crate::ai_secrets::openrouter_key()?.ok_or_else(|| String::from(OPENROUTER_MISSING))?;
+    let key = crate::ai_secrets::openrouter_key()?.ok_or_else(|| openrouter_missing())?;
     if cancelled.load(Ordering::SeqCst) {
-        return Err("Generazione annullata.".into());
+        return Err(app_error!("commitMessage.error.cancelled"));
     }
     let model = if choice.model.is_empty() {
         OPENROUTER_DEFAULT_MODEL
@@ -601,7 +592,7 @@ fn run_openrouter(
         "temperature": 0.2,
     });
     let payload =
-        serde_json::to_vec(&body).map_err(|_| "Richiesta OpenRouter non valida.".to_owned())?;
+        serde_json::to_vec(&body).map_err(|_| app_error!("commitMessage.error.openrouterInvalidRequest"))?;
     let text = with_cancellation(cancelled, move || {
         let response = openrouter_agent()
             .post(OPENROUTER_URL)
@@ -609,42 +600,42 @@ fn run_openrouter(
             .header("Content-Type", "application/json")
             .header("X-Title", "Gitilla")
             .send(&payload[..])
-            .map_err(|_| "Impossibile contattare OpenRouter. Controlla la connessione.".to_owned())?;
+            .map_err(|_| app_error!("commitMessage.error.openrouterNetwork"))?;
         let status = response.status().as_u16();
         let text = response
             .into_body()
             .read_to_string()
-            .map_err(|_| "Impossibile leggere la risposta di OpenRouter.".to_owned())?;
+            .map_err(|_| app_error!("commitMessage.error.openrouterRead"))?;
         if status != 200 {
             return Err(openrouter_error(status));
         }
         Ok(text)
     })?;
     let reply: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|_| "OpenRouter ha restituito una risposta non riconosciuta.".to_owned())?;
+        .map_err(|_| app_error!("commitMessage.error.openrouterUnrecognized"))?;
     reply["choices"][0]["message"]["content"]
         .as_str()
         .map(str::to_owned)
-        .ok_or_else(|| "OpenRouter non ha restituito un messaggio di commit.".into())
+        .ok_or_else(|| app_error!("commitMessage.error.openrouterEmptyReply"))
 }
 
 fn list_openrouter_models() -> Result<Vec<AiModel>, String> {
-    let key = crate::ai_secrets::openrouter_key()?.ok_or_else(|| String::from(OPENROUTER_MISSING))?;
+    let key = crate::ai_secrets::openrouter_key()?.ok_or_else(|| openrouter_missing())?;
     let response = openrouter_agent()
         .get(OPENROUTER_MODELS_URL)
         .header("Authorization", &format!("Bearer {key}"))
         .call()
-        .map_err(|_| "Impossibile contattare OpenRouter. Controlla la connessione.".to_owned())?;
+        .map_err(|_| app_error!("commitMessage.error.openrouterNetwork"))?;
     let status = response.status().as_u16();
     let text = response
         .into_body()
         .read_to_string()
-        .map_err(|_| "Impossibile leggere la risposta di OpenRouter.".to_owned())?;
+        .map_err(|_| app_error!("commitMessage.error.openrouterRead"))?;
     if status != 200 {
         return Err(openrouter_error(status));
     }
     parse_openrouter_models(text.as_bytes()).ok_or_else(|| {
-        "Impossibile leggere i modelli di OpenRouter: risposta non riconosciuta".into()
+        app_error!("commitMessage.error.openrouterModelsFailed")
     })
 }
 
@@ -808,11 +799,10 @@ mod tests {
         // Only the key lookup is exercised: a real request would need the network and a key.
         let error = match crate::ai_secrets::openrouter_key() {
             Ok(Some(_)) => return,
-            Ok(None) => String::from(OPENROUTER_MISSING),
+            Ok(None) => openrouter_missing(),
             Err(error) => error,
         };
-        assert!(error.contains("OPENROUTER_API_KEY"), "{error}");
-        assert!(error.contains("Impostazioni"), "{error}");
+        assert!(error.contains("commitMessage.error.openrouterMissingKey"), "{error}");
     }
 
     #[test]
@@ -822,8 +812,8 @@ mod tests {
             assert!(!message.contains("sk-or"), "{message}");
             assert!(!message.contains("Bearer"), "{message}");
         }
-        assert!(openrouter_error(401).contains("chiave"));
-        assert!(openrouter_error(429).contains("Riprova"));
+        assert!(openrouter_error(401).contains("commitMessage.error.openrouterUnauthorized"));
+        assert!(openrouter_error(429).contains("commitMessage.error.openrouterRateLimited"));
     }
 
     #[test]
@@ -840,7 +830,7 @@ mod tests {
             Ok(String::from("too late"))
         })
         .unwrap_err();
-        assert_eq!(error, "Generazione annullata.");
+        assert_eq!(error, app_error!("commitMessage.error.cancelled"));
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
@@ -848,7 +838,7 @@ mod tests {
     fn unknown_providers_are_refused() {
         assert_eq!(
             list_models("other").unwrap_err(),
-            "Provider AI non supportato: other"
+            app_error!("commitMessage.error.unsupportedProvider", provider = "other")
         );
     }
 

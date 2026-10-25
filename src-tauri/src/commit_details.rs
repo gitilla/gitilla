@@ -25,22 +25,19 @@ pub struct CommitDetails {
 fn output(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let result = git(path, args)?;
     if !result.status.success() {
-        return Err(format!(
-            "Impossibile leggere il commit: {}",
-            String::from_utf8_lossy(&result.stderr).trim()
-        ));
+        return Err(app_error!("commitDetails.error.readWithDetail", error = String::from_utf8_lossy(&result.stderr).trim()));
     }
     Ok(result.stdout)
 }
 
 pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails, String> {
     if !matches!(commit_id.len(), 40 | 64) || !commit_id.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("SHA del commit non valido.".into());
+        return Err(app_error!("commitDetails.error.invalidSha"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     if output(root, &["cat-file", "-t", commit_id])? != b"commit\n" {
-        return Err("L’oggetto selezionato non è un commit.".into());
+        return Err(app_error!("commitDetails.error.notACommit"));
     }
     let bytes = output(
         root,
@@ -55,7 +52,7 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
     )?;
     let fields: Vec<_> = bytes.splitn(10, |b| *b == 0).collect();
     if fields.len() != 10 {
-        return Err("Metadati del commit non validi.".into());
+        return Err(app_error!("commitDetails.error.invalidMetadata"));
     }
     let value = |index| String::from_utf8_lossy(fields[index]).into_owned();
     let parents: Vec<String> = value(1).split_whitespace().map(str::to_owned).collect();
@@ -82,7 +79,7 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
         let first_path = fields
             .next()
             .filter(|v| !v.is_empty())
-            .ok_or("Elenco file del commit incompleto.")?;
+            .ok_or_else(|| app_error!("commitDetails.error.incompleteFileList"))?;
         let original_path = if matches!(code[0], b'R' | b'C') {
             Some(String::from_utf8_lossy(first_path).into_owned())
         } else {
@@ -92,7 +89,7 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
             fields
                 .next()
                 .filter(|v| !v.is_empty())
-                .ok_or("Rinomina del commit incompleta.")?
+                .ok_or_else(|| app_error!("commitDetails.error.incompleteRename"))?
         } else {
             first_path
         };
@@ -103,7 +100,7 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
             b'R' => "renamed",
             b'C' => "copied",
             b'T' => "typechanged",
-            _ => return Err("Stato del file del commit non valido.".into()),
+            _ => return Err(app_error!("commitDetails.error.invalidFileStatus")),
         };
         files.push(ChangedFile {
             path: String::from_utf8_lossy(name).into_owned(),
@@ -119,10 +116,10 @@ pub fn read_commit_details(path: &Path, commit_id: &str) -> Result<CommitDetails
         subject: value(2),
         author: value(3),
         author_email: value(4),
-        timestamp: value(5).parse().map_err(|_| "Data autore non valida.")?,
+        timestamp: value(5).parse().map_err(|_| app_error!("commitDetails.error.invalidAuthorDate"))?,
         committer: value(6),
         committer_email: value(7),
-        committer_timestamp: value(8).parse().map_err(|_| "Data commit non valida.")?,
+        committer_timestamp: value(8).parse().map_err(|_| app_error!("commitDetails.error.invalidCommitDate"))?,
         message: value(9).trim_end_matches('\n').into(),
         files,
     })
@@ -144,7 +141,7 @@ pub fn read_commit_diff_with(
         .files
         .into_iter()
         .find(|file| file.path == file_path)
-        .ok_or("Il file non appartiene alle modifiche del commit.")?;
+        .ok_or_else(|| app_error!("commitDetails.error.fileNotInCommit"))?;
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     let mut args = vec![

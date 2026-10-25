@@ -24,7 +24,7 @@ fn default_terminal() -> &'static str {
 fn repository_files(repository: &str, paths: &[String]) -> Result<Vec<PathBuf>, String> {
     let root = PathBuf::from(repository);
     if paths.is_empty() {
-        return Err("Nessun file selezionato.".into());
+        return Err(app_error!("external.error.noFileSelected"));
     }
     paths
         .iter()
@@ -34,11 +34,11 @@ fn repository_files(repository: &str, paths: &[String]) -> Result<Vec<PathBuf>, 
                 .components()
                 .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
             {
-                return Err(format!("Percorso non valido: {path}"));
+                return Err(app_error!("external.error.invalidPath", path = path));
             }
             let full = root.join(relative);
             if !full.exists() {
-                return Err(format!("File non trovato: {path}"));
+                return Err(app_error!("external.error.fileNotFound", path = path));
             }
             Ok(full)
         })
@@ -157,7 +157,7 @@ fn open_with_mac_app(app: &str, args: &[String], targets: &[PathBuf]) -> Result<
     if !args.is_empty() {
         command.arg("--args").args(args);
     }
-    launch(&mut command).map_err(|error| format!("Impossibile aprire {app}: {error}"))
+    launch(&mut command).map_err(|error| app_error!("external.error.openFailed", target = app, error = error))
 }
 
 fn open_in_editor(editor: &str, targets: &[PathBuf]) -> Result<(), String> {
@@ -174,12 +174,10 @@ fn open_in_editor(editor: &str, targets: &[PathBuf]) -> Result<(), String> {
         Some(executable) => launch(hide_console(
             Command::new(executable).args(&args).args(targets),
         ))
-        .map_err(|error| format!("Impossibile avviare l'editor {program}: {error}")),
+        .map_err(|error| app_error!("external.error.editorStartFailed", program = program, error = error)),
         // Not a command line tool: on macOS it may be an app name.
         None if cfg!(target_os = "macos") => open_with_mac_app(setting.trim(), &[], targets),
-        None => Err(format!(
-            "Editor non trovato: {program}. Controlla l'editor esterno nelle impostazioni."
-        )),
+        None => Err(app_error!("external.error.editorNotFound", program = program)),
     }
 }
 
@@ -224,7 +222,7 @@ fn open_terminal(terminal: &str, directory: &Path) -> Result<(), String> {
                 .creation_flags(CREATE_NEW_CONSOLE),
         )
     };
-    result.map_err(|error| format!("Impossibile aprire il terminale {program}: {error}. Controlla il terminale esterno nelle impostazioni."))
+    result.map_err(|error| app_error!("external.error.terminalOpenFailedCheckSettings", program = program, error = error))
 }
 
 #[cfg(target_os = "macos")]
@@ -249,16 +247,16 @@ fn open_terminal(terminal: &str, directory: &Path) -> Result<(), String> {
     let fallbacks = ["gnome-terminal", "konsole", "xfce4-terminal", "xterm"];
     let executable = find_program(&program)
         .or_else(|| if setting == default_terminal() { fallbacks.iter().find_map(|name| find_program(name)) } else { None })
-        .ok_or_else(|| format!("Terminale non trovato: {program}. Controlla il terminale esterno nelle impostazioni."))?;
+        .ok_or_else(|| app_error!("external.error.terminalNotFound", program = program))?;
     launch(Command::new(executable).args(&args).current_dir(directory))
-        .map_err(|error| format!("Impossibile aprire il terminale {program}: {error}"))
+        .map_err(|error| app_error!("external.error.terminalOpenFailed", program = program, error = error))
 }
 
 #[tauri::command]
 pub fn open_with_default_app(repository: String, paths: Vec<String>) -> Result<(), String> {
     for file in repository_files(&repository, &paths)? {
         tauri_plugin_opener::open_path(&file, None::<&str>)
-            .map_err(|error| format!("Impossibile aprire {}: {error}", file.display()))?;
+            .map_err(|error| app_error!("external.error.openFailed", target = file.display(), error = error))?;
     }
     Ok(())
 }
@@ -281,7 +279,7 @@ pub fn open_in_external_editor(
 pub fn open_in_external_terminal(repository: String, terminal: String) -> Result<(), String> {
     let directory = PathBuf::from(&repository);
     if !directory.is_dir() {
-        return Err(format!("Cartella non trovata: {repository}"));
+        return Err(app_error!("external.error.folderNotFound", path = repository));
     }
     open_terminal(&terminal, &directory)
 }

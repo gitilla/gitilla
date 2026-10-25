@@ -15,14 +15,11 @@ pub struct PushInfo {
 fn read(path: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(path, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Impossibile preparare il push: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("push.error.prepareFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     String::from_utf8(output.stdout)
         .map(|value| value.trim_end_matches(['\r', '\n']).to_owned())
-        .map_err(|_| "Configurazione Git non codificata in UTF-8.".into())
+        .map_err(|_| app_error!("push.error.configNotUtf8"))
 }
 
 fn config(path: &Path, key: &str) -> Result<Option<String>, String> {
@@ -30,9 +27,9 @@ fn config(path: &Path, key: &str) -> Result<Option<String>, String> {
     match output.status.code() {
         Some(0) => String::from_utf8(output.stdout)
             .map(|value| Some(value.trim_end_matches(['\r', '\n']).to_owned()))
-            .map_err(|_| "Configurazione Git non codificata in UTF-8.".into()),
+            .map_err(|_| app_error!("push.error.configNotUtf8")),
         Some(1) => Ok(None),
-        _ => Err("Impossibile leggere la configurazione Git per il push.".into()),
+        _ => Err(app_error!("identity.error.pushConfigUnreadable")),
     }
 }
 
@@ -40,9 +37,9 @@ pub fn read_push_info(path: &Path) -> Result<PushInfo, String> {
     let repository = inspect_repository(path)?;
     let branch = repository
         .branch
-        .ok_or("Seleziona un branch locale prima del push: HEAD è separato.")?;
+        .ok_or_else(|| app_error!("push.error.detachedHead"))?;
     if repository.head.is_none() {
-        return Err("Crea almeno un commit prima del push.".into());
+        return Err(app_error!("push.error.noCommits"));
     }
     let root = Path::new(&repository.path);
     let remotes: Vec<String> = read(root, &["remote"])?
@@ -175,12 +172,12 @@ pub fn force_push_branch(
     skip_hooks: bool,
 ) -> Result<(), String> {
     if !confirmed {
-        return Err("Il force push richiede una conferma esplicita.".into());
+        return Err(app_error!("push.error.forceNeedsConfirmation"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     if tracking_tip(root, remote, target_branch)?.as_deref() != Some(expected) {
-        return Err("Il branch remoto è cambiato dopo la conferma. Riapri Push e riprova.".into());
+        return Err(app_error!("push.error.remoteChangedSinceConfirmation"));
     }
     run_push(path, branch, remote, target_branch, set_upstream, Some(expected), skip_hooks)
 }
@@ -197,22 +194,22 @@ fn run_push(
     let repository = inspect_repository(path)?;
     if repository.branch.as_deref() != Some(branch) {
         return Err(
-            "Il branch corrente è cambiato o HEAD è separato. Riapri Push e riprova.".into(),
+            app_error!("push.error.branchChanged"),
         );
     }
     if repository.head.is_none() {
-        return Err("Crea almeno un commit prima del push.".into());
+        return Err(app_error!("push.error.noCommits"));
     }
     let root = Path::new(&repository.path);
     if !read(root, &["remote"])?.lines().any(|name| name == remote) {
-        return Err("Scegli un remote configurato nel repository.".into());
+        return Err(app_error!("pull.error.unknownRemote"));
     }
     let destination = format!("refs/heads/{target_branch}");
     if !git(root, &["check-ref-format", &destination])?
         .status
         .success()
     {
-        return Err("Il nome del branch di destinazione non è valido.".into());
+        return Err(app_error!("push.error.invalidTargetBranch"));
     }
     let urls = read(root, &["remote", "get-url", "--push", "--all", remote])?;
     let mut command = git_command(root);
@@ -238,12 +235,10 @@ fn run_push(
     }
     command.args(["--", remote, &format!("refs/heads/{branch}:{destination}")]);
     let output = crate::activity::output(root, non_interactive(root, &mut command)?)
-        .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
+        .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
     if !output.status.success() {
         if lease.is_some() && String::from_utf8_lossy(&output.stdout).contains("[rejected] (stale info)") {
-            return Err(format!(
-                "{remote}/{target_branch} è cambiato dopo l’ultimo fetch: il force push non è stato eseguito. Fai un fetch e controlla i nuovi commit."
-            ));
+            return Err(app_error!("push.error.remoteChangedSinceFetch", remote = remote, target_branch = target_branch));
         }
         let mut details = format!(
             "{}\n{}",
@@ -253,10 +248,7 @@ fn run_push(
         for url in urls.lines() {
             details = details.replace(url, remote);
         }
-        return Err(format!(
-            "Push non riuscito verso {remote}.\n{}",
-            details.trim()
-        ));
+        return Err(app_error!("push.error.failedTo", remote = remote, detail = details.trim()));
     }
     Ok(())
 }
@@ -420,13 +412,13 @@ mod tests {
         assert!(
             push_branch(&f.work(), "main", "origin", "main", false, false)
                 .unwrap_err()
-                .contains("cambiato")
+                .contains("push.error.branchChanged")
         );
         f.run(&["checkout", "--detach"]);
-        assert!(read_push_info(&f.work()).unwrap_err().contains("separato"));
+        assert!(read_push_info(&f.work()).unwrap_err().contains("push.error.detachedHead"));
         assert!(push_branch(&f.work(), "other", "origin", "main", false, false).is_err());
         f.run(&["checkout", "--orphan", "unborn"]);
-        assert!(read_push_info(&f.work()).unwrap_err().contains("commit"));
+        assert!(read_push_info(&f.work()).unwrap_err().contains("push.error.noCommits"));
         assert!(push_branch(&f.work(), "unborn", "origin", "main", false, false).is_err());
         assert!(
             f.at(&remote, &["for-each-ref", "--format=%(refname)"])
@@ -497,11 +489,11 @@ mod tests {
             .is_none());
         let error =
             force_push_branch(&f.work(), "main", "origin", "main", false, &other, false, false).unwrap_err();
-        assert!(error.contains("conferma"), "{error}");
+        assert!(error.contains("push.error.forceNeedsConfirmation"), "{error}");
         assert!(
             force_push_branch(&f.work(), "main", "origin", "main", false, &base, true, false)
                 .unwrap_err()
-                .contains("cambiato")
+                .contains("push.error.remoteChangedSinceConfirmation")
         );
         assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), other);
         // Someone else pushes after our fetch: the lease refuses to overwrite their work.
@@ -509,7 +501,7 @@ mod tests {
         f.at(&remote, &["update-ref", "refs/heads/main", &newer]);
         let error =
             force_push_branch(&f.work(), "main", "origin", "main", false, &other, true, false).unwrap_err();
-        assert!(error.contains("fetch"), "{error}");
+        assert!(error.contains("push.error.remoteChangedSinceFetch"), "{error}");
         assert_eq!(f.at(&remote, &["rev-parse", "refs/heads/main"]), newer);
         f.run(&["fetch", "origin"]);
         force_push_branch(&f.work(), "main", "origin", "main", false, &newer, true, false).unwrap();

@@ -212,7 +212,7 @@ fn directory() -> Result<PathBuf, String> {
         .get()
         .and_then(|state| state.lock().ok())
         .map(|state| state.directory.clone())
-        .ok_or_else(|| "Il log diagnostico non è disponibile.".into())
+        .ok_or_else(|| app_error!("diagnostics.error.unavailable"))
 }
 
 /// The current log file, created if nothing was written yet so it can always be opened.
@@ -222,7 +222,7 @@ pub fn path() -> Result<PathBuf, String> {
     if !path.exists() {
         fs::create_dir_all(&directory)
             .and_then(|_| fs::File::create(&path).map(|_| ()))
-            .map_err(|e| format!("Impossibile creare il log diagnostico: {e}"))?;
+            .map_err(|e| app_error!("diagnostics.error.createFailed", error = e))?;
     }
     Ok(path)
 }
@@ -242,12 +242,12 @@ pub fn set_extended(value: bool) -> Result<(), String> {
         .get()
         .and_then(|state| state.lock().ok())
         .map(|state| state.settings.clone())
-        .ok_or("Il log diagnostico non è disponibile.")?;
+        .ok_or_else(|| app_error!("diagnostics.error.unavailable"))?;
     if let Some(parent) = settings.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Impossibile salvare il livello di log: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| app_error!("diagnostics.error.saveLevelFailed", error = e))?;
     }
     fs::write(&settings, serde_json::to_vec(&Settings { extended: value }).unwrap_or_default())
-        .map_err(|e| format!("Impossibile salvare il livello di log: {e}"))?;
+        .map_err(|e| app_error!("diagnostics.error.saveLevelFailed", error = e))?;
     EXTENDED.store(value, Ordering::Relaxed);
     write(
         Level::Info,
@@ -280,7 +280,7 @@ pub fn export(target: &Path) -> Result<(), String> {
             bytes.extend(content);
         }
     }
-    fs::write(target, bytes).map_err(|e| format!("Impossibile esportare il log diagnostico: {e}"))
+    fs::write(target, bytes).map_err(|e| app_error!("diagnostics.error.exportFailed", error = e))
 }
 
 /// Suggested export name, e.g. `gitilla-log-20261024-073000.log`.

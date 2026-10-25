@@ -27,10 +27,7 @@ pub struct TagRemotes {
 fn run(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = git(root, args)?;
     if !output.status.success() {
-        return Err(format!(
-            "Operazione sul tag non riuscita: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(app_error!("tag.error.failed", error = String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout)
         .trim_end()
@@ -44,7 +41,7 @@ fn valid_name(root: &Path, name: &str) -> Result<(), String> {
             .status
             .success()
     {
-        return Err("Nome tag non valido.".into());
+        return Err(app_error!("tag.error.invalidName"));
     }
     Ok(())
 }
@@ -76,7 +73,7 @@ fn peeled(root: &Path, name: &str) -> Result<String, String> {
         ],
     )?;
     if !output.status.success() {
-        return Err("Il tag non esiste più. Aggiorna il repository.".into());
+        return Err(app_error!("tag.error.missing"));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
@@ -151,7 +148,7 @@ pub fn create_tag(
     valid_name(root, name)?;
     if !(commit.len() == 40 || commit.len() == 64) || !commit.bytes().all(|c| c.is_ascii_hexdigit())
     {
-        return Err("Riferimento Git non valido.".into());
+        return Err(app_error!("branch.error.invalidReference"));
     }
     if !git(
         root,
@@ -165,14 +162,14 @@ pub fn create_tag(
     .status
     .success()
     {
-        return Err("Il commit non esiste più. Aggiorna il repository.".into());
+        return Err(app_error!("restore.error.commitMissing"));
     }
     if replace {
         if peeled(root, name)? != commit {
-            return Err("Il tag non esiste più. Aggiorna il repository.".into());
+            return Err(app_error!("tag.error.missing"));
         }
     } else if exists(root, name)? {
-        return Err(format!("Esiste già un tag {name}."));
+        return Err(app_error!("tag.error.exists", name = name));
     }
     let message = message.trim();
     let mut args = vec!["tag"];
@@ -190,7 +187,7 @@ pub fn create_tag(
 
 fn ensure_remote(root: &Path, remote: &str) -> Result<(), String> {
     if !remotes(root)?.iter().any(|name| name == remote) {
-        return Err("Scegli un remote configurato nel repository.".into());
+        return Err(app_error!("pull.error.unknownRemote"));
     }
     Ok(())
 }
@@ -209,7 +206,7 @@ fn push(root: &Path, remote: &str, args: &[&str]) -> Result<(String, String, boo
     ]);
     command.args(args);
     let output = crate::activity::output(root, crate::push::non_interactive(root, &mut command)?)
-        .map_err(|error| format!("Impossibile eseguire il push: {error}"))?;
+        .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
     let mut stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     let mut stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
     for url in urls.lines() {
@@ -234,7 +231,7 @@ pub fn push_tags(
     let plus = if force { "+" } else { "" };
     let specs: Vec<String> = if names.is_empty() {
         if run(root, &["tag", "--list"])?.is_empty() {
-            return Err("Non ci sono tag da inviare.".into());
+            return Err(app_error!("tag.error.noTags"));
         }
         vec![format!("{plus}refs/tags/*:refs/tags/*")]
     } else {
@@ -272,15 +269,9 @@ pub fn push_tags(
     if !existing.is_empty()
         && stdout.lines().filter(|line| line.starts_with('!')).count() == existing.len()
     {
-        return Err(format!(
-            "Tag già presenti su {remote} con un contenuto diverso: {}",
-            existing.join(", ")
-        ));
+        return Err(app_error!("tag.error.alreadyOnRemote", remote = remote, names = existing.join(", ")));
     }
-    Err(format!(
-        "Push dei tag non riuscito verso {remote}.\n{}",
-        format!("{stderr}\n{stdout}").trim()
-    ))
+    Err(app_error!("tag.error.pushFailed", remote = remote, detail = format!("{stderr}\n{stdout}").trim()))
 }
 
 /// Deletes a local tag and, first, the same tag on `remotes`. A remote that doesn't have the tag
@@ -292,7 +283,7 @@ pub fn delete_tag(
     confirmed: bool,
 ) -> Result<Repository, String> {
     if !confirmed {
-        return Err("Conferma l’eliminazione del tag.".into());
+        return Err(app_error!("tag.error.confirmDelete"));
     }
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
@@ -315,10 +306,7 @@ pub fn delete_tag(
         }
     }
     if !failures.is_empty() {
-        return Err(format!(
-            "Eliminazione remota del tag non riuscita: il tag locale è stato conservato.\n{}",
-            failures.join("\n")
-        ));
+        return Err(app_error!("tag.error.remoteDeleteFailed", detail = failures.join("\n")));
     }
     run(root, &["tag", "-d", name])?;
     inspect_repository(root)
@@ -375,7 +363,7 @@ mod tests {
 
         assert_eq!(
             create_tag(&f.0, &second, "light", "", false).unwrap_err(),
-            "Esiste già un tag light."
+            app_error!("tag.error.exists", name = "light")
         );
         for name in ["", "-bad", "a..b", "bad name"] {
             assert!(create_tag(&f.0, &second, name, "", false).is_err());
@@ -414,7 +402,7 @@ mod tests {
         let backup = remote(&f, "backup");
         assert_eq!(
             read_tag(&f.0, "missing").unwrap_err(),
-            "Il tag non esiste più. Aggiorna il repository."
+            app_error!("tag.error.missing")
         );
         create_tag(&f.0, &first, "v1", "One", false).unwrap();
         create_tag(&f.0, &first, "v2", "", false).unwrap();
@@ -432,7 +420,7 @@ mod tests {
         create_tag(&f.0, &first, "v1", "One, edited", true).unwrap();
         assert_eq!(
             push_tags(&f.0, "origin", &["v1".into()], false, false).unwrap_err(),
-            "Tag già presenti su origin con un contenuto diverso: v1"
+            app_error!("tag.error.alreadyOnRemote", remote = "origin", names = "v1")
         );
         assert_eq!(remote_tags(&origin), "v1 tag One");
         push_tags(&f.0, "origin", &["v1".into()], true, false).unwrap();

@@ -1,13 +1,12 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useI18n } from "./i18n";
+import { decodeMessage, useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
 import { branchColorIndex, remoteBranchName } from "./graph";
 import "./RepositoryDialogs.css";
 
 export type BranchKey = `${"local" | "remote"}:${string}`;
-const unmergedPrefix = "Branch non uniti nel branch corrente: ";
 
 export default function DeleteBranchesDialog({ branches, repositoryPath, busy, operation, onBusyChange, onClose, onRefresh }: {
   branches: BranchKey[]; repositoryPath: string; busy: boolean; operation: { current: boolean };
@@ -30,9 +29,9 @@ export default function DeleteBranchesDialog({ branches, repositoryPath, busy, o
         await invoke("repository_delete_branches", { path: repositoryPath, branches, force, confirmed: true });
         deleted = true;
       } catch (cause) {
-        const text = String(cause);
-        if (text.startsWith(unmergedPrefix)) setUnmerged(text.slice(unmergedPrefix.length).split(", "));
-        else setError(text);
+        const coded = decodeMessage(cause);
+        if (coded?.key === "branch.error.unmerged") setUnmerged(coded.params.names.split(", "));
+        else setError(String(cause));
       } finally { operation.current = false; onBusyChange(false); onRefresh(); }
       if (deleted) { showToast({ text: t("branchDelete.deletedCount", { count: branches.length }) }); onClose(true); }
     }}>

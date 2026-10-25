@@ -57,12 +57,12 @@ fn validate(file_path: &str, commit_id: Option<&str>) -> Result<(), String> {
             .components()
             .any(|part| !matches!(part, Component::Normal(_)))
     {
-        return Err("Percorso del file non valido.".into());
+        return Err(app_error!("files.error.invalidPath"));
     }
     if commit_id.is_some_and(|id| {
         !matches!(id.len(), 40 | 64) || !id.bytes().all(|b| b.is_ascii_hexdigit())
     }) {
-        return Err("SHA del commit non valido.".into());
+        return Err(app_error!("commitDetails.error.invalidSha"));
     }
     Ok(())
 }
@@ -81,7 +81,7 @@ fn read(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let result = child
         .stdout
         .take()
-        .ok_or("Output Git non disponibile.")?
+        .ok_or_else(|| app_error!("fileHistory.error.outputUnavailable"))?
         .take(MAX_BYTES + 1)
         .read_to_end(&mut bytes);
     if bytes.len() as u64 > MAX_BYTES || result.is_err() {
@@ -90,10 +90,10 @@ fn read(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let status = child.wait().map_err(|e| e.to_string())?;
     result.map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("Cronologia o blame troppo grandi per la visualizzazione.".into());
+        return Err(app_error!("fileHistory.error.tooLarge"));
     }
     if !status.success() {
-        return Err("Impossibile leggere la cronologia o il blame del file.".into());
+        return Err(app_error!("history.error.fileHistoryUnreadable"));
     }
     Ok(bytes)
 }
@@ -109,7 +109,7 @@ pub fn read_file_history(
     let anchor = match commit_id {
         Some(id) => {
             if read(root, &["cat-file", "-t", id])? != b"commit\n" {
-                return Err("L’oggetto selezionato non è un commit.".into());
+                return Err(app_error!("commitDetails.error.notACommit"));
             }
             Some(id.to_owned())
         }
@@ -151,30 +151,30 @@ pub fn read_file_history(
                 .next()
                 .and_then(|v| std::str::from_utf8(v).ok())
                 .map(str::to_owned)
-                .ok_or("Risposta cronologia file non valida.")
+                .ok_or_else(|| app_error!("fileHistory.error.invalidResponse"))
         };
         let id = next()?;
         let author = next()?;
         let author_email = next()?;
         let timestamp = next()?
             .parse()
-            .map_err(|_| "Data del commit Git non valida.")?;
+            .map_err(|_| app_error!("history.error.invalidCommitDate"))?;
         let subject = next()?;
         let mut original_path = None;
         let mut deleted = false;
         while fields.peek().is_some_and(|v| !v.is_empty()) {
             let code = std::str::from_utf8(fields.next().unwrap())
-                .map_err(|_| "Risposta cronologia file non valida.")?
+                .map_err(|_| app_error!("fileHistory.error.invalidResponse"))?
                 .trim_start_matches('\n');
             let first = fields
                 .next()
                 .and_then(|v| std::str::from_utf8(v).ok())
-                .ok_or("Risposta cronologia file non valida.")?;
+                .ok_or_else(|| app_error!("fileHistory.error.invalidResponse"))?;
             if code.starts_with('R') || code.starts_with('C') {
                 let new = fields
                     .next()
                     .and_then(|v| std::str::from_utf8(v).ok())
-                    .ok_or("Risposta cronologia file non valida.")?;
+                    .ok_or_else(|| app_error!("fileHistory.error.invalidResponse"))?;
                 if new == current_path {
                     original_path = Some(first.to_owned());
                 }
@@ -210,7 +210,7 @@ pub fn read_file_blame(path: &Path, file_path: &str, commit_id: &str) -> Result<
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     if read(root, &["cat-file", "-t", commit_id])? != b"commit\n" {
-        return Err("L’oggetto selezionato non è un commit.".into());
+        return Err(app_error!("commitDetails.error.notACommit"));
     }
     let exists = git(
         root,
@@ -220,8 +220,7 @@ pub fn read_file_blame(path: &Path, file_path: &str, commit_id: &str) -> Result<
         return Ok(FileBlame {
             lines: vec![],
             message: Some(
-                "Il file non esiste in questa revisione; seleziona una revisione precedente."
-                    .into(),
+                app_error!("fileHistory.error.missingAtRevision"),
             ),
         });
     }
@@ -232,7 +231,7 @@ pub fn read_file_blame(path: &Path, file_path: &str, commit_id: &str) -> Result<
     {
         return Ok(FileBlame {
             lines: vec![],
-            message: Some("Blame non disponibile per questo tipo di oggetto Git.".into()),
+            message: Some(app_error!("blame.error.unsupportedObject")),
         });
     }
     let file = read_file_content(root, file_path, None, Some(commit_id))?;
@@ -242,11 +241,11 @@ pub fn read_file_blame(path: &Path, file_path: &str, commit_id: &str) -> Result<
             .as_ref()
             .is_some_and(|content| content.lines().count() > 10_000)
     {
-        Some("File troppo grande per il blame (massimo 4 MiB e 10.000 righe).")
+        Some(app_error!("blame.error.fileTooLarge"))
     } else if file.binary {
-        Some("Blame non disponibile per file binari o non UTF-8.")
+        Some(app_error!("blame.error.binaryOrNotUtf8"))
     } else if file.content.as_deref() == Some("") {
-        Some("Il file è vuoto in questa revisione.")
+        Some(app_error!("fileHistory.emptyAtRevision"))
     } else {
         None
     };
@@ -274,7 +273,7 @@ pub fn read_file_blame(path: &Path, file_path: &str, commit_id: &str) -> Result<
 }
 
 fn parse_blame(raw: &[u8]) -> Result<FileBlame, String> {
-    let text = std::str::from_utf8(raw).map_err(|_| "Risposta blame non UTF-8.")?;
+    let text = std::str::from_utf8(raw).map_err(|_| app_error!("blame.error.notUtf8"))?;
     let mut records = text.split_terminator('\n');
     let mut lines = Vec::new();
     while let Some(header) = records.next() {
@@ -283,13 +282,13 @@ fn parse_blame(raw: &[u8]) -> Result<FileBlame, String> {
             || !matches!(fields[0].len(), 40 | 64)
             || !fields[0].bytes().all(|b| b.is_ascii_hexdigit())
         {
-            return Err("Risposta blame non valida.".into());
+            return Err(app_error!("blame.error.invalidResponse"));
         }
         let mut line = BlameLine {
             commit_id: fields[0].into(),
             line: fields[2]
                 .parse()
-                .map_err(|_| "Risposta blame non valida.")?,
+                .map_err(|_| app_error!("blame.error.invalidResponse"))?,
             author: String::new(),
             timestamp: 0,
             subject: String::new(),
@@ -308,14 +307,14 @@ fn parse_blame(raw: &[u8]) -> Result<FileBlame, String> {
             if let Some(time) = field.strip_prefix("author-time ") {
                 line.timestamp = time
                     .parse()
-                    .map_err(|_| "Data del commit Git non valida.")?;
+                    .map_err(|_| app_error!("history.error.invalidCommitDate"))?;
             }
             if let Some(subject) = field.strip_prefix("summary ") {
                 line.subject = subject.into();
             }
         }
         if !complete {
-            return Err("Risposta blame non valida.".into());
+            return Err(app_error!("blame.error.invalidResponse"));
         }
         lines.push(line);
     }
@@ -442,7 +441,7 @@ mod tests {
                 .unwrap()
                 .message
                 .unwrap()
-                .contains("non esiste")
+                .contains("fileHistory.error.missingAtRevision")
         );
         assert_eq!(
             read_file_blame(&f.0, "file", &initial).unwrap().lines.len(),
