@@ -1,14 +1,16 @@
 // Test mode: `npm run sandbox` opens Gitilla on a throwaway repository and deletes it on exit.
 // The repository lives in a temporary folder with a local bare "origin": fetch, pull and push work offline,
 // and before every fetch or pull a fake colleague publishes a new commit, so there is always something to pull.
-// Settings changed in this mode stay in memory (src/sandbox.ts). `--senza-app` only builds the repository.
+// Two more tabs show layout edge cases: a repository with many parallel branches and 200 changed files,
+// and one with no commits yet. Settings changed in this mode stay in memory (src/sandbox.ts).
+// `--senza-app` only builds the repositories.
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "gitilla-sandbox-")));
-const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), origin = join(root, "origin.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
+const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), regional = join(root, "archivio-ricette-regionali"), empty = join(root, "progetto-vuoto"), origin = join(root, "origin.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
 // An empty global config: the user's signing, hooks and templates must not affect the fake history.
 const config = join(root, ".gitconfig");
 writeFileSync(config, "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n");
@@ -184,6 +186,8 @@ function build() {
   git(r, ["stash", "push", "--quiet", "-m", "Prova tema scuro"]);
   write(r, { "src/preferiti.js": "export const preferiti = new Set();\n" });
   git(r, ["add", "src/preferiti.js"]);
+  // A staged rename, shown as "old → new" in the Staged list.
+  git(r, ["mv", "src/dettaglio.js", "src/scheda.js"]);
   write(r, {
     "src/app.js": "import { ricette } from \"./ricette.js\";\n\nconsole.log(\"Ricettario\", ricette.length);\n\n// TODO: mostra le ricette nella pagina\n",
     "src/ricette.js": recipes(["{ nome: \"Carbonara\", minuti: 20 }", "{ nome: \"Gnocchi\", minuti: 60 }", "{ nome: \"Lasagne\", minuti: 90 }", "{ nome: \"Risotto\", minuti: 35 }"]) + "\nexport const totale = ricette.length;\n",
@@ -211,6 +215,34 @@ exec git upload-pack "$@"
   git(r, ["config", "remote.origin.uploadpack", hook]);
 }
 
+// Layout edge cases: six unmerged branches make a wide graph, and 200 untracked files against 3 staged
+// ones (a rename among them) split the Unstaged and Staged lists by file count.
+function buildRegional() {
+  const r = regional;
+  git(root, ["init", "--quiet", "--initial-branch=main", r]);
+  for (const [key, value] of [["user.name", you[0]], ["user.email", you[1]], ["commit.gpgsign", "false"]]) git(r, ["config", key, value]);
+  commit(r, giulia, 300, "Indice delle regioni", { "README.md": "# Archivio delle ricette regionali\n", "note/fonti.md": "Fonti delle ricette.\n" });
+  const regions = [["piemonte", giulia], ["liguria", marco], ["toscana", sara], ["campania", luca], ["sicilia", giulia], ["sardegna", marco]];
+  for (const [index, [region]] of regions.entries()) git(r, ["branch", `regione/${region}-ricette-tradizionali`, "main"], you, 290 - index);
+  for (let round = 0; round < 3; round++) {
+    for (const [index, [region, author]] of regions.entries()) {
+      git(r, ["switch", "--quiet", `regione/${region}-ricette-tradizionali`]);
+      commit(r, author, 280 - round * 40 - index * 5, `${region[0].toUpperCase()}${region.slice(1)}: ricetta ${round + 1} con ingredienti, tempi e varianti di famiglia`, { [`${region}/ricetta-${round + 1}.md`]: `# Ricetta ${round + 1}\n` });
+    }
+  }
+  git(r, ["switch", "--quiet", "main"]);
+  commit(r, sara, 20, "Aggiorna le fonti", { "note/fonti.md": "Fonti delle ricette, con le date.\n" });
+  git(r, ["tag", "-a", "v1.0.0-archivio-completo", "-m", "Archivio completo"], sara, 19);
+  write(r, { "note/elenco.md": "Elenco delle ricette.\n" });
+  git(r, ["add", "note/elenco.md"]);
+  git(r, ["mv", "note/fonti.md", "note/bibliografia.md"]);
+  write(r, { "README.md": "# Archivio delle ricette regionali\n\nUna ricetta per file.\n" });
+  git(r, ["add", "README.md"]);
+  const files = {};
+  for (let index = 1; index <= 200; index++) files[`importate/ricetta-${String(index).padStart(3, "0")}.md`] = `# Ricetta importata ${index}\n`;
+  write(r, files);
+}
+
 let cleaned = false;
 function clean() {
   if (cleaned) return;
@@ -220,14 +252,18 @@ function clean() {
   console.log("Repository di prova eliminata.");
 }
 
-try { build(); } catch (error) { clean(); throw error; }
-console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}`);
+try {
+  build();
+  buildRegional();
+  git(root, ["init", "--quiet", "--initial-branch=main", empty]);
+} catch (error) { clean(); throw error; }
+console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}\nMolti rami e 200 file: ${regional}\nSenza commit: ${empty}`);
 if (process.argv.includes("--senza-app")) {
   console.log("Premi Ctrl+C per eliminarla.");
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { clean(); process.exit(0); });
   setInterval(() => {}, 1 << 30);
 } else {
-  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([repository, conflicted]) } });
+  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([repository, conflicted, regional, empty]) } });
   // Ctrl+C reaches the app too: clean up once it has exited.
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => app.kill(signal));
   app.on("exit", (code) => { clean(); process.exit(code ?? 0); });

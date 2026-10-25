@@ -236,8 +236,9 @@ Reference: `UndoControls.tsx` (toolbar, palette, ⌘Z / ⇧⌘Z) and `src-tauri/
 - `npm run sandbox` (`scripts/sandbox.mjs`) builds a throwaway repository in a temporary folder, with a local bare `origin` and a colleague clone, then starts `tauri dev` on it and deletes the folder when the app exits. `--senza-app` only builds it.
 - Before every fetch or pull, `remote.origin.uploadpack` runs a hook that pushes a new colleague commit on `main` and on the checked-out branch, so a pull always brings something.
 - A second tab, `ricettario-conflitto`, is a linked worktree stopped in a conflicted merge, to try the conflict editor: `README.md` (one line), `src/ricette.js` (one block of different lengths), `src/carrello.js` (four conflicts: adjacent constants, a function deleted on one side, rewritten bodies with word-level edits, different functions added at the end) and `src/i18n.js` (modified here, deleted there). The main tab has local changes, which block merges.
+- Layout edge cases: the main tab has a staged rename (`src/dettaglio.js → src/scheda.js`). `archivio-ricette-regionali` has six unmerged branches with long names (a wide graph that must still fit the panel), 200 untracked files against 3 staged ones with a rename (the list split by file count), and its long name tests tab growth. `progetto-vuoto` has no commits.
 - Force push: `riscrittura/menu` was pushed and rewritten locally, so Push opens the force push confirmation (two remote commits lost) and confirming it succeeds. `riscrittura/prezzi` is rewritten too, but the colleague pushed on it after the last fetch: the confirmation opens and the lease then refuses the force push.
-- The app side is `src/sandbox.ts`, loaded only when `VITE_GITILLA_SANDBOX` is set: settings stay in memory and only the fake repository opens. Keep test-mode logic there, not in components.
+- The app side is `src/sandbox.ts`, loaded only when `VITE_GITILLA_SANDBOX` is set: settings stay in memory and only the fake repositories open. Keep test-mode logic there, not in components.
 
 ## 14. Repository tools and activity
 
