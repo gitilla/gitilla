@@ -20,6 +20,15 @@ type Group = "staged" | "unstaged" | "conflicts";
 type Selection = FileSelection;
 const statusLabels: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", untracked: "fileStatus.untracked", typechanged: "fileStatus.typeChanged", conflicted: "changes.group.conflicts" };
 
+// Shows the old name before the new one ("old → new"); a file moved without renaming shows its old folder instead.
+export function RenamedFrom({ file }: { file: ChangedFile }) {
+  if (!file.originalPath) return null;
+  const oldName = file.originalPath.slice(file.originalPath.lastIndexOf("/") + 1);
+  const newName = file.path.slice(file.path.lastIndexOf("/") + 1);
+  const from = oldName === newName ? file.originalPath.slice(0, file.originalPath.lastIndexOf("/") + 1) || "/" : oldName;
+  return <span className="file-renamed-from" aria-hidden="true">{from}<span className="file-renamed-arrow">→</span></span>;
+}
+
 export function StatusIcon({ status }: { status: string }) {
   const paths: Record<string, string> = {
     added: "M8 3v10M3 8h10", untracked: "M8 3v10M3 8h10",
@@ -45,8 +54,7 @@ function FileRow({ file, tree, selected, onSelect, group, disabled, onAction }: 
   return <li className={`file-row ${selected ? "row-selected" : ""}`}><button className={`changed-file ${selected ? "file-selected" : ""}`} data-file-path={file.path} data-file-group={group} aria-pressed={selected} onClick={onSelect}
     aria-label={`${status}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`}
     title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${status}`}>
-    <StatusIcon status={file.status} /><span className="file-path"><span className="file-name">{name}</span>{!tree && directory && <span className="file-directory">{directory.slice(0, -1)}</span>}</span>
-    {file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}
+    <StatusIcon status={file.status} /><span className="file-path"><RenamedFrom file={file} /><span className="file-name">{name}</span>{!tree && directory && <span className="file-directory">{directory.slice(0, -1)}</span>}</span>
   </button>{group !== "conflicts" && <button className={`file-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled} onClick={() => onAction([file.path], group)} aria-label={`${group === "staged" ? "Unstage" : "Stage"}: ${file.path}`} title={group === "staged" ? t("changes.unstageFile") : t("changes.stageFile")}><StageIcon staged={group === "staged"} /></button>}</li>;
 }
 
@@ -107,9 +115,10 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
   useEffect(() => { if (discardOpen) discardDialog.current?.showModal(); else discardDialog.current?.close(); }, [discardOpen]);
   const [composerSize, setComposerSize] = useLayoutValue("composerSize");
   const [descriptionOpen] = useLayoutSection("commit:description", false);
-  const [split, setSplit] = useLayoutValue("split");
+  const [listSplit, setListSplit] = useLayoutValue("listSplit");
+  const split = listSplit ?? 50;
   const resizing = useRef<{ y: number; first: number; total: number } | null>(null);
-  const resizeTo = (value: number) => setSplit(Math.max(20, Math.min(80, value)));
+  const resizeTo = (value: number) => setListSplit(Math.max(20, Math.min(80, value)));
   const request = useRef(0);
   const panel = useRef<HTMLElement>(null);
   const changes = snapshot?.path === repositoryPath ? snapshot.changes : null;
@@ -293,10 +302,10 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("changes.fileListOutOfDate") : t("changes.error.readFailed")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("common.operationFailed")}</strong><p>{message(actionError)}</p></div>}
     {changes?.bare ? <p className="files-empty files-message">{t("changes.bareRepositoryHint")}</p> : changes ? <>
-      {total === 0 ? <div className="changes-empty" role="status"><Icon name="circle-check" size={28} /><strong>{t("changes.noChanges")}</strong><span>{branch ? t("changes.allCommittedOnBranch", { branch }) : t("changes.allCommitted")}</span></div> : <div className="file-groups" style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
+      {total === 0 ? <div className="changes-empty" role="status"><Icon name="circle-check" size={28} /><strong>{t("changes.noChanges")}</strong><span>{branch ? t("changes.allCommittedOnBranch", { branch }) : t("changes.allCommitted")}</span></div> : <div className={`file-groups${listSplit === null ? " auto-split" : ""}`} data-longer={(conflict ? changes.conflicts : changes.unstaged).length >= changes.staged.length ? "first" : "staged"} style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
         {conflict && <FileGroup key="conflicts" group="conflicts" title={t("changes.conflictedFiles")} files={changes.conflicts} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled onAction={act} />}
         {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title={t("changes.group.unstaged")} files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
-        <div className="changes-resizer" role="separator" aria-label={t("layout.changeListSizes")} aria-orientation="horizontal" aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(split)} aria-valuetext={t("changes.sizeAnnouncement", { unstaged: Math.round(split), staged: 100 - Math.round(split) })} tabIndex={0} title={t("changes.resizeListsHint")} onPointerDown={(event) => {
+        <div className="changes-resizer" role="separator" aria-label={t("layout.changeListSizes")} aria-orientation="horizontal" aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(split)} aria-valuetext={t("changes.sizeAnnouncement", { unstaged: Math.round(split), staged: 100 - Math.round(split) })} tabIndex={0} title={t("changes.resizeListsHint")} onDoubleClick={() => setListSplit(null)} onPointerDown={(event) => {
           if (event.button !== 0) return;
           const first = event.currentTarget.previousElementSibling!.getBoundingClientRect();
           const second = event.currentTarget.nextElementSibling!.getBoundingClientRect();

@@ -40,8 +40,6 @@
 .commit-files-heading h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
 .commit-files-scroll { flex: 1; min-height: 75px; overflow: auto; overscroll-behavior: contain; }
 .commit-files-scroll .changed-file { padding-inline: 16px 8px; }
-.file-renamed-from { color: var(--muted); }
-.file-renamed-arrow { margin-inline: 4px; }
 .workspace-worktree { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
 .workspace-worktree[hidden] { display: none; }
 .workspace-worktree > .changes-panel { flex: 1; }

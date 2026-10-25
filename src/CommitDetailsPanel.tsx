@@ -4,7 +4,7 @@ import { useI18n } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ChangedFile, WorktreeChanges } from "./worktree";
-import { StatusIcon } from "./WorktreePanel";
+import { RenamedFrom, StatusIcon } from "./WorktreePanel";
 import { Icon } from "./WorkspaceControls";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { showToast } from "./Toasts";
@@ -19,15 +19,6 @@ export type CommitDetails = {
   files: ChangedFile[];
 };
 const statuses: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", typechanged: "fileStatus.typeChanged" };
-
-// Shows the old name before the new one ("old → new"); a file moved without renaming shows its old folder instead.
-function RenamedFrom({ file }: { file: ChangedFile }) {
-  if (!file.originalPath) return null;
-  const oldName = file.originalPath.slice(file.originalPath.lastIndexOf("/") + 1);
-  const newName = file.path.slice(file.path.lastIndexOf("/") + 1);
-  const from = oldName === newName ? file.originalPath.slice(0, file.originalPath.lastIndexOf("/") + 1) || "/" : oldName;
-  return <span className="file-renamed-from" aria-hidden="true">{from}<span className="file-renamed-arrow">→</span></span>;
-}
 
 export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false, onRemoveFromStash, repositoryPath }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean; onRemoveFromStash?: (file: ChangedFile) => void; /** Offers opening the working copy of a file in other apps (GK-029). */ repositoryPath?: string }) {
   const fileMenu = !!(onRestore || onFileHistory || onRemoveFromStash || repositoryPath);

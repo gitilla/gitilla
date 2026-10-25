@@ -1,11 +1,11 @@
 export type RepositoryLayout = {
-  fileHistorySize: number; pipelineListSize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; split: number;
+  fileHistorySize: number; pipelineListSize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; listSplit: number | null;
   sidebarOpen: boolean; commitPanelOpen: boolean; tree: boolean; refTree: boolean; descending: boolean; tagsDescending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
   sections: Record<string, boolean>;
 };
 
 export const defaultRepositoryLayout: RepositoryLayout = {
-  fileHistorySize: 30, pipelineListSize: 26, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, split: 50,
+  fileHistorySize: 30, pipelineListSize: 26, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, listSplit: null,
   sidebarOpen: true, commitPanelOpen: true, tree: false, refTree: true, descending: false, tagsDescending: false, authorPhotos: true, diffMode: "split", sections: {},
 };
 
@@ -17,7 +17,9 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
     fileHistorySize: size(saved.fileHistorySize, 30, 20, 45), pipelineListSize: size(saved.pipelineListSize, 26, 15, 50),
     terminalSize: size(saved.terminalSize, 35, 20, 80),
     historySize: size(saved.historySize, 52, 20, 80), repositorySize: size(saved.repositorySize, 18, 12, 30), detailsSize: size(saved.detailsSize, 28, 20, 45),
-    composerSize: size(saved.composerSize, 42, 20, 70), split: size(saved.split, 50, 20, 80),
+    composerSize: size(saved.composerSize, 42, 20, 70),
+    // null sizes the Unstaged and Staged lists by their files; a number is the share dragged by hand. Renamed from `split`, a fixed 50/50 default.
+    listSplit: saved.listSplit === null || saved.listSplit === undefined ? null : size(saved.listSplit, 50, 20, 80),
     sidebarOpen: typeof saved.sidebarOpen === "boolean" ? saved.sidebarOpen : legacySidebar === "hidden" ? false : legacySidebar === "visible" ? true : sidebarDefault,
     commitPanelOpen: typeof saved.commitPanelOpen === "boolean" ? saved.commitPanelOpen : true,
     tree: saved.tree === true, refTree: saved.refTree !== false, descending: saved.descending === true, tagsDescending: saved.tagsDescending === true, authorPhotos: saved.authorPhotos !== false,
