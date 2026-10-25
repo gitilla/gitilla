@@ -102,11 +102,19 @@
 .commit-composer-resizer::after { inset: 2px calc(50% - 16px); border-radius: var(--radius-s); background: var(--border); }
 .changes-panel > .commit-form { display: flex; flex-direction: column; flex: 0 0 var(--composer-size, 42%); min-height: 100px; max-height: 70%; overflow: auto; overscroll-behavior: contain; }
 .changes-panel > .commit-form:has(.commit-description:not([open])) { flex: 0 1 auto; }
-.changes-panel > .commit-form > header { flex-shrink: 0; }
 .changes-panel > .commit-form > fieldset { flex: 1 0 auto; }
-/* The open description takes the composer's spare height, so the commit button stays at the bottom. */
+/* The open description takes the composer's spare height, so the commit button stays at the bottom.
+   A <details> lays its content out in its own box, so that box must be a flex column too, or the textarea keeps its own height and leaves a gap. */
 .changes-panel > .commit-form .commit-description[open] { display: flex; flex: 1 0 auto; flex-direction: column; }
-.changes-panel > .commit-form textarea { flex: 1 0 60px; }
+.changes-panel > .commit-form .commit-description[open]::details-content { display: flex; flex: 1 0 auto; flex-direction: column; }
+/* The composer divider sets the height, so the textarea's own resize grip is not needed. */
+.changes-panel > .commit-form textarea { flex: 1 0 60px; resize: none; }
+/* Without ::details-content the textarea cannot stretch: the composer hugs its content and keeps the grip instead. */
+@supports not selector(::details-content) {
+  .changes-panel > .commit-form { flex: 0 1 auto; }
+  .changes-panel > .commit-composer-resizer { display: none; }
+  .changes-panel > .commit-form textarea { flex: none; resize: vertical; }
+}
 
 @media (hover: none) { .file-stage-action { opacity: 1; } }
 
