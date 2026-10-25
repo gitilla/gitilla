@@ -20,6 +20,15 @@ export type CommitDetails = {
 };
 const statuses: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", typechanged: "fileStatus.typeChanged" };
 
+// Shows the old name before the new one ("old → new"); a file moved without renaming shows its old folder instead.
+function RenamedFrom({ file }: { file: ChangedFile }) {
+  if (!file.originalPath) return null;
+  const oldName = file.originalPath.slice(file.originalPath.lastIndexOf("/") + 1);
+  const newName = file.path.slice(file.path.lastIndexOf("/") + 1);
+  const from = oldName === newName ? file.originalPath.slice(0, file.originalPath.lastIndexOf("/") + 1) || "/" : oldName;
+  return <span className="file-renamed-from" aria-hidden="true">{from}<span className="file-renamed-arrow">→</span></span>;
+}
+
 export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false, onRemoveFromStash, repositoryPath }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean; onRemoveFromStash?: (file: ChangedFile) => void; /** Offers opening the working copy of a file in other apps (GK-029). */ repositoryPath?: string }) {
   const fileMenu = !!(onRestore || onFileHistory || onRemoveFromStash || repositoryPath);
   const { t, locale } = useI18n();
@@ -66,7 +75,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={fileMenu ? (event) => {
         event.preventDefault(); onFile(file.path);
         setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
-      } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span>{file.originalPath && <span className="rename-indicator" aria-hidden="true">↳</span>}</button></li>)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
+      } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><RenamedFrom file={file} /><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span></button></li>)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
     </div>
     {menu && fileMenu && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("file.actions")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
       event.stopPropagation();

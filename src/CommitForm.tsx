@@ -1,6 +1,7 @@
 import { useI18n } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import "./CommitForm.css";
+import { isMac, modifierKey } from "./keyboard";
 import { Icon, WipButton } from "./WorkspaceControls";
 import { invoke } from "@tauri-apps/api/core";
 import type { CommitDetails } from "./CommitDetailsPanel";
@@ -118,7 +119,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
       {generateError && <div className="commit-error" role="alert"><strong>{t("commitForm.error.messageNotGenerated")}</strong><p>{message(generateError)}</p></div>}
       {error && <div className="commit-error" role="alert"><strong>{t("commitForm.error.notCreated")}</strong><p>{message(error)}</p></div>}
       <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("commitForm.ready")}</p>
-      <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("commitForm.stageAllAndCommitShortcut") : t("commitForm.createShortcut"))}><Icon name="check" />{pending ? t("commitForm.creating") : amendHead ? t("commitForm.amendLastCommitTitle") : stageAll ? t("commitForm.stageAllAndCommit") : t("common.commit")}<kbd aria-hidden="true">⌘↵</kbd></button>
+      <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("commitForm.stageAllAndCommitShortcut", { modifier: modifierKey }) : t("commitForm.createShortcut", { modifier: modifierKey }))}><Icon name="check" />{pending ? t("commitForm.creating") : amendHead ? t("commitForm.amendLastCommitTitle") : stageAll ? t("commitForm.stageAllAndCommit") : t("common.commit")}<kbd aria-hidden="true">{isMac ? "⌘↵" : "Ctrl+↵"}</kbd></button>
     </fieldset>
   </form>;
 }

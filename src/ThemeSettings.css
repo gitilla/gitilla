@@ -3,10 +3,10 @@
 .theme-settings::backdrop { background: var(--backdrop); }
 .theme-settings > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--divider); }
 .theme-settings h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
-.theme-select { position: relative; width: 260px; }
+.theme-select { position: relative; width: 300px; }
 .theme-select-trigger { justify-content: flex-start; height: 32px; padding: 0 9px 0 5px; }
 .theme-select-trigger > svg { margin-left: auto; color: var(--muted); }
-.search-select-popup.theme-select-popup { position: fixed; z-index: 30; width: 340px; margin: 0; overflow: auto; outline: none; }
+.search-select-popup.theme-select-popup { position: fixed; z-index: 30; margin: 0; overflow: auto; outline: none; }
 .theme-select-group { padding: 8px 8px 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .theme-option { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 14px; align-items: center; gap: 9px; min-height: 32px; padding: 4px 6px; border-radius: var(--radius-s); cursor: default; }
 .theme-option.is-active { background: var(--hover); }

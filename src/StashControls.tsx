@@ -241,8 +241,8 @@ export default function useStashes({ commitMessage, repositoryPath, refreshRevis
           rows[event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowUp" ? rows.length - 1 : 1)) % rows.length]?.focus();
         }}>
           <p title={`${stashes[0].selector} · ${stashes[0].message}`}>{t("stash.latest")}: {stashes[0].message}</p>
-          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("apply")}><Icon name="archive-restore" size={14} /><span>Apply Stash</span><small>{t("stash.keepsLower")}</small></button>
-          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("pop")}><Icon name="archive-restore" size={14} /><span>Pop Stash</span><small>{t("stash.removesLower")}</small></button>
+          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("apply")}><Icon name="archive-restore" size={14} /><span>{t("stash.apply")}</span><small>{t("stash.keepsLower")}</small></button>
+          <button role="menuitem" disabled={latestDisabled} onClick={() => pickLatest("pop")}><Icon name="archive-restore" size={14} /><span>{t("stash.pop")}</span><small>{t("stash.removesLower")}</small></button>
         </div>}
       </div>
     </div>,

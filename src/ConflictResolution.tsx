@@ -8,6 +8,7 @@ import { showToast } from "./Toasts";
 import { branchColorIndex } from "./graph";
 import { highlightedLines, languageForPath } from "./syntax";
 import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, lockfileCommand, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
+import { isMac } from "./keyboard";
 import "./ConflictResolution.css";
 
 type Side = "ours" | "theirs";
@@ -18,6 +19,8 @@ const plain = (line: string) => line.replace(/\r?\n$/, "");
 const matches = (line: string, query: string) => !!query && line.toLowerCase().includes(query.toLowerCase());
 // Unchanged lines kept around each conflict; longer runs fold, so lockfiles with few conflicts stay light.
 const contextLines = 3;
+// Shortcut hints in the platform's own notation.
+const shortcutLabel = (name: string, shift = false) => isMac ? `${shift ? "⇧" : ""}⌘${name}` : `Ctrl+${shift ? "Shift+" : ""}${name}`;
 // Past this many output lines the tinted mirror and gutter cost more than they help: the textarea shows plain text.
 const mirrorLimit = 10_000;
 
@@ -271,8 +274,8 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
       </div>}
       <div className="merge-header-tools">
         <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("conflicts.searchInFile")} aria-label={t("conflicts.searchInFile")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
-        <button type="button" className="icon-button" aria-label={t("conflicts.undoChoice")} title={`${t("conflicts.undoChoice")} (⌘Z)`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
-        <button type="button" className="icon-button merge-redo" aria-label={t("conflicts.redoChoice")} title={`${t("conflicts.redoChoice")} (⇧⌘Z)`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button" aria-label={t("conflicts.undoChoice")} title={`${t("conflicts.undoChoice")} (${shortcutLabel("Z")})`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button merge-redo" aria-label={t("conflicts.redoChoice")} title={`${t("conflicts.redoChoice")} (${shortcutLabel("Z", true)})`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
         <button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" size={14} /></button>
       </div>
     </header>
@@ -301,7 +304,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         </section>
       </>}
       <footer>
-        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflicts.conflictsLower")} · <kbd>⌘F</kbd> {t("conflicts.searchLower")} · <kbd>⌘Z</kbd> {t("conflicts.undoChoiceLower")} · <kbd>⌘S</kbd> {t("conflicts.saveLower")}</p>
+        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflicts.conflictsLower")} · <kbd>{shortcutLabel("F")}</kbd> {t("conflicts.searchLower")} · <kbd>{shortcutLabel("Z")}</kbd> {t("conflicts.undoChoiceLower")} · <kbd>{shortcutLabel("S")}</kbd> {t("conflicts.saveLower")}</p>
         {status && <span className={`conflict-state${unresolved ? " is-open" : " is-ready"}`} role="status"><Icon name={unresolved ? "info" : "circle-check"} size={13} />{status}</span>}
         <button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("conflicts.reloadVersions")}</button>
         <button disabled={pending} onClick={close}>{t("common.cancel")}</button>

@@ -43,6 +43,8 @@ pub struct WorkInProgress {
     pub unstaged: usize,
     pub untracked: usize,
     pub conflicts: usize,
+    /// Distinct paths across all groups: a file both staged and unstaged counts once.
+    pub files: usize,
     pub parent: Option<String>,
 }
 
@@ -303,11 +305,20 @@ pub fn read_history_revealing(
             .iter()
             .filter(|file| file.status == "untracked")
             .count();
+        let files = changes
+            .staged
+            .iter()
+            .chain(&changes.unstaged)
+            .chain(&changes.conflicts)
+            .map(|file| file.path.as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len();
         Some(WorkInProgress {
             staged: changes.staged.len(),
             unstaged: changes.unstaged.len() - untracked,
             untracked,
             conflicts: changes.conflicts.len(),
+            files,
             parent: repository.head,
         })
     };
@@ -1156,8 +1167,22 @@ mod tests {
             (wip.staged, wip.unstaged, wip.untracked, wip.conflicts),
             (1, 1, 1, 0)
         );
+        assert_eq!(wip.files, 3);
         assert_eq!(wip.parent.as_deref(), Some(head.as_str()));
         assert_eq!(before_index, fs::read(repo.0.join(".git/index")).unwrap());
+    }
+
+    #[test]
+    fn counts_a_partially_staged_file_once() {
+        let repo = Fixture::new();
+        repo.init();
+        fs::write(repo.0.join("tracked"), "original").unwrap();
+        repo.commit("initial");
+        fs::write(repo.0.join("tracked"), "staged").unwrap();
+        repo.run(&["add", "tracked"]);
+        fs::write(repo.0.join("tracked"), "staged and unstaged").unwrap();
+        let wip = read_history(&repo.0, 20).unwrap().wip.unwrap();
+        assert_eq!((wip.staged, wip.unstaged, wip.files), (1, 1, 1));
     }
 
     #[test]

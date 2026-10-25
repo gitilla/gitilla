@@ -1,6 +1,6 @@
 import { useI18n } from "./i18n";
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { nextItemIndex } from "./keyboard";
+import { modifierKey, nextItemIndex } from "./keyboard";
 import { fuzzyMatch, type FuzzyMatch } from "./fuzzy";
 import { Icon } from "./WorkspaceControls";
 import "./CommandPalette.css";
@@ -20,7 +20,7 @@ export type PaletteContext = { repository: string; branch: string; color?: strin
 type Mode = "" | ">" | "@" | "#";
 const modes: Mode[] = ["", ">", "@", "#"];
 export const paletteEvent = "gitilla:command-palette";
-export const modifierKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
+export { modifierKey };
 
 function highlight(text: string, marks: number[]) {
   if (!marks.length) return text;
@@ -107,6 +107,8 @@ export default function CommandPalette({ active, commands, context, searchCommit
       if (section) section.items.push(item); else sections.push({ title, items: [item] });
     }
   }
+  // Disabled commands stay listed for discovery but sink to the end of their section (stable sort keeps the rest in order).
+  if (!nested) for (const section of sections) section.items.sort((a, b) => Number(!!a.command.disabled) - Number(!!b.command.disabled));
   const visible = sections.filter((section) => section.items.length);
   const matches = visible.flatMap((section) => section.items.map((item) => item.command));
   useEffect(() => { document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" }); }, [listId, index]);

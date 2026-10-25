@@ -93,8 +93,10 @@ export function ThemeChoices({ selected, onChange }: { selected: ThemePreference
   return <div className="theme-select" ref={root}>
     <button type="button" className="search-select-trigger theme-select-trigger" aria-label={t("settings.theme.label")} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={(event) => {
       if (open) { close(); return; }
-      const box = event.currentTarget.getBoundingClientRect(), below = innerHeight - box.bottom - 12, above = box.top - 12;
-      setPlace({ right: innerWidth - box.right, ...(below >= Math.min(420, above) ? { top: box.bottom + 4, maxHeight: Math.min(420, below) } : { bottom: innerHeight - box.top + 4, maxHeight: Math.min(420, above) }) });
+      // Same left edge and width as the button, and never past the settings dialog's edges.
+      const box = event.currentTarget.getBoundingClientRect(), frame = event.currentTarget.closest("dialog")?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+      const below = Math.min(frame.bottom, innerHeight) - box.bottom - 12, above = box.top - Math.max(frame.top, 0) - 12;
+      setPlace({ left: box.left, width: box.width, ...(below >= Math.min(320, above) ? { top: box.bottom + 4, maxHeight: Math.min(420, below) } : { bottom: innerHeight - box.top + 4, maxHeight: Math.min(420, above) }) });
       setIndex(Math.max(0, options.indexOf(current))); setOpen(true);
     }}>
       {face(current)}<Icon name="chevron-down" size={13} />

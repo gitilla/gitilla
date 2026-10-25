@@ -32,7 +32,7 @@ test('file actions use localized dialogs and a working-copy editor with explicit
 
 test('commit graph exposes branch menus on commits, leaving working directory and stashes separate', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
-  const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Historical commit', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Saved stash', author: 'Test', timestamp: 1780000001 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: 'b'.repeat(40), current: false }], wip: { parent: 'a'.repeat(40), staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const history = { commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Historical commit', author: 'Test', timestamp: 1780000000 }, { id: 'b'.repeat(40), parents: ['a'.repeat(40)], subject: 'Saved stash', author: 'Test', timestamp: 1780000001 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: 'b'.repeat(40), current: false }], wip: { parent: 'a'.repeat(40), staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onCreateBranch() {} }));
   assert.match(html, /class="commit-subject commit-select"[^>]*aria-haspopup="menu"/);
   assert.doesNotMatch(html, /class="commit-subject commit-select wip-select"[^>]*aria-haspopup/);
@@ -165,6 +165,7 @@ test('commit details show historical metadata, escaped message and read-only fil
   assert.doesNotMatch(html, /<script>/);
   assert.equal((html.match(/Titolo storico/g) ?? []).length, 1);
   assert.match(html, /da vecchio.ts/);
+  assert.match(html, /vecchio\.ts<span class="file-renamed-arrow">→<\/span><\/span><span class="file-name">nuovo è\.ts/);
   assert.match(html, /data-file-group="commit" aria-pressed="true"/);
   assert.doesNotMatch(html, /file-stage-action|Stage all|Commit to/);
   const empty = renderToStaticMarkup(createElement(CommitDetailsContent, { details: { ...details, parents: [], files: [] }, selectedPath: null, onFile() {} }));
@@ -295,7 +296,7 @@ test('stash list exposes Apply, Pop and Delete with immutable identities and esc
   assert.match(html, /&lt;script&gt;literal&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script>|wip-control/);
   assert.equal((render(true).match(/disabled=""/g) ?? []).length, 6);
-  for (const label of ['Apply Stash', 'Pop Stash', 'Delete Stash']) assert(render(false, 'en').includes(label));
+  for (const label of ['Apply stash', 'Pop stash', 'Delete stash']) assert(render(false, 'en').includes(label));
   assert.match(render(false, 'it', 'stash unavailable'), /role="alert"/);
 });
 
@@ -366,7 +367,7 @@ test('stash graph nodes use a dotted square and tray with a dotted parent link',
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const base = 'a'.repeat(40), stash = 'b'.repeat(40);
   const commit = (id, parents, subject) => ({ id, parents, subject, author: 'Test', timestamp: 1780000000 });
-  const history = { commits: [commit(stash, [base], 'Saved changes'), commit(base, [], 'Base commit')], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: base, staged: 0, unstaged: 1, untracked: 0, conflicts: 0 }, hasMore: false };
+  const history = { commits: [commit(stash, [base], 'Saved changes'), commit(base, [], 'Base commit')], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: base, staged: 0, unstaged: 1, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: stash, onSelect() {}, onWorktree() {} }));
   assert.equal((html.match(/class="graph-stash-node"/g) ?? []).length, 1);
   assert.match(html, /<g[^>]*class="graph-stash-node"[^>]*><title>Stash<\/title><rect[^>]*width="22"[^>]*stroke-dasharray="1 3"/);
@@ -566,12 +567,12 @@ test('editor preferences restore defaults safely and accept independent saved to
 test('hunk actions offer Stage and Discard for unstaged changes and Unstage for staged changes', async () => {
   const { HunkActions } = await server.ssrLoadModule('/src/DiffPanel.tsx');
   const unstaged = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: false, onAction() {} }));
-  assert.match(unstaged, /Discard Hunk/);
-  assert.match(unstaged, /Stage Hunk/);
-  assert.doesNotMatch(unstaged, /Unstage Hunk|disabled|wip-control/);
+  assert.match(unstaged, /Scarta blocco/);
+  assert.match(unstaged, /Stage del blocco/);
+  assert.doesNotMatch(unstaged, /Unstage del blocco|disabled|wip-control/);
   const staged = renderToStaticMarkup(createElement(HunkActions, { staged: true, disabled: false, onAction() {} }));
-  assert.match(staged, /Unstage Hunk/);
-  assert.doesNotMatch(staged, /Discard Hunk/);
+  assert.match(staged, /Unstage del blocco/);
+  assert.doesNotMatch(staged, /Scarta blocco/);
   const blocked = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, onAction() {} }));
   assert.equal((blocked.match(/disabled=""/g) ?? []).length, 2);
   const whitespace = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, disabledReason: 'Disattiva «Ignora spazi» per agire sui singoli blocchi', onAction() {} }));
@@ -680,7 +681,7 @@ test('revert preview identifies the commit and requires explicit mainline choice
 test('revert alone exposes commit menus without adding them to WIP or stashes', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
   const id = 'a'.repeat(40), stash = 'b'.repeat(40);
-  const history = { commits: [{ id, parents: [], subject: 'Commit', author: 'Test', timestamp: 1780000000 }, { id: stash, parents: [id], subject: 'Stash', author: 'Test', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const history = { commits: [{ id, parents: [], subject: 'Commit', author: 'Test', timestamp: 1780000000 }, { id: stash, parents: [id], subject: 'Stash', author: 'Test', timestamp: 1780000000 }], refs: [{ kind: 'stash', name: 'stash@{0}', target: stash, current: false }], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, onRevert() {} }));
   const commitButtons = html.match(/<button class="commit-subject commit-select[^>]*>/g) ?? [];
   assert.equal(commitButtons.filter(button => button.includes('aria-haspopup="menu"')).length, 1);
@@ -1038,7 +1039,7 @@ test('branch and tag badges have a dedicated hideable column, including with old
     { kind: 'local', name: 'feature/column', target: id, current: true },
     { kind: 'remote', name: 'origin/feature/column', target: id, current: false },
     { kind: 'tag', name: 'v1.0-test', target: id, current: false },
-  ], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  ], wip: { parent: id, staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {
     const render = saved => {
@@ -1086,7 +1087,7 @@ test('merge symbols identify two-parent and octopus commits while multi-parent s
   const history = {
     commits: [commit('stash', ['merge', 'base']), commit('octopus', ['merge', 'base', 'other']), commit('merge', ['base', 'other']), commit('base', []), commit('other', [])],
     refs: [{ kind: 'stash', name: 'stash@{0}', target: 'stash', current: false }],
-    wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false,
+    wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false,
   };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: 'merge', onSelect() {}, onCreateBranch() {} }));
   assert.equal((html.match(/class="graph-merge-node"/g) ?? []).length, 2);
@@ -1154,7 +1155,7 @@ test('graph emphasis preserves mainline, selected commits and stash markers whil
     { kind: 'local', name: 'working-branch', target: 'head', current: true },
     { kind: 'head', name: 'HEAD', target: 'head', current: false },
     { kind: 'stash', name: 'stash@{0}', target: 'stash', current: false },
-  ], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  ], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const render = selected => renderToStaticMarkup(createElement(CommitGraph, { history, selected, onSelect() {} }));
   const normal = render(null);
   const edges = html => [...html.matchAll(/<path[^>]*stroke-width="2" fill="none" opacity="([^"]+)"/g)].map(match => match[1]);
@@ -1271,7 +1272,7 @@ test('current branch has an explicit badge and head marker while hidden branch b
 
 test('working directory does not paint a permanent graph selection, while selected commits still do', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
-  const history = { commits: [{ id: 'head', parents: [], subject: 'Saved work', author: 'Test', timestamp: 1780000000 }], refs: [{ name: 'main', kind: 'local', target: 'head', current: true }], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const history = { commits: [{ id: 'head', parents: [], subject: 'Saved work', author: 'Test', timestamp: 1780000000 }], refs: [{ name: 'main', kind: 'local', target: 'head', current: true }], wip: { parent: 'head', staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const render = (selected, worktreeSelected = false) => renderToStaticMarkup(createElement(CommitGraph, { history, selected, worktreeSelected, onSelect() {}, onWorktree() {} }));
   assert.match(render(null), /wip-select"[^>]*aria-pressed="false"/);
   assert.match(render(null, true), /wip-select"[^>]*aria-pressed="true"/);
@@ -1286,7 +1287,7 @@ test('working directory does not paint a permanent graph selection, while select
 
 test('working directory keeps no edge to a branch hidden from history', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
-  const history = { commits: [], refs: [{ name: 'main', kind: 'local', target: 'hidden', current: true }], wip: { parent: 'hidden', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false };
+  const history = { commits: [], refs: [{ name: 'main', kind: 'local', target: 'hidden', current: true }], wip: { parent: 'hidden', staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false };
   const html = renderToStaticMarkup(createElement(CommitGraph, { history, selected: null, onSelect() {}, hiddenBranches: ['local:main'] }));
   assert.match(html, /wip-select/);
   assert.doesNotMatch(html, /strokeDasharray="4 4"|stroke-dasharray="4 4"|graph-head-ring/);
@@ -1348,7 +1349,7 @@ test('author photos replace commit nodes while preserving HEAD, stash and workin
       { id: 'base', parents: [], subject: 'Base', author: 'Grace Hopper', authorEmail: 'grace@example.com', timestamp: 1780000000 },
       { id: 'stash', parents: ['base'], subject: 'Stash', author: 'Stash Author', timestamp: 1780000000 },
     ], refs: [{ kind: 'local', name: 'main', target: 'merge', current: true }, { kind: 'stash', name: 'stash@{0}', target: 'stash', current: false }],
-    wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0 }, hasMore: false,
+    wip: { parent: 'merge', staged: 1, unstaged: 0, untracked: 0, conflicts: 0, files: 1 }, hasMore: false,
   };
   const props = { history, selected: 'merge', onSelect() {}, avatars: true, authorAvatars: { 'ada@example.com': 'https://avatars.githubusercontent.com/u/123?s=48', 'grace@example.com': 'https://avatars.githubusercontent.com/u/456?s=48' } };
   const html = renderToStaticMarkup(createElement(CommitGraph, props));

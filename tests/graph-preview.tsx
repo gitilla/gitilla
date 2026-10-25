@@ -91,6 +91,8 @@ mockIPC(async (command, args) => {
   const key = values.path ?? "";
   if (command === "repository_file_history") return { anchor: values.commitId ?? null, hasMore: false, revisions: commits.slice(0, 10).map((item) => ({ id: item.id, author: item.author, authorEmail: item.authorEmail, timestamp: item.timestamp, subject: item.subject, path: values.filePath ?? "", originalPath: null, deleted: false })) };
   if (command === "repository_file_blame") return { message: null, lines: Array.from({ length: 40 }, (_, index) => ({ commitId: commits[index % 3].id, author: commits[index % 3].author, timestamp: commits[index % 3].timestamp, subject: commits[index % 3].subject, line: index + 1, content: `riga ${index + 1} di ${values.filePath}` })) };
+  // Binary images come back as a data URL, like the backend does; other files keep the unmocked fallback.
+  if (command === "repository_file_content" && values.filePath === "immagine.png") return { content: null, binary: true, tooLarge: false, image: true, dataUrl: `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" rx="12" fill="#2f81f7"/><circle cx="80" cy="70" r="28" fill="#ffd33d"/><path d="M20 140l60-50 40 30 50-60 50 80z" fill="#3fb950"/></svg>')}` };
   if (command === "repository_file") {
     const { filePath = "", action, content, expected, confirmed } = args as { filePath?: string; action: string; content?: string; expected?: string; confirmed?: boolean };
     const id = JSON.stringify([key, filePath]);
@@ -263,7 +265,7 @@ mockIPC(async (command, args) => {
   if (command === "repository_commit_diff") {
     if (!values.commitId || !values.filePath) throw "Commit o file non valido.";
     const renamed = values.filePath === "nuovo nome.txt", binary = values.filePath === "immagine.png";
-    return { path: values.filePath, originalPath: renamed ? "vecchio nome.txt" : null, status: renamed ? "renamed" : "modified", group: "commit", conflict: false, binary, truncated: false, message: null, patch: renamed || binary ? "" : `@@ -1,2 +1,3 @@\n-versione del genitore\n+versione nel commit ${values.commitId.slice(-7)}\n+const storico = true;\n fine\n` };
+    return { path: values.filePath, originalPath: renamed ? "vecchio nome.txt" : null, status: renamed ? "renamed" : "modified", group: "commit", conflict: false, binary, image: binary, truncated: false, message: null, patch: renamed || binary ? "" : `@@ -1,2 +1,3 @@\n-versione del genitore\n+versione nel commit ${values.commitId.slice(-7)}\n+const storico = true;\n fine\n` };
   }
   if (command === "repository_tag") return { name: values.name, target: sha(1), annotated: values.name === "v1.0", message: values.name === "v1.0" ? "Prima versione pubblica" : "", tagger: values.name === "v1.0" ? "Giulia Rossi <giulia@example.test>" : null, date: values.name === "v1.0" ? 1780000000 : null };
   if (command === "repository_tag_remotes") return values.path === "/fixture/push-no-remote" ? { remotes: [], defaultRemote: null } : { remotes: ["origin", "backup"], defaultRemote: "origin" };
@@ -333,7 +335,7 @@ mockIPC(async (command, args) => {
       if (lines.at(-1) === "") lines.pop();
       patch = edited ? `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}\n` : "";
     }
-    return { path: entry.path, originalPath: entry.originalPath, status: entry.status, group: values.group, conflict: values.group === "conflicts", binary, truncated, patch, message: null };
+    return { path: entry.path, originalPath: entry.originalPath, status: entry.status, group: values.group, conflict: values.group === "conflicts", binary, image: binary, truncated, patch, message: null };
   }
   if (command === "open_repository") {
     if (values.path === "/cancel") return null;
@@ -370,7 +372,7 @@ mockIPC(async (command, args) => {
         { name: "HEAD", kind: "head", target: head, current: true },
         ...stashEntries.map((entry, index) => ({ name: `stash@{${index}}`, kind: "stash", target: entry.id, current: false })),
       ],
-      wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, parent: empty ? null : head },
+      wip: changes.bare ? null : { staged: changes.staged.length, unstaged: changes.unstaged.filter((entry) => entry.status !== "untracked").length, untracked: changes.unstaged.filter((entry) => entry.status === "untracked").length, conflicts: changes.conflicts.length, files: new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((entry) => entry.path)).size, parent: empty ? null : head },
     };
     const byId = new Map(historyCommits.map((commit) => [commit.id, commit]));
     const reachable = new Set<string>();
