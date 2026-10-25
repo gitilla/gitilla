@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRepositoryLayout, defaultRepositoryLayout } from './repositoryLayout.ts';
+import { readRepositoryLayout, defaultRepositoryLayout, proportionalSplit } from './repositoryLayout.ts';
 
 test('layout restores panel sizes, views and open sections through a storage round trip', () => {
   const saved = { ...defaultRepositoryLayout, fileHistorySize: 38, terminalSize: 55, historySize: 66, repositorySize: 24, detailsSize: 36, composerSize: 55, listSplit: 64, sidebarOpen: false, tree: true, refTree: false, descending: true, tagsDescending: true, authorPhotos: false, diffMode: 'inline', sections: { 'refs:local': false, 'files:staged': false, 'folders:unstaged/src': true } };
@@ -30,4 +30,13 @@ test('file history width restores safely within usable panel bounds', () => {
   assert.equal(readRepositoryLayout('{"fileHistorySize":95}').fileHistorySize, 45);
   assert.equal(readRepositoryLayout('{"fileHistorySize":-1}').fileHistorySize, 20);
   assert.equal(readRepositoryLayout('{"fileHistorySize":"bad"}').fileHistorySize, 30);
+});
+
+test('the change lists split by file count within 25-75% until the divider is dragged', () => {
+  assert.equal(proportionalSplit(3, 3), 50);
+  assert.equal(proportionalSplit(203, 3), 75);
+  assert.equal(proportionalSplit(1, 9), 25);
+  assert.equal(proportionalSplit(6, 4), 60);
+  assert.equal(proportionalSplit(0, 0), 50);
+  assert.equal(defaultRepositoryLayout.listSplit, null);
 });

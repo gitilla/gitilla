@@ -168,7 +168,7 @@
   "changes.noFiles": "Nessun file",
   "changes.otherUnstaged": "Altre modifiche non in stage",
   "changes.refreshToRetry": "Premi aggiorna per riprovare.",
-  "changes.resizeListsHint": "Trascina per ridimensionare le liste · ↑ / ↓ da tastiera · doppio clic per adattarle ai file",
+  "changes.resizeListsHint": "Trascina per ridimensionare le liste · ↑ / ↓ da tastiera · doppio clic per dividerle in base ai file",
   "changes.resolvedStaged": "File risolti · in stage",
   "changes.selectSingleFile": "Seleziona un solo file",
   "changes.sizeAnnouncement": "{unstaged}% non in stage, {staged}% in stage",

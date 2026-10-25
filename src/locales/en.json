@@ -168,7 +168,7 @@
   "changes.noFiles": "No files",
   "changes.otherUnstaged": "Other unstaged changes",
   "changes.refreshToRetry": "Refresh to try again.",
-  "changes.resizeListsHint": "Drag to resize lists · ↑ / ↓ on the keyboard · double-click to fit them to their files",
+  "changes.resizeListsHint": "Drag to resize lists · ↑ / ↓ on the keyboard · double-click to split them by file count",
   "changes.resolvedStaged": "Resolved files · staged",
   "changes.selectSingleFile": "Select a single file",
   "changes.sizeAnnouncement": "{unstaged}% unstaged, {staged}% staged",

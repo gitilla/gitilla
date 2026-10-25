@@ -90,9 +90,8 @@
 
 .file-group:first-child:not(.group-collapsed) { flex-grow: var(--changes-split, 50); }
 .file-group-staged:not(.group-collapsed) { flex-grow: var(--staged-split, 50); }
-/* Until the divider is dragged, the shorter list takes the height of its files (up to 40%) and the longer one gets the rest. */
-.file-groups.auto-split > .file-group:not(.group-collapsed) { flex: 0 0 auto; max-height: 40%; }
-.file-groups.auto-split[data-longer="first"] > .file-group:first-child:not(.group-collapsed), .file-groups.auto-split[data-longer="staged"] > .file-group-staged:not(.group-collapsed) { flex: 1 1 0; max-height: none; }
+/* The automatic split follows the file counts as files move between lists, so it eases instead of jumping. */
+.file-groups:not(.resizing) > .file-group { transition: flex-grow var(--motion-panel) var(--motion-ease); }
 .changes-resizer { display: flex; flex: 0 0 7px; align-items: center; cursor: row-resize; touch-action: none; outline-offset: -2px; }
 .changes-resizer::after { content: ''; flex: 1; height: 1px; background: var(--divider); }
 .changes-resizer:hover::after, .changes-resizer:focus-visible::after { background: var(--accent); }

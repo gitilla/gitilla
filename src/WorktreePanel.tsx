@@ -15,6 +15,7 @@ import useFileMotion from "./useFileMotion";
 import IgnoreDialog from "./IgnoreDialog";
 import "./WorktreePanel.css";
 import { LayoutDetails, useLayoutSection, useLayoutValue } from "./LayoutPreferences";
+import { proportionalSplit } from "./repositoryLayout";
 
 type Group = "staged" | "unstaged" | "conflicts";
 type Selection = FileSelection;
@@ -116,7 +117,6 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
   const [composerSize, setComposerSize] = useLayoutValue("composerSize");
   const [descriptionOpen] = useLayoutSection("commit:description", false);
   const [listSplit, setListSplit] = useLayoutValue("listSplit");
-  const split = listSplit ?? 50;
   const resizing = useRef<{ y: number; first: number; total: number } | null>(null);
   const resizeTo = (value: number) => setListSplit(Math.max(20, Math.min(80, value)));
   const request = useRef(0);
@@ -238,6 +238,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
   const menuMissing = !!stashMenu && !!changes && stashMenu.paths.every((path) => [...changes.staged, ...changes.unstaged].some((file) => file.path === path && file.status === "deleted"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
   const conflict = !!changes?.conflicts.length;
+  const split = listSplit ?? (changes ? proportionalSplit((conflict ? changes.conflicts : changes.unstaged).length, changes.staged.length) : 50);
   const panelId = useId();
 
   return <aside ref={panel} style={{ "--composer-size": `${composerSize}%` } as CSSProperties} className={`changes-panel ${conflict ? "has-conflicts" : ""}`} tabIndex={-1} aria-label={t("changes.local")} aria-busy={busy || mutating || committing || externalBusy} onContextMenu={(event) => {
@@ -302,7 +303,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     {error && <div className="error changes-error" role="alert"><strong>{changes ? t("changes.fileListOutOfDate") : t("changes.error.readFailed")}</strong><p>{message(error)}</p></div>}
     {actionError && <div className="error changes-error" role="alert"><strong>{t("common.operationFailed")}</strong><p>{message(actionError)}</p></div>}
     {changes?.bare ? <p className="files-empty files-message">{t("changes.bareRepositoryHint")}</p> : changes ? <>
-      {total === 0 ? <div className="changes-empty" role="status"><Icon name="circle-check" size={28} /><strong>{t("changes.noChanges")}</strong><span>{branch ? t("changes.allCommittedOnBranch", { branch }) : t("changes.allCommitted")}</span></div> : <div className={`file-groups${listSplit === null ? " auto-split" : ""}`} data-longer={(conflict ? changes.conflicts : changes.unstaged).length >= changes.staged.length ? "first" : "staged"} style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
+      {total === 0 ? <div className="changes-empty" role="status"><Icon name="circle-check" size={28} /><strong>{t("changes.noChanges")}</strong><span>{branch ? t("changes.allCommittedOnBranch", { branch }) : t("changes.allCommitted")}</span></div> : <div className={`file-groups${resizing.current ? " resizing" : ""}`} style={{ "--changes-split": split, "--staged-split": 100 - split } as CSSProperties}>
         {conflict && <FileGroup key="conflicts" group="conflicts" title={t("changes.conflictedFiles")} files={changes.conflicts} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled onAction={act} />}
         {!conflict && <FileGroup key="unstaged-normal" group="unstaged" title={t("changes.group.unstaged")} files={changes.unstaged} tree={tree} descending={descending} defaultOpen selection={selection} onSelect={setSelection} disabled={busy || mutating || committing || externalBusy || !!error} onAction={act} />}
         <div className="changes-resizer" role="separator" aria-label={t("layout.changeListSizes")} aria-orientation="horizontal" aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(split)} aria-valuetext={t("changes.sizeAnnouncement", { unstaged: Math.round(split), staged: 100 - Math.round(split) })} tabIndex={0} title={t("changes.resizeListsHint")} onDoubleClick={() => setListSplit(null)} onPointerDown={(event) => {

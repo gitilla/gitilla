@@ -18,7 +18,7 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
     terminalSize: size(saved.terminalSize, 35, 20, 80),
     historySize: size(saved.historySize, 52, 20, 80), repositorySize: size(saved.repositorySize, 18, 12, 30), detailsSize: size(saved.detailsSize, 28, 20, 45),
     composerSize: size(saved.composerSize, 42, 20, 70),
-    // null sizes the Unstaged and Staged lists by their files; a number is the share dragged by hand. Renamed from `split`, a fixed 50/50 default.
+    // null splits the Unstaged and Staged lists by their file counts; a number is the share dragged by hand. Renamed from `split`, a fixed 50/50 default.
     listSplit: saved.listSplit === null || saved.listSplit === undefined ? null : size(saved.listSplit, 50, 20, 80),
     sidebarOpen: typeof saved.sidebarOpen === "boolean" ? saved.sidebarOpen : legacySidebar === "hidden" ? false : legacySidebar === "visible" ? true : sidebarDefault,
     commitPanelOpen: typeof saved.commitPanelOpen === "boolean" ? saved.commitPanelOpen : true,
@@ -26,4 +26,10 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
     diffMode: saved.diffMode === "hunk" || saved.diffMode === "inline" ? saved.diffMode : "split",
     sections: saved.sections && typeof saved.sections === "object" && !Array.isArray(saved.sections) ? Object.fromEntries(Object.entries(saved.sections).filter(([, value]) => typeof value === "boolean")) : {},
   };
+}
+
+/** Share of the first list (Unstaged or Conflicts) when nobody dragged the divider: follows the file counts, kept within 25–75%. */
+export function proportionalSplit(first: number, second: number) {
+  if (first + second === 0) return 50;
+  return Math.max(25, Math.min(75, first / (first + second) * 100));
 }
