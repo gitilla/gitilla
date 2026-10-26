@@ -1089,6 +1089,24 @@ async fn repository_squash(
 }
 
 #[tauri::command]
+async fn repository_discard_files(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    paths: Vec<String>,
+) -> Result<worktree::WorktreeChanges, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        // Stashing the files is the discard itself; the refs and stash list end as they began,
+        // so recording it afterwards still gives undo the commit that brings them back.
+        let (saved, changes) = staging::discard_files(path, &paths)?;
+        journal.record(path, undo::Action::discard_files(paths, saved), || Ok(changes), |_| undo::Outcome::Done)
+    })
+        .await
+        .map_err(|error| app_error!("changes.error.discardFailed", error = error))?
+}
+
+#[tauri::command]
 async fn repository_discard_all(
     journal: tauri::State<'_, undo::Journal>,
     path: String,
@@ -1579,6 +1597,7 @@ pub fn run() {
             repository_file_blame,
             repository_stage,
             repository_discard_all,
+            repository_discard_files,
             repository_ignore,
             repository_untrack,
             repository_restore_files,

@@ -38,6 +38,8 @@ pub struct Action {
     stash: Option<(String, Option<Vec<String>>)>,
     /// Commit made by `git stash create` with the tracked changes a hard reset discarded.
     saved: Option<String>,
+    /// Files discarded on their own, discarded again on redo.
+    paths: Vec<String>,
 }
 
 impl Action {
@@ -49,6 +51,7 @@ impl Action {
             mode,
             stash: None,
             saved: None,
+            paths: Vec::new(),
         }
     }
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
@@ -64,6 +67,14 @@ impl Action {
     pub fn saved(mut self, saved: Option<String>) -> Self {
         self.saved = saved;
         self
+    }
+    pub fn discard_files(paths: Vec<String>, saved: Option<String>) -> Self {
+        let mut action = Self::new("discard-files", "", Move::Keep).saved(saved);
+        action.paths = paths;
+        action
+    }
+    fn discards(&self) -> bool {
+        matches!(self.kind, "discard" | "discard-files")
     }
     fn hard_reset(&self) -> bool {
         self.kind == "reset" && self.detail.as_deref() == Some("hard")
@@ -398,7 +409,7 @@ impl Journal {
                     return Err(error);
                 }
                 // Redoing a hard reset discards what is local now: that is what undo brings back.
-                Ok(saved) if !undo && (entry.action.hard_reset() || entry.action.kind == "discard") => entry.action.saved = saved,
+                Ok(saved) if !undo && (entry.action.hard_reset() || entry.action.discards()) => entry.action.saved = saved,
                 Ok(_) => {}
             }
             // The new state is what the opposite step must find (a stash created again has a new id).
@@ -623,8 +634,13 @@ fn check(
     }
     if action.saved.is_some() && undo {
         let changes = read_worktree_changes(root)?;
-        let tracked = |file: &crate::worktree::ChangedFile| file.status != "untracked";
-        if changes.staged.iter().chain(&changes.unstaged).any(tracked) {
+        // Files discarded on their own only need themselves untouched; other changes may stay.
+        let blocks = |file: &crate::worktree::ChangedFile| if action.kind == "discard-files" {
+            action.paths.iter().any(|path| *path == file.path || file.original_path.as_ref() == Some(path))
+        } else {
+            file.status != "untracked"
+        };
+        if changes.staged.iter().chain(&changes.unstaged).any(blocks) {
             return Err(
                 app_error!("reset.undoBlockedByChanges"),
             );
@@ -767,6 +783,8 @@ fn transition(
     if action.kind == "discard" && !undo {
         saved = save_all_local_changes(root)?;
         crate::staging::discard_all(root)?;
+    } else if action.kind == "discard-files" && !undo {
+        saved = crate::staging::discard_files(root, &action.paths)?.0;
     } else if action.hard_reset() && !undo {
         saved = save_local_changes(root)?;
         let oid = to.oid.as_deref().ok_or_else(|| app_error!("undo.error.invalidHead"))?;
@@ -814,7 +832,11 @@ fn transition(
         }
     }
     if undo && let Some(changes) = &action.saved {
-        run(root, &["stash", "apply", "--index", "-q", changes])?;
+        if action.kind == "discard-files" {
+            crate::staging::restore_discarded_files(root, changes)?;
+        } else {
+            run(root, &["stash", "apply", "--index", "-q", changes])?;
+        }
     }
     for name in affected.iter().filter(|name| !to.refs.contains_key(**name)) {
         match name.strip_prefix("refs/heads/") {
@@ -1106,6 +1128,45 @@ mod tests {
         assert!(!f.0.join("new.txt").exists());
         undo(&journal, &f);
         assert_eq!(std::fs::read_to_string(f.0.join("new.txt")).unwrap(), "untracked");
+        assert_eq!(f.run(&["stash", "list"]), "");
+    }
+
+    #[test]
+    fn undoing_a_file_discard_brings_back_only_that_file() {
+        let f = Fixture::new("undo-discard-files");
+        let journal = Journal::default();
+        f.write("a", "one");
+        f.write("b", "one");
+        f.commit("base");
+        f.write("a", "staged");
+        f.run(&["add", "a"]);
+        f.write("a", "unstaged");
+        f.write("b", "kept");
+        f.run(&["add", "b"]);
+        f.write("new.txt", "untracked");
+        f.write("added.txt", "staged new");
+        f.run(&["add", "added.txt"]);
+        let paths = vec!["a".to_owned(), "new.txt".to_owned(), "added.txt".to_owned()];
+        let (saved, changes) = crate::staging::discard_files(&f.0, &paths).unwrap();
+        assert!(saved.is_some());
+        journal.record(&f.0, Action::discard_files(paths, saved), || Ok(changes), |_| Outcome::Done).unwrap();
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "one");
+        assert!(!f.0.join("new.txt").exists());
+        // The other file keeps its staged change, and the stash list stays as it was.
+        assert_eq!(f.run(&["show", ":b"]), "kept");
+        assert_eq!(f.run(&["stash", "list"]), "");
+
+        undo(&journal, &f);
+        assert_eq!(f.run(&["show", ":a"]), "staged");
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "unstaged");
+        assert_eq!(std::fs::read_to_string(f.0.join("new.txt")).unwrap(), "untracked");
+        assert_eq!(f.run(&["show", ":added.txt"]), "staged new");
+        assert_eq!(f.run(&["show", ":b"]), "kept");
+
+        redo(&journal, &f);
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "one");
+        assert!(!f.0.join("new.txt").exists());
+        assert_eq!(f.run(&["show", ":b"]), "kept");
         assert_eq!(f.run(&["stash", "list"]), "");
     }
 

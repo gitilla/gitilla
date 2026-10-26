@@ -315,6 +315,84 @@ pub fn discard_all(path: &Path) -> Result<WorktreeChanges, String> {
     read_worktree_changes(root)
 }
 
+/// Brings the chosen files back to HEAD, staged and unstaged; new files leave the disk. They are
+/// stashed alone and the entry dropped at once, so its dangling commit is what undo applies;
+/// `None` without a first commit, where there is nothing to stash and the files are just removed.
+pub fn discard_files(path: &Path, paths: &[String]) -> Result<(Option<String>, WorktreeChanges), String> {
+    let repository = inspect_repository(path)?;
+    let root = discard_all_check(path)?;
+    let root = root.as_path();
+    if paths.is_empty() {
+        return Err(app_error!("restore.error.noFilesSelected"));
+    }
+    let failed = |output: Output| app_error!("changes.error.discardFailed", error = String::from_utf8_lossy(&output.stderr).trim());
+    if repository.head.is_none() {
+        for command in [&["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--ignore-unmatch", "--"][..], &["--literal-pathspecs", "clean", "-fdq", "--"]] {
+            let mut args = command.to_vec();
+            args.extend(paths.iter().map(String::as_str));
+            let output = git(root, &args)?;
+            if !output.status.success() {
+                return Err(failed(output));
+            }
+        }
+        return Ok((None, read_worktree_changes(root)?));
+    }
+    let before = git(root, &["rev-parse", "-q", "--verify", "refs/stash"])?.stdout;
+    crate::stash::create_stash(root, "gitilla: discard", Some(paths.to_vec()))?;
+    let saved = git(root, &["rev-parse", "-q", "--verify", "refs/stash"])?;
+    let saved = (saved.status.success() && saved.stdout != before).then(|| String::from_utf8_lossy(&saved.stdout).trim().to_owned());
+    if saved.is_some() {
+        let output = git(root, &["stash", "drop", "-q", "stash@{0}"])?;
+        if !output.status.success() {
+            return Err(failed(output));
+        }
+    }
+    Ok((saved, read_worktree_changes(root)?))
+}
+
+/// Undoes `discard_files`: puts back the index entries and working files kept in `saved`, path by
+/// path, because `git stash apply` refuses while other files have staged changes.
+pub fn restore_discarded_files(root: &Path, saved: &str) -> Result<(), String> {
+    let names = |args: &[&str]| -> Result<BTreeSet<String>, String> {
+        let output = git(root, args)?;
+        if !output.status.success() {
+            return Err(app_error!("reword.error.gitFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
+        }
+        Ok(output.stdout.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect())
+    };
+    let (base, index, untracked) = (format!("{saved}^1"), format!("{saved}^2"), format!("{saved}^3"));
+    let has_untracked = git(root, &["rev-parse", "-q", "--verify", &format!("{untracked}^{{commit}}")])?.status.success();
+    // The stash holds only the discarded files, so what it changes is exactly what comes back.
+    let mut targets = names(&["diff", "--no-renames", "--name-only", "-z", &base, saved])?;
+    targets.extend(names(&["diff", "--no-renames", "--name-only", "-z", &base, &index])?);
+    let new_files = if has_untracked { names(&["ls-tree", "-r", "--name-only", "-z", &untracked])? } else { BTreeSet::new() };
+    // Restore only accepts paths it finds in the source or in the index.
+    let present = |tree: Option<&str>| -> Result<BTreeSet<String>, String> {
+        let mut args = match tree {
+            Some(tree) => vec!["--literal-pathspecs", "ls-tree", "-r", "--name-only", "-z", tree, "--"],
+            None => vec!["--literal-pathspecs", "ls-files", "-z", "--"],
+        };
+        args.extend(targets.iter().map(String::as_str));
+        names(&args)
+    };
+    let indexed = present(None)?;
+    let worktree: BTreeSet<_> = present(Some(saved))?.union(&indexed).cloned().collect();
+    let staged: BTreeSet<_> = present(Some(&index))?.union(&indexed).cloned().collect();
+    for (source, area, paths) in [(saved, "--worktree", &worktree), (untracked.as_str(), "--worktree", &new_files), (index.as_str(), "--staged", &staged)] {
+        if paths.is_empty() {
+            continue;
+        }
+        let source = format!("--source={source}");
+        let mut args = vec!["--literal-pathspecs", "restore", "-q", source.as_str(), area, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        let output = git(root, &args)?;
+        if !output.status.success() {
+            return Err(app_error!("reword.error.gitFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
