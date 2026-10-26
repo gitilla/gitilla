@@ -103,12 +103,20 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
         <div className={`merge-hunk-bar ${selected ? "is-resolved" : "is-open"}`} data-conflict={block}>
           {sides.map((side) => {
             const lines = part[side], chosen = selected?.[side] ?? [];
+            // A side with no lines can still be taken: it resolves the block to nothing, like "Neither".
+            const empty = lines.length === 0, emptyTaken = empty && !!selected && !selected.ours.length && !selected.theirs.length;
+            const take = (checked: boolean) => {
+              if (!empty) return set(index, side, checked ? lines.map((_, i) => i) : []);
+              const rest = { ...choices };
+              if (checked) rest[index] = { ours: [], theirs: [] }; else delete rest[index];
+              onChange(rest);
+            };
             return <div key={side} className="merge-hunk-half">
               {side === "ours" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("conflicts.number", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("conflicts.resolved") : t("conflicts.unresolved")}</span></span>}
               <label className="merge-block-pick">
-                <PickBox checked={lines.length > 0 && chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled || lines.length === 0} label={t("conflicts.takeBlockFromSide", { block, side: letter(side) })} onChange={(checked) => set(index, side, checked ? lines.map((_, i) => i) : [])} />
+                <PickBox checked={empty ? emptyTaken : chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled} label={t("conflicts.takeBlockFromSide", { block, side: letter(side) })} onChange={take} />
                 <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
-                <span className="merge-block-label">{lines.length ? <><strong>{t("conflicts.takeSide", { side: letter(side) })}</strong><span>{t("conflicts.lineCount", { count: lines.length })}</span></> : t("conflicts.noLinesInVersion")}</span>
+                <span className="merge-block-label"><strong>{t("conflicts.takeSide", { side: letter(side) })}</strong><span>{empty ? t("conflicts.removesLines") : t("conflicts.lineCount", { count: lines.length })}</span></span>
               </label>
               {side === "theirs" && <span className="merge-hunk-actions">
                 {both && <button type="button" className="merge-ghost" disabled={disabled} title={t("conflicts.swapOrder")} onClick={() => onChange({ ...choices, [index]: { ...selected!, theirsFirst: !selected!.theirsFirst } })}>{selected!.theirsFirst ? t("conflicts.orderBThenA") : t("conflicts.orderAThenB")}</button>}
