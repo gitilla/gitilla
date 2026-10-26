@@ -236,7 +236,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     operation.current = true; setOperationBusy(true);
     try {
       await invoke("repository_branch", { path: repositoryPath, action: "checkout", kind: reference.kind, name: reference.name, newName: "" });
-      showWorktree(); showToast({ text: t("repository.checkoutNamed", { name: reference.name }) });
+      showWorktree(); showToast({ text: t("repository.checkoutNamed", { name: reference.name }), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "checkout") } });
     } catch (error) {
       if (blockedByLocalChanges(error)) { setBlockedCheckout({ label: reference.name, request: { action: "checkout", kind: reference.kind, name: reference.name, newName: "" } }); return; }
       const worktree = reference.kind === "local" ? await findBranchWorktree(reference.name) : null;

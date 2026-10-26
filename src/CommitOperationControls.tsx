@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { requestUndo } from "./UndoControls";
 import { invoke } from "@tauri-apps/api/core";
 import type { Commit } from "./HistoryGraph";
 import { fuzzyMatch } from "./fuzzy";
@@ -197,7 +198,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       if (!result.active && result.detail) fail(kind, result.detail);
       else if (!result.active) showToast({ text: kind === "merge" ? action === "abort" ? t("merge.aborted") : action === "fast-forward" ? t("merge.fastForwardCompleted") : t("merge.completed") : kind === "rebase" ? action === "abort" ? t("rebase.aborted") : t("rebase.completed") : kind === "revert"
         ? action === "abort" ? t("revert.aborted") : action === "skip" ? t("revert.skipped") : t("revert.completed")
-        : action === "abort" ? t("cherryPick.aborted") : t("cherryPick.completed") });
+        : action === "abort" ? t("cherryPick.aborted") : t("cherryPick.completed"), action: action === "abort" ? undefined : { label: "undo.undo", run: () => requestUndo(repositoryPath, kind) } });
       onWorktree();
     } catch (cause) {
       // A dirty working directory is the common, fixable case: show the dedicated dialog instead of a bare error line.

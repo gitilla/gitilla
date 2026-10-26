@@ -40,6 +40,16 @@ function PickBox({ checked, mixed, label, disabled, onChange }: { checked: boole
   </span>;
 }
 
+// Every block taken from one side; a block where that side has no lines resolves to nothing.
+function takeSide(parts: ConflictPart[], choices: LineChoices, side: Side): LineChoices {
+  const next = { ...choices };
+  parts.forEach((part, index) => {
+    if (part.kind !== "conflict") return;
+    next[index] = part[side].length ? { ...(next[index] ?? { ours: [], theirs: [] }), [side]: part[side].map((_, i) => i) } : { ours: [], theirs: [] };
+  });
+  return next;
+}
+
 function BranchName({ name }: { name: string }) {
   return name ? <span className="merge-branch" style={{ "--lane": `var(--lane-${branchColorIndex(name)})` } as CSSProperties}><span className="ref-dot" />{name}</span> : null;
 }
@@ -60,22 +70,28 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
     onChange(rest);
   };
   const sideAll = (side: Side, checked: boolean) => {
+    if (checked) return onChange(takeSide(parts, choices, side));
     const next = { ...choices };
     for (const index of blocks) {
-      const part = parts[index] as Conflict, selected = next[index] ?? { ours: [], theirs: [] };
-      const value = { ...selected, [side]: checked ? part[side].map((_, i) => i) : [] };
+      const selected = next[index];
+      if (!selected) continue;
+      const value = { ...selected, [side]: [] };
       if (value.ours.length || value.theirs.length) next[index] = value; else delete next[index];
     }
     onChange(next);
   };
-  const counts = (side: Side) => blocks.reduce(([picked, total], index) => [picked + (choices[index]?.[side].length ?? 0), total + (parts[index] as Conflict)[side].length], [0, 0]);
+  // A block counts as taken from a side when all its lines are picked, or, for an empty side, when it resolves to nothing.
+  const taken = (index: number, side: Side) => {
+    const part = parts[index] as Conflict, selected = choices[index];
+    return part[side].length ? selected?.[side].length === part[side].length : !!selected && !selected.ours.length && !selected.theirs.length;
+  };
   const number = { ours: 0, theirs: 0 };
   const code = (side: Side, n: number, line: string) => html?.[side][n] ?? escapeHtml(plain(line));
   return <div className="merge-panes" role="group" aria-label={t("conflicts.resolve")}>
     {sides.map((side) => {
-      const [picked, total] = counts(side);
+      const all = blocks.every((index) => taken(index, side)), some = blocks.some((index) => taken(index, side) || !!choices[index]?.[side].length);
       return <div key={side} className={`merge-pane-head ${side}`}>
-        <PickBox checked={total > 0 && picked === total} mixed={picked > 0 && picked < total} disabled={disabled || total === 0} label={t("conflicts.takeAllFromSide", { side: letter(side) })} onChange={(checked) => sideAll(side, checked)} />
+        <PickBox checked={all} mixed={some && !all} disabled={disabled} label={t("conflicts.takeAllFromSide", { side: letter(side) })} onChange={(checked) => sideAll(side, checked)} />
         <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
         <span className="merge-pane-title"><strong>{t(side === "ours" ? "conflicts.currentVersion" : "conflicts.incomingVersion")}</strong><BranchName name={labels[side]} /></span>
         {onWhole && <button type="button" className="merge-ghost" disabled={wholeDisabled} aria-pressed={whole === side} title={t(side === "ours" ? "conflicts.useWholeCurrent" : "conflicts.useWholeIncoming")} onClick={() => onWhole(side)}>{t("conflicts.useWholeFile")}{missing?.[side] && ` · ${t("file.delete")}`}</button>}
@@ -104,7 +120,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
           {sides.map((side) => {
             const lines = part[side], chosen = selected?.[side] ?? [];
             // A side with no lines can still be taken: it resolves the block to nothing, like "Neither".
-            const empty = lines.length === 0, emptyTaken = empty && !!selected && !selected.ours.length && !selected.theirs.length;
+            const empty = lines.length === 0;
             const take = (checked: boolean) => {
               if (!empty) return set(index, side, checked ? lines.map((_, i) => i) : []);
               const rest = { ...choices };
@@ -114,7 +130,7 @@ export function ConflictChoices({ parts, choices, onChange, disabled, labels = {
             return <div key={side} className="merge-hunk-half">
               {side === "ours" && <span className="merge-hunk-title"><Icon name={selected ? "circle-check" : "git-merge"} size={13} /><strong>{t("conflicts.number", { number: block })}</strong><span className="merge-hunk-state">{selected ? t("conflicts.resolved") : t("conflicts.unresolved")}</span></span>}
               <label className="merge-block-pick">
-                <PickBox checked={empty ? emptyTaken : chosen.length === lines.length} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled} label={t("conflicts.takeBlockFromSide", { block, side: letter(side) })} onChange={take} />
+                <PickBox checked={taken(index, side)} mixed={chosen.length > 0 && chosen.length < lines.length} disabled={disabled} label={t("conflicts.takeBlockFromSide", { block, side: letter(side) })} onChange={take} />
                 <span className="merge-side-tag" aria-hidden="true">{letter(side)}</span>
                 <span className="merge-block-label"><strong>{t("conflicts.takeSide", { side: letter(side) })}</strong><span>{empty ? t("conflicts.removesLines") : t("conflicts.lineCount", { count: lines.length })}</span></span>
               </label>
@@ -295,7 +311,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         <div className="merge-body">
           <div className="merge-scroll" ref={panes} onScroll={track}>
             {parts && blocks.length ? <ConflictChoices parts={parts} choices={choices} disabled={pending || manual} wholeDisabled={pending} labels={conflictLabels(parts, snapshot.markerSize, snapshot.branch)} whole={choice === "result" ? null : choice} missing={{ ours: snapshot.ours === null, theirs: snapshot.theirs === null }} html={html} query={query}
-              onWhole={(side) => { setChoice(side); setDirty(true); setManual(false); }} onChange={pick} />
+              onWhole={(side) => { setChoices(takeSide(parts, choices, side)); setChoice(side); setDirty(true); setManual(false); }} onChange={pick} />
               : <div className="merge-panes">{sides.map((side) => <div key={side} className={`merge-pane-head ${side}`}><span className="merge-side-tag" aria-hidden="true">{letter(side)}</span><span className="merge-pane-title"><strong>{t(side === "ours" ? "conflicts.currentVersion" : "conflicts.incomingVersion")}</strong></span><button type="button" className="merge-ghost" disabled={pending} aria-pressed={choice === side} onClick={() => { setChoice(side); setDirty(true); setManual(false); }}>{t("conflicts.useWholeFile")}{snapshot[side] === null && ` · ${t("file.delete")}`}</button></div>)}
                 {sides.map((side) => <div key={side} className={`merge-cell is-context ${side}`}><pre>{!snapshot[side] ? t("conflicts.fileAbsentInVersion") : large ? t("conflicts.wholeFileOnly") : snapshot[side]!.text}</pre></div>)}</div>}
           </div>

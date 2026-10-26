@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { requestUndo } from "./UndoControls";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
@@ -41,7 +42,7 @@ export default function SquashDialog({ commitIds, repositoryPath, busy, operatio
         squashed = result.id;
       } catch (cause) { setError(String(cause)); }
       finally { operation.current = false; onBusyChange(false); onRefresh(); }
-      if (squashed) { showToast({ text: t("squash.done", { count: preview.commits.length }) }); onSquashed(squashed); }
+      if (squashed) { showToast({ text: t("squash.done", { count: preview.commits.length }), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "squash") } }); onSquashed(squashed); }
     }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div>
         <h2 id={titleId}>{commitIds.length > 1 ? t("squash.titleCount", { count: commitIds.length }) : t("squash.intoParentTitle")}</h2>

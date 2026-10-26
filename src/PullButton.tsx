@@ -1,4 +1,5 @@
 import { useI18n } from "./i18n";
+import { requestUndo } from "./UndoControls";
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
@@ -56,7 +57,7 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   const [mode, setMode] = useState<PullMode>(() => {
     try { return readPullMode(localStorage.getItem("gitilla.pullMode")); } catch { return "rebase"; }
   });
-  const [feedback, setFeedback] = useState<{ kind: "success" | "conflicts" | "error"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "success" | "conflicts" | "error"; message: string; undoable?: boolean } | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     let active = true;
@@ -80,7 +81,7 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   useEffect(() => {
     if (!feedback) return;
     const title = feedback.kind === "conflicts" ? t("pull.stoppedByConflicts") : feedback.kind === "error" ? t("pull.failed") : t("pull.completed");
-    showToast({ title, text: feedback.message, error: feedback.kind !== "success", action: feedback.kind === "conflicts" ? { label: "pull.showConflictedFiles", run: onConflicts } : undefined });
+    showToast({ title, text: feedback.message, error: feedback.kind !== "success", action: feedback.kind === "conflicts" ? { label: "pull.showConflictedFiles", run: onConflicts } : feedback.undoable ? { label: "undo.undo", run: () => requestUndo(repositoryPath, "pull") } : undefined });
     setFeedback(null);
   }, [feedback, onConflicts, t]);
 
@@ -88,7 +89,10 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   async function receive(current: PullInfo, selectedMode: PullMode) {
     const result = await invoke<PullResult>("repository_pull", { path: repositoryPath, branch: current.branch, remote: current.upstreamRemote, targetBranch: current.upstreamBranch, mode: selectedMode });
     if (!mounted.current) return;
-    setFeedback({ kind: result.status === "conflicts" ? "conflicts" : "success", message: result.message });
+    // An up-to-date pull records no step, so Undo is offered only when there is one to take back.
+    const undoable = result.status !== "conflicts" && await invoke<{ undo: { kind: string } | null }>("repository_undo_state", { path: repositoryPath }).then((state) => state.undo?.kind === "pull", () => false);
+    if (!mounted.current) return;
+    setFeedback({ kind: result.status === "conflicts" ? "conflicts" : "success", message: result.message, undoable });
     closeSetup();
     if (result.status === "conflicts") onConflicts();
   }

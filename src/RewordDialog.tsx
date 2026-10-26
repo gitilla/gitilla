@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { requestUndo } from "./UndoControls";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
@@ -41,7 +42,7 @@ export default function RewordDialog({ commitId, repositoryPath, busy, operation
         reworded = result.id;
       } catch (cause) { setError(String(cause)); }
       finally { operation.current = false; onBusyChange(false); onRefresh(); }
-      if (reworded) { showToast({ text: t("reword.done") }); onReworded(reworded); }
+      if (reworded) { showToast({ text: t("reword.done"), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "reword") } }); onReworded(reworded); }
     }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="square-pen" size={14} /></span><div>
         <h2 id={titleId}>{t("reword.title")}</h2>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { requestUndo } from "./UndoControls";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
@@ -61,7 +62,7 @@ export function TagDialog({ request, ...props }: DialogProps & { request: { acti
   const submit = () => guarded(props, setError, async () => {
     if (!commit) return;
     await invoke("repository_create_tag", { path: props.repositoryPath, commit, name: name.trim(), message: annotated ? text : "", replace: editing });
-    showToast({ text: t(editing ? "tag.messageSaved" : "tag.created", { name: name.trim() }) });
+    showToast({ text: t(editing ? "tag.messageSaved" : "tag.created", { name: name.trim() }), action: { label: "undo.undo", run: () => requestUndo(props.repositoryPath, editing ? "tag-edit" : "tag") } });
   });
   return <dialog {...modal} className="git-dialog tag-dialog" aria-labelledby={titleId}>
     <form aria-busy={props.busy} onSubmit={(event) => { event.preventDefault(); void submit(); }}>
