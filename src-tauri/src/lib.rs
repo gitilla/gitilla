@@ -918,13 +918,14 @@ async fn repository_push(
 }
 
 #[tauri::command]
-async fn repository_force_push_preview(
+async fn repository_push_rejection(
     path: String,
     remote: String,
     target_branch: String,
-) -> Result<push::ForcePushPreview, String> {
+    refresh: bool,
+) -> Result<push::PushRejection, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        push::force_push_preview(std::path::Path::new(&path), &remote, &target_branch)
+        push::push_rejection(std::path::Path::new(&path), &remote, &target_branch, refresh)
     })
     .await
     .map_err(|error| app_error!("push.error.prepareFailed", error = error))?
@@ -1579,7 +1580,7 @@ pub fn run() {
             repository_group_status,
             find_repositories,
             repository_push,
-            repository_force_push_preview,
+            repository_push_rejection,
             repository_force_push,
             repository_tag,
             repository_tag_remotes,

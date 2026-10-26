@@ -508,7 +508,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       <div className="git-actions">
         {undo.toolbar}
         <div className={`sync-group${syncState}`} title={sync ? t("repository.aheadBehind", sync) : t("repository.noUpstream")}>
-          <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} onFetch={() => fetchRemotes(null)} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
+          <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} onFetch={() => fetchRemotes(null)} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onConflicts={showWorktree} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
         </div>
         {stash.toolbar}
         <GitAccountSelector accounts={gitAccounts} current={gitAccount} disabled={mutating || commitOperation.active} onSelect={(id) => void selectGitAccount(id)} onSettings={() => onSettings?.("accounts")} />

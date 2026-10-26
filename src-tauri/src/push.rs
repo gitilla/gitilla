@@ -127,12 +127,27 @@ pub fn push_branch(
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ForcePushPreview {
-    /// Remote-tracking tip the force push may replace; `None` when it was never fetched.
+pub struct RemoteCommit {
+    pub sha: String,
+    pub short_sha: String,
+    pub subject: String,
+    pub author: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushRejection {
+    /// Remote-tracking tip a force push may replace; `None` when it was never fetched.
     pub expected: Option<String>,
     /// Commits of the remote-tracking branch that the local branch doesn't contain.
-    pub lost: usize,
+    pub incoming: usize,
+    /// The most recent of those commits, so the user sees whose work is involved.
+    pub commits: Vec<RemoteCommit>,
+    /// Local commits the remote doesn't have yet.
+    pub outgoing: usize,
 }
+
+const LISTED_COMMITS: usize = 8;
 
 fn tracking_tip(root: &Path, remote: &str, target_branch: &str) -> Result<Option<String>, String> {
     let reference = format!("refs/remotes/{remote}/{target_branch}");
@@ -143,21 +158,46 @@ fn tracking_tip(root: &Path, remote: &str, target_branch: &str) -> Result<Option
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
 }
 
-/// What a force push would overwrite, as far as the last fetch knows.
-pub fn force_push_preview(
+/// Explains a rejected push: what the remote has that the local branch lacks.
+/// With `refresh` the remote is fetched first, so the answer reflects what was just refused.
+pub fn push_rejection(
     path: &Path,
     remote: &str,
     target_branch: &str,
-) -> Result<ForcePushPreview, String> {
+    refresh: bool,
+) -> Result<PushRejection, String> {
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
+    // A failed fetch still leaves the last known state, which is better than nothing.
+    if refresh {
+        let _ = crate::pull::fetch_remotes(root, Some(remote));
+    }
     let Some(expected) = tracking_tip(root, remote, target_branch)? else {
-        return Ok(ForcePushPreview { expected: None, lost: 0 });
+        return Ok(PushRejection { expected: None, incoming: 0, commits: Vec::new(), outgoing: 0 });
     };
-    let lost = read(root, &["rev-list", "--count", &format!("HEAD..{expected}")])?
-        .parse()
-        .unwrap_or(0);
-    Ok(ForcePushPreview { expected: Some(expected), lost })
+    let count = |range: String| -> Result<usize, String> {
+        Ok(read(root, &["rev-list", "--count", &range])?.parse().unwrap_or(0))
+    };
+    let incoming = count(format!("HEAD..{expected}"))?;
+    let outgoing = count(format!("{expected}..HEAD"))?;
+    let commits = read(root, &[
+        "log",
+        &format!("--max-count={LISTED_COMMITS}"),
+        "--format=%H%x1f%h%x1f%s%x1f%an",
+        &format!("HEAD..{expected}"),
+    ])?
+    .lines()
+    .filter_map(|line| {
+        let mut fields = line.split('\u{1f}');
+        Some(RemoteCommit {
+            sha: fields.next()?.to_owned(),
+            short_sha: fields.next()?.to_owned(),
+            subject: fields.next()?.to_owned(),
+            author: fields.next()?.to_owned(),
+        })
+    })
+    .collect();
+    Ok(PushRejection { expected: Some(expected), incoming, commits, outgoing })
 }
 
 /// Replaces the remote branch only if it still points where the confirmation said.
@@ -470,6 +510,26 @@ mod tests {
     }
 
     #[test]
+    fn push_rejection_fetches_the_work_that_refused_the_push() {
+        let f = Fixture::new();
+        let remote = f.remote("origin");
+        push_branch(&f.work(), "main", "origin", "main", true, false).unwrap();
+        let base = f.run(&["rev-parse", "HEAD"]);
+        // A colleague publishes after our last fetch.
+        let theirs = f.at(&remote, &["commit-tree", "-p", &base, "-m", "Colleague work", &format!("{base}^{{tree}}")]);
+        f.at(&remote, &["update-ref", "refs/heads/main", &theirs]);
+        f.commit("Local work");
+        let error = push_branch(&f.work(), "main", "origin", "main", false, false).unwrap_err();
+        assert!(error.contains("[rejected] (fetch first)"), "{error}");
+        let stale = push_rejection(&f.work(), "origin", "main", false).unwrap();
+        assert_eq!(stale.incoming, 0);
+        let fresh = push_rejection(&f.work(), "origin", "main", true).unwrap();
+        assert_eq!(fresh.expected.as_deref(), Some(theirs.as_str()));
+        assert_eq!((fresh.incoming, fresh.outgoing), (1, 1));
+        assert_eq!(fresh.commits[0].subject, "Colleague work");
+    }
+
+    #[test]
     fn force_push_requires_confirmation_and_a_matching_lease() {
         let f = Fixture::new();
         let remote = f.remote("origin");
@@ -480,10 +540,12 @@ mod tests {
         f.run(&["reset", "--hard", &base]);
         let local = f.commit("Local history");
         assert!(push_branch(&f.work(), "main", "origin", "main", false, false).is_err());
-        let preview = force_push_preview(&f.work(), "origin", "main").unwrap();
+        let preview = push_rejection(&f.work(), "origin", "main", false).unwrap();
         assert_eq!(preview.expected.as_deref(), Some(other.as_str()));
-        assert_eq!(preview.lost, 1);
-        assert!(force_push_preview(&f.work(), "origin", "missing")
+        assert_eq!((preview.incoming, preview.outgoing), (1, 1));
+        assert_eq!(preview.commits[0].subject, "Remote history");
+        assert_eq!(preview.commits[0].author, "Gitilla Test");
+        assert!(push_rejection(&f.work(), "origin", "missing", false)
             .unwrap()
             .expected
             .is_none());

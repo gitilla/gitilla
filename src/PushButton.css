@@ -20,3 +20,14 @@
 .push-empty { color: var(--muted); line-height: 1.5; }
 @media (max-width: 1350px) { .push-trigger { padding: 8px; } }
 @media (max-width: 760px) { .push-trigger { padding: 7px; } .push-setup { justify-content: flex-start; } .push-setup fieldset { width: 100%; } .push-setup select, .push-setup input:not([type="checkbox"]) { flex: 1; width: 80px; } }
+.push-rejected-dialog { width: min(500px, calc(100vw - 32px)); }
+.push-remote-commits { display: grid; gap: 2px; max-height: 200px; overflow: auto; margin: 0; padding: 6px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: var(--bg); list-style: none; }
+.push-remote-commits li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 3px 4px; font-size: 12px; }
+.push-remote-commits code { color: var(--muted); font: 11px var(--mono); }
+.push-remote-commits span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.push-remote-commits small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.push-remote-commits li.push-remote-more { display: block; color: var(--muted); font-size: 11px; }
+.push-git-output summary { color: var(--muted); font-size: 11px; cursor: pointer; }
+.push-git-output pre { max-height: 160px; overflow: auto; margin: 6px 0 0; padding: 8px; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.git-dialog footer button.push-force-link { padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-weight: 400; }
+.git-dialog footer button.push-force-link:hover { color: var(--red); text-decoration: underline; }

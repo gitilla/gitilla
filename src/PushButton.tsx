@@ -1,5 +1,5 @@
 import { useI18n } from "./i18n";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
@@ -14,17 +14,65 @@ export function configuredDestination(info: PushInfo) {
     ? { remote: info.defaultRemote, branch: info.upstreamBranch } : null;
 }
 
-type ForcePush = { source: PushInfo; remote: string; target: string; upstream: boolean; expected: string; lost: number };
+type RemoteCommit = { sha: string; shortSha: string; subject: string; author: string };
+type Rejection = { expected: string | null; incoming: number; commits: RemoteCommit[]; outgoing: number };
+type Attempt = { source: PushInfo; remote: string; target: string; upstream: boolean };
+type ForcePush = Attempt & { expected: string; lost: number; commits: RemoteCommit[] };
+type RejectedPush = Attempt & Rejection & { expected: string; detail: string };
 // Porcelain status flags are not translated, so a rejected update is recognisable in any locale.
-const nonFastForward = /\[rejected\] \(non-fast-forward\)/;
+const rejectedByRemoteWork = /\[rejected\] \((non-fast-forward|fetch first)\)/;
+// Integrating follows the pull preference when it can join diverged histories, otherwise rebases.
+function integrationMode(): "merge" | "rebase" {
+  try { return localStorage.getItem("gitilla.pullMode") === "merge" ? "merge" : "rebase"; } catch { return "rebase"; }
+}
+
+function RemoteCommits({ commits, total }: { commits: RemoteCommit[]; total: number }) {
+  const { t } = useI18n();
+  return <ul className="push-remote-commits">
+    {commits.map((commit) => <li key={commit.sha}><code>{commit.shortSha}</code><span title={commit.subject}>{commit.subject}</span><small>{commit.author}</small></li>)}
+    {total > commits.length && <li className="push-remote-more">{t("push.rejected.more", { count: total - commits.length })}</li>}
+  </ul>;
+}
+
+function useModal(onCancel: () => void) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); return () => { element.close(); if (previous?.isConnected) previous.focus(); }; }, []);
+  return { ref: dialog, onCancel: (event: SyntheticEvent) => { event.preventDefault(); onCancel(); }, onKeyDown: (event: KeyboardEvent) => event.stopPropagation() };
+}
+
+function PushRejectedDialog({ request, busy, onIntegrate, onForce, onClose }: { request: RejectedPush; busy: boolean; onIntegrate: () => void; onForce: () => void; onClose: () => void }) {
+  const { t, message } = useI18n();
+  const titleId = useId();
+  const modal = useModal(() => { if (!busy) onClose(); });
+  const destination = `${request.remote}/${request.target}`;
+  const mode = integrationMode();
+  return <dialog {...modal} className="git-dialog push-rejected-dialog" aria-labelledby={titleId}>
+    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy) onIntegrate(); }}>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="arrow-down-to-line" size={14} /></span><div>
+        <h2 id={titleId}>{t("push.rejected.title", { destination })}</h2>
+        <p>{t("push.rejected.summary", { count: request.incoming, destination, branch: request.source.branch })}</p>
+      </div></header>
+      <fieldset disabled={busy}>
+        <RemoteCommits commits={request.commits} total={request.incoming} />
+        <p className="dialog-note"><Icon name="info" size={14} />{t(mode === "merge" ? "push.rejected.mergeNote" : "push.rejected.rebaseNote", { count: request.outgoing, branch: request.source.branch })}</p>
+        <details className="push-git-output"><summary>{t("push.rejected.gitOutput")}</summary><pre>{message(request.detail)}</pre></details>
+        <footer>
+          <button type="button" className="push-force-link" onClick={onForce}>{t("push.rejected.forceInstead")}</button>
+          <span className="dialog-spacer" />
+          <button type="button" onClick={onClose}>{t("common.cancel")}</button>
+          <button className="primary" autoFocus>{busy ? t("common.pleaseWait") : t(mode === "merge" ? "push.rejected.mergeAndPush" : "push.rejected.rebaseAndPush")}</button>
+        </footer>
+      </fieldset>
+    </form>
+  </dialog>;
+}
 
 function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: ForcePush; busy: boolean; onConfirm: () => void; onClose: () => void }) {
   const { t } = useI18n();
   const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const modal = useModal(() => { if (!busy) onClose(); });
   const destination = `${request.remote}/${request.target}`;
-  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); return () => { element.close(); if (previous?.isConnected) previous.focus(); }; }, []);
-  return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
+  return <dialog {...modal} className="git-dialog push-rejected-dialog" aria-labelledby={titleId}>
     <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy) onConfirm(); }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="arrow-up-from-line" size={14} /></span><div>
         <h2 id={titleId}>{t("push.force.title")}</h2>
@@ -32,6 +80,7 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
       </div></header>
       <fieldset disabled={busy}>
         <p className="dialog-note is-danger"><Icon name="info" size={14} />{request.lost > 0 ? t("push.force.lost", { count: request.lost, destination, branch: request.source.branch }) : t("push.force.replaces", { destination, branch: request.source.branch })}</p>
+        {request.commits.length > 0 && <RemoteCommits commits={request.commits} total={request.lost} />}
         <p className="dialog-note"><Icon name="info" size={14} />{t("push.force.leaseNote", { destination })}</p>
         <footer><span className="dialog-spacer" /><button type="button" autoFocus onClick={onClose}>{t("common.cancel")}</button><button className="dialog-danger">{busy ? t("common.pleaseWait") : t("push.force.confirm")}</button></footer>
       </fieldset>
@@ -39,7 +88,7 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
   </dialog>;
 }
 
-export default function PushButton({ count, repositoryPath, refreshRevision, onRefresh, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
+export default function PushButton({ count, repositoryPath, refreshRevision, onRefresh, onConflicts, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onConflicts?: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useI18n();
   const pushId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -55,6 +104,7 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [forcePush, setForcePush] = useState<ForcePush | null>(null);
+  const [rejected, setRejected] = useState<RejectedPush | null>(null);
   const destination = info && configuredDestination(info);
 
   useEffect(() => {
@@ -86,16 +136,34 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
     setPending(true); setError(""); setMessage("");
     try {
       await invoke<void>("repository_push", { path: repositoryPath, branch: source.branch, remote: selectedRemote, targetBranch: target, setUpstream: upstream, skipHooks: gitPreferences().skipHooks });
-      setMessage(`Push completato: ${source.branch} → ${selectedRemote}/${target}`);
+      setMessage(t("push.completed", { branch: source.branch, remote: selectedRemote, target }));
       closeSetup();
     } catch (cause) {
       const text = String(cause);
-      const preview = nonFastForward.test(text) ? await invoke<{ expected: string | null; lost: number }>("repository_force_push_preview", { path: repositoryPath, remote: selectedRemote, targetBranch: target }).catch(() => null) : null;
-      // Without a fetched remote-tracking branch the lease has nothing to protect, so only report the rejection.
-      if (preview?.expected) setForcePush({ source, remote: selectedRemote, target, upstream, expected: preview.expected, lost: preview.lost });
+      // The remote has work this branch lacks: show whose, fetched now, instead of git's hints.
+      const rejection = rejectedByRemoteWork.test(text) ? await invoke<Rejection>("repository_push_rejection", { path: repositoryPath, remote: selectedRemote, targetBranch: target, refresh: true }).catch(() => null) : null;
+      if (rejection?.expected && rejection.incoming > 0) setRejected({ source, remote: selectedRemote, target, upstream, ...rejection, expected: rejection.expected, detail: text });
       else setError(text);
     }
     finally { setPending(false); }
+  }
+
+  async function integrateAndPush(request: RejectedPush) {
+    if (operation.current) return;
+    operation.current = true;
+    onBusyChange(true); setPending(true);
+    let integrated = false;
+    try {
+      const result = await invoke<{ status: string; message: string }>("repository_pull", { path: repositoryPath, branch: request.source.branch, remote: request.remote, targetBranch: request.target, mode: integrationMode() });
+      setRejected(null);
+      if (result.status === "conflicts") {
+        showToast({ error: true, title: t("pull.stoppedByConflicts"), text: result.message, action: onConflicts && { label: "pull.showConflictedFiles", run: onConflicts } });
+        onConflicts?.();
+      } else integrated = true;
+    } catch (cause) { setRejected(null); setError(String(cause)); }
+    finally { setPending(false); }
+    try { if (integrated) await send(request.source, request.remote, request.target, request.upstream); }
+    finally { operation.current = false; onBusyChange(false); onRefresh(); }
   }
 
   async function confirmForcePush(request: ForcePush) {
@@ -160,6 +228,7 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
       <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? t("push.pushing") : t("push.pushCommits")}</button>
       <button type="button" disabled={pending} onClick={closeSetup}>{t("common.cancel")}</button>
     </form>}
+    {rejected && <PushRejectedDialog request={rejected} busy={pending} onClose={() => setRejected(null)} onIntegrate={() => void integrateAndPush(rejected)} onForce={() => { setRejected(null); setForcePush({ source: rejected.source, remote: rejected.remote, target: rejected.target, upstream: rejected.upstream, expected: rejected.expected, lost: rejected.incoming, commits: rejected.commits }); }} />}
     {forcePush && <ForcePushDialog request={forcePush} busy={pending} onClose={() => setForcePush(null)} onConfirm={() => void confirmForcePush(forcePush)} />}
   </div>;
 }
