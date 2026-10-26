@@ -46,13 +46,15 @@ function StageIcon({ staged }: { staged: boolean }) {
   return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={staged ? "M8 12.5v-7M5 8.5l3-3 3 3M3 2.5h10" : "M8 2.5v7M5 6.5l3 3 3-3M3 12.5h10"} /></svg>;
 }
 
-function FileRow({ file, tree, selected, onSelect, group, disabled, onAction }: { file: ChangedFile; tree: boolean; selected: boolean; onSelect: (event: MouseEvent<HTMLButtonElement>) => void; group: Group; disabled: boolean; onAction: (paths: string[] | null, group: Group) => void }) {
+function FileRow({ file, tree, selected, onSelect, group, disabled, onAction, arriving }: { file: ChangedFile; tree: boolean; selected: boolean; onSelect: (event: MouseEvent<HTMLButtonElement>) => void; group: Group; disabled: boolean; onAction: (paths: string[] | null, group: Group) => void; arriving: boolean }) {
   const { t } = useI18n();
+  // Only rows added after the list first rendered, such as a file just staged, fade in; the class never changes later.
+  const [arrived] = useState(arriving);
   const slash = file.path.lastIndexOf("/");
   const directory = slash < 0 ? "" : file.path.slice(0, slash + 1);
   const name = file.path.slice(slash + 1);
   const status = t(statusLabels[file.status] ?? file.status);
-  return <li className={`file-row ${selected ? "row-selected" : ""}`}><button className={`changed-file ${selected ? "file-selected" : ""}`} data-file-path={file.path} data-file-group={group} aria-pressed={selected} onClick={onSelect}
+  return <li className={`file-row${selected ? " row-selected" : ""}${arrived ? " file-arrived" : ""}`}><button className={`changed-file ${selected ? "file-selected" : ""}`} data-file-path={file.path} data-file-group={group} aria-pressed={selected} onClick={onSelect}
     aria-label={`${status}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`}
     title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${status}`}>
     <StatusIcon status={file.status} /><span className="file-path"><RenamedFrom file={file} /><span className="file-name">{name}</span>{!tree && directory && <span className="file-directory">{directory.slice(0, -1)}</span>}</span>
@@ -79,7 +81,9 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   const [open, setOpen] = useLayoutSection(`files:${group}`, defaultOpen);
   useEffect(() => { if (selection?.group === group) setOpen(true); }, [selection?.group, selection?.path, group]);
   const picked = selection?.group === group ? selection.paths ?? [selection.path] : [];
-  const renderFile = (file: ChangedFile) => <FileRow key={file.path} file={file} tree={tree} group={group} disabled={disabled} onAction={onAction} selected={picked.includes(file.path)} onSelect={(event) => {
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; }, []);
+  const renderFile = (file: ChangedFile) => <FileRow key={file.path} file={file} tree={tree} group={group} disabled={disabled} onAction={onAction} arriving={mounted.current} selected={picked.includes(file.path)} onSelect={(event) => {
     const rows = Array.from(event.currentTarget.closest(".file-group")!.querySelectorAll<HTMLButtonElement>(".changed-file")).filter((row) => row.offsetParent !== null).map((row) => row.dataset.filePath!);
     onSelect(selectFiles(selection, { group, path: file.path }, rows, event.metaKey || event.ctrlKey, event.shiftKey));
   }} />;

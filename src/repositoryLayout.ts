@@ -29,7 +29,9 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
 }
 
 /** Share of the first list (Unstaged or Conflicts) when nobody dragged the divider: follows the file counts, kept within 25–75%. */
+// Square roots damp the counts, so staging one file out of a handful nudges the divider instead of throwing it.
 export function proportionalSplit(first: number, second: number) {
   if (first + second === 0) return 50;
-  return Math.max(25, Math.min(75, first / (first + second) * 100));
+  const [a, b] = [Math.sqrt(first), Math.sqrt(second)];
+  return Math.max(25, Math.min(75, a / (a + b) * 100));
 }

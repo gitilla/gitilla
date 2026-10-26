@@ -36,7 +36,8 @@ test('the change lists split by file count within 25-75% until the divider is dr
   assert.equal(proportionalSplit(3, 3), 50);
   assert.equal(proportionalSplit(203, 3), 75);
   assert.equal(proportionalSplit(1, 9), 25);
-  assert.equal(proportionalSplit(6, 4), 60);
+  assert.equal(Math.round(proportionalSplit(6, 4)), 55);
+  assert.equal(Math.round(proportionalSplit(4, 2)), 59);
   assert.equal(proportionalSplit(0, 0), 50);
   assert.equal(defaultRepositoryLayout.listSplit, null);
 });

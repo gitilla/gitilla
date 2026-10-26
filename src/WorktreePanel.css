@@ -90,8 +90,11 @@
 
 .file-group:first-child:not(.group-collapsed) { flex-grow: var(--changes-split, 50); }
 .file-group-staged:not(.group-collapsed) { flex-grow: var(--staged-split, 50); }
-/* The automatic split follows the file counts as files move between lists, so it eases instead of jumping. */
-.file-groups:not(.resizing) > .file-group { transition: flex-grow var(--motion-panel) var(--motion-ease); }
+/* The automatic split follows the file counts as files move between lists: it glides slowly, and a file that lands in a list fades in. */
+.file-groups:not(.resizing) > .file-group { transition: flex-grow 420ms cubic-bezier(.33,0,.2,1); }
+.file-arrived { animation: file-arrive 260ms var(--motion-ease) both; }
+@keyframes file-arrive { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .file-groups > .file-group { transition: none; } .file-arrived { animation: none; } }
 .changes-resizer { display: flex; flex: 0 0 7px; align-items: center; cursor: row-resize; touch-action: none; outline-offset: -2px; }
 .changes-resizer::after { content: ''; flex: 1; height: 1px; background: var(--divider); }
 .changes-resizer:hover::after, .changes-resizer:focus-visible::after { background: var(--accent); }
