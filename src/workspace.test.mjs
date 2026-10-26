@@ -130,17 +130,20 @@ test('pull menu exposes localized actions and distinct default controls', async 
   assert.match(html, /Pull \(fast-forward se possibile\)/);
   assert.match(html, /Pull \(solo fast-forward\)/);
   assert.match(html, /Pull \(rebase\)/);
-  assert.match(html, /Imposta Pull \(solo fast-forward\) come predefinito \(attuale\)/);
   assert.match(html, /Fetch di tutti i remote/);
   assert.doesNotMatch(html, /disabled=""/);
-  assert.equal((html.match(/class="pull-default"/g) ?? []).length, 4);
-  assert.equal((html.match(/class="pull-default-dot checked"/g) ?? []).length, 1);
+  // Running and choosing the default are separate sections: four actions, four radio choices, one checked.
+  assert.match(html, /Esegui ora.*Pulsante Pull predefinito/s);
+  assert.equal((html.match(/role="menuitem"/g) ?? []).length, 4);
+  assert.equal((html.match(/role="menuitemradio"/g) ?? []).length, 4);
+  assert.equal((html.match(/aria-checked="true"/g) ?? []).length, 1);
+  assert.match(html, /aria-checked="true" class="pull-default-option is-default"[^>]*>.*?<span>Pull \(solo fast-forward\)/);
   const disabled = renderToStaticMarkup(createElement(PullMenu, { ...props, disabled: true }));
   assert.equal((disabled.match(/disabled=""/g) ?? []).length, 8);
-  // Without a pullable branch only Fetch All stays usable.
+  // Without a pullable branch only Fetch All runs; the default can still be chosen.
   const detached = renderToStaticMarkup(createElement(PullMenu, { ...props, pullDisabled: true }));
-  assert.equal((detached.match(/disabled=""/g) ?? []).length, 6);
-  assert.match(detached, /role="menuitem" title="Aggiorna i branch remoti[^"]*"><span>Fetch di tutti i remote/);
+  assert.equal((detached.match(/disabled=""/g) ?? []).length, 3);
+  assert.match(detached, /role="menuitem" title="Aggiorna i branch remoti[^"]*">.*?<span>Fetch di tutti i remote/);
 });
 
 test('direct push requires a configured destination on the selected remote', async () => {
@@ -234,7 +237,7 @@ test('real screens render in either language and preserve repository content', a
   assert.match(render('it', CommitDetailsContent, { details, selectedPath: null, onFile() {} }), /maggio/);
   const enMenu = render('en', PullMenu, { mode: 'ff-only', disabled: false, onPull() {}, onDefault() {} });
   assert.match(enMenu, /Pull \(fast-forward if possible\)/);
-  assert.match(enMenu, /Set Pull \(fast-forward only\) as default \(current\)/);
+  assert.match(enMenu, /Run now.*Pull button default/s);
 });
 
 test('saved language takes precedence and unavailable storage does not prevent rendering', async () => {
