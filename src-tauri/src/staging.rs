@@ -285,13 +285,21 @@ pub fn update_stage(
     read_worktree_changes(root)
 }
 
-pub fn discard_all(path: &Path) -> Result<WorktreeChanges, String> {
+/// The repository root, once discarding is allowed there.
+pub fn discard_all_check(path: &Path) -> Result<PathBuf, String> {
     let repository = inspect_repository(path)?;
     if repository.bare {
         return Err(app_error!("changes.error.bareNothingToDiscard"));
     }
-    let root = Path::new(&repository.path);
-    ensure_idle(root)?;
+    let root = PathBuf::from(&repository.path);
+    ensure_idle(&root)?;
+    Ok(root)
+}
+
+pub fn discard_all(path: &Path) -> Result<WorktreeChanges, String> {
+    let repository = inspect_repository(path)?;
+    let root = discard_all_check(path)?;
+    let root = root.as_path();
     // Untracked files are removed too; ignored files stay.
     let reset: &[&str] = if repository.head.is_some() {
         &["reset", "--hard", "--quiet", "HEAD", "--"]

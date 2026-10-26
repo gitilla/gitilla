@@ -4,7 +4,6 @@
 .file-list-title { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; margin: 0; font-size: 12px; font-weight: 600; }
 .file-list-toolbar .icon-button { display: grid; place-items: center; min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .file-list-toolbar .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
-.file-list-toolbar .discard-all-trigger:enabled { color: var(--red); }
 .file-list-toolbar .discard-all-trigger:hover:enabled { background: var(--red-bg); color: var(--red); }
 .file-list-toolbar .stash-selected { margin: 0; }
 .file-list-toolbar .icon-button:disabled { opacity: .45; }
@@ -129,3 +128,9 @@
 .file-group-header .group-stage-all-action:enabled { color: var(--green); background: var(--green-bg); border-color: var(--green-border); }
 .file-group-header .group-stage-all-action:hover:enabled { background: var(--green-bg); border-color: var(--green); color: var(--green); }
 .file-group-unstaged .stage-action:enabled { color: var(--green); }
+.discard-all-files { display: grid; gap: 2px; max-height: 180px; overflow: auto; margin: 8px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); list-style: none; font: 12px var(--mono); }
+.discard-all-files li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.discard-all-files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discard-all-files small { flex: none; color: var(--red); font: 11px var(--sans); }
+.discard-all-files .discard-all-more { color: var(--muted); font-family: var(--sans); }
+.discard-hunk-dialog p.discard-all-undo { color: var(--muted); font-size: 11px; }

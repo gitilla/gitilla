@@ -1089,8 +1089,22 @@ async fn repository_squash(
 }
 
 #[tauri::command]
-async fn repository_discard_all(path: String) -> Result<worktree::WorktreeChanges, String> {
-    tauri::async_runtime::spawn_blocking(move || staging::discard_all(std::path::Path::new(&path)))
+async fn repository_discard_all(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+) -> Result<worktree::WorktreeChanges, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        // Kept aside first, so Undo can bring back even the untracked files this deletes.
+        let saved = staging::discard_all_check(path).and_then(|root| undo::save_all_local_changes(&root))?;
+        journal.record(
+            path,
+            undo::Action::new("discard", "", undo::Move::Keep).saved(saved),
+            || staging::discard_all(path),
+            |_| undo::Outcome::Done,
+        )
+    })
         .await
         .map_err(|error| app_error!("changes.error.discardFailed", error = error))?
 }

@@ -124,6 +124,24 @@ pub fn save_local_changes(path: &Path) -> Result<Option<String>, String> {
     Ok(text(path, &["stash", "create", "gitilla: hard reset"])?.filter(|oid| !oid.is_empty()))
 }
 
+/// Like `save_local_changes`, but untracked files are kept too, because discarding everything
+/// deletes them. Git saves them as a stash entry that is dropped at once, leaving only the
+/// dangling commit; `None` when there is nothing to keep or Git can't stash (e.g. unborn HEAD).
+pub fn save_all_local_changes(path: &Path) -> Result<Option<String>, String> {
+    if text(path, &["status", "--porcelain=v1", "--untracked-files=all"])?.is_none_or(|status| status.is_empty()) {
+        return Ok(None);
+    }
+    let before = text(path, &["rev-parse", "-q", "--verify", "refs/stash"])?;
+    if text(path, &["stash", "push", "--include-untracked", "-q", "-m", "gitilla: discard all"])?.is_none() {
+        return Ok(None);
+    }
+    let saved = text(path, &["rev-parse", "-q", "--verify", "refs/stash"])?.filter(|oid| Some(oid) != before.as_ref());
+    if saved.is_some() {
+        run(path, &["stash", "drop", "-q", "stash@{0}"])?;
+    }
+    Ok(saved)
+}
+
 fn snapshot(root: &Path) -> Result<Snapshot, String> {
     let head = text(root, &["symbolic-ref", "-q", "HEAD"])?;
     let oid = text(root, &["rev-parse", "-q", "--verify", "HEAD"])?;
@@ -380,7 +398,7 @@ impl Journal {
                     return Err(error);
                 }
                 // Redoing a hard reset discards what is local now: that is what undo brings back.
-                Ok(saved) if !undo && entry.action.hard_reset() => entry.action.saved = saved,
+                Ok(saved) if !undo && (entry.action.hard_reset() || entry.action.kind == "discard") => entry.action.saved = saved,
                 Ok(_) => {}
             }
             // The new state is what the opposite step must find (a stash created again has a new id).
@@ -746,7 +764,10 @@ fn transition(
         }
     }
     let mut saved = None;
-    if action.hard_reset() && !undo {
+    if action.kind == "discard" && !undo {
+        saved = save_all_local_changes(root)?;
+        crate::staging::discard_all(root)?;
+    } else if action.hard_reset() && !undo {
         saved = save_local_changes(root)?;
         let oid = to.oid.as_deref().ok_or_else(|| app_error!("undo.error.invalidHead"))?;
         run(root, &["reset", "--hard", "-q", oid, "--"])?;
@@ -1053,6 +1074,39 @@ mod tests {
         );
         // Going back from origin/main to the older local commit drops a pushed commit locally.
         assert_eq!(step.pushed, ["origin/main"]);
+    }
+
+    #[test]
+    fn undoing_discard_all_brings_back_staged_unstaged_and_untracked_files() {
+        let f = Fixture::new("undo-discard-all");
+        let journal = Journal::default();
+        f.write("a", "one");
+        f.commit("base");
+        f.write("a", "staged");
+        f.run(&["add", "a"]);
+        f.write("a", "unstaged");
+        f.write("new.txt", "untracked");
+        let saved = save_all_local_changes(&f.0).unwrap();
+        assert!(saved.is_some());
+        // Saving leaves the stash list as it was.
+        assert_eq!(f.run(&["stash", "list"]), "");
+        journal
+            .record(&f.0, Action::new("discard", "", Move::Keep).saved(saved), || crate::staging::discard_all(&f.0), |_| Outcome::Done)
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "one");
+        assert!(!f.0.join("new.txt").exists());
+
+        undo(&journal, &f);
+        assert_eq!(f.run(&["show", ":a"]), "staged");
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "unstaged");
+        assert_eq!(std::fs::read_to_string(f.0.join("new.txt")).unwrap(), "untracked");
+
+        redo(&journal, &f);
+        assert_eq!(std::fs::read_to_string(f.0.join("a")).unwrap(), "one");
+        assert!(!f.0.join("new.txt").exists());
+        undo(&journal, &f);
+        assert_eq!(std::fs::read_to_string(f.0.join("new.txt")).unwrap(), "untracked");
+        assert_eq!(f.run(&["stash", "list"]), "");
     }
 
     #[test]

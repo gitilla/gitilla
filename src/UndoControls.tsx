@@ -20,7 +20,7 @@ const titles: Record<string, string> = {
   commit: "undo.action.commit", amend: "undo.action.amend", checkout: "undo.action.checkout", "branch-create": "undo.action.createBranch",
   "branch-rename": "undo.action.renameBranch", "branch-delete": "undo.action.deleteBranch", tag: "undo.action.createTag", "tag-edit": "undo.action.editTag", "tag-delete": "undo.action.deleteTag", reset: "undo.action.reset",
   merge: "undo.action.merge", rebase: "undo.action.rebase", "cherry-pick": "undo.action.cherryPick", revert: "undo.action.revert", pull: "undo.action.pull", reword: "undo.action.reword", squash: "undo.action.squash",
-  stash: "undo.action.stash", "stash-drop": "undo.action.deleteStash", "stash-edit": "undo.action.removeStashFile",
+  discard: "undo.action.discardAll", stash: "undo.action.stash", "stash-drop": "undo.action.deleteStash", "stash-edit": "undo.action.removeStashFile",
 };
 const changeTexts: Record<string, string> = {
   move: "undo.change.moveRef", checkout: "undo.action.checkout", create: "undo.change.createBranch", delete: "undo.change.deleteBranch",

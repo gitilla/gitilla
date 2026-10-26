@@ -170,7 +170,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
       const result = await invoke<WorktreeChanges>("repository_discard_all", { path: repositoryPath });
       setSnapshot({ path: repositoryPath, changes: result });
       setSelection(null);
-      showToast({ text: t("changes.discarded") });
+      showToast({ text: t("changes.discarded"), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "discard") } });
     } catch (cause) { setActionError(String(cause)); }
     finally { operation.current = false; onBusyChange(false); setMutating(false); setDiscardOpen(false); onRefresh(); }
   }
@@ -241,6 +241,8 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
   // Deleted files have nothing on disk to open.
   const menuMissing = !!stashMenu && !!changes && stashMenu.paths.every((path) => [...changes.staged, ...changes.unstaged].some((file) => file.path === path && file.status === "deleted"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : 0;
+  // Named files make the discard concrete; new files are called out because they leave the disk.
+  const discarded = changes ? [...new Map([...changes.staged, ...changes.unstaged].map((file) => [file.path, file])).values()] : [];
   const conflict = !!changes?.conflicts.length;
   const split = listSplit ?? (changes ? proportionalSplit((conflict ? changes.conflicts : changes.unstaged).length, changes.staged.length) : 50);
   const panelId = useId();
@@ -301,6 +303,8 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     {!changes?.bare && <div className="file-list-toolbar"><h2 className="file-list-title">{t("changes.title")}{total > 0 && <span className="file-count">{total}</span>}</h2><button className="icon-button new-file-trigger" disabled={filesDisabled || !onFileAction} title={filesDisabled ? filesDisabledReason : t("fileEditor.createFile")} aria-label={t("fileEditor.createFile")} onClick={() => onFileAction?.("create")}><Icon name="file-plus" size={14} /></button>{selection && selection.group !== "conflicts" && <button className="icon-button stash-selected" disabled={busy || mutating || committing || externalBusy || conflict || !!error} onClick={() => onStash(selection.paths ?? [selection.path])} aria-label={t("changes.stashSelected", { count: selection.paths?.length ?? 1 })} title={t("changes.stashSelected", { count: selection.paths?.length ?? 1 })}><Icon name="archive" size={14} /></button>}<button className="icon-button discard-all-trigger" disabled={busy || mutating || committing || externalBusy || conflict || !!error || total === 0} onClick={() => setDiscardOpen(true)} aria-label={t("changes.discardAll")} title={t("changes.discardAll")}><Icon name="trash-2" size={14} /></button><button className="icon-button sort-files" onClick={() => setDescending((value) => !value)} aria-label={t("changes.sort.label", { direction: descending ? t("changes.sort.ascendingLower") : t("changes.sort.descendingLower") })} title={descending ? t("changes.sort.descending") : t("changes.sort.ascending")}><Icon name={descending ? "arrow-down-z-a" : "arrow-down-a-z"} size={14} /></button><div className="file-view-toggle" role="group" aria-label={t("changes.viewMode")}><button aria-pressed={!tree} onClick={() => setTree(false)} aria-label={t("changes.view.list")} title={t("changes.view.list")}><Icon name="list" size={14} /></button><button aria-pressed={tree} onClick={() => setTree(true)} aria-label={t("changes.view.tree")} title={t("changes.view.tree")}><Icon name="list-tree" size={14} /></button></div></div>}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${panelId}-discard-all-title`} onCancel={(event) => { event.preventDefault(); if (!mutating) setDiscardOpen(false); }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><h2 id={`${panelId}-discard-all-title`}>{t("changes.discardAllTitle")}</h2></header><p>{t("changes.discardAllDescription", { count: total })}</p>
+      <ul className="discard-all-files">{discarded.slice(0, 8).map((file) => <li key={file.path}><span>{file.path}</span>{file.status === "untracked" && <small>{t("changes.discardAllNewFile")}</small>}</li>)}{discarded.length > 8 && <li className="discard-all-more">{t("push.rejected.more", { count: discarded.length - 8 })}</li>}</ul>
+      <p className="discard-all-undo">{t("changes.discardAllUndoHint")}</p>
       <footer><button autoFocus disabled={mutating} onClick={() => setDiscardOpen(false)}>{t("common.cancel")}</button><button className="discard-hunk" disabled={mutating || externalBusy} onClick={() => void discardAll()}>{mutating ? t("operation.inProgress") : t("changes.discardAllShort")}</button></footer>
     </dialog>
     {ignoring && <IgnoreDialog paths={ignoring} busy={mutating} onClose={() => setIgnoring(null)} onIgnore={(patterns, untrack) => updateIndex("repository_ignore", { patterns, untrack }, untrack ? "ignore.doneAndUntracked" : "ignore.done")} />}
