@@ -11,6 +11,41 @@ pub struct CommitOperationState {
     pub active: bool,
     pub conflicts: usize,
     pub detail: String,
+    /// What is being merged or rebased onto, and the branch receiving it, named for the banner.
+    pub source: Option<String>,
+    pub target: Option<String>,
+}
+
+/// A readable name for a commit: the branch or tag pointing at it, else its short id.
+fn ref_name(root: &Path, rev: &str) -> Option<String> {
+    let named = git(root, &["name-rev", "--name-only", "--no-undefined", "--exclude=refs/stash", rev]).ok()?;
+    let name = String::from_utf8_lossy(&named.stdout).trim().to_owned();
+    if named.status.success() && !name.is_empty() && !name.contains(['~', '^']) {
+        return Some(name.trim_start_matches("remotes/").trim_start_matches("tags/").to_owned());
+    }
+    let short = git(root, &["rev-parse", "--short", rev]).ok()?;
+    short.status.success().then(|| String::from_utf8_lossy(&short.stdout).trim().to_owned())
+}
+
+/// Source and target of a merge or rebase in progress.
+fn operation_names(root: &Path, kind: Option<&str>) -> (Option<String>, Option<String>) {
+    let branch = || {
+        let output = git(root, &["symbolic-ref", "--short", "-q", "HEAD"]).ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    match kind {
+        Some("merge") => (ref_name(root, "MERGE_HEAD"), branch()),
+        Some("rebase") => {
+            let read = |name: &str| ["rebase-merge", "rebase-apply"].iter().find_map(|dir| {
+                let path = state_path(root, &format!("{dir}/{name}")).ok()?;
+                fs::read_to_string(path).ok().map(|text| text.trim().to_owned())
+            });
+            let onto = read("onto").and_then(|oid| ref_name(root, &oid));
+            let head = read("head-name").map(|name| name.trim_start_matches("refs/heads/").to_owned());
+            (onto, head)
+        }
+        _ => (None, None),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -76,7 +111,10 @@ fn read_state(root: &Path) -> Result<CommitOperationState, String> {
             None
         }
     };
+    let (source, target) = operation_names(root, kind);
     Ok(CommitOperationState {
+        source,
+        target,
         active: kind.is_some(),
         kind: kind.map(str::to_owned),
         conflicts: read_worktree_changes(root)?.conflicts.len(),
@@ -1082,6 +1120,29 @@ mod tests {
         let head = f.commit("destination");
         assert_ne!(base, head);
         (head, one, two)
+    }
+
+    #[test]
+    fn operation_state_names_what_is_merged_or_rebased_into_what() {
+        let f = Fixture::new("operation-names");
+        f.write("file", "base\n");
+        f.commit("base");
+        f.run(&["checkout", "-q", "-b", "feature"]);
+        f.write("file", "feature\n");
+        f.commit("feature");
+        f.run(&["checkout", "-q", "main"]);
+        f.write("file", "main\n");
+        f.commit("main");
+        let _ = git(&f.0, &["merge", "--no-ff", "feature", "-m", "merge"]);
+        let state = read_state(&f.0).unwrap();
+        assert_eq!((state.kind.as_deref(), state.conflicts), (Some("merge"), 1));
+        assert_eq!((state.source.as_deref(), state.target.as_deref()), (Some("feature"), Some("main")));
+        f.run(&["merge", "--abort"]);
+        let _ = git(&f.0, &["rebase", "feature"]);
+        let state = read_state(&f.0).unwrap();
+        assert_eq!(state.kind.as_deref(), Some("rebase"));
+        assert_eq!((state.source.as_deref(), state.target.as_deref()), (Some("feature"), Some("main")));
+        f.run(&["rebase", "--abort"]);
     }
 
     #[test]

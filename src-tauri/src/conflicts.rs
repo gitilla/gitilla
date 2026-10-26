@@ -26,6 +26,9 @@ pub struct Version {
 pub struct ConflictFile {
     pub path: String,
     pub head: Option<String>,
+    /// The checked-out branch, shown in place of the "HEAD" conflict label.
+    #[serde(default)]
+    pub branch: Option<String>,
     pub entries: String,
     pub ours: Option<Version>,
     pub theirs: Option<Version>,
@@ -220,6 +223,7 @@ pub fn read_conflict(path: &Path, file: &str) -> Result<ConflictFile, String> {
     Ok(ConflictFile {
         path: file.into(),
         head: repo.head,
+        branch: repo.branch,
         entries,
         ours,
         theirs,

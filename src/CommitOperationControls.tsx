@@ -10,7 +10,7 @@ import { showToast } from "./Toasts";
 import "./RepositoryDialogs.css";
 
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
-export type CommitOperationState = { kind: CommitOperationKind | null; active: boolean; conflicts: number; detail: string };
+export type CommitOperationState = { kind: CommitOperationKind | null; active: boolean; conflicts: number; detail: string; source?: string | null; target?: string | null };
 export type MergeSource = { ref: string; name: string; remote: boolean };
 /** What the interactive rebase does with each commit (GK-069, GK-070). */
 export type RebaseAction = "pick" | "squash" | "drop";
@@ -144,13 +144,21 @@ export function CommitOperationProgress({ state, busy, onAction, onWorktree }: {
   const reverting = state.kind === "revert";
   const rebasing = state.kind === "rebase";
   const merging = state.kind === "merge";
-  const title = merging ? t("merge.inProgress") : rebasing ? t("rebase.inProgress") : reverting ? t("revert.inProgress") : t("cherryPick.inProgress");
+  const named = !!state.source && !!state.target;
+  const title = merging ? named ? t("merge.mergingInto", { source: state.source!, target: state.target! }) : t("merge.inProgress")
+    : rebasing ? named ? t("rebase.rebasingOnto", { branch: state.target!, onto: state.source! }) : t("rebase.inProgress")
+    : reverting ? t("revert.inProgress") : t("cherryPick.inProgress");
+  // The most conflicts seen since the bar appeared: progress reads as files resolved out of that.
+  const peak = useRef(0);
+  peak.current = Math.max(peak.current, state.conflicts);
+  const total = peak.current, resolved = total - state.conflicts;
   const abortHelp = merging ? t("merge.abortHint") : rebasing ? t("rebase.abortSkipHint") : reverting ? t("revert.abortSkipHint") : t("sequence.abortSkipHint");
   // A state bar, not a message: it stays while the operation is open and holds its actions.
   return <section className={`operation-bar${state.conflicts ? " is-conflicted" : ""}`} aria-label={title}>
     <span className="dialog-glyph"><Icon name={merging ? "git-merge" : "git-branch"} size={14} /></span>
     <div className="operation-bar-text">
-      <strong>{title}{state.conflicts > 0 && <span className="operation-bar-count">{t("conflicts.count", { count: state.conflicts })}</span>}</strong>
+      <strong>{title}{total > 0 && <span className="operation-bar-count">{t("conflicts.resolvedOfTotal", { resolved, count: total })}</span>}</strong>
+      {total > 0 && <span className="operation-bar-progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={resolved} aria-label={t("conflicts.resolvedOfTotal", { resolved, count: total })}><span style={{ width: `${(resolved / total) * 100}%` }} /></span>}
       <p>{state.conflicts ? t("conflicts.resolveInAppHint") : merging ? t("merge.reviewStageHint") : t("cherryPick.checkIndexHint")}</p>
       {state.detail && <p className="operation-bar-detail" role="alert">{message(state.detail)}</p>}
     </div>

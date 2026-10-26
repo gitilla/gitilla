@@ -1,5 +1,5 @@
 export type ConflictVersion = { id: string; mode: string; text: string };
-export type ConflictFile = { path: string; head: string | null; entries: string; ours: ConflictVersion | null; theirs: ConflictVersion | null; worktree: string | null; fileMode: string; markerSize: number; large: boolean };
+export type ConflictFile = { path: string; head: string | null; branch?: string | null; entries: string; ours: ConflictVersion | null; theirs: ConflictVersion | null; worktree: string | null; fileMode: string; markerSize: number; large: boolean };
 export type ConflictPart = { kind: "context"; text: string } | { kind: "conflict"; raw: string; ours: string[]; theirs: string[] };
 export type LineChoice = { ours: number[]; theirs: number[]; theirsFirst?: boolean };
 export type LineChoices = Record<number, LineChoice>;
@@ -80,10 +80,11 @@ export function composeConflict(parts: ConflictPart[], choices: LineChoices): st
 }
 
 // Names Git wrote after the markers (`<<<<<<< HEAD`, `>>>>>>> feature`), shown in the pane headers.
-export function conflictLabels(parts: ConflictPart[], size = 7): { ours: string; theirs: string } {
+// Git labels the checked-out side "HEAD"; the branch name says the same thing in the user's words.
+export function conflictLabels(parts: ConflictPart[], size = 7, branch?: string | null): { ours: string; theirs: string } {
   const part = parts.find((part) => part.kind === "conflict");
   if (!part || part.kind !== "conflict") return { ours: "", theirs: "" };
-  const lines = textLines(part.raw), label = (line = "") => line.replace(/\r?\n$/, "").slice(size + 1).trim();
+  const lines = textLines(part.raw), label = (line = "") => { const name = line.replace(/\r?\n$/, "").slice(size + 1).trim(); return name === "HEAD" && branch ? branch : name; };
   return { ours: label(lines[0]), theirs: label(lines[lines.length - 1]) };
 }
 

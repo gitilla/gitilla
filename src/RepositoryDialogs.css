@@ -30,6 +30,9 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .operation-bar-text { flex: 1; min-width: 0; }
 .operation-bar-text strong { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .operation-bar-count { color: var(--yellow); font-weight: 400; font-size: 11px; }
+.operation-bar-progress { display: block; width: min(220px, 100%); height: 3px; margin-top: 5px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.operation-bar-progress > span { display: block; height: 100%; background: var(--green, var(--accent)); transition: width 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .operation-bar-progress > span { transition: none; } }
 .operation-bar-text p { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .operation-bar-text .operation-bar-detail { max-height: 80px; overflow: auto; color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; }
 .operation-bar-actions { display: flex; flex: none; gap: 6px; }
