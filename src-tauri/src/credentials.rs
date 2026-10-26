@@ -57,8 +57,29 @@ fn split_url(url: &str) -> Option<(String, Option<String>)> {
     if host.is_empty() {
         return None;
     }
-    let user = user.filter(|user| !user.is_empty()).map(str::to_owned);
+    // Git percent-encodes the user name in its prompts, such as an email address's `@`.
+    let user = user.filter(|user| !user.is_empty()).map(percent_decode);
     Some((format!("{scheme}://{}", host.to_ascii_lowercase()), user))
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let hex = bytes.get(index + 1..index + 3).and_then(|pair| std::str::from_utf8(pair).ok());
+        match (bytes[index], hex.and_then(|pair| u8::from_str_radix(pair, 16).ok())) {
+            (b'%', Some(byte)) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            (byte, _) => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 /// Runs a network command with the app's askpass, then reports missing or rejected HTTPS
@@ -89,11 +110,10 @@ pub fn needs_credentials(output: &Output) -> bool {
 }
 
 fn prepare(command: &mut Command) {
-    // An askpass the user chose stays in charge.
-    if std::env::var_os("GIT_ASKPASS").is_none() {
-        if let Ok(executable) = std::env::current_exe() {
-            command.env("GIT_ASKPASS", executable).env(ASKPASS_ENV, "1");
-        }
+    // Replaces any inherited askpass too: editors export their own in their terminals, and it
+    // cannot answer once the app runs outside them.
+    if let Ok(executable) = std::env::current_exe() {
+        command.env("GIT_ASKPASS", executable).env(ASKPASS_ENV, "1");
     }
     let session = SESSION.lock().unwrap_or_else(|error| error.into_inner());
     if session.is_empty() {
@@ -257,6 +277,10 @@ mod tests {
             split_url("https://angelo:secret@example.org/repo"),
             Some(("https://example.org".into(), Some("angelo".into())))
         );
+        assert_eq!(
+            split_url("https://pi.rossi%40example.edu@github.com"),
+            Some(("https://github.com".into(), Some("pi.rossi@example.edu".into())))
+        );
         for url in ["ssh://git@example.org/repo", "git@example.org:repo", "https://"] {
             assert_eq!(split_url(url), None);
         }
@@ -315,9 +339,7 @@ mod tests {
         let index = env.iter().find(|(_, value)| *value == "credential.https://session.example.org.helper").unwrap().0;
         assert_eq!(env[&index.replace("KEY", "VALUE")], "");
         assert!(env[SESSION_ENV].contains("\"username\":\"u\""));
-        if std::env::var_os("GIT_ASKPASS").is_none() {
-            assert_eq!(env[ASKPASS_ENV], "1");
-        }
+        assert_eq!(env[ASKPASS_ENV], "1");
     }
 
     #[test]
