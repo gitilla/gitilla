@@ -140,7 +140,6 @@
 .git-actions-toolbar .push-trigger { background: var(--selected); color: var(--accent); }
 .git-actions-toolbar .pull-options, .git-actions-toolbar .push-options { padding: 5px 2px; }
 .git-actions-toolbar .stash-trigger { min-height: 28px; padding: 5px 7px; }
-.git-actions-toolbar .stash-pop .control-label { display: none; }
 .git-actions-toolbar .stash-options { min-height: 28px; padding: 5px 2px; border: 0; background: transparent; color: var(--muted); }
 .toolbar-separator { width: 1px; height: 16px; background: var(--divider); margin: 0 4px; }
 .repo-metadata > summary { min-width: 28px; min-height: 28px; align-items: center; justify-content: center; border-radius: var(--radius-s); }
@@ -259,9 +258,12 @@ button.status-path { font: inherit; }
    and never drop below their compact size, so the tabs give way and the account stays visible. */
 .header-toolbar-slot { container: header-toolbar / inline-size; }
 .header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 420px; }
+/* Stash and Pop share a box icon, so their short labels stay until the toolbar is truly cramped. */
 @container header-toolbar (max-width: 920px) {
-  .git-actions-toolbar .stash-toolbar .control-label { display: none; }
   .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }
+}
+@container header-toolbar (max-width: 720px) {
+  .git-actions-toolbar .stash-toolbar .control-label { display: none; }
 }
 @container header-toolbar (max-width: 720px) {
   .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; }
