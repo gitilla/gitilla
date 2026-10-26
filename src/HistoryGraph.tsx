@@ -110,6 +110,10 @@ function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; wid
 // Fits refresh, the hidden count and the gear, so the end column never changes width.
 const headerCapWidth = 112;
 
+// The multi-select hint teaches once: after the first multi-selection it lives in the keyboard guide.
+const multiSelectKey = "gitilla.multiSelectLearned";
+function readMultiSelectLearned() { try { return localStorage.getItem(multiSelectKey) === "1"; } catch { return false; } }
+
 export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = false, onCheckoutRef, onMerge, mergeItems, mergeDisabled = false, active = true, history, selected, worktreeSelected = false, onSelect, onWorktree, onCreateBranch, onCherryPick, onRevert, onRebase, onReword, onSquash, onDrop, onExplain, commitOperationDisabled, branchDisabled = false, showTags = true, showStashes = true, hiddenBranches = [], columnMenuExtras = [], repositoryPath = "", avatars = false, authorAvatars = {}, onToggleAvatars, compact = false, onCheckoutCommit, onTag, onTagMenu, onReset, onLoadMore, matches = null, tools, worktrees = [], onOpenWorktree, onCreateWorktree }: { branchMenuItems?: (kind: "local" | "remote", name: string) => MenuOptions["items"]; worktrees?: Worktree[]; onOpenWorktree?: (path: string) => void; onCreateWorktree?: (source: WorktreeSource) => void; matches?: Set<string> | null; tools?: ReactNode; onStashAction?: (id: string, action: StashAction) => void; stashDisabled?: boolean; onCheckoutRef?: (reference: GitRef) => void; onMerge?: (reference: GitRef, x: number, y: number) => void; mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>; mergeDisabled?: boolean; compact?: boolean; onCheckoutCommit?: (id: string) => void; onTag?: (id: string) => void; onTagMenu?: (name: string, x: number, y: number) => void; onReset?: (id: string, mode: ResetMode) => void; onLoadMore?: () => void; avatars?: boolean; authorAvatars?: Record<string, string>; onToggleAvatars?: () => void; active?: boolean; repositoryPath?: string; showTags?: boolean; showStashes?: boolean; hiddenBranches?: string[]; columnMenuExtras?: NonNullable<MenuOptions["items"]>; history: History; selected: string | null; worktreeSelected?: boolean; onSelect: (id: string) => void; onWorktree?: () => void; onCreateBranch?: (id: string) => void; onCherryPick?: (commits: Commit[]) => void; onRevert?: (commit: Commit) => void; onRebase?: (onto: string, interactive: boolean) => void; onReword?: (id: string) => void; onSquash?: (ids: string[]) => void; onDrop?: (ids: string[], onto: string) => void; onExplain?: (ids: string[]) => void; commitOperationDisabled?: boolean; branchDisabled?: boolean }) {
   const { t, locale, message } = useI18n();
   const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
@@ -155,6 +159,12 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
   const stashIds = new Set(history.refs.filter((reference) => reference.kind === "stash").map((reference) => reference.target));
   const order = history.commits.filter((commit) => !stashIds.has(commit.id)).map((commit) => commit.id);
   const pickedIds = selected && picked?.ids.includes(selected) ? picked.ids.filter((id) => order.includes(id)) : selected ? [selected] : [];
+  const [multiSelectLearned, setMultiSelectLearned] = useState(readMultiSelectLearned);
+  useEffect(() => {
+    if (multiSelectLearned || pickedIds.length < 2) return;
+    setMultiSelectLearned(true);
+    try { localStorage.setItem(multiSelectKey, "1"); } catch { /* The hint comes back next session. */ }
+  }, [multiSelectLearned, pickedIds.length]);
   useEffect(() => { if (!selected || !picked?.ids.includes(selected)) setPicked(null); }, [selected]);
   function selectCommit(id: string, event?: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
     const next = selectCommits(pickedIds.length ? { ids: pickedIds, anchor: picked?.anchor ?? selected! } : null, id, order, !!event && (event.metaKey || event.ctrlKey), !!event?.shiftKey);
@@ -488,7 +498,7 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
   }
 
   return <>
-    {((onCherryPick || onExplain) || (tools && !nodes.length)) && <div className="commit-graph-bar">{(onCherryPick || onExplain) && <p className="commit-selection-hint">{t("graph.multiSelectHint", { modifier: modifierKey })}{pickedIds.length > 1 && ` · ${t("graph.selectedCount", { count: pickedIds.length })}`}</p>}{!nodes.length && tools}</div>}
+    {(((onCherryPick || onExplain) && (!multiSelectLearned || pickedIds.length > 1)) || (tools && !nodes.length)) && <div className="commit-graph-bar">{(onCherryPick || onExplain) && (!multiSelectLearned || pickedIds.length > 1) && <p className="commit-selection-hint">{multiSelectLearned ? t("graph.selectedCount", { count: pickedIds.length }) : t("graph.multiSelectHint", { modifier: modifierKey })}{!multiSelectLearned && pickedIds.length > 1 && ` · ${t("graph.selectedCount", { count: pickedIds.length })}`}</p>}{!nodes.length && tools}</div>}
     <span className="sr-only" role="status" aria-live="polite">{columnAnnouncement}</span>
     {menuError && <div className="error" role="alert"><strong>{menuError.title}</strong><p>{message(menuError.detail)}</p><button type="button" className="icon-button error-dismiss" aria-label={t("common.dismissError")} title={t("common.dismissError")} onClick={() => setMenuError(null)}><Icon name="x" size={12} /></button></div>}
     {nodes.length ? <div className="graph-frame">

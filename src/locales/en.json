@@ -1724,6 +1724,7 @@
   "shortcuts.previousNextItem": "Previous / next file or commit",
   "shortcuts.resizePanels": "Focus a divider and resize the panels",
   "shortcuts.searchCommits": "Search commits",
+  "shortcuts.selectMultipleCommits": "Select several commits, then right-click",
   "shortcuts.selectFileRange": "Select a range of visible files",
   "shortcuts.showGuide": "Show this guide",
   "shortcuts.stageAll": "Stage / unstage all eligible files",

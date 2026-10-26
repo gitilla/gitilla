@@ -1724,6 +1724,7 @@
   "shortcuts.previousNextItem": "File o commit precedente / successivo",
   "shortcuts.resizePanels": "Seleziona un divisore e ridimensiona i pannelli",
   "shortcuts.searchCommits": "Cerca commit",
+  "shortcuts.selectMultipleCommits": "Seleziona più commit, poi clic destro",
   "shortcuts.selectFileRange": "Seleziona un intervallo di file visibili",
   "shortcuts.showGuide": "Mostra questa guida",
   "shortcuts.stageAll": "Stage / unstage di tutti i file idonei",

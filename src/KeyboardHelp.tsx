@@ -42,6 +42,7 @@ export default function KeyboardHelp() {
     ]],
     [t("shortcuts.group.graph"), [
       [`${mod}F`, t("shortcuts.searchCommits")],
+      [`${mod}${click} · Shift + ${click}`, t("shortcuts.selectMultipleCommits")],
       ["→ / L", t("shortcuts.openFirstFile")],
       ["Esc", t("shortcuts.clearCommitSelection")],
     ]],
