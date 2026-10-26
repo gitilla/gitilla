@@ -97,3 +97,8 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .rebase-published { display: inline-flex; flex: none; color: var(--muted); }
 .git-dialog button.rebase-edit-all { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: inherit; }
 .git-dialog button.rebase-edit-all:hover { text-decoration: underline; }
+.git-dialog .dialog-note.branch-loss { display: flex; gap: 8px; padding: 8px 10px; border-radius: var(--radius-s); background: var(--red-bg); color: var(--red); font-size: 11px; line-height: 1.5; }
+.branch-loss p { margin: 0; }
+.branch-loss ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--text); }
+.branch-loss code { color: var(--muted); font: 11px var(--mono); }
+.branch-delete-list small.branch-loss-count { color: var(--red); }

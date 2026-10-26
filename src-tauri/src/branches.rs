@@ -229,6 +229,65 @@ pub fn prune_worktrees(path: &Path) -> Result<(), String> {
 }
 
 /// Elimina branch locali (`local:nome`) e remoti (`remote:remote/nome`) in un’unica operazione.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchLoss {
+    pub name: String,
+    /// Merged into the current branch, so a plain delete is allowed.
+    pub merged: bool,
+    /// Commits no other branch, remote-tracking branch, tag or HEAD reaches.
+    pub only_here: usize,
+    pub commits: Vec<LostCommit>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LostCommit {
+    pub short_sha: String,
+    pub subject: String,
+}
+
+const LISTED_LOST_COMMITS: usize = 5;
+
+/// What deleting each local branch would lose, so the dialog can say it before the click.
+pub fn preview_branch_deletion(path: &Path, branches: &[String]) -> Result<Vec<BranchLoss>, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let mut losses = Vec::new();
+    for name in branches.iter().filter_map(|entry| entry.strip_prefix("local:")) {
+        let reference = format!("refs/heads/{name}");
+        if name.starts_with('-') || !git(root, &["show-ref", "--verify", "--quiet", &reference])?.status.success() {
+            return Err(app_error!("branch.error.referenceMissing"));
+        }
+        let merged = git(root, &["merge-base", "--is-ancestor", &reference, "HEAD"])?.status.success();
+        let output = git(root, &[
+            "log",
+            "--format=%h%x1f%s",
+            &reference,
+            "--not",
+            // --branches matches short names, so the exclusion is too.
+            &format!("--exclude={name}"),
+            "--branches",
+            "--remotes",
+            "--tags",
+            "HEAD",
+        ])?;
+        if !output.status.success() {
+            return Err(app_error!("branch.error.operationFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let lines: Vec<_> = text.lines().collect();
+        let commits = lines
+            .iter()
+            .take(LISTED_LOST_COMMITS)
+            .filter_map(|line| line.split_once('\u{1f}'))
+            .map(|(short_sha, subject)| LostCommit { short_sha: short_sha.to_owned(), subject: subject.to_owned() })
+            .collect();
+        losses.push(BranchLoss { name: name.to_owned(), merged, only_here: lines.len(), commits });
+    }
+    Ok(losses)
+}
+
 pub fn delete_branches(
     path: &Path,
     branches: &[String],
@@ -542,6 +601,10 @@ mod tests {
                 .map(|name| name.to_string())
                 .collect::<Vec<_>>()
         };
+        let losses = preview_branch_deletion(&f.0, &all(&["local:merged", "local:unmerged", "local:other"])).unwrap();
+        assert_eq!(losses.iter().map(|l| (l.name.as_str(), l.merged, l.only_here)).collect::<Vec<_>>(),
+            [("merged", true, 0), ("unmerged", false, 1), ("other", true, 0)]);
+        assert_eq!(losses[1].commits[0].subject, "extra");
         assert!(delete_branches(&f.0, &all(&["local:merged"]), false, false).is_err());
         assert!(delete_branches(&f.0, &all(&["local:main"]), true, true).is_err());
         assert!(delete_branches(&f.0, &all(&["remote:origin/HEAD"]), true, true).is_err());
