@@ -94,3 +94,6 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .checkout-stash-choices { margin-bottom: 12px; }
 .reset-mode small.ignore-patterns { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .ignore-patterns code { font-size: 11px; overflow-wrap: anywhere; }
+.rebase-published { display: inline-flex; flex: none; color: var(--muted); }
+.git-dialog button.rebase-edit-all { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: inherit; }
+.git-dialog button.rebase-edit-all:hover { text-decoration: underline; }

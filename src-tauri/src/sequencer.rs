@@ -20,6 +20,10 @@ pub struct RebasePreview {
     pub head: String,
     pub onto: String,
     pub commits: Vec<RebaseCommit>,
+    /// The branch's upstream (or "remote"), named when some commits are already published.
+    pub published_on: Option<String>,
+    /// Local changes block the rebase until they are committed or stashed.
+    pub dirty: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -27,6 +31,8 @@ pub struct RebasePreview {
 pub struct RebaseCommit {
     pub id: String,
     pub subject: String,
+    /// Reachable from a remote-tracking branch: rewriting it needs a force push.
+    pub published: bool,
 }
 
 fn state_path(root: &Path, name: &str) -> Result<std::path::PathBuf, String> {
@@ -116,14 +122,34 @@ pub fn preview_rebase(path: &Path, onto: &str) -> Result<RebasePreview, String> 
             .trim_end_matches('\n')
             .to_owned();
         if !id.is_empty() {
-            commits.push(RebaseCommit { id, subject });
+            commits.push(RebaseCommit { id, subject, published: false });
         }
     }
+    let root = Path::new(&repo.path);
+    let unpublished = git(root, &["rev-list", &format!("{onto}..{head}"), "--not", "--remotes"])?;
+    if !unpublished.status.success() {
+        return Err(app_error!("rebase.error.previewFailed"));
+    }
+    let unpublished = String::from_utf8_lossy(&unpublished.stdout);
+    let unpublished: std::collections::HashSet<_> = unpublished.lines().collect();
+    for commit in &mut commits {
+        commit.published = !unpublished.contains(commit.id.as_str());
+    }
+    let published_on = if commits.iter().any(|commit| commit.published) {
+        let upstream = git(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])?;
+        Some(if upstream.status.success() { String::from_utf8_lossy(&upstream.stdout).trim().to_owned() } else { "remote".to_owned() })
+    } else {
+        None
+    };
+    let status = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+    let dirty = !status.status.success() || !status.stdout.is_empty();
     Ok(RebasePreview {
         branch,
         head,
         onto: onto.to_owned(),
         commits,
+        published_on,
+        dirty,
     })
 }
 
@@ -1076,6 +1102,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             [one.as_str(), two.as_str()]
         );
+        assert!(preview.commits.iter().all(|c| !c.published));
+        assert_eq!((preview.published_on.as_deref(), preview.dirty), (None, false));
+        // Pretend `one` was pushed: a remote-tracking ref now contains it.
+        f.run(&["update-ref", "refs/remotes/origin/source", &one]);
+        fs::write(f.0.join("scratch.txt"), "local").unwrap();
+        let preview = preview_rebase(&f.0, &onto).unwrap();
+        assert_eq!(preview.commits.iter().map(|c| c.published).collect::<Vec<_>>(), [true, false]);
+        assert_eq!((preview.published_on.as_deref(), preview.dirty), (Some("remote"), true));
+        fs::remove_file(f.0.join("scratch.txt")).unwrap();
+        f.run(&["update-ref", "-d", "refs/remotes/origin/source"]);
         assert!(
             !run_rebase(
                 &f.0,
