@@ -134,3 +134,4 @@
 .discard-all-files small { flex: none; color: var(--red); font: 11px var(--sans); }
 .discard-all-files .discard-all-more { color: var(--muted); font-family: var(--sans); }
 .discard-hunk-dialog p.discard-all-undo { color: var(--muted); font-size: 11px; }
+.file-stash-menu .file-menu-separator { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
