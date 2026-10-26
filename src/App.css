@@ -166,3 +166,8 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .repository-tab-item.is-worktree-tab { min-width: 0; margin-left: -2px; border-left: 1px solid var(--divider); border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .repository-tab-item.is-worktree-tab .repository-tab > .icon { color: var(--lane, var(--muted)); }
 .repository-tab-item.is-worktree-tab .worktree-tab-label { color: var(--lane, var(--text)); font: 11px var(--mono); }
+/* Repository tab status: an amber dot for local changes, a branch glyph for an unfinished merge or rebase. */
+.tab-status { display: inline-grid; flex: none; place-items: center; margin-left: 2px; }
+.tab-status-changes { width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }
+.tab-status-operation { color: var(--accent); }
+.tab-status-operation.has-conflicts { color: var(--yellow); }

@@ -20,7 +20,7 @@ import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
 import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
-import RepositoryTabs from "./RepositoryTabs";
+import RepositoryTabs, { type TabStatus } from "./RepositoryTabs";
 import { GroupDialog, GroupPanel, GroupSwitcher } from "./RepoGroupViews";
 import { activeGroup, deleteRepoGroup, followActivePath, groupShortcut, groupTargetPath, isGrouped, readRepoGroups, saveRepoGroup, visibleTabs, type RepoGroup, type RepoGroups } from "./repoGroups";
 import { codeStyleProperties, defaultEditorPreferences, readEditorPreferences, type EditorPreferences } from "./editorPreferences";
@@ -121,6 +121,11 @@ function App() {
   const busy = openingBusy || restoring;
   const repository = session.tabs.find((tab) => tab.repository.path === session.activePath)?.repository ?? null;
 
+  const [tabStatus, setTabStatus] = useState<Record<string, TabStatus>>({});
+  const reportStatus = useCallback((path: string, status: TabStatus) => setTabStatus((current) => {
+    const previous = current[path];
+    return previous && previous.changes === status.changes && previous.operation === status.operation && previous.conflicts === status.conflicts ? current : { ...current, [path]: status };
+  }), []);
   const reportOperation = useCallback((path: string, pending: boolean) => {
     if (pending) operations.current.add(path); else operations.current.delete(path);
     setBusyPaths(new Set(operations.current));
@@ -399,7 +404,7 @@ function App() {
       <header className="app-header" data-tauri-drag-region>
         <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
         {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
-        {tabs.length ? <RepositoryTabs tabs={tabs} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
+        {tabs.length ? <RepositoryTabs tabs={tabs} status={tabStatus} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value || !repository)} aria-label={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")} title={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
@@ -417,14 +422,14 @@ function App() {
             </div>
           </div>
           {restoring ? <p className="intro" role="status">{t("session.restoring")}</p> : openMode !== "open" ? <CloneForm key={`${openMode}:${cloneUrl}`} mode={openMode} initialUrl={cloneUrl} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
-          <StartPage recent={recent} tabs={session.tabs} busy={busy} desktop={desktop} onOpen={(target) => void openRepository(false, target)} onActivate={activate}
+          <StartPage recent={recent} tabs={session.tabs} status={tabStatus} busy={busy} desktop={desktop} onOpen={(target) => void openRepository(false, target)} onActivate={activate}
             onClone={(url) => { setCloneUrl(url); setOpenMode("clone"); }} onRemove={(target) => setRecent((current) => current.filter((item) => item.path !== target))} />
           {!desktop && <p className="notice">{t("repository.openDesktopAppHint")}</p>}
           {error && <div className="error" id="open-error" role="alert"><strong>{t("repository.error.openFailed")}</strong><p>{message(error)}</p></div>}
           </>}
         </section>}
         {session.tabs.map((tab, index) => <div id={`repository-panel-${index}`} key={tab.repository.path} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={selectGroupRepository} onOpenRepositoryInPlace={(path) => void openRecentInTab(path)} />
+          <RepositoryWorkspace groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onStatusChange={reportStatus} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={selectGroupRepository} onOpenRepositoryInPlace={(path) => void openRecentInTab(path)} />
         </div>)}
         {groupDialog && <GroupDialog group={groupDialog.group} tabs={session.tabs} onSave={saveGroup} onClose={() => setGroupDialog(null)} />}
         {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("repository.noneOpen")}</h2><p>{t("welcome.description")}</p></aside>}

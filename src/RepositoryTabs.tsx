@@ -8,8 +8,24 @@ import { groupWorktreeTabs } from "./worktrees";
 import { toWindowPoint } from "./zoom";
 import type { RepositoryTab } from "./repositorySession";
 
-export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyPaths, onSelect, onClose, groupWorktrees = false, onGroupWorktreesChange }: {
-  tabs: RepositoryTab[]; activePath: string | null; showOpen: boolean; busy: boolean; busyPaths: Set<string>;
+/** What a repository tab needs to show without being opened: local changes and an unfinished operation. */
+export type TabStatus = { changes: number; operation: string | null; conflicts: number };
+
+// A merge or rebase left half-way outranks plain local changes, so one mark says the more urgent thing.
+export function TabStatusMark({ status }: { status?: TabStatus }) {
+  const { t } = useI18n();
+  if (!status) return null;
+  if (status.operation) {
+    const label = [t("tabs.operationInProgress", { operation: status.operation }), status.conflicts ? t("tabs.conflictsCount", { count: status.conflicts }) : ""].filter(Boolean).join(" · ");
+    return <span className={`tab-status tab-status-operation${status.conflicts ? " has-conflicts" : ""}`} title={label} aria-label={label} role="img"><Icon name={status.operation === "merge" ? "git-merge" : "git-branch"} size={11} /></span>;
+  }
+  if (!status.changes) return null;
+  const label = t("tabs.changesCount", { count: status.changes });
+  return <span className="tab-status tab-status-changes" title={label} aria-label={label} role="img" />;
+}
+
+export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyPaths, status = {}, onSelect, onClose, groupWorktrees = false, onGroupWorktreesChange }: {
+  tabs: RepositoryTab[]; activePath: string | null; showOpen: boolean; busy: boolean; busyPaths: Set<string>; status?: Record<string, TabStatus>;
   onSelect: (path: string) => void; onClose: (path: string) => void;
   /** Draws each linked worktree's tab right after its repository's tab (GK-116). */
   groupWorktrees?: boolean; onGroupWorktreesChange?: (value: boolean) => void;
@@ -31,7 +47,7 @@ export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyP
         const target = event.key === "Home" ? 0 : event.key === "End" ? ordered.length - 1 : (position + (event.key === "ArrowLeft" ? -1 : 1) + ordered.length) % ordered.length;
         const path = ordered[target].repository.path;
         onSelect(path); buttons.current.get(path)?.focus({ preventScroll: true });
-      }}><Icon name="folder-git-2" />{attached ? <span className="worktree-tab-label" title={t("tabs.worktreeOf", { path: repository.path })}>{repository.branch ?? repository.name}</span> : <span>{repository.name}</span>}</button>
+      }}><Icon name="folder-git-2" />{attached ? <span className="worktree-tab-label" title={t("tabs.worktreeOf", { path: repository.path })}>{repository.branch ?? repository.name}</span> : <span>{repository.name}</span>}<TabStatusMark status={status[repository.path]} /></button>
       {repository.path === activePath && !showOpen && <span id="workspace-branch-slot" className="tab-branch-slot" />}
       <button className="icon-button close-repository-tab" tabIndex={repository.path === activePath ? 0 : -1} disabled={busy || busyPaths.has(repository.path)} aria-label={t("tabs.closeRepository", { name: repository.name })} title={busyPaths.has(repository.path) ? t("tabs.waitForOperation") : t("tabs.closeRepository", { name: repository.name })} onClick={() => {
         const next = repository.path === activePath ? ordered[position + 1]?.repository.path ?? ordered[position - 1]?.repository.path : activePath;

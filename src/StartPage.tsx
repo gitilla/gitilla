@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
+import { TabStatusMark, type TabStatus } from "./RepositoryTabs";
 import "./StartPage.css";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
@@ -39,8 +40,8 @@ function RepositoryInitial({ name }: { name: string }) {
 type Item = { kind: "path"; text: string } | { kind: "clone"; text: string } | { kind: "repository"; entry: RecentRepository; open: boolean };
 
 /** The start screen: one search field for recent repositories, paths and clone URLs, the open tabs, then the recent list. */
-export default function StartPage({ recent, tabs, busy, desktop, onOpen, onActivate, onClone, onRemove }: {
-  recent: RecentRepository[]; tabs: RepositoryTab[]; busy: boolean; desktop: boolean;
+export default function StartPage({ recent, tabs, status = {}, busy, desktop, onOpen, onActivate, onClone, onRemove }: {
+  recent: RecentRepository[]; tabs: RepositoryTab[]; status?: Record<string, TabStatus>; busy: boolean; desktop: boolean;
   onOpen: (path: string) => void; onActivate: (path: string) => void; onClone: (url: string) => void; onRemove: (path: string) => void;
 }) {
   const { t, locale } = useI18n();
@@ -87,7 +88,7 @@ export default function StartPage({ recent, tabs, busy, desktop, onOpen, onActiv
     {!text && tabs.length > 0 && <section className="start-open-tabs" aria-labelledby="start-open-tabs-title">
       <h2 id="start-open-tabs-title">{t("start.openInTabs")} <span>{tabs.length}</span></h2>
       <div>{tabs.map(({ repository }) => <button key={repository.path} className="start-chip" disabled={busy} title={repository.path} aria-label={t("start.goToTab", { name: repository.name })} onClick={() => onActivate(repository.path)}>
-        <RepositoryInitial name={repository.name} /><span>{repository.name}</span>{repository.branch && <small>{repository.branch}</small>}
+        <RepositoryInitial name={repository.name} /><span>{repository.name}</span>{repository.branch && <small>{repository.branch}</small>}<TabStatusMark status={status[repository.path]} />
       </button>)}</div>
     </section>}
     {(text || closed.length > 0) && <section className="recent-repositories" aria-labelledby="recent-repositories-title">

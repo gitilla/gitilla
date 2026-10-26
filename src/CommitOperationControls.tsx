@@ -238,6 +238,9 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
   }
   return {
     active: !!state?.active,
+    /** The operation in progress and its open conflicts, for the repository tab. */
+    kind: state?.active ? state.kind : null,
+    conflicts: state?.active ? state.conflicts : 0,
     disabled: bare || busy || checking || !state || state.active,
     open(kind: CommitOperationKind, commits: Commit[], head: string | null, branch: string | null) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
