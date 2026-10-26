@@ -402,7 +402,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   // Cmd/Ctrl-click selects multiple branches; the menu and Delete act on the selection when the row is part of it.
   const branchTargets = (key: BranchKey) => pickedBranches.includes(key) ? pickedBranches : [key];
   const canDelete = (keys: BranchKey[]) => !mutating && !bare && keys.every((key) => key !== `local:${currentBranch}` && !key.endsWith("/HEAD"));
-  // Like reference: when HEAD can fast-forward, the menu offers moving the pointer or an explicit merge commit.
+  // When HEAD can fast-forward, the menu offers moving the pointer or an explicit merge commit.
   const mergeItems = (kind: string, name: string) => {
     const ref = `refs/${kind === "local" ? "heads" : "remotes"}/${name}`, head = history?.refs.find((r) => r.kind === "head")?.target ?? null;
     const target = history?.refs.find((r) => r.kind === kind && r.name === name)?.target;
