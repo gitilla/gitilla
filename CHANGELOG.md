@@ -1,0 +1,81 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.2.0] - 2026-10-26
+
+### Added
+- **Worktree management**: worktrees are listed in the sidebar, with dialogs to create, remove, lock and prune them; worktrees with local changes show WIP rows in the graph, and their tabs are grouped.
+- **HTTPS credentials prompt**: when Git needs a username or password for an HTTPS remote, Gitilla asks for them through its own askpass, which is now always used. User names in the prompt are decoded.
+- **Open in external apps**: open files and the repository in external applications.
+- **Rename remotes** from the sidebar context menu.
+- **New themes**: Gruvbox Dark and Light, plus the Catppuccin flavors. Theme palettes were aligned with their upstream specs, and the theme picker draws an app preview for each theme.
+- **Theme picker with live preview**: in the command palette as a vertical list, and in Settings as a compact select.
+- **Branch labels in the graph** show local/remote icons and sync status.
+- **New repository tab** with Cmd/Ctrl+N.
+- **GitLab pipelines**: the branch or tag for a new pipeline is picked from the remote's refs.
+- **Persistent log** of errors and performance, with an extended level.
+- **Sandbox**: layout edge cases and a password-protected remote for testing.
+- **Branch menu on graph labels**: right-clicking a branch label in the graph opens the same menu as the sidebar (checkout, merge, rebase onto, rename), with the commit's actions in a submenu.
+- **Discard changes** from the file context menu.
+- **Undo for destructive actions**: discarding all changes and deleting a branch can be undone; both dialogs show what will be lost before the click.
+- **Rejected pushes are explained**, with pull and push offered before force push.
+- **Rewriting published commits** asks for confirmation first, and rebase stashes local changes.
+
+### Changed
+- The start page was redesigned around a searchable repository list.
+- The checkout stash choices are shown as rows, and bringing the changes along is the default.
+- Nord and GitHub Light now match their official palettes.
+- The graph, sidebar and tabs fit into narrow windows.
+- Graph period labels sit in a fixed-width, left-aligned slot to the right of the commit column.
+- The Unstaged and Staged lists are sized and split by their file counts.
+- A single centered empty state is shown when there are no changes.
+- The commit box stays anchored at the bottom when the description is open, and the description stretches to fill the composer.
+- Split diff halves have equal widths; the diff toolbar stays on one row and keeps its layout mode buttons.
+- Panel resize handles are drawn as a thin divider.
+- The remote HEAD alias is hidden from branch lists and graph labels.
+- Backend errors are sent as i18n keys so the UI translates them, and messages pick singular or plural wording from the count.
+- Remaining UX audit items were polished.
+- New G-zilla app icon, brand mark and favicon.
+- The commit menu is grouped; drop, rebase and reset sit under the branch they rewrite.
+- The checked-out branch is listed first in the sidebar.
+- The multi-select hint in the graph disappears once multi-selection has been used, and is listed in the keyboard guide.
+- The Unstaged/Staged split is softer, and files that move between the two lists fade in.
+
+### Fixed
+- Deleting a file from the changes list left its staged content behind.
+- Resize handles stayed focused after a drag.
+
+## [0.1.0] - 2026-10-23
+
+### Added
+- **AI commit messages via OpenRouter**: generate commit messages with any OpenRouter model, picked from a searchable model selector.
+- **Explain commit with AI**: get an AI explanation of any commit; results are cached.
+- **Auto-stash on checkout**: when local changes block a checkout, Gitilla offers to stash them first and optionally reapply them on the target branch. If the checkout fails, the changes are restored. The dialog is wide enough to keep its action labels on one line.
+- **Branch checked out elsewhere**: when a branch is already checked out in another worktree, you can open that worktree, check out detached, or prune the stale worktree.
+- **Bulk stash deletion**: select several stashes in the sidebar and delete them together.
+- **Terminal tabs**: terminal tabs can be renamed and have a context menu.
+- **Graph column header**: a fixed end column now closes the header row and holds the graph tools, with short dividers marking column boundaries.
+- **Resizable pipeline list**: its width is remembered per repository.
+- **Command palette**: available on the repository start page; blame and file history can be started without a selected file.
+- **Panel error boundary**: a crashing panel is contained and offers a retry.
+- **Windows support**: path handling and process spawning fixed across the backend, with setup notes in the README.
+
+### Changed
+- The terminal and the activity log are now tabbed panels.
+- Sync and undo controls were reworked for consistency; sync counts sit beside their icons.
+- Large and binary conflicts are resolved by picking a whole version, and the next conflict opens after saving.
+- A popped stash is deleted once its conflicts are resolved.
+- The pipelines page has denser list rows and shows the triggering commit's subject in the list and summary.
+- Arrow keys move the pipeline selection instead of scrolling the list.
+- Opening a recent repository from the command palette uses the current tab.
+- Cmd/Ctrl+W closes only the active repository tab.
+- Header actions and the account menu stay visible with many tabs open.
+- Row selection in the graph snaps to rows, and panning stays inside the commit list.
+- A selected commit beyond the loaded graph page is loaded in a single read.
+
+### Fixed
+- Crash when resizing a graph column next to the header end column.
+- Pipeline arrow keys did not work while nothing had focus (WebKit does not focus clicked buttons).
+- Pressing + with no repository open hid the open repository page.
