@@ -36,7 +36,7 @@ function RemoteCommits({ commits, total }: { commits: RemoteCommit[]; total: num
 
 function useModal(onCancel: () => void) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); return () => { element.close(); if (previous?.isConnected) previous.focus(); }; }, []);
+  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLElement>("[data-autofocus]")?.focus(); return () => { element.close(); if (previous?.isConnected) previous.focus(); }; }, []);
   return { ref: dialog, onCancel: (event: SyntheticEvent) => { event.preventDefault(); onCancel(); }, onKeyDown: (event: KeyboardEvent) => event.stopPropagation() };
 }
 
@@ -60,7 +60,7 @@ function PushRejectedDialog({ request, busy, onIntegrate, onForce, onClose }: { 
           <button type="button" className="push-force-link" onClick={onForce}>{t("push.rejected.forceInstead")}</button>
           <span className="dialog-spacer" />
           <button type="button" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="primary" autoFocus>{busy ? t("common.pleaseWait") : t(mode === "merge" ? "push.rejected.mergeAndPush" : "push.rejected.rebaseAndPush")}</button>
+          <button className="primary" data-autofocus>{busy ? t("common.pleaseWait") : t(mode === "merge" ? "push.rejected.mergeAndPush" : "push.rejected.rebaseAndPush")}</button>
         </footer>
       </fieldset>
     </form>
@@ -82,7 +82,7 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
         <p className="dialog-note is-danger"><Icon name="info" size={14} />{request.lost > 0 ? t("push.force.lost", { count: request.lost, destination, branch: request.source.branch }) : t("push.force.replaces", { destination, branch: request.source.branch })}</p>
         {request.commits.length > 0 && <RemoteCommits commits={request.commits} total={request.lost} />}
         <p className="dialog-note"><Icon name="info" size={14} />{t("push.force.leaseNote", { destination })}</p>
-        <footer><span className="dialog-spacer" /><button type="button" autoFocus onClick={onClose}>{t("common.cancel")}</button><button className="dialog-danger">{busy ? t("common.pleaseWait") : t("push.force.confirm")}</button></footer>
+        <footer><span className="dialog-spacer" /><button type="button" data-autofocus onClick={onClose}>{t("common.cancel")}</button><button className="dialog-danger">{busy ? t("common.pleaseWait") : t("push.force.confirm")}</button></footer>
       </fieldset>
     </form>
   </dialog>;

@@ -28,6 +28,8 @@ function useModal() {
     const element = dialog.current!;
     const previous = document.activeElement as HTMLElement | null;
     element.showModal();
+    // showModal moves focus itself; destructive dialogs mark Cancel so it reliably gets it.
+    element.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => { element.close(); if (previous?.isConnected) previous.focus(); };
   }, []);
   return dialog;
@@ -165,7 +167,7 @@ function RemoveWorktreeDialog({ worktree, ...props }: DialogProps & { worktree: 
           {worktree.branch && <label className="reset-mode is-danger"><input type="radio" name="branch" checked={branch === "remote"} onChange={() => setBranch("remote")} /><span><strong>{t("worktrees.remove.withRemote")}</strong><small>{t("worktrees.remove.withRemoteHint", { branch: worktree.branch })}</small></span></label>}
         </div>
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer><button type="button" onClick={props.onClose}>{t("common.cancel")}</button><span className="dialog-spacer" /><button className="dialog-danger" autoFocus><Icon name="trash-2" size={13} />{props.busy ? t("common.pleaseWait") : changes > 0 ? t("worktrees.remove.submitDirty", { count: changes }) : t("worktrees.remove.submit")}</button></footer>
+        <footer><span className="dialog-spacer" /><button type="button" data-autofocus onClick={props.onClose}>{t("common.cancel")}</button><button className="dialog-danger"><Icon name="trash-2" size={13} />{props.busy ? t("common.pleaseWait") : changes > 0 ? t("worktrees.remove.submitDirty", { count: changes }) : t("worktrees.remove.submit")}</button></footer>
       </fieldset>
     </form>
   </dialog>;
@@ -221,7 +223,7 @@ function PruneWorktreesDialog({ worktrees, ...props }: DialogProps & { worktrees
           <Icon name={worktree.locked !== null ? "lock" : "triangle-alert"} size={13} /><code title={worktree.path}>{worktree.path}</code><small>{worktree.locked !== null ? t("worktrees.prune.lockedExcluded") : worktree.branch ?? worktree.head.slice(0, 7)}</small>
         </li>)}</ul>
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer><button type="button" onClick={props.onClose}>{t("common.cancel")}</button><span className="dialog-spacer" /><button className="primary" autoFocus disabled={!stale.length}><Icon name="eraser" size={13} />{props.busy ? t("common.pleaseWait") : t("worktrees.prune.submit", { count: stale.length })}</button></footer>
+        <footer><span className="dialog-spacer" /><button type="button" onClick={props.onClose}>{t("common.cancel")}</button><button className="primary" autoFocus disabled={!stale.length}><Icon name="eraser" size={13} />{props.busy ? t("common.pleaseWait") : t("worktrees.prune.submit", { count: stale.length })}</button></footer>
       </fieldset>
     </form>
   </dialog>;

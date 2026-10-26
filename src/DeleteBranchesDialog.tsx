@@ -22,7 +22,7 @@ export default function DeleteBranchesDialog({ branches, repositoryPath, busy, o
   const [error, setError] = useState("");
   const [losses, setLosses] = useState<BranchLoss[] | null>(null);
   const remote = branches.some((key) => key.startsWith("remote:"));
-  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); return () => { element.close(); previous?.focus(); }; }, []);
+  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLElement>("[data-autofocus]")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
   // Say what would be lost before the click, not after git refuses it.
   useEffect(() => {
     let current = true;
@@ -63,7 +63,7 @@ export default function DeleteBranchesDialog({ branches, repositoryPath, busy, o
         {unmerged.length > 0 && !losses?.some((loss) => loss.onlyHere > 0) && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("branchDelete.unmerged", { count: unmerged.length, names: unmerged.join(", ") })}</p>}
         {unmerged.length > 0 && <label className="reset-mode is-danger"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} /><span>{t(unmerged.length === 1 ? "branchDelete.deleteAnyway" : "branchDelete.deleteUnmergedAnyway")}</span></label>}
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer><span className="dialog-spacer" /><button type="button" onClick={() => onClose(false)}>{t("common.cancel")}</button><button className="dialog-danger" autoFocus disabled={unmerged.length > 0 && !force}>{busy ? t("common.pleaseWait") : t("common.delete")}</button></footer>
+        <footer><span className="dialog-spacer" /><button type="button" data-autofocus onClick={() => onClose(false)}>{t("common.cancel")}</button><button className="dialog-danger" disabled={unmerged.length > 0 && !force}>{busy ? t("common.pleaseWait") : t("common.delete")}</button></footer>
       </fieldset>
     </form>
   </dialog>;

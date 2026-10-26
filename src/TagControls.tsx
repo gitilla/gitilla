@@ -35,6 +35,8 @@ function useModal(onCancel: () => void, operation: { current: boolean }) {
     const element = dialog.current!;
     const previous = document.activeElement as HTMLElement | null;
     element.showModal();
+    // showModal moves focus itself; destructive dialogs mark Cancel so it reliably gets it.
+    element.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => { element.close(); if (previous?.isConnected) previous.focus(); };
   }, []);
   return { ref: dialog, onCancel: (event: { preventDefault(): void }) => { event.preventDefault(); if (!operation.current) onCancel(); }, onKeyDown: (event: { stopPropagation(): void }) => event.stopPropagation() };
@@ -156,7 +158,7 @@ export function DeleteTagDialog({ name, target, ...props }: DialogProps & { name
         {scope === "remote" && <label className="dialog-field">Remote<select value={remote} onChange={(event) => setRemote(event.target.value)}>{list.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>}
         {scope !== "local" && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("tag.delete.remoteWarning")}</p>}
         {error && <p className="error" role="alert">{message(error)}</p>}
-        <footer><span className="dialog-spacer" /><button type="button" onClick={props.onClose}>{t("common.cancel")}</button><button className="dialog-danger" autoFocus disabled={scope === "remote" && !remote}>{props.busy ? t("common.pleaseWait") : t("common.delete")}</button></footer>
+        <footer><span className="dialog-spacer" /><button type="button" data-autofocus onClick={props.onClose}>{t("common.cancel")}</button><button className="dialog-danger" disabled={scope === "remote" && !remote}>{props.busy ? t("common.pleaseWait") : t("common.delete")}</button></footer>
       </fieldset>
     </form>
   </dialog>;
