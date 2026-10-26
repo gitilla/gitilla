@@ -231,6 +231,38 @@ pub fn prune_worktrees(path: &Path) -> Result<(), String> {
 /// Elimina branch locali (`local:nome`) e remoti (`remote:remote/nome`) in un’unica operazione.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ResetPreview {
+    pub from: Option<String>,
+    pub to: String,
+    /// Commits the branch no longer points to after the reset.
+    pub leaving: usize,
+    /// Commits the branch gains when the target is ahead of it.
+    pub arriving: usize,
+}
+
+/// Where a reset moves the current branch, for the confirmation's summary line.
+pub fn preview_reset(path: &Path, target: &str) -> Result<ResetPreview, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let resolve = |rev: &str| -> Result<Option<String>, String> {
+        let output = git(root, &["rev-parse", "--verify", "--quiet", "--short", &format!("{rev}^{{commit}}")])?;
+        Ok(output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
+    };
+    if target.starts_with('-') {
+        return Err(app_error!("branch.error.invalidReference"));
+    }
+    let to = resolve(target)?.ok_or_else(|| app_error!("branch.error.referenceMissing"))?;
+    let from = resolve("HEAD")?;
+    let count = |range: String| -> Result<usize, String> {
+        let output = git(root, &["rev-list", "--count", &range])?;
+        Ok(String::from_utf8_lossy(&output.stdout).trim().parse().unwrap_or(0))
+    };
+    let (leaving, arriving) = if from.is_some() { (count(format!("{target}..HEAD"))?, count(format!("HEAD..{target}"))?) } else { (0, 0) };
+    Ok(ResetPreview { from, to, leaving, arriving })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BranchLoss {
     pub name: String,
     /// Merged into the current branch, so a plain delete is allowed.
@@ -601,6 +633,11 @@ mod tests {
                 .map(|name| name.to_string())
                 .collect::<Vec<_>>()
         };
+        let base = f.run(&["rev-parse", "HEAD"]);
+        let preview = preview_reset(&f.0, &base).unwrap();
+        assert_eq!((preview.leaving, preview.arriving), (0, 0));
+        let preview = preview_reset(&f.0, "unmerged").unwrap();
+        assert_eq!((preview.leaving, preview.arriving), (0, 1));
         let losses = preview_branch_deletion(&f.0, &all(&["local:merged", "local:unmerged", "local:other"])).unwrap();
         assert_eq!(losses.iter().map(|l| (l.name.as_str(), l.merged, l.only_here)).collect::<Vec<_>>(),
             [("merged", true, 0), ("unmerged", false, 1), ("other", true, 0)]);

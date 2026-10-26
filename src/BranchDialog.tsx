@@ -7,6 +7,7 @@ import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import { branchColorIndex, remoteBranchName } from "./graph";
 import { fuzzyMatch } from "./fuzzy";
+import { modifierKey } from "./keyboard";
 import "./RepositoryDialogs.css";
 
 export const resetModeNames = ["soft", "mixed", "hard"] as const;
@@ -18,6 +19,7 @@ type Choice = { kind: string; name: string; current?: boolean };
 const labels: Record<Action, string> = { create: "branch.create", checkout: "branch.checkoutTitle", rename: "branch.rename", tag: "tag.create", reset: "reset.toCommit" };
 const icons: Record<Action, string> = { create: "plus", checkout: "git-branch", rename: "square-pen", tag: "tag", reset: "undo-2" };
 const resetModes = { soft: ["Soft", "reset.softHint"], mixed: ["Mixed", "reset.mixedHint"], hard: ["Hard", "reset.hardHint"] } as const;
+type ResetPreview = { from: string | null; to: string; leaving: number; arriving: number };
 const keyOf = (choice: Choice) => `${choice.kind}:${choice.name}`;
 const laneOf = (choice: Choice) => choice.kind === "local" ? `var(--lane-${branchColorIndex(choice.name)})` : choice.kind === "remote" ? `var(--lane-${branchColorIndex(remoteBranchName(choice.name))})` : "var(--lane-muted)";
 
@@ -45,7 +47,15 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   const options: Choice[] = [...(action === "create" ? [{ kind: "head", name: "HEAD" }] : []), ...choices.filter((ref) => action !== "rename" || ref.kind === "local")];
   const visible = options.flatMap((choice) => { const match = fuzzyMatch(choice.name, filter); return match ? [{ choice, match }] : []; }).sort((a, b) => filter ? b.match.score - a.match.score : 0);
   const groups = [["local", t("branch.local")], ["remote", t("branch.remote")], ["tag", t("tag.plural")], ["head", "HEAD"], ["commit", t("common.commit")]] as const;
-  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLInputElement>("input")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
+  // A reset opens on the chosen mode, so focus and selection point at the same option.
+  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLInputElement>(request.action === "reset" ? "input[name=reset-mode]:checked" : "input")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
+  const [resetPreview, setResetPreview] = useState<ResetPreview | null>(null);
+  useEffect(() => {
+    if (request.action !== "reset") return;
+    let current = true;
+    invoke<ResetPreview>("repository_reset_preview", { path: repositoryPath, target: request.name }).then((value) => { if (current) setResetPreview(value); }).catch(() => {});
+    return () => { current = false; };
+  }, [repositoryPath, request]);
   useEffect(() => { document.getElementById(`${listId}-${source}`)?.scrollIntoView({ block: "nearest" }); }, [listId, source]);
   const switchAction = (next: Action) => {
     setAction(next); setError("");
@@ -105,7 +115,13 @@ export default function BranchDialog({ request, references, repositoryPath, busy
           </div>
         </div>}
         {action === "reset" && <div className="reset-modes" role="radiogroup" aria-label={t("reset.mode")}>{Object.entries(resetModes).map(([value, [label, hint]]) => <label key={value} className={`reset-mode${value === "hard" ? " is-danger" : ""}`}><input type="radio" name="reset-mode" value={value} checked={name === value} onChange={() => setName(value)} /><span><strong>{label}</strong><small>{t(hint)}</small></span></label>)}</div>}
-        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} /><span>{localChanges > 0 && <>{t("reset.hardChanges", { count: localChanges })} </>}{t("reset.hardWarning")}</span></p>}
+        {action === "reset" && resetPreview && <p className="reset-summary">{[
+          t("reset.summary", { branch: currentBranch?.name ?? "HEAD", from: resetPreview.from ?? "—", to: resetPreview.to }),
+          resetPreview.leaving > 0 && t("reset.commitsLeave", { count: resetPreview.leaving }),
+          resetPreview.arriving > 0 && t("reset.commitsArrive", { count: resetPreview.arriving }),
+          danger && localChanges > 0 && t("reset.filesLoseChanges", { count: localChanges }),
+        ].filter(Boolean).join(" · ")}</p>}
+        {danger && <p className="dialog-note is-danger"><Icon name="info" size={14} /><span>{t("reset.hardWarning", { shortcut: modifierKey === "⌘" ? "⌘Z" : "Ctrl+Z" })}</span></p>}
         {action === "tag" && <label className="dialog-field">{t("tag.name")}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" spellCheck={false} placeholder="v1.0.0" /></label>}
         {action === "rename" && nameField}
         {action === "checkout" && (kind === "tag" || kind === "commit") && <p className="dialog-note is-warning"><Icon name="info" size={14} />{t("branch.detachedHeadWarning")}</p>}

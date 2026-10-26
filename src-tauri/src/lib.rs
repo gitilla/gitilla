@@ -322,6 +322,15 @@ async fn repository_search_commits(
 }
 
 #[tauri::command]
+async fn repository_reset_preview(path: String, target: String) -> Result<branches::ResetPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        branches::preview_reset(std::path::Path::new(&path), &target)
+    })
+    .await
+    .map_err(|e| app_error!("branch.error.operationFailed", detail = e))?
+}
+
+#[tauri::command]
 async fn repository_branch_deletion_preview(
     path: String,
     branches: Vec<String>,
@@ -1572,6 +1581,7 @@ pub fn run() {
             repository_add_worktree,
             repository_remove_worktree,
             repository_lock_worktree,
+            repository_reset_preview,
             repository_branch_deletion_preview,
             repository_delete_branches,
             repository_commit_operation,

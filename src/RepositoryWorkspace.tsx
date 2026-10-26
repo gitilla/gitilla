@@ -42,7 +42,7 @@ import { buildRefTree, refTreeRefs, type RefTree } from "./refTree";
 import useStashes, { type Stash } from "./StashControls";
 import useTags from "./TagControls";
 import useCommitOperation from "./CommitOperationControls";
-import useUndo from "./UndoControls";
+import useUndo, { requestUndo } from "./UndoControls";
 import { showToast } from "./Toasts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openInExternalEditor, openInExternalTerminal, openWithDefaultApp } from "./externalTools";
@@ -285,7 +285,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     try {
       await invoke("repository_branch", { path: repositoryPath, action: "reset", kind: "commit", name: id, newName: mode });
       showWorktree();
-      showToast({ text: t("reset.done", { branch: history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? "HEAD", mode: mode[0].toUpperCase() + mode.slice(1), commit: id.slice(0, 7) }) });
+      showToast({ text: t("reset.done", { branch: history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? "HEAD", mode: mode[0].toUpperCase() + mode.slice(1), commit: id.slice(0, 7) }), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "reset") } });
     } catch (error) { showToast({ text: message(String(error)), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }

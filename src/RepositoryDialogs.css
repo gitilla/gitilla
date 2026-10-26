@@ -102,3 +102,4 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .branch-loss ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--text); }
 .branch-loss code { color: var(--muted); font: 11px var(--mono); }
 .branch-delete-list small.branch-loss-count { color: var(--red); }
+.git-dialog p.reset-summary { margin: 0; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
