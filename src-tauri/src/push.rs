@@ -234,7 +234,7 @@ fn run_push(
         command.arg(format!("--force-with-lease={destination}:{expected}"));
     }
     command.args(["--", remote, &format!("refs/heads/{branch}:{destination}")]);
-    let output = crate::activity::output(root, non_interactive(root, &mut command)?)
+    let output = crate::credentials::output(root, non_interactive(root, &mut command)?)
         .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
     if !output.status.success() {
         if lease.is_some() && String::from_utf8_lossy(&output.stdout).contains("[rejected] (stale info)") {

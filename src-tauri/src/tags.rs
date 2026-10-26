@@ -205,7 +205,7 @@ fn push(root: &Path, remote: &str, args: &[&str]) -> Result<(String, String, boo
         "--recurse-submodules=no",
     ]);
     command.args(args);
-    let output = crate::activity::output(root, crate::push::non_interactive(root, &mut command)?)
+    let output = crate::credentials::output(root, crate::push::non_interactive(root, &mut command)?)
         .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
     let mut stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     let mut stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();

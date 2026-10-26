@@ -320,7 +320,7 @@ pub fn delete_branches(
                 .filter(|(r, _)| *r == remote)
                 .map(|(_, branch)| *branch),
         );
-        let output = crate::activity::output(root, crate::push::non_interactive(root, &mut command)?)
+        let output = crate::credentials::output(root, crate::push::non_interactive(root, &mut command)?)
             .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
         if !output.status.success() {
             let mut details = String::from_utf8_lossy(&output.stderr).trim().to_owned();

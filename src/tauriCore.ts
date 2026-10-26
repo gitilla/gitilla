@@ -3,9 +3,15 @@
 // Tauri defines `__TAURI_INTERNALS__.invoke` as read-only, so it cannot be wrapped in place.
 import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
 import { recordCommand } from "./diagnostics";
+import { withCredentials } from "./gitCredentials";
 export * from "@tauri-apps/api/core";
 
-export async function invoke<T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+// Network commands that miss HTTPS credentials ask for them and run again (see gitCredentials.ts).
+export function invoke<T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+  return withCredentials(() => timedInvoke<T>(command, args, options));
+}
+
+async function timedInvoke<T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
   const started = performance.now();
   try {
     const value = await tauriInvoke<T>(command, args, options);

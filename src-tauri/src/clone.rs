@@ -62,9 +62,13 @@ pub fn clone_repository(url: &str, parent: &Path, name: &str) -> Result<Reposito
     {
         command.env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes");
     }
-    let output = crate::activity::output(&destination, &mut command)
+    let output = crate::credentials::output(&destination, &mut command)
         .map_err(|e| app_error!("clone.error.cloneFailed", error = e))?;
     if !output.status.success() {
+        // Git leaves the reserved folder empty: free the name so the retry with credentials can use it.
+        if crate::credentials::needs_credentials(&output) {
+            let _ = std::fs::remove_dir(&destination);
+        }
         let detail = String::from_utf8_lossy(&output.stderr).replace(url, "[URL]");
         return Err(app_error!("clone.error.failed", detail = detail.trim()));
     }

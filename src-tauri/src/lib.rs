@@ -9,6 +9,7 @@ mod commit_explanation;
 mod commit_message;
 mod commit_details;
 mod conflicts;
+mod credentials;
 mod diagnostics;
 mod diff;
 mod explanation_cache;
@@ -503,6 +504,21 @@ async fn init_repository(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn git_credentials_save(
+    origin: String,
+    username: String,
+    password: String,
+    remember: bool,
+) -> Result<(), String> {
+    // Keychain access can block (and on macOS can prompt), so it stays off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        credentials::save(&origin, &username, &password, remember)
+    })
+    .await
+    .map_err(|error| app_error!("credentials.error.saveFailed", error = error))?
 }
 
 #[tauri::command]
@@ -1444,6 +1460,8 @@ fn repository_cancel_commit_explanation(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub use credentials::askpass_main;
+
 pub fn run() {
     let builder = tauri::Builder::default();
     // ⌘W must close the active repository tab, not the window.
@@ -1517,6 +1535,7 @@ pub fn run() {
             repository_conflict,
             repository_resolve_conflict,
             clone_repository,
+            git_credentials_save,
             init_repository,
             select_clone_directory,
             repository_history,

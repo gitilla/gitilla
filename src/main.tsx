@@ -4,6 +4,7 @@ import App from "./App";
 import { applyTheme, savedTheme } from "./themes";
 import { I18nProvider } from "./i18n";
 import ErrorBoundary from "./ErrorBoundary";
+import GitCredentialsDialog from "./GitCredentialsDialog";
 import "./dialogBackdrop";
 import { installDiagnostics } from "./diagnostics";
 
@@ -12,7 +13,7 @@ function start() {
   applyTheme(savedTheme());
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <I18nProvider><ErrorBoundary fullScreen><App /></ErrorBoundary></I18nProvider>
+      <I18nProvider><ErrorBoundary fullScreen><App /></ErrorBoundary><GitCredentialsDialog /></I18nProvider>
     </React.StrictMode>,
   );
 }

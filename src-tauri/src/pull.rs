@@ -137,7 +137,7 @@ pub fn configure_pull_upstream(
             &format!("{source}:{reference}"),
         ]);
         prepare_network_command(root, &mut command)?;
-        let output = crate::activity::output(root, &mut command)
+        let output = crate::credentials::output(root, &mut command)
             .map_err(|e| app_error!("pull.error.fetchUpstreamFailed", error = e))?;
         if !output.status.success() {
             let mut details = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -255,7 +255,7 @@ pub fn pull_branch(
     }
     command.args(["--", remote, &format!("refs/heads/{target_branch}")]);
     prepare_network_command(root, &mut command)?;
-    let output = crate::activity::output(root, &mut command)
+    let output = crate::credentials::output(root, &mut command)
         .map_err(|e| app_error!("pull.error.runFailed", error = e))?;
     let mut details = format!(
         "{}\n{}",
@@ -314,7 +314,7 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, St
         None => command.arg("--all"),
     };
     prepare_network_command(root, &mut command)?;
-    let output = crate::activity::output(root, &mut command)
+    let output = crate::credentials::output(root, &mut command)
         .map_err(|e| app_error!("fetch.error.runFailed", error = e))?;
     if output.status.success() {
         return Ok(PullResult {
