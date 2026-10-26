@@ -773,6 +773,8 @@ export default function HistoryGraph({ branchMenuItems, onStashAction, stashDisa
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       if (!active || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f" || document.querySelector("dialog[open]")) return;
+      // An open file view keeps ⌘F for its own find bar.
+      if (Array.from(document.querySelectorAll<HTMLElement>("[data-file-find]")).some((element) => element.offsetParent)) return;
       event.preventDefault();
       onOpenSearch?.();
       // With a filter on, ⌘F goes back to it; otherwise it opens the palette on commits.

@@ -50,6 +50,7 @@ export default function KeyboardHelp() {
       ["← / H", t("pipelines.returnToGraph")],
       ["Esc", t("shortcuts.closeDiff")],
       [`${altKey} + ↑ / ↓`, t("shortcuts.previousNextHunk")],
+      [`${mod}F · Enter / Shift + Enter`, t("shortcuts.findInFile")],
       [`${mod}${click}`, t("shortcuts.toggleFileSelection")],
       [`Shift + ${click} / ↑ / ↓`, t("shortcuts.selectFileRange")],
       ["S / U", t("shortcuts.stageSelected")],

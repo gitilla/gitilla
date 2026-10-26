@@ -50,7 +50,7 @@ export default function FileHistoryPanel({ repositoryPath, filePath, commitId, o
     return () => { active = false; };
   }, [repositoryPath, filePath, commitId, retry]);
   const revision = history?.revisions[selected];
-  return <section className="file-history-panel" aria-label={t("fileHistory.titleAlt")} aria-busy={!history && !error} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } else if (!event.metaKey && !event.ctrlKey && !event.altKey && ["ArrowUp", "ArrowDown", "j", "k"].includes(event.key)) event.stopPropagation(); }}>
+  return <section className="file-history-panel" aria-label={t("fileHistory.titleAlt")} aria-busy={!history && !error} onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } else if (!event.metaKey && !event.ctrlKey && !event.altKey && ["ArrowUp", "ArrowDown", "j", "k"].includes(event.key)) event.stopPropagation(); }}>
     {error ? <div className="error diff-error" role="alert"><p>{message(error)}</p><button onClick={() => setRetry((value) => value + 1)}>{t("common.retry")}</button></div> : !history ? <p className="diff-message" role="status">{t("fileHistory.loading")}</p> : !revision ? <p className="diff-message" role="status">{t("diff.noHistoryInReference")}</p> : <div className="file-history-body">
       <nav style={{ width: `${listSize}%` }} className="file-history-revisions" aria-label={t("fileHistory.revisions")} onKeyDown={(event) => {
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !["ArrowUp", "ArrowDown", "Home", "End", "j", "k"].includes(event.key)) return;
