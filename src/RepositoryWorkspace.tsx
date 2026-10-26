@@ -1,4 +1,6 @@
 import { useI18n } from "./i18n";
+import { useGitPreferences } from "./gitPreferences";
+import { formatRelativeTime } from "./relativeTime";
 import type { TabStatus } from "./RepositoryTabs";
 import Skeleton from "./Skeleton";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -56,6 +58,11 @@ const TerminalPanel = lazy(() => import("./TerminalPanel"));
 
 // Matches the breakpoint in RepositoryWorkspace.css where the repository panel stops taking a column.
 const narrowLayoutQuery = "(max-width: 1150px)";
+// One background fetch at a time across every open repository, so tabs never fetch in parallel.
+let backgroundFetchRunning = false;
+// Counters older than this read as possibly stale.
+const staleFetchSeconds = 15 * 60;
+
 export default function RepositoryWorkspace(props: ComponentProps<typeof RepositoryWorkspaceContent>) {
   return <RepositoryLayoutProvider key={props.repositoryPath} repositoryPath={props.repositoryPath}><RepositoryWorkspaceContent {...props} /></RepositoryLayoutProvider>;
 }
@@ -152,6 +159,18 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }
   const [history, setHistory] = useState<History | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  // Last fetch from FETCH_HEAD (seconds), and a clock so "N min ago" keeps moving.
+  const { autoFetchMinutes } = useGitPreferences();
+  const [lastFetch, setLastFetch] = useState<number | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
+  const lastAttempt = useRef(0);
+  useEffect(() => {
+    if (bare) return;
+    let current = true;
+    invoke<number | null>("repository_last_fetch", { path: repositoryPath }).then((value) => { if (current) setLastFetch(value); }).catch(() => {});
+    return () => { current = false; };
+  }, [repositoryPath, refreshRevision, bare]);
+  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const receiveHistory = useCallback((value: History) => { setHistory(value); setUpdatedAt(new Date()); }, []);
   const [sync, setSync] = useState<{ ahead: number; behind: number } | null>(null);
   useEffect(() => {
@@ -298,7 +317,22 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       showToast({ text: message(result.message) });
     } catch (error) { showToast({ text: message(String(error)), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
-  }
+  }  // Only the active tab fetches in the background, silently, at most once per interval (also after a failure),
+  // and never while another operation runs; switching back to a tab or the window catches up at once.
+  const autoFetch = useRef(() => {});
+  autoFetch.current = () => {
+    if (!active || bare || !autoFetchMinutes || backgroundFetchRunning || operation.current || mutating) return;
+    if (!history?.refs.some((reference) => reference.kind === "remote")) return;
+    const interval = autoFetchMinutes * 60_000;
+    if ((lastFetch !== null && Date.now() - lastFetch * 1000 < interval) || Date.now() - lastAttempt.current < interval) return;
+    backgroundFetchRunning = true; lastAttempt.current = Date.now();
+    invoke("repository_fetch", { path: repositoryPath, remote: null }).then(() => onRefresh(), () => {}).finally(() => { backgroundFetchRunning = false; });
+  };
+  useEffect(() => { autoFetch.current(); }, [active, clock, lastFetch, autoFetchMinutes, history]);
+  useEffect(() => { const focus = () => autoFetch.current(); window.addEventListener("focus", focus); return () => window.removeEventListener("focus", focus); }, []);
+  const fetchAge = lastFetch === null ? null : clock / 1000 - lastFetch;
+  const fetchStale = fetchAge === null || fetchAge > staleFetchSeconds;
+
   const branch = history?.refs.find((reference) => reference.current && reference.kind === "local")?.name ?? (history?.refs.some((reference) => reference.kind === "head") ? t("repository.detachedHead") : initialBranch ?? t("repository.noBranch"));
   const total = changes ? new Set([...changes.staged, ...changes.unstaged, ...changes.conflicts].map((file) => file.path)).size : null;
   useEffect(() => { onStatusChange?.(repositoryPath, { changes: total ?? 0, operation: commitOperation.kind, conflicts: commitOperation.conflicts }); }, [onStatusChange, repositoryPath, total, commitOperation.kind, commitOperation.conflicts]);
@@ -701,6 +735,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {undo.dialog}
     {commitOperation.dialog}
     <CommandPalette active={active} commands={commands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} searchCommits={searchCommits} onFilterCommits={(query, advanced) => setGraphFilter({ query, advanced, id: Date.now() })} />
-    <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className="status-sync" title={t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
+    <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className={`status-sync${fetchStale ? " is-stale" : ""}`} title={t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}{sync && <button type="button" className={`status-fetch${fetchStale ? " is-stale" : ""}`} disabled={mutating} title={t(fetchStale ? "repository.fetchStaleHint" : "repository.fetchNow")} onClick={() => void fetchRemotes(null)}>{lastFetch === null ? t("repository.neverFetched") : t("repository.lastFetch", { time: formatRelativeTime(lastFetch * 1000, locale, clock) })}</button>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
   </div>;
 }

@@ -271,3 +271,8 @@ button.status-path { font: inherit; }
   .git-actions-toolbar .sync-group .push-publish .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .git-actions-toolbar .git-actions { gap: 4px; }
 }
+/* How old the ahead/behind counters are: dimmed and amber once the last fetch is a while ago. */
+.status-sync.is-stale { opacity: 0.55; }
+.workspace-status .status-fetch { padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.workspace-status .status-fetch:hover:enabled { color: var(--text); text-decoration: underline; }
+.workspace-status .status-fetch.is-stale { color: var(--yellow); }

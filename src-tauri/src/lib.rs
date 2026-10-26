@@ -781,6 +781,13 @@ async fn repository_pull(
 }
 
 #[tauri::command]
+async fn repository_last_fetch(path: String) -> Result<Option<u64>, String> {
+    tauri::async_runtime::spawn_blocking(move || pull::last_fetch(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| app_error!("fetch.error.completeFailed", error = error))?
+}
+
+#[tauri::command]
 async fn repository_fetch(
     path: String,
     remote: Option<String>,
@@ -1630,6 +1637,7 @@ pub fn run() {
             repository_pull_info,
             repository_configure_pull_upstream,
             repository_pull,
+            repository_last_fetch,
             repository_fetch,
             repository_push_info,
             repository_sync_status,

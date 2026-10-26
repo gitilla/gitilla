@@ -282,6 +282,23 @@ pub fn pull_branch(
 
 /// Fetches one remote, or every configured remote when `remote` is `None`.
 /// Only remote-tracking refs and FETCH_HEAD change: branches, index and files stay untouched.
+/// When the remotes were last fetched, in seconds since the Unix epoch, from FETCH_HEAD's
+/// modification time; `None` when this repository was never fetched.
+pub fn last_fetch(path: &Path) -> Result<Option<u64>, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    let output = git(root, &["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"])?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let file = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok(std::fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|age| age.as_secs()))
+}
+
 pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, String> {
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
@@ -678,7 +695,11 @@ mod tests {
         let head = f.run(&["rev-parse", "HEAD"]);
         fs::write(f.local.join("file.txt"), "dirty\n").unwrap();
         let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+        let _ = fs::remove_file(f.local.join(".git/FETCH_HEAD"));
+        assert_eq!(last_fetch(&f.local).unwrap(), None);
         let result = fetch_remotes(&f.local, Some("origin")).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        assert!(last_fetch(&f.local).unwrap().is_some_and(|when| now.abs_diff(when) < 60));
         assert_eq!(result.message, app_error!("fetch.completedFromRemote", remote = "origin"));
         assert_eq!(f.run(&["rev-parse", "origin/main"]), remote_head);
         assert!(
