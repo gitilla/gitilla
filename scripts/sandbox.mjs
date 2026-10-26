@@ -3,14 +3,17 @@
 // and before every fetch or pull a fake colleague publishes a new commit, so there is always something to pull.
 // Two more tabs show layout edge cases: a repository with many parallel branches and 200 changed files,
 // and one with no commits yet. Settings changed in this mode stay in memory (src/sandbox.ts).
+// The "privato" remote of the first repository is served over HTTP with a login (prova / segreta),
+// so a push or fetch towards it opens the credentials dialog.
 // `--senza-app` only builds the repositories.
 import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "gitilla-sandbox-")));
-const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), regional = join(root, "archivio-ricette-regionali"), empty = join(root, "progetto-vuoto"), origin = join(root, "origin.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
+const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), regional = join(root, "archivio-ricette-regionali"), empty = join(root, "progetto-vuoto"), origin = join(root, "origin.git"), privateRemote = join(root, "privato.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
 // An empty global config: the user's signing, hooks and templates must not affect the fake history.
 const config = join(root, ".gitconfig");
 writeFileSync(config, "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n");
@@ -243,6 +246,46 @@ function buildRegional() {
   write(r, files);
 }
 
+// A password-protected Git server on localhost, through Git's own CGI program.
+const login = { user: "prova", password: "segreta" };
+function startPrivateServer() {
+  const expected = `Basic ${Buffer.from(`${login.user}:${login.password}`).toString("base64")}`;
+  const server = createServer((request, response) => {
+    if (request.headers.authorization !== expected) {
+      response.writeHead(401, { "WWW-Authenticate": 'Basic realm="gitilla sandbox"' }).end();
+      return;
+    }
+    const [path, query = ""] = (request.url ?? "/").split("?");
+    const backend = spawn("git", ["http-backend"], { env: { ...process.env, GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: "1", PATH_INFO: path, QUERY_STRING: query, REQUEST_METHOD: request.method, CONTENT_TYPE: request.headers["content-type"] ?? "", CONTENT_LENGTH: request.headers["content-length"] ?? "", HTTP_CONTENT_ENCODING: request.headers["content-encoding"] ?? "", GIT_PROTOCOL: request.headers["git-protocol"] ?? "", REMOTE_USER: login.user, REMOTE_ADDR: "127.0.0.1" } });
+    request.pipe(backend.stdin);
+    const chunks = [];
+    backend.stdout.on("data", (chunk) => chunks.push(chunk));
+    backend.on("close", () => {
+      const output = Buffer.concat(chunks);
+      const end = output.indexOf("\r\n\r\n");
+      const headers = {};
+      let status = 200;
+      for (const line of output.subarray(0, Math.max(end, 0)).toString().split("\r\n")) {
+        const [name, ...value] = line.split(": ");
+        if (name.toLowerCase() === "status") status = Number.parseInt(value.join(": "), 10);
+        else if (name) headers[name] = value.join(": ");
+      }
+      response.writeHead(status, headers).end(end < 0 ? output : output.subarray(end + 4));
+    });
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+function addPrivateRemote(port) {
+  const url = `http://127.0.0.1:${port}/privato.git`;
+  git(root, ["init", "--quiet", "--bare", "--initial-branch=main", privateRemote]);
+  git(privateRemote, ["config", "http.receivepack", "true"]);
+  git(repository, ["push", "--quiet", privateRemote, "main"]);
+  git(repository, ["remote", "add", "privato", url]);
+  // The throwaway login must not reach the user's real credential helper, or a proxy.
+  git(repository, ["config", `credential.${url.replace(/\/privato\.git$/, "")}.helper`, ""]);
+  git(repository, ["config", `http.${url}.proxy`, ""]);
+}
+
 let cleaned = false;
 function clean() {
   if (cleaned) return;
@@ -257,7 +300,9 @@ try {
   buildRegional();
   git(root, ["init", "--quiet", "--initial-branch=main", empty]);
 } catch (error) { clean(); throw error; }
-console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}\nMolti rami e 200 file: ${regional}\nSenza commit: ${empty}`);
+const privateServer = await startPrivateServer();
+try { addPrivateRemote(privateServer.address().port); } catch (error) { clean(); throw error; }
+console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}\nMolti rami e 200 file: ${regional}\nSenza commit: ${empty}\nRemote "privato" con login: ${login.user} / ${login.password}`);
 if (process.argv.includes("--senza-app")) {
   console.log("Premi Ctrl+C per eliminarla.");
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { clean(); process.exit(0); });
