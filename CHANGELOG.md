@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.
 
+## [0.3.0] - 2026-10-27
+
+### Added
+- **AI commit composer**: compose commits with AI directly from the commit form.
+- **Find bar** in the diff and file views.
+- **Background fetch** of the active repository, with a hint on how fresh the ahead/behind counters are.
+- **Repository tab status**: tabs show local changes and unfinished merges.
+- **Conflict progress**: merges and rebases name the branches they join and show how many conflicts are left.
+- **Push preview**: the push counter shows how many of the commits to push are already on a remote.
+
+### Changed
+- The commit composer was redesigned as a timeline with a commit editor.
+- Graph period labels moved to the When column.
+- Branch label text in the graph picks its color by contrast against the lane color.
+- The file menu in the change lists is grouped, with destructive actions at the bottom.
+- The reset dialog says what each mode changes and focuses the chosen mode.
+- Destructive dialogs focus Cancel and keep one button order.
+- The Stash and Pop labels stay in the toolbar until it is cramped.
+
+### Fixed
+- The conflict editor can take a side that has no lines, and taking a whole side resolves empty blocks.
+
 ## [0.2.0] - 2026-10-26
 
 ### Added
