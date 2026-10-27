@@ -291,7 +291,7 @@ mockIPC(async (command, args) => {
   if (command === "repository_compose_commits") {
     await new Promise((resolve) => setTimeout(resolve, 600));
     const changes = changesFor(values.path);
-    const files = [...changes.staged, ...changes.unstaged].filter((entry, index, all) => all.findIndex((other) => other.path === entry.path) === index).map((entry) => ({ path: entry.path, originalPath: entry.originalPath, status: entry.status }));
+    const files = [...changes.staged, ...changes.unstaged].filter((entry, index, all) => all.findIndex((other) => other.path === entry.path) === index).map((entry, index) => ({ path: entry.path, originalPath: entry.originalPath, status: entry.status, additions: entry.status === "renamed" ? 0 : 4 + index * 9, deletions: entry.status === "untracked" || entry.status === "added" ? 0 : index % 3 + 1 }));
     return {
       head: sha(4), files, unassigned: ["README.md"],
       commits: [

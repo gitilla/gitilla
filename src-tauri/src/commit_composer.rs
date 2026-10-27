@@ -36,6 +36,9 @@ pub struct ComposeFile {
     pub path: String,
     pub original_path: Option<String>,
     pub status: String,
+    /// Lines added and removed against HEAD; `None` for binary files and unread ones.
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -127,7 +130,7 @@ fn propose(
     if !changes.conflicts.is_empty() {
         return Err(app_error!("commit.error.unresolvedConflicts"));
     }
-    let files = changed_files(&changes);
+    let mut files = changed_files(&changes);
     if files.is_empty() {
         return Err(app_error!("commitMessage.error.noChanges"));
     }
@@ -137,6 +140,7 @@ fn propose(
             count = MAX_FILES
         ));
     }
+    count_lines(root, repository.head.as_deref(), &mut files);
     let prompt = build_prompt(
         root,
         instructions,
@@ -176,6 +180,8 @@ fn changed_files(changes: &WorktreeChanges) -> Vec<ComposeFile> {
                     path: change.path.clone(),
                     original_path: change.original_path.clone(),
                     status: change.status.clone(),
+                    additions: None,
+                    deletions: None,
                 });
             }
         }
@@ -193,6 +199,60 @@ fn changed_files(changes: &WorktreeChanges) -> Vec<ComposeFile> {
         }
     }
     files
+}
+
+/// Fills in the lines each file adds and removes, as the composer shows them next to it.
+fn count_lines(root: &Path, head: Option<&str>, files: &mut [ComposeFile]) {
+    let mut counts: HashMap<String, (Option<u32>, Option<u32>)> = HashMap::new();
+    if let Ok(output) = git(
+        root,
+        &[
+            "diff",
+            "--numstat",
+            "-z",
+            "--find-renames",
+            "--no-ext-diff",
+            head.unwrap_or(EMPTY_TREE),
+        ],
+    ) && output.status.success()
+    {
+        // Each record is `added<TAB>deleted<TAB>path<NUL>`, or for a rename
+        // `added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>`; binary files count as `-`.
+        let mut fields = output.stdout.split(|byte| *byte == 0);
+        while let Some(record) = fields.next() {
+            let text = String::from_utf8_lossy(record);
+            let mut columns = text.splitn(3, '\t');
+            let (Some(added), Some(deleted), Some(path)) =
+                (columns.next(), columns.next(), columns.next())
+            else {
+                continue;
+            };
+            let path = if path.is_empty() {
+                fields.next();
+                fields
+                    .next()
+                    .map(|name| String::from_utf8_lossy(name).into_owned())
+                    .unwrap_or_default()
+            } else {
+                path.to_owned()
+            };
+            counts.insert(path, (added.parse().ok(), deleted.parse().ok()));
+        }
+    }
+    for file in files {
+        if let Some((added, deleted)) = counts.get(&file.path) {
+            (file.additions, file.deletions) = (*added, *deleted);
+        } else if file.status == "untracked"
+            && let Ok(bytes) = std::fs::read(root.join(&file.path))
+            && !bytes.contains(&0)
+        {
+            let lines = bytes
+                .split(|byte| *byte == b'\n')
+                .filter(|line| !line.is_empty())
+                .count();
+            (file.additions, file.deletions) = (Some(lines as u32), Some(0));
+        }
+    }
 }
 
 fn read_git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -535,16 +595,22 @@ mod tests {
                 path: "a.rs".into(),
                 original_path: None,
                 status: "modified".into(),
+                additions: None,
+                deletions: None,
             },
             ComposeFile {
                 path: "new.rs".into(),
                 original_path: Some("old.rs".into()),
                 status: "renamed".into(),
+                additions: None,
+                deletions: None,
             },
             ComposeFile {
                 path: "c.md".into(),
                 original_path: None,
                 status: "untracked".into(),
+                additions: None,
+                deletions: None,
             },
         ];
         let reply = "Here you go:\n```json\n{\"commits\":[{\"summary\":\"Add a\\nextra\",\"description\":\" Body \",\"files\":[\"./a.rs\",\"unknown\",\"old.rs\"]},{\"summary\":\"Again\",\"files\":[\"a.rs\"]}]}\n```";
@@ -586,6 +652,12 @@ mod tests {
             vec!["app.txt".to_owned(), "new.txt".to_owned()]
         );
         assert_eq!(plan.unassigned, vec!["docs.md".to_owned()]);
+        let lines = |path: &str| {
+            let file = plan.files.iter().find(|file| file.path == path).unwrap();
+            (file.additions, file.deletions)
+        };
+        assert_eq!(lines("app.txt"), (Some(1), Some(1)));
+        assert_eq!(lines("new.txt"), (Some(1), Some(0)));
     }
 
     #[test]
