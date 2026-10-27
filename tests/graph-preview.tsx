@@ -288,6 +288,32 @@ mockIPC(async (command, args) => {
     if (values.setUpstream) pushUpstreams.set(values.path ?? "", { remote: values.remote!, branch: values.targetBranch });
     return null;
   }
+  if (command === "repository_compose_commits") {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const changes = changesFor(values.path);
+    const files = [...changes.staged, ...changes.unstaged].filter((entry, index, all) => all.findIndex((other) => other.path === entry.path) === index).map((entry) => ({ path: entry.path, originalPath: entry.originalPath, status: entry.status }));
+    return {
+      head: sha(4), files, unassigned: ["README.md"],
+      commits: [
+        { summary: "Rinomina il file delle note", description: "", files: files.filter((entry) => entry.status === "renamed").map((entry) => entry.path) },
+        { summary: "Aggiungi il modulo nuovo all'app", description: "Collega src/nuovo.ts al componente principale.", files: files.filter((entry) => entry.path.startsWith("src/")).map((entry) => entry.path) },
+        { summary: "Scrivi la guida", description: "", files: files.filter((entry) => entry.path.startsWith("docs/")).map((entry) => entry.path) },
+      ].filter((entry) => entry.files.length),
+    };
+  }
+  if (command === "repository_create_composed_commits") {
+    const planned = (args as { commits: { summary: string; files: string[] }[] }).commits;
+    const saved = savedCommits.get(values.path ?? "") ?? [];
+    const made = planned.map((entry, index) => ({ ...commit(6000 + saved.length + index, [], entry.summary.trim()), timestamp: Math.floor(Date.now() / 1000) }));
+    made.forEach((entry, index) => { entry.parents = [index ? made[index - 1].id : saved[0]?.id ?? sha(4)]; });
+    savedCommits.set(values.path ?? "", [...made.reverse(), ...saved]);
+    const committed = new Set(planned.flatMap((entry) => entry.files));
+    const changes = structuredClone(changesFor(values.path));
+    changes.staged = [];
+    changes.unstaged = changes.unstaged.filter((entry) => !committed.has(entry.path));
+    stageSnapshots.set(values.path ?? "", changes);
+    return { commits: made.map((entry) => ({ id: entry.id, summary: entry.subject })), error: null };
+  }
   if (command === "repository_commit") {
     if (values.path === "/fixture/commit-failure") throw "Commit non creato: pre-commit hook: riepilogo rifiutato.";
     const changes = structuredClone(changesFor(values.path));

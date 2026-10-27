@@ -9,6 +9,7 @@ import CommitForm from "./CommitForm";
 import ResizeHandle from "./ResizeHandle";
 import { Icon } from "./WorkspaceControls";
 import { requestUndo } from "./UndoControls";
+import type { ComposedCommit, ComposeResult } from "./CommitComposerDialog";
 import { fileActionErrors, runFileAction, type FileAction } from "./fileActions";
 import type { FileRequest } from "./FileEditor";
 import useFileMotion from "./useFileMotion";
@@ -19,7 +20,7 @@ import { proportionalSplit } from "./repositoryLayout";
 
 type Group = "staged" | "unstaged" | "conflicts";
 type Selection = FileSelection;
-const statusLabels: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", untracked: "fileStatus.untracked", typechanged: "fileStatus.typeChanged", conflicted: "changes.group.conflicts" };
+export const statusLabels: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", untracked: "fileStatus.untracked", typechanged: "fileStatus.typeChanged", conflicted: "changes.group.conflicts" };
 
 // Shows the old name before the new one ("old → new"); a file moved without renaming shows its old folder instead.
 export function RenamedFrom({ file }: { file: ChangedFile }) {
@@ -204,6 +205,20 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }
   }
 
+  async function createComposedCommits(commits: ComposedCommit[], expectedHead: string | null, skipHooks: boolean) {
+    if (operation.current || busy || error || !changes) throw new Error("files.disabled.waitForRefresh");
+    operation.current = true;
+    onBusyChange(true);
+    ++request.current;
+    setCommitting(true); setActionError("");
+    try {
+      const result = await invoke<ComposeResult>("repository_create_composed_commits", { path: repositoryPath, commits, expectedHead, skipHooks });
+      setSelection(null);
+      if (result.commits.length) showToast({ text: t("commitComposer.created", { count: result.commits.length }), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "compose") } });
+      return result;
+    } finally { operation.current = false; onBusyChange(false); setCommitting(false); onRefresh(); }
+  }
+
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || ignoresShortcuts(event.target) || event.altKey || !panel.current?.offsetParent) return;
@@ -336,7 +351,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
       </div>}
     </> : busy ? <Skeleton rows={5} label={t("changes.loading")} /> : <p className="files-empty files-message">{t("changes.refreshToRetry")}</p>}
     {!changes?.bare && <ResizeHandle className="commit-composer-resizer" hidden={!descriptionOpen} label={t("layout.commitAndStashPanelHeight")} orientation="horizontal" value={composerSize} min={20} max={70} onChange={setComposerSize} reverse />}
-    {!changes?.bare && <CommitForm unstaged={changes?.unstaged.length ?? 0} repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} onMessageChange={onCommitMessage} />}
+    {!changes?.bare && <CommitForm unstaged={changes?.unstaged.length ?? 0} repositoryPath={repositoryPath} head={head} branch={branch} staged={changes?.staged.length ?? 0} conflicts={changes?.conflicts.length ?? 0} pending={committing} loading={busy || mutating || externalBusy || !!error || !changes} onCommit={createCommit} onCompose={createComposedCommits} onMessageChange={onCommitMessage} />}
     {(conflict || error || changes?.bare) && <div className={`repository-safety ${conflict ? "safety-conflict" : ""}`}><Icon name={conflict ? "git-merge" : "circle-check"} size={13} /><span>{error ? t("changes.statusOutOfDate") : changes?.bare ? t("repository.bareTitle") : t("changes.conflictsToResolve", { count: changes!.conflicts.length })}</span></div>}
   </aside>;
 }

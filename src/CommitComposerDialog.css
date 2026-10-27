@@ -1,0 +1,29 @@
+/* Wide enough for a path next to its "Move to" menu. */
+.commit-composer-dialog { width: min(640px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; }
+.commit-composer-body { display: flex; flex-direction: column; gap: 10px; min-height: 120px; max-height: min(64vh, 620px); overflow: auto; overscroll-behavior: contain; }
+.commit-composer-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 12px; }
+.commit-composer-status .icon { color: var(--accent); }
+.commit-composer-body .error { padding: 8px 10px; border-radius: var(--radius-s); font-size: 12px; }
+.composer-commits { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.composer-commit { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); }
+.composer-commit-header { display: flex; align-items: center; gap: 2px; }
+.composer-commit-number { color: var(--muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.composer-commit-header .icon-button { min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; border-radius: var(--radius-s); }
+.composer-commit-header .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.composer-commit-header .icon-button:disabled { opacity: .4; }
+.composer-move-up .icon { transform: rotate(180deg); }
+.git-dialog .composer-commit input:not([type="radio"], [type="checkbox"]) { height: 30px; font-size: 13px; background: var(--panel); }
+.git-dialog .composer-commit input[aria-invalid="true"] { border-color: var(--orange); }
+.git-dialog .composer-commit textarea { min-height: 30px; padding: 6px 10px; font-size: 12px; background: var(--panel); }
+.composer-files { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.composer-file { display: flex; align-items: center; gap: 7px; min-height: 28px; font-size: 12px; }
+.composer-file-status { display: grid; flex: none; place-items: center; width: 16px; }
+.composer-file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; user-select: text; }
+.git-dialog .composer-file select { flex: none; width: auto; max-width: 150px; height: 24px; padding: 0 6px; font-size: 11px; }
+.composer-empty { margin: 0; color: var(--muted); font-size: 11px; }
+.git-dialog button.composer-add { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px dashed var(--border); border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 12px; }
+.git-dialog button.composer-add:hover:enabled { background: var(--hover); color: var(--text); }
+.composer-unassigned { padding: 10px; border: 1px dashed var(--border); border-radius: var(--radius-s); }
+.composer-unassigned h3 { margin: 0 0 2px; font-size: 12px; font-weight: 600; }
+.git-dialog .composer-unassigned p { margin: 0 0 6px; color: var(--muted); font-size: 11px; white-space: normal; }
+.commit-composer-dialog footer button { display: inline-flex; align-items: center; gap: 6px; }

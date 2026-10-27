@@ -7,9 +7,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CommitDetails } from "./CommitDetailsPanel";
 import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
 import { defaultCommitMessagePrompt, gitPreferences, useGitPreferences } from "./gitPreferences";
+import CommitComposerDialog, { type ComposedCommit, type ComposeResult } from "./CommitComposerDialog";
 
-export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, branch, repositoryPath, head, onMessageChange }: {
+export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, onCompose, branch, repositoryPath, head, onMessageChange }: {
   onMessageChange?: (summary: string) => void;
+  onCompose: (commits: ComposedCommit[], expectedHead: string | null, skipHooks: boolean) => Promise<ComposeResult>;
   repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) => Promise<void>;
 }) {
   const { t, message } = useI18n();
@@ -21,6 +23,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const [loadingMessage, setLoadingMessage] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState("");
+  const [composing, setComposing] = useState(false);
   const generation = useRef(0);
   // Starts from the Settings default and can be changed for the next commit only.
   const { skipHooks: skipHooksByDefault } = useGitPreferences();
@@ -42,6 +45,8 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   useEffect(() => { onMessageChange?.(amendHead ? "" : summary); }, [summary, amendHead, onMessageChange]);
   useEffect(() => () => onMessageChange?.(""), [onMessageChange]);
   const generateBlocked = pending || loading || loadingMessage || conflicts > 0 || (!staged && !unstaged && !amendHead);
+  // Composing works on every local change, so it waits for a plain commit and for a message being written.
+  const composeBlocked = generateBlocked || generating || !!amendHead;
   const generatingRun = useRef(false);
   function stopGenerating() {
     if (!generatingRun.current) return;
@@ -101,7 +106,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, []);
-  return <form ref={form} className="commit-form" aria-labelledby={`${formId}-commit-form-title`} aria-busy={pending} onSubmit={async (event) => {
+  return <><form ref={form} className="commit-form" aria-labelledby={`${formId}-commit-form-title`} aria-busy={pending} onSubmit={async (event) => {
     event.preventDefault();
     await submit(stageAll);
   }}>
@@ -109,7 +114,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
     <fieldset disabled={pending || loadingMessage}>
       <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("commitForm.summary")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} readOnly={generating} placeholder={generating ? t("commitForm.generatingMessage") : t("commitForm.summary")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); setDescriptionOpen(true); requestAnimationFrame(() => body.current?.focus()); }
-      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span><button type="button" className={`generate-message${generating ? " is-generating" : ""}`} disabled={!generating && generateBlocked} aria-label={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessage")} title={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessageHint")} onClick={() => void generateMessage()}><Icon name={generating ? "square" : "sparkles"} size={generating ? 9 : 16} /></button></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
+      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span><button type="button" className={`generate-message${generating ? " is-generating" : ""}`} disabled={!generating && generateBlocked} aria-label={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessage")} title={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessageHint")} onClick={() => void generateMessage()}><Icon name={generating ? "square" : "sparkles"} size={generating ? 9 : 16} /></button><button type="button" className="compose-commits" disabled={composeBlocked} aria-label={t("commitComposer.open")} title={t("commitComposer.openHint")} onClick={() => setComposing(true)}><Icon name="layers" size={15} /></button></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
       <LayoutDetails className="commit-description" section="commit:description" defaultOpen={false}>
         <summary><Icon name="chevron-down" size={14} /><span>{t("commitForm.description")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
         <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("commitForm.description")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("commitForm.descriptionPlaceholder")} rows={3} readOnly={generating} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
@@ -121,5 +126,8 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
       <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("commitForm.ready")}</p>
       <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("commitForm.stageAllAndCommitShortcut", { modifier: modifierKey }) : t("commitForm.createShortcut", { modifier: modifierKey }))}><Icon name="check" />{pending ? t("commitForm.creating") : amendHead ? t("commitForm.amendLastCommitTitle") : stageAll ? t("commitForm.stageAllAndCommit") : t("common.commit")}<kbd aria-hidden="true">{isMac ? "⌘↵" : "Ctrl+↵"}</kbd></button>
     </fieldset>
-  </form>;
+  </form>
+  {/* Outside the form, so Enter in the dialog never submits the commit below it. */}
+  {composing && <CommitComposerDialog repositoryPath={repositoryPath} skipHooks={skipHooks} onCreate={onCompose} onClose={() => setComposing(false)} />}
+  </>;
 }

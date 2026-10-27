@@ -5,6 +5,7 @@ mod ai_secrets;
 mod branches;
 mod clone;
 mod commit;
+mod commit_composer;
 mod commit_explanation;
 mod commit_message;
 mod commit_details;
@@ -1453,6 +1454,53 @@ fn repository_cancel_commit_message(
 }
 
 #[tauri::command]
+async fn repository_compose_commits(
+    composer: tauri::State<'_, std::sync::Arc<commit_composer::CommitComposer>>,
+    path: String,
+    instructions: String,
+    ai: Option<commit_message::AiChoice>,
+) -> Result<commit_composer::ComposePlan, String> {
+    let composer = composer.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        composer.propose(&path, &instructions, &ai.unwrap_or_default())
+    })
+    .await
+    .map_err(|error| app_error!("commitComposer.error.proposeFailed", error = error))?
+}
+
+#[tauri::command]
+fn repository_cancel_compose_commits(
+    composer: tauri::State<'_, std::sync::Arc<commit_composer::CommitComposer>>,
+    path: String,
+) {
+    composer.cancel(&path);
+}
+
+#[tauri::command]
+async fn repository_create_composed_commits(
+    journal: tauri::State<'_, undo::Journal>,
+    path: String,
+    commits: Vec<commit_composer::ComposedCommit>,
+    expected_head: Option<String>,
+    skip_hooks: Option<bool>,
+) -> Result<commit_composer::ComposeResult, String> {
+    let journal = journal.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        // One undo step takes back the whole sequence and leaves its changes staged.
+        let name = commits.first().map(|commit| commit.summary.trim().to_owned()).unwrap_or_default();
+        journal.record(
+            path,
+            undo::Action::new("compose", name, undo::Move::Soft).detail(commits.len().to_string()),
+            || commit_composer::apply(path, &commits, expected_head.as_deref(), skip_hooks.unwrap_or(false)),
+            |result| if result.commits.is_empty() { undo::Outcome::Ignore } else { undo::Outcome::Done },
+        )
+    })
+    .await
+    .map_err(|error| app_error!("commit.error.createFailed", error = error))?
+}
+
+#[tauri::command]
 async fn repository_explain_commits(
     app: tauri::AppHandle,
     explanations: tauri::State<'_, std::sync::Arc<commit_explanation::CommitExplanations>>,
@@ -1537,6 +1585,7 @@ pub fn run() {
         .manage(gitlab::GitLab::new())
         .manage(undo::Journal::default())
         .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
+        .manage(std::sync::Arc::new(commit_composer::CommitComposer::default()))
         .manage(std::sync::Arc::new(
             commit_explanation::CommitExplanations::default(),
         ))
@@ -1622,6 +1671,9 @@ pub fn run() {
             repository_commit,
             repository_generate_commit_message,
             repository_cancel_commit_message,
+            repository_compose_commits,
+            repository_cancel_compose_commits,
+            repository_create_composed_commits,
             repository_explain_commits,
             repository_cancel_commit_explanation,
             commit_explanation_cache_info,
