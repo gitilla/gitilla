@@ -23,7 +23,7 @@ section.open-panel { width: min(820px, 100%); margin: 0 auto; padding: 0; border
 .start-chip small { color: var(--accent); font: 11px var(--mono); white-space: nowrap; }
 .start-chip .start-initial { width: 20px; height: 20px; border-radius: 5px; }
 
-.start-initial { display: inline-grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; background: var(--lane); color: var(--bg); font-size: 11px; font-weight: 600; line-height: 1; }
+.start-initial { display: inline-grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; background: var(--lane); color: var(--on-lane, var(--bg)); font-size: 11px; font-weight: 600; line-height: 1; }
 
 .open-panel .recent-repositories { margin: 0; }
 .open-panel .recent-repositories ul.start-list { max-height: none; overflow: visible; padding: 4px; list-style: none; margin: 0; border: 1px solid var(--divider); border-radius: var(--radius-l); background: var(--panel); }

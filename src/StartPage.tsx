@@ -34,7 +34,7 @@ function matchScore(entry: RecentRepository, query: string) {
 }
 
 function RepositoryInitial({ name }: { name: string }) {
-  return <span className="start-initial" aria-hidden="true" style={{ "--lane": `var(--lane-${branchColorIndex(name)})` } as CSSProperties}>{name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "#"}</span>;
+  return <span className="start-initial" aria-hidden="true" style={{ "--lane": `var(--lane-${branchColorIndex(name)})`, "--on-lane": `var(--on-lane-${branchColorIndex(name)})` } as CSSProperties}>{name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "#"}</span>;
 }
 
 type Item = { kind: "path"; text: string } | { kind: "clone"; text: string } | { kind: "repository"; entry: RecentRepository; open: boolean };

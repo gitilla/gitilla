@@ -141,8 +141,8 @@
 .ref-remote .icon, .ref-tag .icon, .ref-stash .icon { color: var(--muted); }
 .ref-tag, .ref-stash { color: var(--text); background: var(--raised); border: 0; }
 .ref-head, .ref-current { color: var(--text); background: transparent; }
-.ref-current { color: var(--bg); background: var(--lane, var(--accent)); font-weight: 400; }
-.ref-current .icon { color: inherit; }
+.ref-current { color: var(--on-lane, var(--on-accent)); background: var(--lane, var(--accent)); font-weight: 400; }
+.ref-current .icon, .ref-current .ref-name { color: inherit; }
 .ref-current-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .all-branches-badge, .current-branch-badge { padding: 0; background: transparent; color: var(--muted); font-weight: 400; }
 .current-branch-badge .icon { color: var(--lane-0); }

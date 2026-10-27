@@ -44,7 +44,30 @@ export function applyTheme(preference: ThemePreference) {
     if (!["id", "name", "mode", "systemAccent", "lanes"].includes(key)) document.documentElement.style.setProperty(`--${key}`, key === "accent" && "systemAccent" in theme ? systemAccent(String(value)) : String(value));
   }
   document.documentElement.style.setProperty("--on-accent", theme.mode === "light" ? "#ffffff" : theme.bg);
-  themeLanes(theme).forEach((color, index) => document.documentElement.style.setProperty(`--lane-${index}`, color));
+  themeLanes(theme).forEach((color, index) => {
+    document.documentElement.style.setProperty(`--lane-${index}`, color);
+    document.documentElement.style.setProperty(`--on-lane-${index}`, onLaneInk(color, theme.bg, theme.text));
+  });
+}
+/** Text color for a label filled with a lane color: the theme's background or text when either reaches WCAG AA (4.5:1), else black or white. */
+export function onLaneInk(lane: string, bg: string, text: string) {
+  const [best] = [bg, text].sort((a, b) => contrastRatio(lane, b) - contrastRatio(lane, a));
+  if (contrastRatio(lane, best) >= 4.5) return best;
+  return contrastRatio(lane, "#000000") >= contrastRatio(lane, "#ffffff") ? "#000000" : "#ffffff";
+}
+/** The ink variable that pairs with a lane variable: var(--lane-3) gives var(--on-lane-3). */
+export function onLaneVar(lane: string) {
+  const index = /^var\(--lane-(\d+)\)$/.exec(lane)?.[1];
+  return index === undefined ? undefined : `var(--on-lane-${index})`;
+}
+/** WCAG 2 contrast ratio between two #rrggbb colors. */
+export function contrastRatio(first: string, second: string) {
+  const [light, dark] = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+function relativeLuminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 /** The accent picked in the OS settings (macOS WebKit, then CSS Color 4), else the theme's own fallback. */
 function systemAccent(fallback: string) {
