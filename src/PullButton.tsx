@@ -19,17 +19,15 @@ export function readPullMode(value: string | null): PullMode {
   return pullModes.find((mode) => mode.id === value)?.id ?? "rebase";
 }
 
-// Running and choosing the button's default live in separate sections, so a click on a name never
-// does the other thing. Fetch All stays available without a pullable branch (detached HEAD, missing upstream info).
+// Fetch All stays available without a pullable branch (detached HEAD, missing upstream info).
 export function PullMenu({ mode, disabled, pullDisabled = false, onPull, onDefault }: { mode: PullMode; disabled: boolean; pullDisabled?: boolean; onPull: (mode: PullMode) => void; onDefault: (mode: PullMode) => void }) {
   const { t } = useI18n();
-  const off = (id: PullMode) => disabled || (pullDisabled && id !== "fetch-all");
   return <>
-    <p className="pull-menu-heading">{t("pull.runNow")}</p>
-    {pullModes.map((item) => <button key={item.id} role="menuitem" disabled={off(item.id)} title={t(item.description)} onClick={() => onPull(item.id)}><Icon name={item.id === "fetch-all" ? "refresh-cw" : "arrow-down-to-line"} size={13} /><span>{t(item.label)}</span></button>)}
-    <hr className="pull-menu-separator" />
-    <p className="pull-menu-heading">{t("pull.defaultButton")}</p>
-    {pullModes.map((item) => <button key={item.id} role="menuitemradio" aria-checked={mode === item.id} className={`pull-default-option${mode === item.id ? " is-default" : ""}`} disabled={disabled} title={t("pull.setAsDefault")} onClick={() => onDefault(item.id)}><span className="pull-default-check" aria-hidden="true">{mode === item.id && <Icon name="check" size={13} />}</span><span>{t(item.label)}</span></button>)}
+    <p>{t("pull.defaultModeHint")}</p>
+    {pullModes.map((item) => { const off = disabled || (pullDisabled && item.id !== "fetch-all"); return <div className={`pull-menu-row${mode === item.id ? " is-default" : ""}`} key={item.id} role="none">
+      <button className="pull-default" role="menuitem" disabled={off} aria-label={t("pull.setModeAsDefault", { mode: t(item.label), current: mode === item.id ? t("pull.currentSuffix") : "" })} title={mode === item.id ? t("pull.defaultMode") : t("pull.setAsDefault")} onClick={() => onDefault(item.id)}><span className={`pull-default-dot${mode === item.id ? " checked" : ""}`} /></button>
+      <button role="menuitem" disabled={off} title={t(item.description)} onClick={() => onPull(item.id)}><span>{t(item.label)}</span></button>
+    </div>; })}
   </>;
 }
 
