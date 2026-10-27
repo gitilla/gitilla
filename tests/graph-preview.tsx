@@ -119,9 +119,9 @@ mockIPC(async (command, args) => {
   if (command === "repository_sync_status") {
     const path = values.path ?? "";
     if (path === "/fixture/bare" || path === "/fixture/push-no-upstream" || path === "/fixture/push-detached" || path === "/fixture/empty") return null;
-    if (path === "/fixture/clean") return { ahead: 0, behind: 0 };
-    if (path === "/fixture/merge") return { ahead: 0, behind: 140 };
-    return { ahead: 3, behind: 2 };
+    if (path === "/fixture/clean") return { ahead: 0, behind: 0, published: 0 };
+    if (path === "/fixture/merge") return { ahead: 0, behind: 140, published: 0 };
+    return { ahead: 3, behind: 2, published: 2 };
   }
   if (command === "repository_cherry_pick" && values.action === "status") return { active: false, conflicts: 0, detail: "" };
   if (command === "select_clone_directory") return "/fixture";

@@ -88,7 +88,7 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
   </dialog>;
 }
 
-export default function PushButton({ count, repositoryPath, refreshRevision, onRefresh, onConflicts, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onConflicts?: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
+export default function PushButton({ count, published, repositoryPath, refreshRevision, onRefresh, onConflicts, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; published?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onConflicts?: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useI18n();
   const pushId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -106,6 +106,9 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
   const [forcePush, setForcePush] = useState<ForcePush | null>(null);
   const [rejected, setRejected] = useState<RejectedPush | null>(null);
   const destination = info && configuredDestination(info);
+  const destinationTitle = destination ? t("push.toRemoteBranch", { remote: destination.remote, branch: destination.branch }) : t("push.chooseDestination");
+  // Merging an already pushed branch inflates the count; say how many commits the remote already has.
+  const pushTitle = count && published ? `${destinationTitle}\n${t("push.commitsToPush", { count })}, ${t("push.alreadyOnRemote", { count: published })}` : destinationTitle;
 
   useEffect(() => {
     if (operation.current) return;
@@ -203,7 +206,7 @@ export default function PushButton({ count, repositoryPath, refreshRevision, onR
 
   return <div className={`push-control${info && !info.upstreamRemote ? " push-publish" : ""}`}>
     {!setupOpen && <>
-      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label={count ? `${t("push.title")} · ${t("push.commitsToPush", { count })}` : t("push.title")} aria-busy={pending} title={destination ? t("push.toRemoteBranch", { remote: destination.remote, branch: destination.branch }) : t("push.chooseDestination")} disabled={loading || pending || busy} onClick={() => void start(false)}><span className="sync-glyph"><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} />{!pending && !!count && <span className="sync-count">{count > 99 ? "99+" : count}</span>}</span><span className="control-label">{pending ? "Push…" : info && !info.upstreamRemote ? t("push.publishBranch") : "Push"}</span></button>
+      <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label={count ? `${t("push.title")} · ${t("push.commitsToPush", { count })}` : t("push.title")} aria-busy={pending} title={pushTitle} disabled={loading || pending || busy} onClick={() => void start(false)}><span className="sync-glyph"><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} />{!pending && !!count && <span className="sync-count">{count > 99 ? "99+" : count}</span>}</span><span className="control-label">{pending ? "Push…" : info && !info.upstreamRemote ? t("push.publishBranch") : "Push"}</span></button>
       <button type="button" className="icon-button push-options" aria-label={t("push.destination")} title={t("push.chooseRemoteAndBranch")} disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls={`${pushId}-setup`} onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     </>}
     {pending && <span className="sr-only" role="status">{t("push.pushing")}</span>}

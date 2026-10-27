@@ -1347,6 +1347,8 @@
   "pull.stoppedByConflicts": "Pull interrotto da conflitti",
   "pull.title": "Pull",
   "pull.upstreamBranch": "Branch upstream",
+  "push.alreadyOnRemote": "di cui {count} già presenti su un altro branch remoto",
+  "push.alreadyOnRemote_one": "di cui {count} già presente su un altro branch remoto",
   "push.chooseDestination": "Scegli la destinazione del push",
   "push.chooseRemoteAndBranch": "Scegli remote e branch",
   "push.commitsToPush": "{count} commit da inviare",

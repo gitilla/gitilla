@@ -72,6 +72,8 @@ pub fn read_push_info(path: &Path) -> Result<PushInfo, String> {
 pub struct SyncStatus {
     pub ahead: usize,
     pub behind: usize,
+    /// Commits ahead that some remote branch already has, e.g. after merging `origin/main`.
+    pub published: usize,
 }
 
 /// Commits ahead of and behind the upstream; `None` without an upstream.
@@ -85,9 +87,26 @@ pub fn read_sync_status(path: &Path) -> Result<Option<SyncStatus>, String> {
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let mut counts = text.split_whitespace().map(|value| value.parse().unwrap_or(0));
+    let ahead = counts.next().unwrap_or(0);
+    let behind = counts.next().unwrap_or(0);
+    let mut published = 0;
+    if ahead > 0 {
+        let output = git(
+            path,
+            &["rev-list", "--count", "HEAD", "--not", "@{upstream}", "--remotes"],
+        )?;
+        if output.status.success() {
+            let unpublished: usize = String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .parse()
+                .unwrap_or(ahead);
+            published = ahead.saturating_sub(unpublished);
+        }
+    }
     Ok(Some(SyncStatus {
-        ahead: counts.next().unwrap_or(0),
-        behind: counts.next().unwrap_or(0),
+        ahead,
+        behind,
+        published,
     }))
 }
 
@@ -390,6 +409,28 @@ mod tests {
             read_push_info(&f.work()).unwrap().default_remote.as_deref(),
             Some("origin")
         );
+    }
+
+    #[test]
+    fn sync_status_counts_ahead_commits_already_on_other_remote_branches() {
+        let f = Fixture::new();
+        f.remote("origin");
+        f.run(&["push", "-u", "origin", "main:feature"]);
+        f.run(&["checkout", "-b", "feature"]);
+        f.run(&["branch", "--set-upstream-to=origin/feature"]);
+        f.run(&["checkout", "main"]);
+        f.commit("Main fix");
+        f.commit("Main feature");
+        f.run(&["push", "origin", "main"]);
+        f.run(&["checkout", "feature"]);
+        f.run(&["merge", "--no-ff", "-m", "Merge main", "main"]);
+        f.commit("Local only");
+        let status = read_sync_status(&f.work()).unwrap().unwrap();
+        assert_eq!((status.ahead, status.behind, status.published), (4, 0, 2));
+        f.run(&["push", "origin", "feature"]);
+        f.run(&["fetch", "origin"]);
+        let status = read_sync_status(&f.work()).unwrap().unwrap();
+        assert_eq!((status.ahead, status.published), (0, 0));
     }
 
     #[test]
