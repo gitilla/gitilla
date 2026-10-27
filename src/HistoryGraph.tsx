@@ -311,6 +311,8 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
   // The saved widths are preferences: the columns are fitted to the panel so Author and When stay on screen.
   const fit = fitGraphColumns(visible.map((column) => column.id), columns, viewport.width, tools ? headerCapWidth : 0, x(layout.lanes - 1) + 16);
   const shown = visible.filter((column) => fit.widths[column.id] !== undefined);
+  // Period labels sit in the When column, whose short text leaves room; the Commit column takes them only when When is hidden.
+  const periodInDate = shown.some((column) => column.id === "date");
   const widthOf = (id: GraphColumnId) => fit.widths[id] ?? columns[id].width;
   const allRefs = new Map<string, GitRef[]>();
   // Hidden branches do not name lines either, so main's merged history stays grey instead of taking their color.
@@ -623,10 +625,10 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
               event.preventDefault(); event.stopPropagation();
               const bounds = event.currentTarget.getBoundingClientRect();
               void showCommitMenu(node.id, bounds.left, bounds.bottom);
-            }} aria-pressed={pickedIds.includes(node.id)} title={commit!.subject}>{periodLabel && <span className="period-label">{periodLabel}</span>}<span className={`commit-message${autoMerge.test(commit!.subject) ? " auto-merge" : ""}`}>{commit!.subject || t("commit.noMessage")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>;
+            }} aria-pressed={pickedIds.includes(node.id)} title={commit!.subject}>{periodLabel && !periodInDate && <span className="period-label">{periodLabel}</span>}<span className={`commit-message${autoMerge.test(commit!.subject) ? " auto-merge" : ""}`}>{commit!.subject || t("commit.noMessage")}</span>{node.parents.length > 1 && <span className="merge-label">Merge</span>}</button>}</td>;
                 case "author": return <td key="author" data-column="author" className="commit-author-column">{fit.compactAuthor && commit ? <svg className="commit-author-avatar" width="24" height="24" viewBox="-12 -12 24 24" role="img" aria-label={commit.author}><title>{commit.author}</title><GraphAvatar author={commit.author} url={authorAvatars[commit.authorEmail?.trim().toLowerCase() ?? ""]} /></svg> : <div className="commit-author" title={commit?.author}>{commit?.author ?? "—"}</div>}</td>;
                 case "sha": return <td key="sha" data-column="sha" className="commit-sha-column">{commit ? <CopyButton value={commit.id} label={t("commit.copySha")}><code className="commit-sha">{commit.id.slice(0, 7)}</code></CopyButton> : "—"}</td>;
-                case "date": return <td key="date" data-column="date" className="commit-date-column"><div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale, Date.now(), fit.compactDate ? "narrow" : "long") : t("time.now")}</div></td>;
+                case "date": return <td key="date" data-column="date" className="commit-date-column">{periodLabel && <span className="period-label">{periodLabel}</span>}<div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale, Date.now(), fit.compactDate ? "narrow" : "long") : t("time.now")}</div></td>;
               }
             })}
           </tr>;
