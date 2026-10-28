@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Manage remotes**: add, edit and remove remotes from the Remotes section (the + button or the right-click menu). A remote can have a separate push URL, can be fetched right after adding, and can receive every local branch and tag at once, for a new empty repository. Remotes that were never fetched are listed too.
 - **Branch upstream**: right-click a local branch and choose Set upstream to pick the remote branch it tracks, change it or remove it.
 - **Prune when fetching**: a new setting, on by default, removes at every fetch the remote branches deleted on the remote.
+- **Fetch open repositories**: right-click a tab to fetch that repository or all open repositories at once; the second is also in the command palette.
 
 ### Changed
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.

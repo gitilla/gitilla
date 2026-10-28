@@ -9,6 +9,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import ConfirmDialog from "./ConfirmDialog";
+import { gitPreferences } from "./gitPreferences";
 import Toasts, { ToastSlot, showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
 import RepositoryWorkspace from "./RepositoryWorkspace";
@@ -133,6 +134,18 @@ function App() {
   useEffect(() => { if (!restoring) setGroups((current) => followActivePath(current, session.activePath)); }, [restoring, session.activePath]);
   const tabs = visibleTabs(session.tabs, groups);
   const refreshRepository = useCallback((path: string) => setSession((current) => ({ ...current, tabs: current.tabs.map((tab) => tab.repository.path === path ? { ...tab, revision: tab.revision + 1 } : tab) })), []);
+  // Fetches one, several or all open repositories side by side; a repository busy with another operation is skipped.
+  async function fetchRepositories(paths: string[]) {
+    const targets = session.tabs.filter((tab) => paths.includes(tab.repository.path) && !tab.repository.bare && !operations.current.has(tab.repository.path));
+    if (!targets.length) return;
+    targets.forEach((tab) => reportOperation(tab.repository.path, true));
+    const results = await Promise.allSettled(targets.map((tab) => invoke("repository_fetch", { path: tab.repository.path, remote: null, prune: gitPreferences().autoPrune })));
+    targets.forEach((tab) => { reportOperation(tab.repository.path, false); refreshRepository(tab.repository.path); });
+    const failed = results.flatMap((result, index) => result.status === "rejected" ? [{ name: targets[index].repository.name, error: String(result.reason) }] : []);
+    const done = targets.length - failed.length;
+    if (done) showToast({ text: t("groups.fetchCompleted", { count: done }) });
+    for (const failure of failed) showToast({ error: true, title: t("groups.fetchFailedIn", { name: failure.name }), text: message(failure.error.replace(/^Error: /, "")) });
+  }
 
   useEffect(() => {
     if (!desktop || !preferences.session.paths.length) return;
@@ -367,6 +380,7 @@ function App() {
     { id: "zoom-out", label: t("zoom.out"), group: viewGroup, icon: "minus", shortcut: [modifierKey, "-"], disabled: zoom <= zoomLevels[0], disabledReason: t("zoom.alreadyMin"), run: () => setZoom((current) => stepZoom(current, -1)) },
     themePaletteCommand(theme, setTheme, t, viewGroup),
     { id: "zoom-reset", label: t("zoom.reset"), group: viewGroup, icon: "undo-2", shortcut: [modifierKey, "0"], disabled: zoom === defaultZoom, disabledReason: t("zoom.alreadyDefault"), run: () => setZoom(defaultZoom) },
+    { id: "fetch-all-repositories", label: t("tabs.fetchAll", { count: session.tabs.length }), group: t("menu.goTo"), icon: "refresh-cw", disabled: !session.tabs.length || busy, run: () => void fetchRepositories(session.tabs.map((tab) => tab.repository.path)) },
     { id: "open-recent", label: t("repository.openRecent"), group: t("menu.goTo"), icon: "folder-open", placeholder: t("repository.searchRecent"), empty: t("repository.noOtherRecent"), disabled: busy || !desktop || !recent.some((entry) => entry.path !== session.activePath), disabledReason: t("repository.noOtherRecent"), run: () => {},
       items: () => recent.filter((entry) => entry.path !== session.activePath).map((entry) => {
         const open = session.tabs.some((tab) => tab.repository.path === entry.path);
@@ -404,7 +418,7 @@ function App() {
       <header className="app-header" data-tauri-drag-region>
         <span className="app-brand" title="Gitilla"><BrandMark /><span className="sr-only">Gitilla</span></span>
         {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
-        {tabs.length ? <RepositoryTabs tabs={tabs} status={tabStatus} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
+        {tabs.length ? <RepositoryTabs tabs={tabs} status={tabStatus} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} onFetch={(paths) => void fetchRepositories(paths)} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value || !repository)} aria-label={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")} title={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
