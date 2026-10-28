@@ -17,6 +17,7 @@ import type { GitRef } from "./HistoryGraph";
 import type { PullInfo } from "./PullButton";
 import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, jobAction, gitLabError, newPipelinePageUrl, pipelineStatuses, pipelineStatusKey, pollDelay, safeGitLabUrl, selectGitLabRemote, uncertainWrite, validVariables, type GitLabError, type JobAction, type JobLog, type PipelineJob, type GitLabProject, type GitLabRemote, type GitLabTarget, type Pipeline, type PipelineDetail, type PipelinePage, type PipelineVariable } from "./gitlab";
 import { updateGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
+import { sortTagNames } from "./tagOrder";
 import "./RepositoryDialogs.css";
 import "./GitLab.css";
 
@@ -37,7 +38,7 @@ function pipelineRefs(refs: GitRef[], remote: string): PipelineRef[] {
   const prefix = `${remote}/`;
   return [
     ...refs.filter((ref) => ref.kind === "remote" && ref.name.startsWith(prefix) && !ref.name.endsWith("/HEAD")).map((ref) => ({ name: ref.name.slice(prefix.length), tag: false })),
-    ...refs.filter((ref) => ref.kind === "tag").map((ref) => ({ name: ref.name, tag: true })),
+    ...sortTagNames(refs.filter((ref) => ref.kind === "tag"), (ref) => ref.name).map((ref) => ({ name: ref.name, tag: true })),
   ];
 }
 function NewPipeline({ repositoryPath, remote, refs, branch, busy, error, projectUrl, instance, onClose, onRun }: { repositoryPath: string; remote: string; refs: PipelineRef[]; branch: string | null; busy: boolean; error: GitLabError | null; projectUrl: string | null; instance: string; onClose: () => void; onRun: (reference: string, variables: PipelineVariable[]) => void }) {

@@ -13,6 +13,7 @@ import { fuzzyMatch } from "./fuzzy";
 import { toWindowPoint } from "./zoom";
 import { folderName, staleWorktrees, worktreeWips, type Worktree } from "./worktrees";
 import type { GitRef } from "./HistoryGraph";
+import { sortTagNames } from "./tagOrder";
 import "./RepositoryDialogs.css";
 import "./WorktreeControls.css";
 
@@ -54,7 +55,7 @@ function CreateWorktreeDialog({ source, refs, worktrees, onCreated, ...props }: 
     const list: WorktreeSource[] = [
       ...refs.filter((reference) => reference.kind === "local").map((reference) => ({ kind: "local" as const, name: reference.name })),
       ...refs.filter((reference) => reference.kind === "remote" && !reference.name.endsWith("/HEAD")).map((reference) => ({ kind: "remote" as const, name: reference.name })),
-      ...refs.filter((reference) => reference.kind === "tag").map((reference) => ({ kind: "tag" as const, name: reference.name })),
+      ...sortTagNames(refs.filter((reference) => reference.kind === "tag"), (reference) => reference.name).map((reference) => ({ kind: "tag" as const, name: reference.name })),
     ];
     if (source?.kind === "commit") list.unshift(source);
     return list;
