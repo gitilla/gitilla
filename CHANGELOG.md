@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.
+- **Saved HTTPS credentials**: Settings › Git › HTTPS credentials lists the servers of recent repositories with the saved user name and where it is stored (Git's credential helper, the system keychain or only this session); passwords are never shown. Each login can be verified, changed or removed, through `git credential` so it works with the macOS Keychain and Git Credential Manager alike.
 
 ### Changed
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.

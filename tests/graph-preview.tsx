@@ -59,11 +59,21 @@ mockWindows("main");
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 const terminals = new Map<number, Channel<unknown>>();
 let nextTerminal = 1;
+let credentialFixtures = [
+  { origin: "https://github.com", username: "angelo-solimeno", store: "helper", helper: "osxkeychain", repositories: ["gitilla", "ricettario", "dotfiles"] },
+  { origin: "http://localhost:8765", username: "prova", store: "helper", helper: "osxkeychain", repositories: ["ricettario"] },
+  { origin: "https://gitea.casa.lan:3000", username: "angelo", store: "session", helper: "osxkeychain", repositories: ["domotica"] },
+  { origin: "https://bitbucket.org", username: null, store: "missing", helper: "osxkeychain", repositories: ["vecchio-sito"] },
+];
 mockIPC(async (command, args) => {
   if (command === "plugin:window|destroy") {
     if (!capabilities.permissions.includes("core:window:allow-destroy")) throw "Window destruction permission missing";
     appRoot.render(<p>Finestra chiusa (simulazione)</p>); return;
   }
+  if (command === "git_credentials_list") return credentialFixtures;
+  if (command === "git_credentials_update") { const { origin, username } = args as { origin: string; username: string }; credentialFixtures = credentialFixtures.map((item) => item.origin === origin ? { ...item, username, store: "helper", helper: "osxkeychain" } : item); return; }
+  if (command === "git_credentials_remove") { const { origin } = args as { origin: string }; credentialFixtures = credentialFixtures.map((item) => item.origin === origin ? { ...item, username: null, store: "missing" } : item); return; }
+  if (command === "git_credentials_verify") { await new Promise((resolve) => setTimeout(resolve, 300)); if ((args as { origin: string }).origin.includes("gitea")) throw "\u0001{\"key\":\"credentials.error.verifyFailed\",\"params\":{\"error\":\"Could not resolve host: gitea.casa.lan\"}}\u0002"; return; }
   if (command === "repository_activity") return [
     { id: 3, operation: "git commit", startedAt: Date.now() - 3000, durationMs: 184, status: "error", exitCode: 1, output: "pre-commit: controlli non superati\nControlla la formattazione prima di riprovare.", hooksAvailable: true, truncated: false, hooks: [{ name: "pre-commit", exitCode: 1, durationMs: 132 }] },
     { id: 2, operation: "git checkout", startedAt: Date.now() - 60000, durationMs: 65, status: "success", exitCode: 0, output: "", hooksAvailable: true, truncated: false, hooks: [{ name: "post-checkout", exitCode: 0, durationMs: 24 }] },

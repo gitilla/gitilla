@@ -222,6 +222,259 @@ pub fn save(origin: &str, username: &str, password: &str, remember: bool) -> Res
     Ok(())
 }
 
+/// Where the credentials for an origin come from, as shown in the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CredentialStore {
+    /// Git's credential helper, such as the macOS Keychain or Git Credential Manager.
+    Helper,
+    /// The system keychain entry the app keeps when Git has no helper.
+    Keychain,
+    /// Typed in the app and not remembered: gone when the app quits.
+    Session,
+    /// Nothing saved yet.
+    Missing,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredCredential {
+    origin: String,
+    username: Option<String>,
+    store: CredentialStore,
+    /// The configured helper, such as `osxkeychain` or `manager`.
+    helper: Option<String>,
+    /// Names of the known repositories with a remote on this origin.
+    repositories: Vec<String>,
+}
+
+fn helper_name(origin: &str) -> Option<String> {
+    let output = crate::repository::git(
+        &std::env::temp_dir(),
+        &["config", "--get-urlmatch", "credential.helper", origin],
+    )
+    .ok()?;
+    short_helper_name(String::from_utf8_lossy(&output.stdout).trim())
+}
+
+/// `osxkeychain` for `/usr/bin/git-credential-osxkeychain`, `store` for `store --file x`,
+/// `gh` for `!gh auth git-credential`: the name people know the helper by.
+fn short_helper_name(value: &str) -> Option<String> {
+    let name = if let Some(index) = value.rfind("git-credential-") {
+        value[index + "git-credential-".len()..].split_whitespace().next().unwrap_or_default()
+    } else {
+        let mut words = value.trim_start_matches('!').split_whitespace();
+        let first = words.next().unwrap_or_default();
+        let first = first.rsplit(['/', '\\']).next().unwrap_or(first);
+        match (first, words.next()) {
+            ("git" | "git.exe", Some(next)) => next.strip_prefix("credential-").unwrap_or(next),
+            _ => first,
+        }
+    };
+    let name = name.trim_end_matches(".exe");
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// The `protocol`, `host` and optional `username` lines of Git's credential protocol.
+fn credential_fields(origin: &str, username: Option<&str>, password: Option<&str>) -> String {
+    let (protocol, host) = origin.split_once("://").unwrap_or(("https", origin));
+    let mut fields = format!("protocol={protocol}\nhost={host}\n");
+    if let Some(username) = username {
+        fields.push_str(&format!("username={username}\n"));
+    }
+    if let Some(password) = password {
+        fields.push_str(&format!("password={password}\n"));
+    }
+    fields.push('\n');
+    fields
+}
+
+/// Runs `git credential <action>` without prompts. The output can hold a password, so it never
+/// goes to the activity log.
+fn credential_command(action: &str, fields: &str) -> Result<Output, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut command = crate::repository::git_command(&std::env::temp_dir());
+    command
+        .args(["-c", "core.askPass=", "-c", "credential.interactive=never", "credential", action])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_ASKPASS", "")
+        .env("SSH_ASKPASS", "")
+        .env("GCM_INTERACTIVE", "never")
+        .env_remove(ASKPASS_ENV)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|error| app_error!("credentials.error.helperFailed", error = error))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(fields.as_bytes())
+            .map_err(|error| app_error!("credentials.error.helperFailed", error = error))?;
+    }
+    let output = child.wait_with_output().map_err(|error| app_error!("credentials.error.helperFailed", error = error))?;
+    if action != "fill" && !output.status.success() {
+        return Err(app_error!("credentials.error.helperFailed", error = String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    Ok(output)
+}
+
+/// The user name Git's helper has for `origin`, without reading its password where the
+/// system allows it.
+fn helper_username(origin: &str, helper: Option<&str>) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if helper == Some("osxkeychain") {
+        // Reading only the attributes never asks to unlock items other apps created.
+        let (scheme, host) = origin.split_once("://")?;
+        let (host, port) = match host.rsplit_once(':') {
+            Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => (host, Some(port)),
+            _ => (host, None),
+        };
+        let mut command = Command::new("security");
+        command.args(["find-internet-password", "-s", host, "-r", if scheme == "https" { "htps" } else { "http" }]);
+        if let Some(port) = port {
+            command.args(["-P", port]);
+        }
+        let output = command.output().ok()?;
+        return output.status.success().then(|| keychain_account(&String::from_utf8_lossy(&output.stdout))).flatten();
+    }
+    let _ = helper;
+    let output = credential_command("fill", &credential_fields(origin, None, None)).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix("username="))
+        .filter(|user| !user.is_empty())
+        .map(str::to_owned)
+}
+
+/// The `acct` attribute of `security find-internet-password`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn keychain_account(text: &str) -> Option<String> {
+    let line = text.lines().find(|line| line.trim_start().starts_with("\"acct\""))?;
+    let value = line.split_once("=\"")?.1.strip_suffix('"')?;
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// `(remote, url)` for every fetch and push URL of the repository at `path`.
+fn remote_urls(path: &Path) -> Vec<(String, String)> {
+    let Ok(output) = crate::repository::git(path, &["config", "--get-regexp", r"^remote\..*\.(url|pushurl)$"]) else { return Vec::new() };
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (key, url) = line.split_once(' ')?;
+            let name = key.strip_prefix("remote.")?;
+            let name = name.strip_suffix(".url").or_else(|| name.strip_suffix(".pushurl"))?;
+            Some((name.to_owned(), url.to_owned()))
+        })
+        .collect()
+}
+
+/// The HTTPS origins of the remotes of `paths`, with the repositories that use each, plus the
+/// origins typed in the app during this session.
+fn known_origins(paths: &[String]) -> BTreeMap<String, Vec<String>> {
+    let mut origins: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for path in paths {
+        let name = Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+        for (_, url) in remote_urls(Path::new(path)) {
+            let Some((origin, _)) = split_url(&url) else { continue };
+            let repositories = origins.entry(origin).or_default();
+            if !repositories.contains(&name) {
+                repositories.push(name.clone());
+            }
+        }
+    }
+    for origin in SESSION.lock().unwrap_or_else(|error| error.into_inner()).keys() {
+        origins.entry(origin.clone()).or_default();
+    }
+    origins
+}
+
+/// The saved credentials of every known origin. Passwords never leave the backend.
+pub fn list(paths: &[String]) -> Vec<StoredCredential> {
+    known_origins(paths)
+        .into_iter()
+        .map(|(origin, repositories)| {
+            let helper = helper_name(&origin);
+            let session = SESSION
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&origin)
+                .filter(|entry| entry.bypass_helpers)
+                .map(|entry| entry.credential.username.clone());
+            let (store, username) = if let Some(username) = session {
+                (CredentialStore::Session, Some(username))
+            } else if let Some(username) = helper.as_deref().and_then(|name| helper_username(&origin, Some(name))) {
+                (CredentialStore::Helper, Some(username))
+            } else if let Some(credential) = remembered(&origin) {
+                (CredentialStore::Keychain, Some(credential.username))
+            } else {
+                (CredentialStore::Missing, None)
+            };
+            StoredCredential { origin, username, store, helper, repositories }
+        })
+        .collect()
+}
+
+/// Replaces the saved credentials of `origin`, in Git's helper when one is configured and in
+/// the system keychain otherwise. `previous` is the user name to replace, if any.
+pub fn update(origin: &str, previous: Option<&str>, username: &str, password: &str) -> Result<(), String> {
+    let (origin, _) = split_url(origin).ok_or_else(|| app_error!("credentials.error.invalidOrigin"))?;
+    let valid = |value: &str| !value.is_empty() && !value.contains(['\r', '\n', '\0']);
+    if !valid(username) || !valid(password) {
+        return Err(app_error!("credentials.error.invalid"));
+    }
+    if helper_configured(&origin)? {
+        if let Some(previous) = previous.filter(|previous| valid(previous)) {
+            credential_command("reject", &credential_fields(&origin, Some(previous), None))?;
+        }
+        credential_command("approve", &credential_fields(&origin, Some(username), Some(password)))?;
+        if let Ok(entry) = entry(&origin) {
+            let _ = entry.delete_credential();
+        }
+    } else {
+        let credential = Credential { username: username.to_owned(), password: password.to_owned() };
+        let json = serde_json::to_string(&credential).map_err(|error| error.to_string())?;
+        entry(&origin)?
+            .set_password(&json)
+            .map_err(|error| app_error!("credentials.error.keychainWrite", error = error))?;
+    }
+    SESSION.lock().unwrap_or_else(|error| error.into_inner()).remove(&origin);
+    Ok(())
+}
+
+/// Removes the credentials of `origin` from Git's helper, the system keychain and this session,
+/// so the next network command asks for them again.
+pub fn remove(origin: &str, username: Option<&str>) -> Result<(), String> {
+    let (origin, _) = split_url(origin).ok_or_else(|| app_error!("credentials.error.invalidOrigin"))?;
+    if helper_configured(&origin)? {
+        let username = username.filter(|user| !user.is_empty() && !user.contains(['\r', '\n', '\0']));
+        credential_command("reject", &credential_fields(&origin, username, None))?;
+    }
+    forget(&origin);
+    Ok(())
+}
+
+/// Checks the credentials of `origin` by listing the branches of the first remote on it in
+/// `paths`. Missing or refused credentials come back as `credentials.error.*`.
+pub fn verify(origin: &str, paths: &[String]) -> Result<(), String> {
+    let (origin, _) = split_url(origin).ok_or_else(|| app_error!("credentials.error.invalidOrigin"))?;
+    for path in paths {
+        let root = Path::new(path);
+        let Some((remote, _)) = remote_urls(root).into_iter().find(|(_, url)| split_url(url).is_some_and(|(found, _)| found == origin)) else { continue };
+        let mut command = crate::repository::git_command(root);
+        command.args(["ls-remote", "--heads", &remote]).env("GIT_TERMINAL_PROMPT", "0");
+        let output = output(root, &mut command).map_err(|error| app_error!("credentials.error.verifyFailed", error = error))?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if needs_credentials(&output) { stderr } else { app_error!("credentials.error.verifyFailed", error = stderr) });
+    }
+    Err(app_error!("credentials.error.noRemote", origin = origin))
+}
+
 /// Entry point of askpass mode: `Some(exit code)` when Git started this executable as its
 /// `GIT_ASKPASS`, `None` for a normal app launch.
 pub fn askpass_main() -> Option<i32> {
@@ -347,5 +600,34 @@ mod tests {
         assert!(save("https://example.org", "user\nname", "p", false).is_err());
         assert!(save("https://example.org", "user", "", false).is_err());
         assert!(save("ssh://example.org", "user", "p", false).is_err());
+    }
+
+    #[test]
+    fn credential_fields_follow_the_git_protocol() {
+        assert_eq!(credential_fields("https://gitea.example.org:3000", Some("angelo"), None), "protocol=https\nhost=gitea.example.org:3000\nusername=angelo\n\n");
+        assert_eq!(credential_fields("http://example.org", None, Some("p")), "protocol=http\nhost=example.org\npassword=p\n\n");
+    }
+
+    #[test]
+    fn reads_the_account_of_a_keychain_item() {
+        let text = "keychain: \"/Users/a/Library/Keychains/login.keychain-db\"\nattributes:\n    \"acct\"<blob>=\"angelo\"\n    \"srvr\"<blob>=\"github.com\"\n";
+        assert_eq!(keychain_account(text).as_deref(), Some("angelo"));
+        assert_eq!(keychain_account("    \"acct\"<blob>=<NULL>\n"), None);
+    }
+
+    #[test]
+    fn helpers_show_by_their_short_name() {
+        for (value, name) in [
+            ("osxkeychain", "osxkeychain"),
+            ("manager", "manager"),
+            ("store --file /home/a/.creds", "store"),
+            ("/usr/local/bin/git-credential-manager", "manager"),
+            ("C:/Program\\ Files/Git/mingw64/bin/git-credential-manager.exe", "manager"),
+            ("!git credential-manager", "manager"),
+            ("!/usr/bin/gh auth git-credential", "gh"),
+        ] {
+            assert_eq!(short_helper_name(value).as_deref(), Some(name), "{value}");
+        }
+        assert_eq!(short_helper_name(""), None);
     }
 }

@@ -3,6 +3,7 @@ import { nextItemIndex } from "./keyboard";
 import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
 import GitLabSettings from "./GitLabSettings";
+import GitCredentialSettings from "./GitCredentialSettings";
 import { useI18n, type Language } from "./i18n";
 import { applyTheme, themeLanes, themes, type Theme, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
@@ -29,7 +30,7 @@ function cacheSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export type SettingsSection = "general" | "layout" | "graph" | "editor" | "git" | "accounts" | "gitlab";
+export type SettingsSection = "general" | "layout" | "graph" | "editor" | "git" | "accounts" | "credentials" | "gitlab";
 // Sections go from the whole app, to the repository window from top to bottom, to Git.
 const settingsSections: { id: SettingsSection; group: string; label: string; description: string; icon: string }[] = [
   { id: "general", group: "settings.group.wholeApp", label: "settings.general.label", description: "settings.general.description", icon: "palette" },
@@ -39,6 +40,7 @@ const settingsSections: { id: SettingsSection; group: string; label: string; des
   { id: "git", group: "settings.group.git", label: "settings.git.label", description: "settings.git.description", icon: "git-commit-horizontal" },
   { id: "gitlab", group: "settings.group.git", label: "settings.gitlab.label", description: "settings.gitlab.description", icon: "workflow" },
   { id: "accounts", group: "settings.group.git", label: "accounts.title", description: "settings.accounts.description", icon: "user-round" },
+  { id: "credentials", group: "settings.group.git", label: "settings.credentials.label", description: "settings.credentials.description", icon: "lock" },
 ];
 
 // One row of the settings list. Every visible preference is declared here once, so the
@@ -140,7 +142,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   return <>{parts}</>;
 }
 
-export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, panelPreferences = defaultPanelPreferences, onPanelPreferencesChange = () => {}, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, initialSection = "general", zoom = defaultZoom, onZoomChange = () => {} }: { open: boolean; onClose: () => void; selected: ThemePreference; onChange: (id: ThemePreference) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; panelPreferences?: PanelPreferences; onPanelPreferencesChange?: (value: PanelPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; initialSection?: SettingsSection; zoom?: number; onZoomChange?: (value: number) => void }) {
+export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, panelPreferences = defaultPanelPreferences, onPanelPreferencesChange = () => {}, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, repositoryPaths = [], initialSection = "general", zoom = defaultZoom, onZoomChange = () => {} }: { open: boolean; onClose: () => void; selected: ThemePreference; onChange: (id: ThemePreference) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; panelPreferences?: PanelPreferences; onPanelPreferencesChange?: (value: PanelPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; repositoryPaths?: string[]; initialSection?: SettingsSection; zoom?: number; onZoomChange?: (value: number) => void }) {
   const { t, language, setLanguage, message } = useI18n();
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [query, setQuery] = useState("");
@@ -275,6 +277,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     { id: "commit-explanation-prompt", section: "git", title: "settings.git.commitExplanationPrompt", description: "settings.git.commitExplanationPromptDescription", keywords: "settings.git.commitExplanationPromptKeywords", wide: true, modified: gitOptions.commitExplanationPrompt !== defaultGitPreferences.commitExplanationPrompt, onReset: () => setGitPreferences({ commitExplanationPrompt: defaultGitPreferences.commitExplanationPrompt }), control: <textarea className="settings-textarea" aria-label={t("settings.git.commitExplanationPrompt")} value={gitOptions.commitExplanationPrompt} placeholder={defaultCommitExplanationPrompt} rows={7} spellCheck={false} onChange={(event) => setGitPreferences({ commitExplanationPrompt: event.target.value })} /> },
     { id: "commit-explanation-cache", section: "git", title: "settings.git.commitExplanationCache", description: "settings.git.commitExplanationCacheDescription", keywords: "settings.git.commitExplanationCacheKeywords", wide: true, control: <span className="setting-stack"><span className="openrouter-key-row"><button type="button" className="settings-button" disabled={cacheBusy || !cacheInfo?.entries} onClick={clearCache}>{t("settings.git.commitExplanationCacheClear")}</button><span className="setting-hint">{!cacheInfo ? t("settings.git.commitExplanationCacheUnavailable") : cacheInfo.entries ? t("settings.git.commitExplanationCacheSize", { count: cacheInfo.entries, size: cacheSize(cacheInfo.bytes) }) : t("settings.git.commitExplanationCacheEmpty")}</span></span>{cacheMessage && <small className="setting-hint" role="status">{cacheMessage}</small>}</span> },
     { id: "accounts", section: "accounts", title: "accounts.title", description: "settings.accounts.description", keywords: "settings.accounts.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("accounts"); }}>{t("accounts.manage")}</button> },
+    { id: "credentials", section: "credentials", title: "settings.credentials.label", description: "settings.credentials.description", keywords: "settings.credentials.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("credentials"); }}>{t("settings.credentials.manage")}</button> },
   ];
   const searching = query.trim() !== "";
   const matches = searching ? rows.filter((row) => matchesSearch(query, [t(row.title), t(row.description), t(row.keywords), t(settingsSections.find((item) => item.id === row.section)!.label)])) : [];
@@ -311,6 +314,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
           <div className="settings-group">{matches.filter((row) => row.section === item.id).map(renderRow)}</div>
         </Fragment>) : <p className="settings-empty" role="status">{t("settings.noMatches", { query: query.trim() })}</p>
         : section === "gitlab" ? open ? <GitLabSettings /> : null
+        : section === "credentials" ? open ? <GitCredentialSettings repositoryPaths={repositoryPaths} /> : null
         : section === "accounts" ? <GitAccountSettings accounts={gitAccounts} onChange={onGitAccountsChange} current={currentGitAccount} />
         : <><div className="settings-page-heading"><h3>{t(current.label)}</h3><p>{t(current.description)}</p></div><div className="settings-group">{rows.filter((row) => row.section === section).map(renderRow)}</div></>}
       </section>

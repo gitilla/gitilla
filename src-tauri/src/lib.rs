@@ -544,6 +544,42 @@ async fn git_credentials_save(
 }
 
 #[tauri::command]
+async fn git_credentials_list(paths: Vec<String>) -> Result<Vec<credentials::StoredCredential>, String> {
+    // Git's helpers and the keychain can be slow to answer, so they stay off the main thread.
+    tauri::async_runtime::spawn_blocking(move || credentials::list(&paths))
+        .await
+        .map_err(|error| app_error!("credentials.error.listFailed", error = error))
+}
+
+#[tauri::command]
+async fn git_credentials_update(
+    origin: String,
+    previous: Option<String>,
+    username: String,
+    password: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        credentials::update(&origin, previous.as_deref(), &username, &password)
+    })
+    .await
+    .map_err(|error| app_error!("credentials.error.saveFailed", error = error))?
+}
+
+#[tauri::command]
+async fn git_credentials_remove(origin: String, username: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || credentials::remove(&origin, username.as_deref()))
+        .await
+        .map_err(|error| app_error!("credentials.error.removeFailed", error = error))?
+}
+
+#[tauri::command]
+async fn git_credentials_verify(origin: String, paths: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || credentials::verify(&origin, &paths))
+        .await
+        .map_err(|error| app_error!("credentials.error.verifyFailed", error = error))?
+}
+
+#[tauri::command]
 async fn clone_repository(url: String, parent: String, name: String) -> Result<Repository, String> {
     tauri::async_runtime::spawn_blocking(move || {
         clone::clone_repository(&url, std::path::Path::new(&parent), &name)
@@ -1648,6 +1684,10 @@ pub fn run() {
             repository_resolve_conflict,
             clone_repository,
             git_credentials_save,
+            git_credentials_list,
+            git_credentials_update,
+            git_credentials_remove,
+            git_credentials_verify,
             init_repository,
             select_clone_directory,
             repository_history,
