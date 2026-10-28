@@ -2,7 +2,7 @@
 // The repository lives in a temporary folder with a local bare "origin": fetch, pull and push work offline,
 // and before every fetch or pull a fake colleague publishes a new commit, so there is always something to pull.
 // Two more tabs show layout edge cases: a repository with many parallel branches and 200 changed files,
-// and one with no commits yet. Settings changed in this mode stay in memory (src/sandbox.ts).
+// and one with no commits yet. Another one is a fork with several remotes (origin, upstream, two colleagues). Settings changed in this mode stay in memory (src/sandbox.ts).
 // The "privato" remote of the first repository is served over HTTP with a login (prova / segreta),
 // so a push or fetch towards it opens the credentials dialog.
 // `--senza-app` only builds the repositories.
@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "gitilla-sandbox-")));
-const repository = join(root, "ricettario"), conflicted = join(root, "ricettario-conflitto"), regional = join(root, "archivio-ricette-regionali"), empty = join(root, "progetto-vuoto"), origin = join(root, "origin.git"), privateRemote = join(root, "privato.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
+const repository = join(root, "ricettario"), fork = join(root, "ricettario-fork"), conflicted = join(root, "ricettario-conflitto"), regional = join(root, "archivio-ricette-regionali"), empty = join(root, "progetto-vuoto"), origin = join(root, "origin.git"), privateRemote = join(root, "privato.git"), backup = join(root, "backup.git"), colleague = join(root, "collega");
 // An empty global config: the user's signing, hooks and templates must not affect the fake history.
 const config = join(root, ".gitconfig");
 writeFileSync(config, "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n");
@@ -246,6 +246,56 @@ function buildRegional() {
   write(r, files);
 }
 
+// A fork with several remotes: origin is your fork, upstream the original project, sara and luca two
+// colleagues' forks. Every remote has branches the others lack, main is behind upstream/main (the fork
+// needs syncing) and luca was never fetched, so it has no remote branches yet.
+function buildFork() {
+  const remotes = Object.fromEntries(["upstream", "origin", "sara", "luca"].map((name) => [name, join(root, "remote", `${name}.git`)]));
+  for (const path of Object.values(remotes)) git(root, ["init", "--quiet", "--bare", "--initial-branch=main", path]);
+  // The maintainer's clone writes upstream's history and, by URL, the forks' own branches.
+  const m = join(root, "remote", "manutentore");
+  git(root, ["init", "--quiet", "--initial-branch=main", m]);
+  commit(m, giulia, 600, "Primo commit: struttura del progetto", { "README.md": readme(), "src/ricette.js": recipes(["\"Carbonara\"", "\"Risotto\""]) });
+  commit(m, marco, 580, "Aggiungi le lasagne", { "src/ricette.js": recipes(["\"Carbonara\"", "\"Lasagne\"", "\"Risotto\""]) });
+  git(m, ["tag", "-a", "v1.0.0", "-m", "Prima versione"], giulia, 575);
+  // The forks start here.
+  for (const name of ["upstream", "origin", "sara", "luca"]) git(m, ["push", "--quiet", "--follow-tags", remotes[name], "main"]);
+  git(m, ["switch", "--quiet", "-c", "fix/allergeni"]);
+  commit(m, sara, 520, "Elenco degli allergeni", { "allergeni.md": "# Allergeni\n\n- Carbonara: uova, glutine\n- Lasagne: glutine, latte\n" });
+  commit(m, sara, 500, "Allergeni: aggiungi il risotto", { "allergeni.md": "# Allergeni\n\n- Carbonara: uova, glutine\n- Lasagne: glutine, latte\n- Risotto: latte\n" });
+  git(m, ["push", "--quiet", remotes.sara, "fix/allergeni"]);
+  git(m, ["switch", "--quiet", "-c", "esperimento/foto", "main"]);
+  commit(m, you, 450, "Prova: foto delle ricette", { "foto/README.md": "Foto delle ricette, una per piatto.\n" });
+  git(m, ["push", "--quiet", remotes.origin, "esperimento/foto"]);
+  git(m, ["switch", "--quiet", "main"]);
+  git(m, ["branch", "--quiet", "-D", "fix/allergeni", "esperimento/foto"]);
+  // Upstream moves on after the forks: a maintenance branch and three new commits on main.
+  git(m, ["switch", "--quiet", "-c", "release/1.x"]);
+  commit(m, giulia, 400, "Correggi i tempi della carbonara", { "README.md": readme("Ricettario", "Raccolta curata") });
+  git(m, ["tag", "-a", "v1.0.1", "-m", "Correzioni"], giulia, 399);
+  git(m, ["switch", "--quiet", "main"]);
+  commit(m, marco, 300, "Aggiungi il tiramisù", { "src/ricette.js": recipes(["\"Carbonara\"", "\"Lasagne\"", "\"Risotto\"", "\"Tiramisù\""]) });
+  commit(m, giulia, 200, "Pagina dei dolci", { "dolci.md": "# Dolci\n\n- Tiramisù\n" });
+  commit(m, luca, 100, "Indice delle ricette nel README", { "README.md": readme("Ricettario", "Raccolta indicizzata") });
+  git(m, ["push", "--quiet", "--follow-tags", remotes.upstream, "main", "release/1.x"]);
+
+  // Your clone of the fork.
+  const r = fork;
+  git(root, ["clone", "--quiet", remotes.origin, r]);
+  for (const [key, value] of [["user.name", you[0]], ["user.email", you[1]], ["commit.gpgsign", "false"], ["tag.gpgsign", "false"]]) git(r, ["config", key, value]);
+  for (const name of ["upstream", "sara", "luca"]) git(r, ["remote", "add", name, remotes[name]]);
+  git(r, ["fetch", "--quiet", "--tags", "upstream"]);
+  git(r, ["fetch", "--quiet", "sara"]);
+  // Your branch: pushed to origin, then one more local commit to push.
+  git(r, ["switch", "--quiet", "-c", "feature/menu-vegano"]);
+  commit(r, you, 60, "Menu vegano", { "vegano.md": "# Menu vegano\n\n- Risotto ai funghi\n" });
+  git(r, ["push", "--quiet", "-u", "origin", "feature/menu-vegano"]);
+  commit(r, you, 10, "Menu vegano: aggiungi un dolce", { "vegano.md": "# Menu vegano\n\n- Risotto ai funghi\n- Sorbetto al limone\n" });
+  // Reviewing a colleague's branch: tracks sara/fix/allergeni.
+  git(r, ["switch", "--quiet", "-c", "revisione/allergeni", "--track", "sara/fix/allergeni"]);
+  git(r, ["switch", "--quiet", "main"]);
+}
+
 // A password-protected Git server on localhost, through Git's own CGI program.
 const login = { user: "prova", password: "segreta" };
 function startPrivateServer() {
@@ -298,17 +348,18 @@ function clean() {
 try {
   build();
   buildRegional();
+  buildFork();
   git(root, ["init", "--quiet", "--initial-branch=main", empty]);
 } catch (error) { clean(); throw error; }
 const privateServer = await startPrivateServer();
 try { addPrivateRemote(privateServer.address().port); } catch (error) { clean(); throw error; }
-console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}\nMolti rami e 200 file: ${regional}\nSenza commit: ${empty}\nRemote "privato" con login: ${login.user} / ${login.password}`);
+console.log(`Repository di prova: ${repository}\nMerge con conflitti: ${conflicted}\nMolti rami e 200 file: ${regional}\nFork con più remote: ${fork}\nSenza commit: ${empty}\nRemote "privato" con login: ${login.user} / ${login.password}`);
 if (process.argv.includes("--senza-app")) {
   console.log("Premi Ctrl+C per eliminarla.");
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { clean(); process.exit(0); });
   setInterval(() => {}, 1 << 30);
 } else {
-  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([repository, conflicted, regional, empty]) } });
+  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([repository, conflicted, regional, fork, empty]) } });
   // Ctrl+C reaches the app too: clean up once it has exited.
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => app.kill(signal));
   app.on("exit", (code) => { clean(); process.exit(code ?? 0); });
