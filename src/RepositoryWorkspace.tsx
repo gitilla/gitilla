@@ -36,7 +36,10 @@ import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialo
 import useWorktrees from "./WorktreeControls";
 import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
-import RenameRemoteDialog from "./RenameRemoteDialog";
+import RemoteDialog, { type RemoteInfo } from "./RemoteDialog";
+import { ForkDialog, MergeRequestsDialog } from "./GitLabRemoteDialogs";
+import UpstreamDialog from "./UpstreamDialog";
+import ConfirmDialog from "./ConfirmDialog";
 import RewordDialog from "./RewordDialog";
 import SquashDialog from "./SquashDialog";
 import CommitExplanationDialog from "./CommitExplanationDialog";
@@ -160,7 +163,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [history, setHistory] = useState<History | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   // Last fetch from FETCH_HEAD (seconds), and a clock so "N min ago" keeps moving.
-  const { autoFetchMinutes } = useGitPreferences();
+  const { autoFetchMinutes, autoPrune } = useGitPreferences();
+  // The last background fetch that failed, shown on the fetch time in the status bar until a fetch succeeds.
+  const [backgroundFetchError, setBackgroundFetchError] = useState<string | null>(null);
   const [lastFetch, setLastFetch] = useState<number | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const lastAttempt = useRef(0);
@@ -172,6 +177,15 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }, [repositoryPath, refreshRevision, bare]);
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const receiveHistory = useCallback((value: History) => { setHistory(value); setUpdatedAt(new Date()); }, []);
+  // Remotes from the config, so one without fetched branches is listed too.
+  const [remoteList, setRemoteList] = useState<RemoteInfo[]>([]);
+  useEffect(() => {
+    if (bare) return;
+    let current = true;
+    invoke<RemoteInfo[]>("repository_remotes", { path: repositoryPath }).then((value) => { if (current) setRemoteList(value); }).catch(() => { if (current) setRemoteList([]); });
+    return () => { current = false; };
+  }, [repositoryPath, refreshRevision, bare]);
+  const remoteOf = (name: string) => remoteList.map((remote) => remote.name).filter((remote) => name.startsWith(`${remote}/`)).sort((a, b) => b.length - a.length)[0] ?? name.split("/")[0];
   const [sync, setSync] = useState<{ ahead: number; behind: number; published: number } | null>(null);
   useEffect(() => {
     let current = true;
@@ -229,7 +243,10 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
-  const [renameRemote, setRenameRemote] = useState<string | null>(null);
+  const [remoteDialog, setRemoteDialog] = useState<{ remote: RemoteInfo | null } | null>(null);
+  const [gitlabDialog, setGitlabDialog] = useState<"fork" | "merge-requests" | null>(null);
+  const [removeRemote, setRemoveRemote] = useState<string | null>(null);
+  const [upstreamBranch, setUpstreamBranch] = useState<string | null>(null);
   const [rewordCommit, setRewordCommit] = useState<string | null>(null);
   const [squashCommits, setSquashCommits] = useState<string[] | null>(null);
   const [explainCommits, setExplainCommits] = useState<string[] | null>(null);
@@ -314,7 +331,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     if (operation.current || mutating) return;
     operation.current = true; setOperationBusy(true);
     try {
-      const result = await invoke<{ message: string }>("repository_fetch", { path: repositoryPath, remote });
+      const result = await invoke<{ message: string }>("repository_fetch", { path: repositoryPath, remote, prune: autoPrune });
+      if (!remote) setBackgroundFetchError(null);
       showToast({ text: message(result.message) });
     } catch (error) { showToast({ text: message(String(error)), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
@@ -327,7 +345,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     const interval = autoFetchMinutes * 60_000;
     if ((lastFetch !== null && Date.now() - lastFetch * 1000 < interval) || Date.now() - lastAttempt.current < interval) return;
     backgroundFetchRunning = true; lastAttempt.current = Date.now();
-    invoke("repository_fetch", { path: repositoryPath, remote: null }).then(() => onRefresh(), () => {}).finally(() => { backgroundFetchRunning = false; });
+    // A remote that fails does not stop the others; the failure stays visible in the status bar.
+    invoke("repository_fetch", { path: repositoryPath, remote: null, prune: autoPrune }).then(() => setBackgroundFetchError(null), (error) => setBackgroundFetchError(String(error))).finally(() => { backgroundFetchRunning = false; onRefresh(); });
   };
   useEffect(() => { autoFetch.current(); }, [active, clock, lastFetch, autoFetchMinutes, history]);
   useEffect(() => { const focus = () => autoFetch.current(); window.addEventListener("focus", focus); return () => window.removeEventListener("focus", focus); }, []);
@@ -463,15 +482,28 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       await openUrl(url);
     } catch (cause) { showToast({ text: String(cause), error: true }); }
   }
-  const renameRemoteItem = (remote: string) => ({ id: "rename-remote", text: t("remote.rename", { remote }), enabled: !mutating, action: () => setRenameRemote(remote) });
-  const showReferenceViewMenu = (event: MouseEvent, remote?: string) => {
+  const remoteItems = (remote: string) => {
+    const info = remoteList.find((item) => item.name === remote);
+    return [
+      { id: "edit-remote", text: t("remote.edit", { remote }), enabled: !mutating && !!info, action: () => { if (info) setRemoteDialog({ remote: info }); } },
+      { id: "remove-remote", text: t("remote.remove", { remote }), enabled: !mutating && !!info, action: () => setRemoveRemote(remote) },
+    ];
+  };
+  async function deleteRemote(remote: string) {
+    if (operation.current) return;
+    operation.current = true; setOperationBusy(true);
+    try { await invoke("repository_remove_remote", { path: repositoryPath, name: remote }); setRemoveRemote(null); showToast({ text: t("remote.removed", { remote }) }); }
+    catch (error) { setRemoveRemote(null); showToast({ text: message(String(error)), error: true }); }
+    finally { operation.current = false; setOperationBusy(false); onRefresh(); }
+  }
+  const showReferenceViewMenu = (event: MouseEvent, remote?: string, remotesSection = !!remote) => {
     event.preventDefault();
-    void Menu.new({ items: [...(remote ? [{ id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, renameRemoteItem(remote)] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
+    void Menu.new({ items: [...(remote ? [{ id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }, { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, ...remoteItems(remote), { item: "Separator" as const }] : []), ...(remotesSection ? [{ id: "add-remote", text: t("remote.addEllipsis"), enabled: !mutating && !bare, action: () => setRemoteDialog({ remote: null }) }, { id: "gitlab-fork", text: t("gitlabRemotes.forkEllipsis"), enabled: !mutating && !bare && remoteList.length > 0, action: () => setGitlabDialog("fork") }] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   // One branch menu for the sidebar and the labels in the graph: the label is the branch.
   const branchMenuItems = (kind: "local" | "remote", name: string): MenuOptions["items"] => {
     const targets = branchTargets(`${kind}:${name}`);
-    const remote = kind === "remote" ? name.split("/")[0] : null;
+    const remote = kind === "remote" ? remoteOf(name) : null;
     const reference = history?.refs.find((item) => item.kind === kind && item.name === name);
     const current = kind === "local" && name === currentBranch;
     const head = history?.refs.find((item) => item.kind === "head")?.target ?? null;
@@ -484,10 +516,11 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       ...(remote ? [
         { id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) },
         { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) },
-        renameRemoteItem(remote),
+        ...remoteItems(remote),
         ...(symbolic ? [] : [{ id: "open-remote-branch", text: t("remote.openBranchInBrowser"), action: () => void openRemoteInBrowser(remote, name.slice(remote.length + 1)) }]),
       ] : []),
       ...(symbolic ? [] : [{ id: "create-worktree", text: t("worktrees.createFrom", { name }), enabled: !worktrees.disabled, action: () => worktrees.create({ kind, name }) }]),
+      ...(kind === "local" && reference ? [{ id: "set-upstream", text: reference.upstream ? t("upstream.changeNamed", { upstream: reference.upstream }) : t("upstream.setEllipsis"), enabled: !mutating && !bare, action: () => setUpstreamBranch(name) }] : []),
       ...(kind === "local" ? [{ id: "rename-branch", text: t("branch.renameEllipsis"), enabled: !mutating && !bare && !commitOperation.disabled, action: () => setBranchRequest({ action: "rename", kind: "local", name }) }] : []),
       { item: "Separator" as const },
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("sidebar.cannotDeleteCurrentBranch") : targets.length > 1 ? t("sidebar.deleteBranchesCount", { count: targets.length }) : t("sidebar.deleteBranch"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
@@ -647,7 +680,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
             case "repository": return <button {...railProps("repository")} data-view className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("layout.hideRepositoryPanel") : t("layout.showRepositoryPanel")} aria-label={sidebarOpen ? t("layout.hideRepositoryPanel") : t("layout.showRepositoryPanel")} data-open={sidebarOpen && !showGroup} aria-expanded={sidebarOpen && !showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>;
             case "group": return <button {...railProps("group")} data-view className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarRequested(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("groups.hideView") : t("groups.showView")} aria-label={showGroup ? t("groups.hideView") : t("groups.showView")} data-open={showGroup} aria-expanded={showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>;
             case "commit": return commitPanelInMenu ? <button {...railProps("commit")} data-view className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarRequested(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("layout.hideCommitPanel") : t("layout.showCommitPanel")} aria-label={commitPanelOpen ? t("layout.hideCommitPanel") : t("layout.showCommitPanel")} data-open={commitPanelOpen} aria-expanded={commitPanelOpen && !pipelinesOpen}><Icon name="git-commit-horizontal" size={20} /></button> : null;
-            case "pull-requests": return <WipButton {...railProps("pull-requests")} label={t("repository.pullRequests")} icon="git-pull-request" className="icon-only" />;
+            case "pull-requests": return <button {...railProps("pull-requests")} type="button" className="icon-button" aria-label={t("repository.pullRequests")} title={t("repository.pullRequests")} disabled={bare} onClick={() => setGitlabDialog("merge-requests")}><Icon name="git-pull-request" size={20} /></button>;
             case "pipelines": return <button {...railProps("pipelines")} type="button" className="icon-button" aria-label={t("pipelines.gitlabPipelines")} title={t("pipelines.gitlabPipelines")} aria-pressed={pipelinesOpen} onClick={showPipelines}><Icon name="workflow" size={20} /></button>;
             case "terminal": return <button {...railProps("terminal")} data-view ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "terminal.hide" : "terminal.show")} title={t(terminalOpen && toolView === "terminal" ? "terminal.hide" : "terminal.show")} data-open={terminalOpen && toolView === "terminal"} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>;
           }
@@ -662,7 +695,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       }} aria-label={showGroup ? t("groups.repositoryGroup") : t("sidebar.references")}>
         {showGroup ? groupView : <div className="sidebar-scroll">
           <div className="sidebar-heading">{t("common.repository")}<div className="sidebar-heading-actions"><WipButton label={t("repository.options")} icon="ellipsis" className="icon-only" /><button className="icon-button collapse-sidebar" onClick={toggleSidebar} title={t("layout.hideRepositoryPanel")} aria-label={t("layout.hideRepositoryPanel")}><Icon name="chevron-down" size={14} /></button></div></div>
-          <WipButton label={t("repository.pullRequests")} icon="git-pull-request" className="sidebar-row" />
+          <button type="button" className="sidebar-row" disabled={bare} onClick={() => setGitlabDialog("merge-requests")}><Icon name="git-pull-request" size={14} /><span>{t("repository.pullRequests")}</span></button>
           {([['local', t("sidebar.localBranchesHeading"), 'git-branch'], ['remote', t("sidebar.remotesHeading"), 'cloud']] as const).map(([kind, title, icon]) => {
             const references = history?.refs.filter((reference) => reference.kind === kind) ?? [];
             const visible = !references.length || references.some((reference) => !visibility.hiddenBranches?.includes(`${kind}:${reference.name}`));
@@ -691,13 +724,15 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               })}
               {node.leaves.filter(({ ref }) => depth > 0 || !ref.current).map(({ label, ref }) => renderReference(ref, label, depth))}
             </>;
-            return <LayoutDetails section={`refs:${kind}`} defaultOpen={false} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={showReferenceViewMenu}><Icon name="chevron-down" size={12} />{title}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "sidebar.hideAllLocalBranches" : "sidebar.showAllLocalBranches" : visible ? "sidebar.hideAllRemoteBranches" : "sidebar.showAllRemoteBranches")} onToggle={() => setVisibility((value) => {
+            return <LayoutDetails section={`refs:${kind}`} defaultOpen={false} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={(event) => showReferenceViewMenu(event, undefined, kind === "remote")}><Icon name="chevron-down" size={12} />{title}{kind === "remote" && <button type="button" className="icon-button section-action" disabled={mutating || bare} aria-label={t("remote.addEllipsis")} title={t("remote.addEllipsis")} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setRemoteDialog({ remote: null }); }}><Icon name="plus" size={12} /></button>}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "sidebar.hideAllLocalBranches" : "sidebar.showAllLocalBranches" : visible ? "sidebar.hideAllRemoteBranches" : "sidebar.showAllRemoteBranches")} onToggle={() => setVisibility((value) => {
               const hidden = value.hiddenBranches ?? [];
               const allHidden = references.length > 0 && references.every((reference) => hidden.includes(`${kind}:${reference.name}`));
               const keys = branchVisibilityKeys(kind, references.map((reference) => reference.name), history?.refs ?? []);
               return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`) && !keys.includes(key)) : [...new Set([...hidden, ...keys])] };
             })} /></summary>
             {refTree ? renderFolder(buildRefTree(references), "", 0) : [...references].sort((a, b) => Number(!!b.current) - Number(!!a.current)).map((reference) => renderReference(reference, reference.name, 0))}
+            {/* A remote without fetched branches still has a row, for its menu and a first fetch. */}
+            {kind === "remote" && remoteList.filter((remote) => !references.some((reference) => reference.name.startsWith(`${remote.name}/`))).map((remote) => <div className="reference-row remote-empty" key={`remote:${remote.name}`} onContextMenu={(event) => showReferenceViewMenu(event, remote.name)}><button type="button" className="sidebar-row" disabled={mutating || bare} title={t("remote.fetchFirstHint", { url: remote.fetchUrl })} onDoubleClick={() => void fetchRemotes(remote.name)}><Icon name="cloud" /><span>{remote.name}</span><small>{t("remote.noBranches")}</small></button></div>)}
             {!history && <Skeleton rows={3} label={t("sidebar.readingReferences")} />}
             {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? t("sidebar.noLocalBranches") : t("sidebar.noRemoteReferences")}</p>}
           </LayoutDetails>;
@@ -728,13 +763,19 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}
-    {renameRemote && <RenameRemoteDialog remote={renameRemote} remotes={[...new Set((history?.refs ?? []).filter((ref) => ref.kind === "remote").map((ref) => ref.name.split("/")[0]))]} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRenameRemote(null)} onRefresh={onRefresh} />}
+    {upstreamBranch && history?.refs.some((ref) => ref.kind === "local" && ref.name === upstreamBranch) && <UpstreamDialog branch={history.refs.find((ref) => ref.kind === "local" && ref.name === upstreamBranch)!} references={history.refs} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setUpstreamBranch(null)} onRefresh={onRefresh} />}
+    {gitlabDialog && (() => {
+      const props = { repositoryPath, remotes: remoteList, busy: mutating, operation, onBusyChange: setOperationBusy, onClose: () => setGitlabDialog(null), onRefresh, onDone: (text: string, error?: boolean) => showToast({ text, error }), onSettings: () => onSettings?.("gitlab") };
+      return gitlabDialog === "fork" ? <ForkDialog {...props} /> : <MergeRequestsDialog {...props} />;
+    })()}
+    {remoteDialog && <RemoteDialog remote={remoteDialog.remote} remotes={remoteList.map((remote) => remote.name)} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRemoteDialog(null)} onRefresh={onRefresh} onFollowUpError={(error) => showToast({ text: message(error), error: true })} />}
+    {removeRemote && <ConfirmDialog title={t("remote.removeTitle", { remote: removeRemote })} description={t("remote.removeDescription", { remote: removeRemote })} confirm={t("remote.removeConfirm")} busy={mutating} onConfirm={() => void deleteRemote(removeRemote)} onClose={() => setRemoveRemote(null)} />}
     {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
     {stash.dialogs}
     {tags.dialog}
     {undo.dialog}
     {commitOperation.dialog}
     <CommandPalette active={active} commands={commands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} searchCommits={searchCommits} onFilterCommits={(query, advanced) => setGraphFilter({ query, advanced, id: Date.now() })} />
-    <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className={`status-sync${fetchStale ? " is-stale" : ""}`} title={sync.published ? `${t("repository.aheadBehind", sync)}\n${t("push.alreadyOnRemote", { count: sync.published })}` : t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}{sync && <button type="button" className={`status-fetch${fetchStale ? " is-stale" : ""}`} disabled={mutating} title={t(fetchStale ? "repository.fetchStaleHint" : "repository.fetchNow")} onClick={() => void fetchRemotes(null)}>{lastFetch === null ? t("repository.neverFetched") : t("repository.lastFetch", { time: formatRelativeTime(lastFetch * 1000, locale, clock) })}</button>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
+    <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className={`status-sync${fetchStale ? " is-stale" : ""}`} title={sync.published ? `${t("repository.aheadBehind", sync)}\n${t("push.alreadyOnRemote", { count: sync.published })}` : t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}{sync && <button type="button" className={`status-fetch${fetchStale ? " is-stale" : ""}${backgroundFetchError ? " is-error" : ""}`} disabled={mutating} title={backgroundFetchError ? `${t("repository.backgroundFetchFailed")}\n${message(backgroundFetchError)}` : t(fetchStale ? "repository.fetchStaleHint" : "repository.fetchNow")} onClick={() => void fetchRemotes(null)}>{backgroundFetchError && <Icon name="triangle-alert" size={11} />}{lastFetch === null ? t("repository.neverFetched") : t("repository.lastFetch", { time: formatRelativeTime(lastFetch * 1000, locale, clock) })}</button>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
   </div>;
 }

@@ -29,7 +29,7 @@ import type { StashAction } from "./StashControls";
 import { resetModeNames, type ResetMode } from "./BranchDialog";
 
 export type Commit = { id: string; parents: string[]; subject: string; author: string; authorEmail?: string; timestamp: number };
-export type GitRef = { name: string; kind: string; target: string; current: boolean; annotated?: boolean };
+export type GitRef = { name: string; kind: string; target: string; current: boolean; annotated?: boolean; upstream?: string };
 export type WorkInProgress = { staged: number; unstaged: number; untracked: number; conflicts: number; files: number; parent: string | null };
 export type SearchFilters = { author: string; message: string; path: string; code: string; since: string; until: string; branch: string };
 const emptyFilters: SearchFilters = { author: "", message: "", path: "", code: "", since: "", until: "", branch: "" };
@@ -334,7 +334,7 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
     if (reference.current) refs.unshift(displayReference); else refs.push(displayReference);
     refsByTarget.set(reference.target, refs);
   }
-  // Each local branch against its copy on a remote (origin first): same commit, commits apart, or never pushed.
+  // Each local branch against the remote branch it tracks, or else its copy on a remote (origin first): same commit, commits apart, or never pushed.
   const copies = new Map<string, GitRef[]>();
   for (const reference of history.refs) if (reference.kind === "remote" && !reference.name.endsWith("/HEAD")) {
     const name = remoteBranchName(reference.name, remotes);
@@ -343,7 +343,8 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
   const syncs = new Map<string, RefSync>();
   if (remotes.length) for (const local of history.refs) {
     if (local.kind !== "local") continue;
-    const copy = copies.get(local.name)?.find((reference) => reference.name.startsWith("origin/")) ?? copies.get(local.name)?.[0];
+    const tracked = local.upstream ? history.refs.find((reference) => reference.kind === "remote" && reference.name === local.upstream) : undefined;
+    const copy = tracked ?? copies.get(local.name)?.find((reference) => reference.name.startsWith("origin/")) ?? copies.get(local.name)?.[0];
     if (!copy) { syncs.set(local.name, { state: "unpublished" }); continue; }
     if (copy.target === local.target) { syncs.set(local.name, { state: "synced", remote: copy.name }); continue; }
     const counts = aheadBehind(history.commits, local.target, copy.target);

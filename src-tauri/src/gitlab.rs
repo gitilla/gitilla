@@ -78,6 +78,34 @@ pub struct Project {
     web_url: String,
 }
 #[derive(Debug, Deserialize, Serialize)]
+pub struct Namespace {
+    path: String,
+}
+/// A project's clone URLs, for adding it as a remote.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct ProjectRemote {
+    id: u64,
+    path_with_namespace: String,
+    http_url_to_repo: String,
+    ssh_url_to_repo: String,
+    web_url: String,
+    namespace: Namespace,
+}
+#[derive(Debug, Deserialize, Serialize)]
+pub struct MergeRequest {
+    iid: u64,
+    title: String,
+    source_branch: String,
+    target_branch: String,
+    source_project_id: u64,
+    target_project_id: u64,
+    author: Option<User>,
+    web_url: String,
+    #[serde(default)]
+    draft: bool,
+    updated_at: Option<String>,
+}
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Pipeline {
     id: u64,
     iid: Option<u64>,
@@ -904,6 +932,61 @@ pub async fn gitlab_project(app: tauri::AppHandle, target: Target) -> Result<Pro
     .await
     .map_err(|_| ApiError::new("internal"))?
 }
+fn open_merge_requests(api: &ProjectApi) -> Result<Vec<MergeRequest>> {
+    let query = [
+        ("state", "opened".to_owned()),
+        ("per_page", "50".into()),
+        ("order_by", "updated_at".into()),
+        ("sort", "desc".into()),
+    ];
+    decode(api.request("GET", &["merge_requests"], &query, None)?)
+}
+fn project_by_id(api: &ProjectApi, project_id: u64) -> Result<ProjectRemote> {
+    let id = project_id.to_string();
+    decode(request(api.state, &api.instance, "GET", &["projects", &id], &[], None)?)
+}
+/// Forks the project into the user's namespace. A fork that already exists there is returned instead.
+fn fork_project(api: &ProjectApi) -> Result<ProjectRemote> {
+    match api.request("POST", &["fork"], &[], Some(&serde_json::json!({}))) {
+        Ok(response) => decode(response),
+        Err(error) if error.code == "conflict" || error.code == "invalid_request" => {
+            let query = [("owned", "true".to_owned()), ("per_page", "100".into())];
+            let forks: Vec<ProjectRemote> = decode(api.request("GET", &["forks"], &query, None)?)?;
+            forks.into_iter().next().ok_or(error)
+        }
+        Err(error) => Err(error),
+    }
+}
+#[tauri::command]
+pub async fn gitlab_merge_requests(app: tauri::AppHandle, target: Target) -> Result<Vec<MergeRequest>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        open_merge_requests(&ProjectApi::new(&state, &target)?)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_project_remote(app: tauri::AppHandle, target: Target, project_id: u64) -> Result<ProjectRemote> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        project_by_id(&ProjectApi::new(&state, &target)?, project_id)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+#[tauri::command]
+pub async fn gitlab_fork(app: tauri::AppHandle, target: Target) -> Result<ProjectRemote> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        fork_project(&ProjectApi::new(&state, &target)?)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
 fn list_pipelines(
     api: &ProjectApi,
     page_number: u32,
@@ -1532,6 +1615,33 @@ exit 2
         )
     }
     #[cfg(unix)]
+    fn project_remote(id: u64, path: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"path_with_namespace":path,"http_url_to_repo":format!("https://gitlab.example/{path}.git"),"ssh_url_to_repo":format!("git@gitlab.example:{path}.git"),"web_url":format!("https://gitlab.example/{path}"),"namespace":{"path":path.split('/').next().unwrap()}})
+    }
+    #[cfg(unix)]
+    #[test]
+    fn forks_or_finds_the_existing_fork_and_lists_open_merge_requests() {
+        let (fixture, state) = mock_cli(vec![
+            (201, "", project_remote(9, "me/project").to_string()),
+            (409, "", serde_json::json!({"message":{"name":["has already been taken"]}}).to_string()),
+            (200, "", serde_json::json!([project_remote(9, "me/project")]).to_string()),
+            (200, "", serde_json::json!([{"iid":7,"title":"Add login","source_branch":"feature/login","target_branch":"main","source_project_id":9,"target_project_id":1,"author":{"name":"Me","username":"me"},"web_url":"https://gitlab.example/team/sub/project/-/merge_requests/7","draft":true}]).to_string()),
+            (200, "", project_remote(9, "me/project").to_string()),
+        ]);
+        let api = api(&state);
+        assert_eq!(fork_project(&api).unwrap().path_with_namespace, "me/project");
+        let args = std::fs::read_to_string(fixture.0.join("args-1")).unwrap();
+        assert!(args.contains("projects/team%2Fsub%2Fproject/fork"), "{args}");
+        assert!(args.contains("--method\nPOST"), "{args}");
+        let existing = fork_project(&api).unwrap();
+        assert_eq!(existing.ssh_url_to_repo, "git@gitlab.example:me/project.git");
+        assert!(std::fs::read_to_string(fixture.0.join("args-3")).unwrap().contains("owned=true"));
+        let requests = open_merge_requests(&api).unwrap();
+        assert_eq!((requests[0].iid, requests[0].source_project_id, requests[0].draft), (7, 9, true));
+        assert!(std::fs::read_to_string(fixture.0.join("args-4")).unwrap().contains("state=opened"));
+        assert_eq!(project_by_id(&api, 9).unwrap().namespace.path, "me");
+        assert!(std::fs::read_to_string(fixture.0.join("args-5")).unwrap().contains("api/v4/projects/9"));
+    }
     fn api(state: &GitLab) -> ProjectApi<'_> {
         ProjectApi {
             state,

@@ -34,6 +34,9 @@ pub struct GitRef {
     /// Tags only: the tag is an object with its own message, not just a name for the commit.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub annotated: bool,
+    /// Local branches only: the remote-tracking branch it tracks, as `<remote>/<branch>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -137,7 +140,7 @@ pub fn read_history_revealing(
         &[
             "for-each-ref",
             "--sort=refname",
-            "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(*objecttype)",
+            "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(objecttype)%00%(*objecttype)%00%(upstream)",
             "refs/heads",
             "refs/remotes",
             "refs/tags",
@@ -146,7 +149,7 @@ pub fn read_history_revealing(
     let raw_refs = String::from_utf8_lossy(&raw_refs);
     for line in raw_refs.lines() {
         let fields: Vec<_> = line.split('\0').collect();
-        if fields.len() != 5 {
+        if fields.len() != 6 {
             return Err(app_error!("history.error.invalidRefsResponse"));
         }
         let (kind, name) = if let Some(name) = fields[0].strip_prefix("refs/heads/") {
@@ -188,6 +191,9 @@ pub fn read_history_revealing(
             target,
             current: kind == "local" && repository.branch.as_deref() == Some(name),
             annotated: kind == "tag" && fields[3] == "tag",
+            upstream: (kind == "local")
+                .then(|| fields[5].strip_prefix("refs/remotes/").map(str::to_owned))
+                .flatten(),
         });
     }
     if let Some(head) = &repository.head {
@@ -197,6 +203,7 @@ pub fn read_history_revealing(
             target: head.clone(),
             current: true,
             annotated: false,
+            upstream: None,
         });
     }
     let stashes = if show_stashes {
@@ -217,6 +224,7 @@ pub fn read_history_revealing(
         target: stash.id.clone(),
         current: false,
         annotated: false,
+        upstream: None,
     }));
     let roots: Vec<_> = refs
         .iter()

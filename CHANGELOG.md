@@ -8,12 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.
 - **Saved HTTPS credentials**: Settings › Git › HTTPS credentials lists the servers of recent repositories with the saved user name and where it is stored (Git's credential helper, the system keychain or only this session); passwords are never shown. Each login can be verified, changed or removed, through `git credential` so it works with the macOS Keychain and Git Credential Manager alike.
+- **Manage remotes**: add, edit and remove remotes from the Remotes section (the + button or the right-click menu). A remote can have a separate push URL, can be fetched right after adding, and can receive every local branch and tag at once, for a new empty repository. Remotes that were never fetched are listed too.
+- **Branch upstream**: right-click a local branch and choose Set upstream to pick the remote branch it tracks, change it or remove it.
+- **Prune when fetching**: a new setting, on by default, removes at every fetch the remote branches deleted on the remote.
+- **Fetch open repositories**: right-click a tab to fetch that repository or all open repositories at once; the second is also in the command palette.
+- **GitLab forks and merge requests**: Fork on GitLab and add as remote, in the Remotes menu, creates your fork (or finds the one you have) and adds it as a remote. Pull requests in the sidebar lists the open merge requests and checks one out, adding the fork it comes from as a remote when needed.
 
 ### Changed
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.
 - **Diff options always visible**: word wrap and ignore whitespace are toggle buttons in the diff toolbar instead of a menu. In a narrow panel they show only their icon.
 
 ### Fixed
+- **Fetching several remotes**: one remote that cannot be reached no longer keeps the others from updating, and a failed background fetch is shown on the fetch time in the status bar.
+- **Ahead/behind in the graph** compares a branch with the remote branch it tracks, such as `upstream/main`, instead of always with `origin`.
 - **Checking out a branch of another remote**: `upstream/master` next to a local `master` that tracks `origin` no longer fails with "a branch named 'master' already exists". The local branch of the same name is reused only when it tracks that remote branch or nothing; otherwise the checkout creates `upstream-master`.
 - **Git servers on the local network (macOS)**: Gitilla now declares why it needs local network access, so macOS 15 and later can ask for the permission instead of silently blocking connections to a Gitea or GitLab on the LAN. Applies to the bundled app, not to `tauri dev`.
 

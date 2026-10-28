@@ -55,6 +55,8 @@ const branchNames = new Map<string, string>();
 const fixtureBranches = new Map<string, string[]>();
 const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
+const fixtureUpstreams = new Map<string, string | null>();
+const fixtureRemotes = new Map<string, { name: string; fetchUrl: string; pushUrl: string | null }[]>();
 mockWindows("main");
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 const terminals = new Map<number, Channel<unknown>>();
@@ -65,6 +67,24 @@ let credentialFixtures = [
   { origin: "https://gitea.casa.lan:3000", username: "angelo", store: "session", helper: "osxkeychain", repositories: ["domotica"] },
   { origin: "https://bitbucket.org", username: null, store: "missing", helper: "osxkeychain", repositories: ["vecchio-sito"] },
 ];
+type PreviewMenuItem = { id?: string; text?: string; enabled?: boolean; item?: string; handler?: { id: number } };
+let previewMenu: PreviewMenuItem[] = [];
+function showPreviewMenu(items: PreviewMenuItem[], at: { x: number; y: number }) {
+  document.querySelector(".preview-menu")?.remove();
+  const list = document.createElement("div");
+  list.className = "preview-menu";
+  list.style.cssText = `position:fixed;left:${at.x}px;top:${at.y}px;z-index:1000;display:grid;min-width:220px;padding:4px;background:var(--panel, #222);border:1px solid var(--border, #555);border-radius:6px;font-size:12px;`;
+  for (const item of items) {
+    if (item.item === "Separator") { list.append(Object.assign(document.createElement("hr"), { style: "width:100%;border:0;border-top:1px solid var(--border, #555);margin:3px 0" })); continue; }
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: item.text ?? "", disabled: item.enabled === false });
+    button.dataset.menuId = item.id ?? "";
+    button.style.cssText = "text-align:left;padding:5px 8px;border:0;background:transparent;color:inherit;";
+    button.onclick = () => { list.remove(); if (item.handler) (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }).__TAURI_INTERNALS__.runCallback(item.handler.id, { index: 0, message: item.id }); };
+    list.append(button);
+  }
+  document.body.append(list);
+  setTimeout(() => document.addEventListener("pointerdown", (event) => { if (!list.contains(event.target as Node)) list.remove(); }, { once: true }));
+}
 mockIPC(async (command, args) => {
   if (command === "plugin:window|destroy") {
     if (!capabilities.permissions.includes("core:window:allow-destroy")) throw "Window destruction permission missing";
@@ -74,6 +94,10 @@ mockIPC(async (command, args) => {
   if (command === "git_credentials_update") { const { origin, username } = args as { origin: string; username: string }; credentialFixtures = credentialFixtures.map((item) => item.origin === origin ? { ...item, username, store: "helper", helper: "osxkeychain" } : item); return; }
   if (command === "git_credentials_remove") { const { origin } = args as { origin: string }; credentialFixtures = credentialFixtures.map((item) => item.origin === origin ? { ...item, username: null, store: "missing" } : item); return; }
   if (command === "git_credentials_verify") { await new Promise((resolve) => setTimeout(resolve, 300)); if ((args as { origin: string }).origin.includes("gitea")) throw "\u0001{\"key\":\"credentials.error.verifyFailed\",\"params\":{\"error\":\"Could not resolve host: gitea.casa.lan\"}}\u0002"; return; }
+  // Native menus are drawn as a plain list, so menu actions can be tried in the preview.
+  if (command === "plugin:menu|new") { previewMenu = (args as { options: { items: PreviewMenuItem[] } }).options.items; return [1, "menu"]; }
+  if (command === "plugin:menu|popup") { showPreviewMenu(previewMenu, (args as { at: { position: { x: number; y: number } } }).at.position); return; }
+  if (command.startsWith("plugin:menu|")) return;
   if (command === "repository_activity") return [
     { id: 3, operation: "git commit", startedAt: Date.now() - 3000, durationMs: 184, status: "error", exitCode: 1, output: "pre-commit: controlli non superati\nControlla la formattazione prima di riprovare.", hooksAvailable: true, truncated: false, hooks: [{ name: "pre-commit", exitCode: 1, durationMs: 132 }] },
     { id: 2, operation: "git checkout", startedAt: Date.now() - 60000, durationMs: 65, status: "success", exitCode: 0, output: "", hooksAvailable: true, truncated: false, hooks: [{ name: "post-checkout", exitCode: 0, durationMs: 24 }] },
@@ -151,7 +175,7 @@ mockIPC(async (command, args) => {
       if (values.action === "rename") { names.splice(names.indexOf(values.name!), 1); if (branchNames.get(key) === values.name || values.name === "main") branchNames.set(key, values.newName); }
       else branchNames.set(key, values.newName);
       names.push(values.newName); fixtureBranches.set(key, names);
-    } else if (values.action === "checkout") branchNames.set(key, values.kind === "local" ? values.name! : "Detached HEAD");
+    } else if (values.action === "checkout") branchNames.set(key, values.kind === "local" ? values.name! : values.kind === "remote" ? values.name!.split("/").slice(1).join("/") : "Detached HEAD");
     return { branch: branchNames.get(key), head: sha(4) };
   }
   if (command === "repository_search_commits") {
@@ -231,7 +255,27 @@ mockIPC(async (command, args) => {
   if (command === "plugin:webview|set_webview_zoom") return;
   if (command === "repository_group_status") return ((args as { paths: string[] }).paths).map((path, index) => ({ path, branch: path.endsWith("checkout") ? "feat/retry-pagamenti" : path.endsWith("cart") ? "feat/carrello-v2" : "main", upstream: !path.endsWith("orders"), ahead: path.endsWith("checkout") || path.endsWith("cart") ? 1 : 0, behind: path.endsWith("checkout") ? 2 : path.endsWith("gateway") ? 3 : 0, changes: path.endsWith("cart") ? 4 : path.endsWith("checkout") ? 3 : 0, conflicts: 0, error: path.endsWith("missing") ? "Repository non trovato" : null, index }));
   if (command === "find_repositories") return ["catalog", "cart", "checkout", "gateway", "orders"].map((name) => ({ name, path: `/fixture/shop/${name}` }));
+  if (command === "repository_fetch" && values.path === "/fixture/fetch-failure" && !(args as { remote?: string | null }).remote) throw "\u0001{\"key\":\"fetch.error.someRemotesFailed\",\"params\":{\"remotes\":\"luca\",\"detail\":\"luca: fatal: unable to access 'https://git.example/luca/app.git/': Could not resolve host\"}}\u0002";
   if (command === "repository_fetch") return { status: "completed", message: "Fetch completato." };
+  if (command === "gitlab_remotes") return [{ name: "origin", host: "gitlab.example", project: "team/preview", instance: "https://gitlab.example/" }];
+  if (command === "gitlab_fork") return { id: 42, path_with_namespace: "preview-user/preview", http_url_to_repo: "https://gitlab.example/preview-user/preview.git", ssh_url_to_repo: "git@gitlab.example:preview-user/preview.git", web_url: "https://gitlab.example/preview-user/preview", namespace: { path: "preview-user" } };
+  if (command === "gitlab_project_remote") return { id: 7, path_with_namespace: "contributor/preview", http_url_to_repo: "https://gitlab.example/contributor/preview.git", ssh_url_to_repo: "git@gitlab.example:contributor/preview.git", web_url: "https://gitlab.example/contributor/preview", namespace: { path: "contributor" } };
+  if (command === "gitlab_merge_requests") return [
+    { iid: 18, title: "Retry payments on timeout", source_branch: "feat/retry", target_branch: "main", source_project_id: 1, target_project_id: 1, author: { name: "Preview User", username: "preview-user" }, web_url: "https://gitlab.example/team/preview/-/merge_requests/18", draft: false, updated_at: "2026-10-27T10:00:00Z" },
+    { iid: 21, title: "Translate checkout copy", source_branch: "i18n/checkout", target_branch: "main", source_project_id: 7, target_project_id: 1, author: { name: "Contributor", username: "contributor" }, web_url: "https://gitlab.example/team/preview/-/merge_requests/21", draft: true, updated_at: "2026-10-28T09:00:00Z" },
+  ];
+  if (command === "repository_remotes") return fixtureRemotes.get(key) ?? [{ name: "origin", fetchUrl: "https://gitlab.example/team/preview.git", pushUrl: null }, { name: "backup", fetchUrl: "git@backup.example:team/preview.git", pushUrl: null }];
+  if (["repository_add_remote", "repository_edit_remote", "repository_remove_remote"].includes(command)) {
+    const remoteArgs = args as { name: string; newName?: string; fetchUrl?: string; pushUrl?: string | null };
+    const list = [...(fixtureRemotes.get(key) ?? [{ name: "origin", fetchUrl: "https://gitlab.example/team/preview.git", pushUrl: null }, { name: "backup", fetchUrl: "git@backup.example:team/preview.git", pushUrl: null }])];
+    if (command === "repository_add_remote" && list.some((remote) => remote.name === remoteArgs.name)) throw `Esiste già un remote chiamato ${remoteArgs.name}.`;
+    const kept = list.filter((remote) => remote.name !== remoteArgs.name);
+    if (command !== "repository_remove_remote") kept.push({ name: remoteArgs.newName ?? remoteArgs.name, fetchUrl: remoteArgs.fetchUrl ?? "", pushUrl: remoteArgs.pushUrl ?? null });
+    fixtureRemotes.set(key, kept.sort((a, b) => a.name.localeCompare(b.name)));
+    return { name: "preview", path: key, gitDir: `${key}/.git`, branch: "main", head: sha(4), bare: false };
+  }
+  if (command === "repository_push_local_refs") return;
+  if (command === "repository_set_upstream") { const { branch, upstream } = args as { branch: string; upstream: string | null }; fixtureUpstreams.set(`${key}:${branch}`, upstream); return { name: "preview", path: key, gitDir: `${key}/.git`, branch: "main", head: sha(4), bare: false }; }
   if (command === "repository_pull_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
     if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";
@@ -401,7 +445,7 @@ mockIPC(async (command, args) => {
       githubRepository: "fixture/preview",
       commits: historyCommits.slice(0, limit), hasMore: historyCommits.length > limit,
       refs: empty ? [] : [
-        ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main") })),
+        ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main"), upstream: fixtureUpstreams.has(`${key}:${name}`) ? fixtureUpstreams.get(`${key}:${name}`) ?? undefined : name === "main" ? "origin/main" : undefined })),
         { name: "origin/main", kind: "remote", target: sha(4), current: false },
         { name: "v1.0", kind: "tag", target: sha(1), current: false, annotated: true },
         { name: "prova", kind: "tag", target: sha(3), current: false },

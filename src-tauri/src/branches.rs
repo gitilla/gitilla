@@ -42,7 +42,7 @@ fn valid_name(path: &Path, name: &str) -> Result<(), String> {
 
 /// Splits `<remote>/<branch>` by the configured remotes, longest name first, since a remote
 /// name may contain "/" too.
-fn split_remote_branch(root: &Path, name: &str) -> Result<(String, String), String> {
+pub(crate) fn split_remote_branch(root: &Path, name: &str) -> Result<(String, String), String> {
     let output = git(root, &["remote"])?;
     let remotes = String::from_utf8_lossy(&output.stdout);
     let mut remotes: Vec<&str> = remotes.lines().collect();

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { fuzzyMatch } from "./fuzzy";
 import { Icon } from "./WorkspaceControls";
+import "./SearchSelect.css";
 
 export type SearchSelectOption = { value: string; label: string; description?: string };
 

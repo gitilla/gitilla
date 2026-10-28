@@ -24,23 +24,32 @@ export function TabStatusMark({ status }: { status?: TabStatus }) {
   return <span className="tab-status tab-status-changes" title={label} aria-label={label} role="img" />;
 }
 
-export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyPaths, status = {}, onSelect, onClose, groupWorktrees = false, onGroupWorktreesChange }: {
+export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyPaths, status = {}, onSelect, onClose, onFetch, groupWorktrees = false, onGroupWorktreesChange }: {
   tabs: RepositoryTab[]; activePath: string | null; showOpen: boolean; busy: boolean; busyPaths: Set<string>; status?: Record<string, TabStatus>;
   onSelect: (path: string) => void; onClose: (path: string) => void;
+  /** Fetches the given open repositories (GK-014): one tab, or all of them. */
+  onFetch?: (paths: string[]) => void;
   /** Draws each linked worktree's tab right after its repository's tab (GK-116). */
   groupWorktrees?: boolean; onGroupWorktreesChange?: (value: boolean) => void;
 }) {
   const { t } = useI18n();
   const entries = groupWorktrees ? groupWorktreeTabs(tabs, (tab) => tab.repository.gitDir) : tabs.map((tab) => ({ tab, attached: false }));
   const ordered = entries.map(({ tab }) => tab);
-  const showMenu = (left: number, top: number) => {
-    if (!onGroupWorktreesChange) return;
-    void Menu.new({ items: [{ id: "group-worktree-tabs", text: t("settings.layout.groupWorktreeTabs"), checked: groupWorktrees, action: () => onGroupWorktreesChange(!groupWorktrees) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(left, top)))).catch(() => {});
+  const showMenu = (left: number, top: number, repository?: RepositoryTab["repository"]) => {
+    const fetchable = tabs.filter((tab) => !tab.repository.bare).map((tab) => tab.repository.path);
+    const items = [
+      ...(onFetch && repository && !repository.bare ? [{ id: "fetch-repository", text: t("tabs.fetchNamed", { name: repository.name }), enabled: !busyPaths.has(repository.path), action: () => onFetch([repository.path]) }] : []),
+      ...(onFetch && fetchable.length > 1 ? [{ id: "fetch-all-repositories", text: t("tabs.fetchAll", { count: fetchable.length }), action: () => onFetch(fetchable) }] : []),
+      ...(onFetch && fetchable.length && onGroupWorktreesChange ? [{ item: "Separator" as const }] : []),
+      ...(onGroupWorktreesChange ? [{ id: "group-worktree-tabs", text: t("settings.layout.groupWorktreeTabs"), checked: groupWorktrees, action: () => onGroupWorktreesChange(!groupWorktrees) }] : []),
+    ];
+    if (!items.length) return;
+    void Menu.new({ items }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(left, top)))).catch(() => {});
   };
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => { if (activePath) buttons.current.get(activePath)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [activePath]);
   return <nav className="repository-tabs" role="tablist" aria-orientation="horizontal" aria-label={t("tabs.openRepositories")}>
-    {entries.map(({ tab: { repository }, attached }) => { const index = tabs.findIndex((tab) => tab.repository.path === repository.path); const position = ordered.findIndex((tab) => tab.repository.path === repository.path); return <div className={`repository-tab-item${attached ? " is-worktree-tab" : ""}`} role="presentation" data-active={repository.path === activePath && !showOpen} key={repository.path} style={attached && repository.branch ? { "--lane": `var(--lane-${branchColorIndex(repository.branch)})` } as CSSProperties : undefined} onContextMenu={(event) => { event.preventDefault(); showMenu(event.clientX, event.clientY); }}>
+    {entries.map(({ tab: { repository }, attached }) => { const index = tabs.findIndex((tab) => tab.repository.path === repository.path); const position = ordered.findIndex((tab) => tab.repository.path === repository.path); return <div className={`repository-tab-item${attached ? " is-worktree-tab" : ""}`} role="presentation" data-active={repository.path === activePath && !showOpen} key={repository.path} style={attached && repository.branch ? { "--lane": `var(--lane-${branchColorIndex(repository.branch)})` } as CSSProperties : undefined} onContextMenu={(event) => { event.preventDefault(); showMenu(event.clientX, event.clientY, repository); }}>
       <button ref={(node) => { if (node) buttons.current.set(repository.path, node); else buttons.current.delete(repository.path); }} id={`repository-tab-${index}`} className="repository-tab" role="tab" aria-selected={repository.path === activePath && !showOpen} aria-controls={`repository-panel-${index}`} tabIndex={repository.path === activePath ? 0 : -1} title={repository.path} disabled={busy} onClick={() => onSelect(repository.path)} onKeyDown={(event) => {
         if (event.ctrlKey || event.metaKey || event.altKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault(); event.stopPropagation();
