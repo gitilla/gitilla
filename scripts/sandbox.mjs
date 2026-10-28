@@ -264,11 +264,15 @@ function buildFork() {
   commit(m, sara, 520, "Elenco degli allergeni", { "allergeni.md": "# Allergeni\n\n- Carbonara: uova, glutine\n- Lasagne: glutine, latte\n" });
   commit(m, sara, 500, "Allergeni: aggiungi il risotto", { "allergeni.md": "# Allergeni\n\n- Carbonara: uova, glutine\n- Lasagne: glutine, latte\n- Risotto: latte\n" });
   git(m, ["push", "--quiet", remotes.sara, "fix/allergeni"]);
+  // sara's own main: checking out sara/main next to your main (which tracks origin) creates sara-main.
+  git(m, ["switch", "--quiet", "-c", "sara-main", "main"]);
+  commit(m, sara, 490, "Note per la traduzione", { "note.md": "Tradurre le ricette in inglese.\n" });
+  git(m, ["push", "--quiet", remotes.sara, "sara-main:main"]);
   git(m, ["switch", "--quiet", "-c", "esperimento/foto", "main"]);
   commit(m, you, 450, "Prova: foto delle ricette", { "foto/README.md": "Foto delle ricette, una per piatto.\n" });
   git(m, ["push", "--quiet", remotes.origin, "esperimento/foto"]);
   git(m, ["switch", "--quiet", "main"]);
-  git(m, ["branch", "--quiet", "-D", "fix/allergeni", "esperimento/foto"]);
+  git(m, ["branch", "--quiet", "-D", "fix/allergeni", "sara-main", "esperimento/foto"]);
   // Upstream moves on after the forks: a maintenance branch and three new commits on main.
   git(m, ["switch", "--quiet", "-c", "release/1.x"]);
   commit(m, giulia, 400, "Correggi i tempi della carbonara", { "README.md": readme("Ricettario", "Raccolta curata") });

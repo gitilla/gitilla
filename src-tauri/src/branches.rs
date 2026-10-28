@@ -40,6 +40,66 @@ fn valid_name(path: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Splits `<remote>/<branch>` by the configured remotes, longest name first, since a remote
+/// name may contain "/" too.
+fn split_remote_branch(root: &Path, name: &str) -> Result<(String, String), String> {
+    let output = git(root, &["remote"])?;
+    let remotes = String::from_utf8_lossy(&output.stdout);
+    let mut remotes: Vec<&str> = remotes.lines().collect();
+    remotes.sort_by_key(|remote| std::cmp::Reverse(remote.len()));
+    remotes
+        .iter()
+        .find_map(|remote| {
+            name.strip_prefix(remote)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .filter(|branch| !branch.is_empty())
+                .map(|branch| ((*remote).to_owned(), branch.to_owned()))
+        })
+        .or_else(|| name.split_once('/').map(|(remote, branch)| (remote.to_owned(), branch.to_owned())))
+        .ok_or_else(|| app_error!("branch.error.invalidRemoteReference"))
+}
+
+enum LocalBranch {
+    Existing(String),
+    New(String),
+}
+
+/// The local branch a remote branch checks out as. A local branch of the same name is reused when
+/// it tracks that remote branch or nothing; one tracking another remote is left alone, and the
+/// remote branch gets its own `<remote>-<branch>` name instead, as `upstream/master` next to an
+/// `origin` master.
+fn local_for_remote(root: &Path, remote: &str, branch: &str) -> Result<LocalBranch, String> {
+    let config = |key: String| -> Result<Option<String>, String> {
+        let output = git(root, &["config", "--get", &key])?;
+        Ok(output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
+    };
+    let merge = format!("refs/heads/{branch}");
+    let prefixed = format!("{remote}-{branch}");
+    let candidates = [branch.to_owned(), prefixed.clone()]
+        .into_iter()
+        .chain((2..100).map(|index| format!("{prefixed}-{index}")));
+    for (index, local) in candidates.enumerate() {
+        valid_name(root, &local)?;
+        let exists = git(root, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{local}")])?
+            .status
+            .success();
+        if !exists {
+            return Ok(LocalBranch::New(local));
+        }
+        let tracked = config(format!("branch.{local}.remote"))?;
+        let tracks_this = tracked.as_deref() == Some(remote)
+            && config(format!("branch.{local}.merge"))?.as_deref() == Some(merge.as_str());
+        // Only the plain name may be reused without tracking: a prefixed one was made for a remote branch.
+        if tracks_this || (index == 0 && tracked.is_none()) {
+            return Ok(LocalBranch::Existing(local));
+        }
+    }
+    Err(app_error!("branch.error.invalidName"))
+}
+
 pub fn update_branch(
     path: &Path,
     action: &str,
@@ -115,22 +175,25 @@ pub fn update_branch(
             )?;
         }
         "checkout" if kind == "remote" && !name.ends_with("/HEAD") => {
-            let (_, local) = name
-                .split_once('/')
-                .ok_or_else(|| app_error!("branch.error.invalidRemoteReference"))?;
-            valid_name(root, local)?;
-            checkout(
-                root,
-                &[
-                    "checkout",
-                    "--no-overwrite-ignore",
-                    "--track",
-                    "-b",
-                    local,
-                    &reference,
-                    "--",
-                ],
-            )?;
+            let (remote, branch) = split_remote_branch(root, name)?;
+            match local_for_remote(root, &remote, &branch)? {
+                LocalBranch::Existing(local) => checkout(
+                    root,
+                    &["checkout", "--no-guess", "--no-overwrite-ignore", &local, "--"],
+                )?,
+                LocalBranch::New(local) => checkout(
+                    root,
+                    &[
+                        "checkout",
+                        "--no-overwrite-ignore",
+                        "--track",
+                        "-b",
+                        &local,
+                        &reference,
+                        "--",
+                    ],
+                )?,
+            }
         }
         "checkout" if kind == "tag" || kind == "commit" => {
             checkout(
@@ -537,6 +600,33 @@ mod tests {
             f.run(&["rev-parse", "--abbrev-ref", "@{upstream}"]),
             "origin/remote-feature"
         );
+    }
+
+    #[test]
+    fn checks_out_a_remote_branch_whose_name_is_taken_by_another_remote() {
+        let f = Fixture::new("branches-same-name-remotes");
+        let head = f.commit("one");
+        for remote in ["origin", "upstream", "team/fork"] {
+            f.run(&["config", &format!("remote.{remote}.url"), "."]);
+            f.run(&["config", &format!("remote.{remote}.fetch"), &format!("+refs/heads/*:refs/remotes/{remote}/*")]);
+            f.run(&["update-ref", &format!("refs/remotes/{remote}/master"), &head]);
+        }
+        f.run(&["branch", "--quiet", "-M", "master"]);
+        f.run(&["branch", "--quiet", "--set-upstream-to", "origin/master"]);
+        f.run(&["switch", "--quiet", "--detach"]);
+        let checkout = |name: &str| update_branch(&f.0, "checkout", "remote", name, "").unwrap().branch.unwrap();
+        let upstream = |local: &str| f.run(&["rev-parse", "--abbrev-ref", &format!("{local}@{{upstream}}")]);
+
+        // master already tracks origin/master: switch to it.
+        assert_eq!(checkout("origin/master"), "master");
+        // upstream/master gets its own branch, and checking it out again reuses it.
+        assert_eq!(checkout("upstream/master"), "upstream-master");
+        assert_eq!(upstream("upstream-master"), "upstream/master");
+        assert_eq!(checkout("upstream/master"), "upstream-master");
+        // A remote name with "/" keeps the whole branch name.
+        assert_eq!(checkout("team/fork/master"), "team/fork-master");
+        assert_eq!(upstream("team/fork-master"), "team/fork/master");
+        assert_eq!(upstream("master"), "origin/master");
     }
 
     #[test]

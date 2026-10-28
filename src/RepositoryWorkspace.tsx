@@ -255,8 +255,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     if (operation.current || mutating || bare || commitOperation.disabled || reference.current) return;
     operation.current = true; setOperationBusy(true);
     try {
-      await invoke("repository_branch", { path: repositoryPath, action: "checkout", kind: reference.kind, name: reference.name, newName: "" });
-      showWorktree(); showToast({ text: t("repository.checkoutNamed", { name: reference.name }), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "checkout") } });
+      // A remote branch checks out as the local branch the backend picked, which may carry the remote's name.
+      const result = await invoke<{ branch: string | null }>("repository_branch", { path: repositoryPath, action: "checkout", kind: reference.kind, name: reference.name, newName: "" });
+      showWorktree(); showToast({ text: t("repository.checkoutNamed", { name: result.branch ?? reference.name }), action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "checkout") } });
     } catch (error) {
       if (blockedByLocalChanges(error)) { setBlockedCheckout({ label: reference.name, request: { action: "checkout", kind: reference.kind, name: reference.name, newName: "" } }); return; }
       const worktree = reference.kind === "local" ? await findBranchWorktree(reference.name) : null;
@@ -673,9 +674,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               else if (event.detail === 1) { setPickedBranches([]); setWorktreeSelected(false); setSelectedCommit(reference.target); setCommitFile(null); }
             }} onDoubleClick={(event) => {
               if (event.metaKey || event.ctrlKey) return;
-              // A remote branch that already has a local branch of the same name switches to that one instead of failing.
-              const local = kind === "remote" ? history?.refs.find((ref) => ref.kind === "local" && ref.name === remoteBranchName(reference.name)) : undefined;
-              void checkoutReference(local ?? reference);
+              // The backend reuses a local branch of the same name only when it tracks this remote branch.
+              void checkoutReference(reference);
             }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span title={label === reference.name ? undefined : reference.name}>{label}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "sidebar.showBranch" : "sidebar.hideBranch", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const keys = branchVisibilityKeys(kind, [reference.name], history?.refs ?? []); const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => !keys.includes(entry)) : [...new Set([...hidden, ...keys])] }; })} /><CopyButton value={reference.name} label={t("sidebar.copyReferenceName")} />{kind === "local" && <button className="icon-button rename-branch" disabled={mutating || bare} aria-label={t("branch.rename") + ": " + reference.name} title={t("branch.rename") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>;
             const renderFolder = (node: RefTree<(typeof references)[number]>, path: string, depth: number): ReactNode => <>
               {/* The checked-out branch leads the list, so it is found without scanning the folders. */}
