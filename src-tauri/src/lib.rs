@@ -431,6 +431,13 @@ async fn repository_remove_remote(path: String, name: String) -> Result<Reposito
 }
 
 #[tauri::command]
+async fn repository_set_upstream(path: String, branch: String, upstream: Option<String>) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || remotes::set_upstream(std::path::Path::new(&path), &branch, upstream.as_deref()))
+        .await
+        .map_err(|e| app_error!("upstream.error.configureFailed", error = e))?
+}
+
+#[tauri::command]
 async fn repository_push_local_refs(path: String, remote: String, skip_hooks: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || remotes::push_local_refs(std::path::Path::new(&path), &remote, skip_hooks))
         .await
@@ -1686,6 +1693,7 @@ pub fn run() {
             repository_edit_remote,
             repository_remove_remote,
             repository_push_local_refs,
+            repository_set_upstream,
             repository_branch_worktree,
             repository_prune_worktrees,
             repository_worktrees,

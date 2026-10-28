@@ -55,16 +55,39 @@ const branchNames = new Map<string, string>();
 const fixtureBranches = new Map<string, string[]>();
 const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
+const fixtureUpstreams = new Map<string, string | null>();
 const fixtureRemotes = new Map<string, { name: string; fetchUrl: string; pushUrl: string | null }[]>();
 mockWindows("main");
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 const terminals = new Map<number, Channel<unknown>>();
 let nextTerminal = 1;
+type PreviewMenuItem = { id?: string; text?: string; enabled?: boolean; item?: string; handler?: { id: number } };
+let previewMenu: PreviewMenuItem[] = [];
+function showPreviewMenu(items: PreviewMenuItem[], at: { x: number; y: number }) {
+  document.querySelector(".preview-menu")?.remove();
+  const list = document.createElement("div");
+  list.className = "preview-menu";
+  list.style.cssText = `position:fixed;left:${at.x}px;top:${at.y}px;z-index:1000;display:grid;min-width:220px;padding:4px;background:var(--panel, #222);border:1px solid var(--border, #555);border-radius:6px;font-size:12px;`;
+  for (const item of items) {
+    if (item.item === "Separator") { list.append(Object.assign(document.createElement("hr"), { style: "width:100%;border:0;border-top:1px solid var(--border, #555);margin:3px 0" })); continue; }
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: item.text ?? "", disabled: item.enabled === false });
+    button.dataset.menuId = item.id ?? "";
+    button.style.cssText = "text-align:left;padding:5px 8px;border:0;background:transparent;color:inherit;";
+    button.onclick = () => { list.remove(); if (item.handler) (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }).__TAURI_INTERNALS__.runCallback(item.handler.id, { index: 0, message: item.id }); };
+    list.append(button);
+  }
+  document.body.append(list);
+  setTimeout(() => document.addEventListener("pointerdown", (event) => { if (!list.contains(event.target as Node)) list.remove(); }, { once: true }));
+}
 mockIPC(async (command, args) => {
   if (command === "plugin:window|destroy") {
     if (!capabilities.permissions.includes("core:window:allow-destroy")) throw "Window destruction permission missing";
     appRoot.render(<p>Finestra chiusa (simulazione)</p>); return;
   }
+  // Native menus are drawn as a plain list, so menu actions can be tried in the preview.
+  if (command === "plugin:menu|new") { previewMenu = (args as { options: { items: PreviewMenuItem[] } }).options.items; return [1, "menu"]; }
+  if (command === "plugin:menu|popup") { showPreviewMenu(previewMenu, (args as { at: { position: { x: number; y: number } } }).at.position); return; }
+  if (command.startsWith("plugin:menu|")) return;
   if (command === "repository_activity") return [
     { id: 3, operation: "git commit", startedAt: Date.now() - 3000, durationMs: 184, status: "error", exitCode: 1, output: "pre-commit: controlli non superati\nControlla la formattazione prima di riprovare.", hooksAvailable: true, truncated: false, hooks: [{ name: "pre-commit", exitCode: 1, durationMs: 132 }] },
     { id: 2, operation: "git checkout", startedAt: Date.now() - 60000, durationMs: 65, status: "success", exitCode: 0, output: "", hooksAvailable: true, truncated: false, hooks: [{ name: "post-checkout", exitCode: 0, durationMs: 24 }] },
@@ -234,6 +257,7 @@ mockIPC(async (command, args) => {
     return { name: "preview", path: key, gitDir: `${key}/.git`, branch: "main", head: sha(4), bare: false };
   }
   if (command === "repository_push_local_refs") return;
+  if (command === "repository_set_upstream") { const { branch, upstream } = args as { branch: string; upstream: string | null }; fixtureUpstreams.set(`${key}:${branch}`, upstream); return { name: "preview", path: key, gitDir: `${key}/.git`, branch: "main", head: sha(4), bare: false }; }
   if (command === "repository_pull_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
     if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";
@@ -403,7 +427,7 @@ mockIPC(async (command, args) => {
       githubRepository: "fixture/preview",
       commits: historyCommits.slice(0, limit), hasMore: historyCommits.length > limit,
       refs: empty ? [] : [
-        ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main") })),
+        ...(fixtureBranches.get(key) ?? ["main", "feature/login"]).map((name) => ({ name, kind: "local", target: name === "feature/login" ? sha(2) : head, current: name === (branchNames.get(key) ?? "main"), upstream: fixtureUpstreams.has(`${key}:${name}`) ? fixtureUpstreams.get(`${key}:${name}`) ?? undefined : name === "main" ? "origin/main" : undefined })),
         { name: "origin/main", kind: "remote", target: sha(4), current: false },
         { name: "v1.0", kind: "tag", target: sha(1), current: false, annotated: true },
         { name: "prova", kind: "tag", target: sha(3), current: false },

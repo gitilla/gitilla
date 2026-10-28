@@ -140,6 +140,38 @@ pub fn remove_remote(path: &Path, name: &str) -> Result<Repository, String> {
     inspect_repository(root)
 }
 
+/// Makes a local branch track a remote-tracking branch, or nothing when `upstream` is `None`.
+pub fn set_upstream(path: &Path, branch: &str, upstream: Option<&str>) -> Result<Repository, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    if branch.starts_with('-')
+        || !git(root, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")])?
+            .status
+            .success()
+    {
+        return Err(app_error!("branch.error.referenceMissing"));
+    }
+    match upstream {
+        Some(upstream) => {
+            crate::branches::split_remote_branch(root, upstream)?;
+            let reference = format!("refs/remotes/{upstream}");
+            if !git(root, &["check-ref-format", &reference])?.status.success()
+                || !git(root, &["show-ref", "--verify", "--quiet", &reference])?.status.success()
+            {
+                return Err(app_error!("branch.error.referenceMissing"));
+            }
+            change(root, &["branch", "--quiet", &format!("--set-upstream-to={reference}"), "--", branch])?;
+        }
+        None => {
+            // A branch that tracks nothing has nothing to unset.
+            if git(root, &["config", "--get", &format!("branch.{branch}.merge")])?.status.success() {
+                change(root, &["branch", "--quiet", "--unset-upstream", "--", branch])?;
+            }
+        }
+    }
+    inspect_repository(root)
+}
+
 /// Publishes every local branch and tag on a remote, as for a new empty repository. Branches that
 /// track nothing yet start tracking their copy there; the others keep their upstream.
 pub fn push_local_refs(path: &Path, remote: &str, skip_hooks: bool) -> Result<(), String> {
@@ -223,6 +255,26 @@ mod tests {
         assert!(!git(&f.0, &["rev-parse", "--verify", "--quiet", "refs/remotes/mine/main"]).unwrap().status.success());
         assert_eq!(f.run(&["rev-parse", "local-copy"]), head);
         assert!(remove_remote(&f.0, "mine").unwrap_err().contains("remote.error.missing"));
+    }
+
+    #[test]
+    fn sets_changes_and_removes_the_upstream_of_a_branch() {
+        let f = Fixture::new("remotes-upstream");
+        let head = f.commit("first");
+        for remote in ["origin", "team/fork"] {
+            add_remote(&f.0, remote, "https://example.invalid/app.git", None).unwrap();
+            f.run(&["update-ref", &format!("refs/remotes/{remote}/feature/x"), &head]);
+        }
+        set_upstream(&f.0, "main", Some("team/fork/feature/x")).unwrap();
+        assert_eq!(f.run(&["config", "branch.main.remote"]), "team/fork");
+        assert_eq!(f.run(&["config", "branch.main.merge"]), "refs/heads/feature/x");
+        set_upstream(&f.0, "main", Some("origin/feature/x")).unwrap();
+        assert_eq!(f.run(&["rev-parse", "--abbrev-ref", "main@{upstream}"]), "origin/feature/x");
+        assert!(set_upstream(&f.0, "main", Some("origin/missing")).unwrap_err().contains("branch.error.referenceMissing"));
+        assert!(set_upstream(&f.0, "missing", Some("origin/feature/x")).unwrap_err().contains("branch.error.referenceMissing"));
+        set_upstream(&f.0, "main", None).unwrap();
+        set_upstream(&f.0, "main", None).unwrap();
+        assert!(!git(&f.0, &["config", "branch.main.merge"]).unwrap().status.success());
     }
 
     #[test]

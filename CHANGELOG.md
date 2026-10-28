@@ -7,14 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.
-
 - **Manage remotes**: add, edit and remove remotes from the Remotes section (the + button or the right-click menu). A remote can have a separate push URL, can be fetched right after adding, and can receive every local branch and tag at once, for a new empty repository. Remotes that were never fetched are listed too.
+- **Branch upstream**: right-click a local branch and choose Set upstream to pick the remote branch it tracks, change it or remove it.
 
 ### Changed
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.
 - **Diff options always visible**: word wrap and ignore whitespace are toggle buttons in the diff toolbar instead of a menu. In a narrow panel they show only their icon.
 
 ### Fixed
+- **Ahead/behind in the graph** compares a branch with the remote branch it tracks, such as `upstream/main`, instead of always with `origin`.
 - **Checking out a branch of another remote**: `upstream/master` next to a local `master` that tracks `origin` no longer fails with "a branch named 'master' already exists". The local branch of the same name is reused only when it tracks that remote branch or nothing; otherwise the checkout creates `upstream-master`.
 
 ## [0.3.0] - 2026-10-27

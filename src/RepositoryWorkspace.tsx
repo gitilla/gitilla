@@ -37,6 +37,7 @@ import useWorktrees from "./WorktreeControls";
 import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import RemoteDialog, { type RemoteInfo } from "./RemoteDialog";
+import UpstreamDialog from "./UpstreamDialog";
 import ConfirmDialog from "./ConfirmDialog";
 import RewordDialog from "./RewordDialog";
 import SquashDialog from "./SquashDialog";
@@ -241,6 +242,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
   const [remoteDialog, setRemoteDialog] = useState<{ remote: RemoteInfo | null } | null>(null);
   const [removeRemote, setRemoveRemote] = useState<string | null>(null);
+  const [upstreamBranch, setUpstreamBranch] = useState<string | null>(null);
   const [rewordCommit, setRewordCommit] = useState<string | null>(null);
   const [squashCommits, setSquashCommits] = useState<string[] | null>(null);
   const [explainCommits, setExplainCommits] = useState<string[] | null>(null);
@@ -512,6 +514,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         ...(symbolic ? [] : [{ id: "open-remote-branch", text: t("remote.openBranchInBrowser"), action: () => void openRemoteInBrowser(remote, name.slice(remote.length + 1)) }]),
       ] : []),
       ...(symbolic ? [] : [{ id: "create-worktree", text: t("worktrees.createFrom", { name }), enabled: !worktrees.disabled, action: () => worktrees.create({ kind, name }) }]),
+      ...(kind === "local" && reference ? [{ id: "set-upstream", text: reference.upstream ? t("upstream.changeNamed", { upstream: reference.upstream }) : t("upstream.setEllipsis"), enabled: !mutating && !bare, action: () => setUpstreamBranch(name) }] : []),
       ...(kind === "local" ? [{ id: "rename-branch", text: t("branch.renameEllipsis"), enabled: !mutating && !bare && !commitOperation.disabled, action: () => setBranchRequest({ action: "rename", kind: "local", name }) }] : []),
       { item: "Separator" as const },
       { id: "delete-branch", text: targets.includes(`local:${currentBranch}`) ? t("sidebar.cannotDeleteCurrentBranch") : targets.length > 1 ? t("sidebar.deleteBranchesCount", { count: targets.length }) : t("sidebar.deleteBranch"), enabled: canDelete(targets), action: () => setDeleteBranches(targets) },
@@ -754,6 +757,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}
+    {upstreamBranch && history?.refs.some((ref) => ref.kind === "local" && ref.name === upstreamBranch) && <UpstreamDialog branch={history.refs.find((ref) => ref.kind === "local" && ref.name === upstreamBranch)!} references={history.refs} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setUpstreamBranch(null)} onRefresh={onRefresh} />}
     {remoteDialog && <RemoteDialog remote={remoteDialog.remote} remotes={remoteList.map((remote) => remote.name)} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRemoteDialog(null)} onRefresh={onRefresh} onFollowUpError={(error) => showToast({ text: message(error), error: true })} />}
     {removeRemote && <ConfirmDialog title={t("remote.removeTitle", { remote: removeRemote })} description={t("remote.removeDescription", { remote: removeRemote })} confirm={t("remote.removeConfirm")} busy={mutating} onConfirm={() => void deleteRemote(removeRemote)} onClose={() => setRemoveRemote(null)} />}
     {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
