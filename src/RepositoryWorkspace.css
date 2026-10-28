@@ -104,6 +104,11 @@
 /* Like hidden refs, a non-default order stays visible so the sidebar explains itself. */
 .reference-section > summary:hover > .tag-sort-toggle, .reference-section > summary:has(:focus-visible) > .tag-sort-toggle, .tag-sort-toggle[data-descending] { opacity: 1; }
 .graph-visibility-toggle { opacity: 0; }
+.reference-section > summary > .section-action { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; padding: 4px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); opacity: 0; }
+.reference-section > summary > .section-action:hover { color: var(--accent); }
+.section-action + .graph-visibility-toggle { margin-left: 0; }
+.reference-section > summary:hover > .section-action, .reference-section > summary:has(:focus-visible) > .section-action { opacity: 1; }
+.remote-empty small { margin-left: auto; color: var(--muted); font-size: 11px; }
 .reference-section > summary:hover > .graph-visibility-toggle, .reference-section > summary:has(:focus-visible) > .graph-visibility-toggle, .reference-row:hover > .graph-visibility-toggle, .reference-row:has(:focus-visible) > .graph-visibility-toggle, .graph-visibility-toggle[aria-pressed="false"] { opacity: 1; }
 @media (min-width: 1151px) {
   .repository-content.sidebar-collapsed { grid-template-columns: 56px 0px 0px minmax(0, 1fr) 1px clamp(180px, var(--details-size), 45%); }

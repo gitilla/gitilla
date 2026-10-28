@@ -31,6 +31,7 @@ mod pull;
 mod push;
 mod repository;
 mod restore;
+mod remotes;
 mod reword;
 mod sequencer;
 mod squash;
@@ -384,6 +385,56 @@ async fn repository_rename_remote(
     })
     .await
     .map_err(|e| app_error!("remote.error.renameFailed", detail = e))?
+}
+
+#[tauri::command]
+async fn repository_remotes(path: String) -> Result<Vec<remotes::RemoteInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || remotes::list_remotes(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| app_error!("remote.error.failed", detail = e))?
+}
+
+#[tauri::command]
+async fn repository_add_remote(
+    path: String,
+    name: String,
+    fetch_url: String,
+    push_url: Option<String>,
+) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        remotes::add_remote(std::path::Path::new(&path), &name, &fetch_url, push_url.as_deref())
+    })
+    .await
+    .map_err(|e| app_error!("remote.error.failed", detail = e))?
+}
+
+#[tauri::command]
+async fn repository_edit_remote(
+    path: String,
+    name: String,
+    new_name: String,
+    fetch_url: String,
+    push_url: Option<String>,
+) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        remotes::edit_remote(std::path::Path::new(&path), &name, &new_name, &fetch_url, push_url.as_deref())
+    })
+    .await
+    .map_err(|e| app_error!("remote.error.failed", detail = e))?
+}
+
+#[tauri::command]
+async fn repository_remove_remote(path: String, name: String) -> Result<Repository, String> {
+    tauri::async_runtime::spawn_blocking(move || remotes::remove_remote(std::path::Path::new(&path), &name))
+        .await
+        .map_err(|e| app_error!("remote.error.failed", detail = e))?
+}
+
+#[tauri::command]
+async fn repository_push_local_refs(path: String, remote: String, skip_hooks: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || remotes::push_local_refs(std::path::Path::new(&path), &remote, skip_hooks))
+        .await
+        .map_err(|e| app_error!("remote.error.failed", detail = e))?
 }
 
 #[tauri::command]
@@ -1630,6 +1681,11 @@ pub fn run() {
             select_ssh_key,
             repository_branch,
             repository_rename_remote,
+            repository_remotes,
+            repository_add_remote,
+            repository_edit_remote,
+            repository_remove_remote,
+            repository_push_local_refs,
             repository_branch_worktree,
             repository_prune_worktrees,
             repository_worktrees,

@@ -55,6 +55,7 @@ const branchNames = new Map<string, string>();
 const fixtureBranches = new Map<string, string[]>();
 const changesCalls = new Map<string, number>();
 const pushUpstreams = new Map<string, { remote: string; branch: string }>();
+const fixtureRemotes = new Map<string, { name: string; fetchUrl: string; pushUrl: string | null }[]>();
 mockWindows("main");
 Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 const terminals = new Map<number, Channel<unknown>>();
@@ -222,6 +223,17 @@ mockIPC(async (command, args) => {
   if (command === "repository_group_status") return ((args as { paths: string[] }).paths).map((path, index) => ({ path, branch: path.endsWith("checkout") ? "feat/retry-pagamenti" : path.endsWith("cart") ? "feat/carrello-v2" : "main", upstream: !path.endsWith("orders"), ahead: path.endsWith("checkout") || path.endsWith("cart") ? 1 : 0, behind: path.endsWith("checkout") ? 2 : path.endsWith("gateway") ? 3 : 0, changes: path.endsWith("cart") ? 4 : path.endsWith("checkout") ? 3 : 0, conflicts: 0, error: path.endsWith("missing") ? "Repository non trovato" : null, index }));
   if (command === "find_repositories") return ["catalog", "cart", "checkout", "gateway", "orders"].map((name) => ({ name, path: `/fixture/shop/${name}` }));
   if (command === "repository_fetch") return { status: "completed", message: "Fetch completato." };
+  if (command === "repository_remotes") return fixtureRemotes.get(key) ?? [{ name: "origin", fetchUrl: "https://gitlab.example/team/preview.git", pushUrl: null }, { name: "backup", fetchUrl: "git@backup.example:team/preview.git", pushUrl: null }];
+  if (["repository_add_remote", "repository_edit_remote", "repository_remove_remote"].includes(command)) {
+    const remoteArgs = args as { name: string; newName?: string; fetchUrl?: string; pushUrl?: string | null };
+    const list = [...(fixtureRemotes.get(key) ?? [{ name: "origin", fetchUrl: "https://gitlab.example/team/preview.git", pushUrl: null }, { name: "backup", fetchUrl: "git@backup.example:team/preview.git", pushUrl: null }])];
+    if (command === "repository_add_remote" && list.some((remote) => remote.name === remoteArgs.name)) throw `Esiste già un remote chiamato ${remoteArgs.name}.`;
+    const kept = list.filter((remote) => remote.name !== remoteArgs.name);
+    if (command !== "repository_remove_remote") kept.push({ name: remoteArgs.newName ?? remoteArgs.name, fetchUrl: remoteArgs.fetchUrl ?? "", pushUrl: remoteArgs.pushUrl ?? null });
+    fixtureRemotes.set(key, kept.sort((a, b) => a.name.localeCompare(b.name)));
+    return { name: "preview", path: key, gitDir: `${key}/.git`, branch: "main", head: sha(4), bare: false };
+  }
+  if (command === "repository_push_local_refs") return;
   if (command === "repository_pull_info") {
     if (values.path === "/fixture/push-detached") throw "Seleziona un branch locale prima del pull: HEAD è separato.";
     if (values.path === "/fixture/bare") throw "Un repository bare non permette il pull nella working directory.";

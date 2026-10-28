@@ -36,7 +36,8 @@ import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialo
 import useWorktrees from "./WorktreeControls";
 import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
-import RenameRemoteDialog from "./RenameRemoteDialog";
+import RemoteDialog, { type RemoteInfo } from "./RemoteDialog";
+import ConfirmDialog from "./ConfirmDialog";
 import RewordDialog from "./RewordDialog";
 import SquashDialog from "./SquashDialog";
 import CommitExplanationDialog from "./CommitExplanationDialog";
@@ -172,6 +173,15 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }, [repositoryPath, refreshRevision, bare]);
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const receiveHistory = useCallback((value: History) => { setHistory(value); setUpdatedAt(new Date()); }, []);
+  // Remotes from the config, so one without fetched branches is listed too.
+  const [remoteList, setRemoteList] = useState<RemoteInfo[]>([]);
+  useEffect(() => {
+    if (bare) return;
+    let current = true;
+    invoke<RemoteInfo[]>("repository_remotes", { path: repositoryPath }).then((value) => { if (current) setRemoteList(value); }).catch(() => { if (current) setRemoteList([]); });
+    return () => { current = false; };
+  }, [repositoryPath, refreshRevision, bare]);
+  const remoteOf = (name: string) => remoteList.map((remote) => remote.name).filter((remote) => name.startsWith(`${remote}/`)).sort((a, b) => b.length - a.length)[0] ?? name.split("/")[0];
   const [sync, setSync] = useState<{ ahead: number; behind: number; published: number } | null>(null);
   useEffect(() => {
     let current = true;
@@ -229,7 +239,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
   }
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
-  const [renameRemote, setRenameRemote] = useState<string | null>(null);
+  const [remoteDialog, setRemoteDialog] = useState<{ remote: RemoteInfo | null } | null>(null);
+  const [removeRemote, setRemoveRemote] = useState<string | null>(null);
   const [rewordCommit, setRewordCommit] = useState<string | null>(null);
   const [squashCommits, setSquashCommits] = useState<string[] | null>(null);
   const [explainCommits, setExplainCommits] = useState<string[] | null>(null);
@@ -463,15 +474,28 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       await openUrl(url);
     } catch (cause) { showToast({ text: String(cause), error: true }); }
   }
-  const renameRemoteItem = (remote: string) => ({ id: "rename-remote", text: t("remote.rename", { remote }), enabled: !mutating, action: () => setRenameRemote(remote) });
-  const showReferenceViewMenu = (event: MouseEvent, remote?: string) => {
+  const remoteItems = (remote: string) => {
+    const info = remoteList.find((item) => item.name === remote);
+    return [
+      { id: "edit-remote", text: t("remote.edit", { remote }), enabled: !mutating && !!info, action: () => { if (info) setRemoteDialog({ remote: info }); } },
+      { id: "remove-remote", text: t("remote.remove", { remote }), enabled: !mutating && !!info, action: () => setRemoveRemote(remote) },
+    ];
+  };
+  async function deleteRemote(remote: string) {
+    if (operation.current) return;
+    operation.current = true; setOperationBusy(true);
+    try { await invoke("repository_remove_remote", { path: repositoryPath, name: remote }); setRemoveRemote(null); showToast({ text: t("remote.removed", { remote }) }); }
+    catch (error) { setRemoveRemote(null); showToast({ text: message(String(error)), error: true }); }
+    finally { operation.current = false; setOperationBusy(false); onRefresh(); }
+  }
+  const showReferenceViewMenu = (event: MouseEvent, remote?: string, remotesSection = !!remote) => {
     event.preventDefault();
-    void Menu.new({ items: [...(remote ? [{ id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, renameRemoteItem(remote)] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
+    void Menu.new({ items: [...(remote ? [{ id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }, { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, ...remoteItems(remote), { item: "Separator" as const }] : []), ...(remotesSection ? [{ id: "add-remote", text: t("remote.addEllipsis"), enabled: !mutating && !bare, action: () => setRemoteDialog({ remote: null }) }] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   // One branch menu for the sidebar and the labels in the graph: the label is the branch.
   const branchMenuItems = (kind: "local" | "remote", name: string): MenuOptions["items"] => {
     const targets = branchTargets(`${kind}:${name}`);
-    const remote = kind === "remote" ? name.split("/")[0] : null;
+    const remote = kind === "remote" ? remoteOf(name) : null;
     const reference = history?.refs.find((item) => item.kind === kind && item.name === name);
     const current = kind === "local" && name === currentBranch;
     const head = history?.refs.find((item) => item.kind === "head")?.target ?? null;
@@ -484,7 +508,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       ...(remote ? [
         { id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) },
         { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) },
-        renameRemoteItem(remote),
+        ...remoteItems(remote),
         ...(symbolic ? [] : [{ id: "open-remote-branch", text: t("remote.openBranchInBrowser"), action: () => void openRemoteInBrowser(remote, name.slice(remote.length + 1)) }]),
       ] : []),
       ...(symbolic ? [] : [{ id: "create-worktree", text: t("worktrees.createFrom", { name }), enabled: !worktrees.disabled, action: () => worktrees.create({ kind, name }) }]),
@@ -691,13 +715,15 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               })}
               {node.leaves.filter(({ ref }) => depth > 0 || !ref.current).map(({ label, ref }) => renderReference(ref, label, depth))}
             </>;
-            return <LayoutDetails section={`refs:${kind}`} defaultOpen={false} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={showReferenceViewMenu}><Icon name="chevron-down" size={12} />{title}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "sidebar.hideAllLocalBranches" : "sidebar.showAllLocalBranches" : visible ? "sidebar.hideAllRemoteBranches" : "sidebar.showAllRemoteBranches")} onToggle={() => setVisibility((value) => {
+            return <LayoutDetails section={`refs:${kind}`} defaultOpen={false} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={(event) => showReferenceViewMenu(event, undefined, kind === "remote")}><Icon name="chevron-down" size={12} />{title}{kind === "remote" && <button type="button" className="icon-button section-action" disabled={mutating || bare} aria-label={t("remote.addEllipsis")} title={t("remote.addEllipsis")} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setRemoteDialog({ remote: null }); }}><Icon name="plus" size={12} /></button>}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "sidebar.hideAllLocalBranches" : "sidebar.showAllLocalBranches" : visible ? "sidebar.hideAllRemoteBranches" : "sidebar.showAllRemoteBranches")} onToggle={() => setVisibility((value) => {
               const hidden = value.hiddenBranches ?? [];
               const allHidden = references.length > 0 && references.every((reference) => hidden.includes(`${kind}:${reference.name}`));
               const keys = branchVisibilityKeys(kind, references.map((reference) => reference.name), history?.refs ?? []);
               return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`) && !keys.includes(key)) : [...new Set([...hidden, ...keys])] };
             })} /></summary>
             {refTree ? renderFolder(buildRefTree(references), "", 0) : [...references].sort((a, b) => Number(!!b.current) - Number(!!a.current)).map((reference) => renderReference(reference, reference.name, 0))}
+            {/* A remote without fetched branches still has a row, for its menu and a first fetch. */}
+            {kind === "remote" && remoteList.filter((remote) => !references.some((reference) => reference.name.startsWith(`${remote.name}/`))).map((remote) => <div className="reference-row remote-empty" key={`remote:${remote.name}`} onContextMenu={(event) => showReferenceViewMenu(event, remote.name)}><button type="button" className="sidebar-row" disabled={mutating || bare} title={t("remote.fetchFirstHint", { url: remote.fetchUrl })} onDoubleClick={() => void fetchRemotes(remote.name)}><Icon name="cloud" /><span>{remote.name}</span><small>{t("remote.noBranches")}</small></button></div>)}
             {!history && <Skeleton rows={3} label={t("sidebar.readingReferences")} />}
             {history && !history.refs.some((reference) => reference.kind === kind) && <p className="sidebar-empty">{kind === "local" ? initialBranch ?? t("sidebar.noLocalBranches") : t("sidebar.noRemoteReferences")}</p>}
           </LayoutDetails>;
@@ -728,7 +754,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}
-    {renameRemote && <RenameRemoteDialog remote={renameRemote} remotes={[...new Set((history?.refs ?? []).filter((ref) => ref.kind === "remote").map((ref) => ref.name.split("/")[0]))]} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRenameRemote(null)} onRefresh={onRefresh} />}
+    {remoteDialog && <RemoteDialog remote={remoteDialog.remote} remotes={remoteList.map((remote) => remote.name)} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRemoteDialog(null)} onRefresh={onRefresh} onFollowUpError={(error) => showToast({ text: message(error), error: true })} />}
+    {removeRemote && <ConfirmDialog title={t("remote.removeTitle", { remote: removeRemote })} description={t("remote.removeDescription", { remote: removeRemote })} confirm={t("remote.removeConfirm")} busy={mutating} onConfirm={() => void deleteRemote(removeRemote)} onClose={() => setRemoveRemote(null)} />}
     {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
     {stash.dialogs}
     {tags.dialog}
