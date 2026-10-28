@@ -1,0 +1,2 @@
+/* Shown by macOS when Gitilla asks for local network access. */
+"NSLocalNetworkUsageDescription" = "Gitilla deve accedere alla rete locale per raggiungere i server Git della tua rete, come un Gitea o un GitLab installato in proprio.";

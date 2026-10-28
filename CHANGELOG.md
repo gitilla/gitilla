@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **Checking out a branch of another remote**: `upstream/master` next to a local `master` that tracks `origin` no longer fails with "a branch named 'master' already exists". The local branch of the same name is reused only when it tracks that remote branch or nothing; otherwise the checkout creates `upstream-master`.
+- **Git servers on the local network (macOS)**: Gitilla now declares why it needs local network access, so macOS 15 and later can ask for the permission instead of silently blocking connections to a Gitea or GitLab on the LAN. Applies to the bundled app, not to `tauri dev`.
 
 ## [0.3.0] - 2026-10-27
 
