@@ -165,7 +165,7 @@ mockIPC(async (command, args) => {
       if (values.action === "rename") { names.splice(names.indexOf(values.name!), 1); if (branchNames.get(key) === values.name || values.name === "main") branchNames.set(key, values.newName); }
       else branchNames.set(key, values.newName);
       names.push(values.newName); fixtureBranches.set(key, names);
-    } else if (values.action === "checkout") branchNames.set(key, values.kind === "local" ? values.name! : "Detached HEAD");
+    } else if (values.action === "checkout") branchNames.set(key, values.kind === "local" ? values.name! : values.kind === "remote" ? values.name!.split("/").slice(1).join("/") : "Detached HEAD");
     return { branch: branchNames.get(key), head: sha(4) };
   }
   if (command === "repository_search_commits") {
@@ -247,6 +247,13 @@ mockIPC(async (command, args) => {
   if (command === "find_repositories") return ["catalog", "cart", "checkout", "gateway", "orders"].map((name) => ({ name, path: `/fixture/shop/${name}` }));
   if (command === "repository_fetch" && values.path === "/fixture/fetch-failure" && !(args as { remote?: string | null }).remote) throw "\u0001{\"key\":\"fetch.error.someRemotesFailed\",\"params\":{\"remotes\":\"luca\",\"detail\":\"luca: fatal: unable to access 'https://git.example/luca/app.git/': Could not resolve host\"}}\u0002";
   if (command === "repository_fetch") return { status: "completed", message: "Fetch completato." };
+  if (command === "gitlab_remotes") return [{ name: "origin", host: "gitlab.example", project: "team/preview", instance: "https://gitlab.example/" }];
+  if (command === "gitlab_fork") return { id: 42, path_with_namespace: "preview-user/preview", http_url_to_repo: "https://gitlab.example/preview-user/preview.git", ssh_url_to_repo: "git@gitlab.example:preview-user/preview.git", web_url: "https://gitlab.example/preview-user/preview", namespace: { path: "preview-user" } };
+  if (command === "gitlab_project_remote") return { id: 7, path_with_namespace: "contributor/preview", http_url_to_repo: "https://gitlab.example/contributor/preview.git", ssh_url_to_repo: "git@gitlab.example:contributor/preview.git", web_url: "https://gitlab.example/contributor/preview", namespace: { path: "contributor" } };
+  if (command === "gitlab_merge_requests") return [
+    { iid: 18, title: "Retry payments on timeout", source_branch: "feat/retry", target_branch: "main", source_project_id: 1, target_project_id: 1, author: { name: "Preview User", username: "preview-user" }, web_url: "https://gitlab.example/team/preview/-/merge_requests/18", draft: false, updated_at: "2026-10-27T10:00:00Z" },
+    { iid: 21, title: "Translate checkout copy", source_branch: "i18n/checkout", target_branch: "main", source_project_id: 7, target_project_id: 1, author: { name: "Contributor", username: "contributor" }, web_url: "https://gitlab.example/team/preview/-/merge_requests/21", draft: true, updated_at: "2026-10-28T09:00:00Z" },
+  ];
   if (command === "repository_remotes") return fixtureRemotes.get(key) ?? [{ name: "origin", fetchUrl: "https://gitlab.example/team/preview.git", pushUrl: null }, { name: "backup", fetchUrl: "git@backup.example:team/preview.git", pushUrl: null }];
   if (["repository_add_remote", "repository_edit_remote", "repository_remove_remote"].includes(command)) {
     const remoteArgs = args as { name: string; newName?: string; fetchUrl?: string; pushUrl?: string | null };

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Branch upstream**: right-click a local branch and choose Set upstream to pick the remote branch it tracks, change it or remove it.
 - **Prune when fetching**: a new setting, on by default, removes at every fetch the remote branches deleted on the remote.
 - **Fetch open repositories**: right-click a tab to fetch that repository or all open repositories at once; the second is also in the command palette.
+- **GitLab forks and merge requests**: Fork on GitLab and add as remote, in the Remotes menu, creates your fork (or finds the one you have) and adds it as a remote. Pull requests in the sidebar lists the open merge requests and checks one out, adding the fork it comes from as a remote when needed.
 
 ### Changed
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.

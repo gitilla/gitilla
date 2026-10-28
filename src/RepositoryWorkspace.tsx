@@ -37,6 +37,7 @@ import useWorktrees from "./WorktreeControls";
 import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import RemoteDialog, { type RemoteInfo } from "./RemoteDialog";
+import { ForkDialog, MergeRequestsDialog } from "./GitLabRemoteDialogs";
 import UpstreamDialog from "./UpstreamDialog";
 import ConfirmDialog from "./ConfirmDialog";
 import RewordDialog from "./RewordDialog";
@@ -243,6 +244,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }
   const [branchRequest, setBranchRequest] = useState<BranchRequest | null>(null);
   const [remoteDialog, setRemoteDialog] = useState<{ remote: RemoteInfo | null } | null>(null);
+  const [gitlabDialog, setGitlabDialog] = useState<"fork" | "merge-requests" | null>(null);
   const [removeRemote, setRemoveRemote] = useState<string | null>(null);
   const [upstreamBranch, setUpstreamBranch] = useState<string | null>(null);
   const [rewordCommit, setRewordCommit] = useState<string | null>(null);
@@ -496,7 +498,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }
   const showReferenceViewMenu = (event: MouseEvent, remote?: string, remotesSection = !!remote) => {
     event.preventDefault();
-    void Menu.new({ items: [...(remote ? [{ id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }, { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, ...remoteItems(remote), { item: "Separator" as const }] : []), ...(remotesSection ? [{ id: "add-remote", text: t("remote.addEllipsis"), enabled: !mutating && !bare, action: () => setRemoteDialog({ remote: null }) }] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
+    void Menu.new({ items: [...(remote ? [{ id: "fetch-remote", text: t("fetch.remote", { remote }), enabled: !mutating, action: () => void fetchRemotes(remote) }, { id: "open-remote", text: t("remote.openInBrowser", { remote }), action: () => void openRemoteInBrowser(remote, null) }, ...remoteItems(remote), { item: "Separator" as const }] : []), ...(remotesSection ? [{ id: "add-remote", text: t("remote.addEllipsis"), enabled: !mutating && !bare, action: () => setRemoteDialog({ remote: null }) }, { id: "gitlab-fork", text: t("gitlabRemotes.forkEllipsis"), enabled: !mutating && !bare && remoteList.length > 0, action: () => setGitlabDialog("fork") }] : []), { id: "ref-tree", text: t("sidebar.groupByFolder"), checked: refTree, action: () => setRefTree((value) => !value) }] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   // One branch menu for the sidebar and the labels in the graph: the label is the branch.
   const branchMenuItems = (kind: "local" | "remote", name: string): MenuOptions["items"] => {
@@ -678,7 +680,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
             case "repository": return <button {...railProps("repository")} data-view className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("layout.hideRepositoryPanel") : t("layout.showRepositoryPanel")} aria-label={sidebarOpen ? t("layout.hideRepositoryPanel") : t("layout.showRepositoryPanel")} data-open={sidebarOpen && !showGroup} aria-expanded={sidebarOpen && !showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>;
             case "group": return <button {...railProps("group")} data-view className="icon-button group-view-toggle" onClick={() => { if (showGroup) { onGroupViewChange?.(false); setSidebarRequested(false); } else { onGroupViewChange?.(true); if (commitPanelInMenu) setCommitPanelOpen(false); } }} title={showGroup ? t("groups.hideView") : t("groups.showView")} aria-label={showGroup ? t("groups.hideView") : t("groups.showView")} data-open={showGroup} aria-expanded={showGroup && !pipelinesOpen} aria-controls={sidebarId}><Icon name="layers" size={20} /></button>;
             case "commit": return commitPanelInMenu ? <button {...railProps("commit")} data-view className="icon-button commit-panel-toggle" onClick={() => { if (commitPanelOpen) setSidebarRequested(false); else onGroupViewChange?.(false); setCommitPanelOpen(!commitPanelOpen); }} title={commitPanelOpen ? t("layout.hideCommitPanel") : t("layout.showCommitPanel")} aria-label={commitPanelOpen ? t("layout.hideCommitPanel") : t("layout.showCommitPanel")} data-open={commitPanelOpen} aria-expanded={commitPanelOpen && !pipelinesOpen}><Icon name="git-commit-horizontal" size={20} /></button> : null;
-            case "pull-requests": return <WipButton {...railProps("pull-requests")} label={t("repository.pullRequests")} icon="git-pull-request" className="icon-only" />;
+            case "pull-requests": return <button {...railProps("pull-requests")} type="button" className="icon-button" aria-label={t("repository.pullRequests")} title={t("repository.pullRequests")} disabled={bare} onClick={() => setGitlabDialog("merge-requests")}><Icon name="git-pull-request" size={20} /></button>;
             case "pipelines": return <button {...railProps("pipelines")} type="button" className="icon-button" aria-label={t("pipelines.gitlabPipelines")} title={t("pipelines.gitlabPipelines")} aria-pressed={pipelinesOpen} onClick={showPipelines}><Icon name="workflow" size={20} /></button>;
             case "terminal": return <button {...railProps("terminal")} data-view ref={terminalTrigger} className="icon-button" onClick={toggleTerminal} aria-label={t(terminalOpen && toolView === "terminal" ? "terminal.hide" : "terminal.show")} title={t(terminalOpen && toolView === "terminal" ? "terminal.hide" : "terminal.show")} data-open={terminalOpen && toolView === "terminal"} aria-expanded={terminalOpen && toolView === "terminal"}><Icon name="terminal" size={20} /></button>;
           }
@@ -693,7 +695,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       }} aria-label={showGroup ? t("groups.repositoryGroup") : t("sidebar.references")}>
         {showGroup ? groupView : <div className="sidebar-scroll">
           <div className="sidebar-heading">{t("common.repository")}<div className="sidebar-heading-actions"><WipButton label={t("repository.options")} icon="ellipsis" className="icon-only" /><button className="icon-button collapse-sidebar" onClick={toggleSidebar} title={t("layout.hideRepositoryPanel")} aria-label={t("layout.hideRepositoryPanel")}><Icon name="chevron-down" size={14} /></button></div></div>
-          <WipButton label={t("repository.pullRequests")} icon="git-pull-request" className="sidebar-row" />
+          <button type="button" className="sidebar-row" disabled={bare} onClick={() => setGitlabDialog("merge-requests")}><Icon name="git-pull-request" size={14} /><span>{t("repository.pullRequests")}</span></button>
           {([['local', t("sidebar.localBranchesHeading"), 'git-branch'], ['remote', t("sidebar.remotesHeading"), 'cloud']] as const).map(([kind, title, icon]) => {
             const references = history?.refs.filter((reference) => reference.kind === kind) ?? [];
             const visible = !references.length || references.some((reference) => !visibility.hiddenBranches?.includes(`${kind}:${reference.name}`));
@@ -762,6 +764,10 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}
     {upstreamBranch && history?.refs.some((ref) => ref.kind === "local" && ref.name === upstreamBranch) && <UpstreamDialog branch={history.refs.find((ref) => ref.kind === "local" && ref.name === upstreamBranch)!} references={history.refs} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setUpstreamBranch(null)} onRefresh={onRefresh} />}
+    {gitlabDialog && (() => {
+      const props = { repositoryPath, remotes: remoteList, busy: mutating, operation, onBusyChange: setOperationBusy, onClose: () => setGitlabDialog(null), onRefresh, onDone: (text: string, error?: boolean) => showToast({ text, error }), onSettings: () => onSettings?.("gitlab") };
+      return gitlabDialog === "fork" ? <ForkDialog {...props} /> : <MergeRequestsDialog {...props} />;
+    })()}
     {remoteDialog && <RemoteDialog remote={remoteDialog.remote} remotes={remoteList.map((remote) => remote.name)} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRemoteDialog(null)} onRefresh={onRefresh} onFollowUpError={(error) => showToast({ text: message(error), error: true })} />}
     {removeRemote && <ConfirmDialog title={t("remote.removeTitle", { remote: removeRemote })} description={t("remote.removeDescription", { remote: removeRemote })} confirm={t("remote.removeConfirm")} busy={mutating} onConfirm={() => void deleteRemote(removeRemote)} onClose={() => setRemoveRemote(null)} />}
     {deleteBranches && <DeleteBranchesDialog branches={deleteBranches} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={(deleted) => { setDeleteBranches(null); if (deleted) setPickedBranches([]); }} onRefresh={onRefresh} />}
