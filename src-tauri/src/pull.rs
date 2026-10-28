@@ -299,7 +299,9 @@ pub fn last_fetch(path: &Path) -> Result<Option<u64>, String> {
         .map(|age| age.as_secs()))
 }
 
-pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, String> {
+/// Fetches one remote, or each remote in turn so that one unreachable remote does not keep the
+/// others from updating. `prune` also drops remote-tracking branches deleted on the remote.
+pub fn fetch_remotes(path: &Path, remote: Option<&str>, prune: bool) -> Result<PullResult, String> {
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     let remotes: Vec<String> = read(root, &["remote"])?
@@ -316,37 +318,59 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>) -> Result<PullResult, St
             return Err(app_error!("pull.error.unknownRemote"));
         }
     }
-    let mut urls = String::new();
-    for name in remotes
+    let selected: Vec<&String> = remotes
         .iter()
         .filter(|r| remote.is_none_or(|n| n == r.as_str()))
-    {
-        urls.push_str(&read(root, &["remote", "get-url", "--all", name])?);
-        urls.push('\n');
+        .collect();
+    let mut failures: Vec<(String, String)> = Vec::new();
+    for name in &selected {
+        if let Err(detail) = fetch_one(root, name, prune) {
+            failures.push(((*name).clone(), detail));
+        }
     }
-    let mut command = git_command(root);
-    command.args(["fetch", "--recurse-submodules=no"]);
-    match remote {
-        Some(name) => command.args(["--", name]),
-        None => command.arg("--all"),
-    };
-    prepare_network_command(root, &mut command)?;
-    let output = crate::credentials::output(root, &mut command)
-        .map_err(|e| app_error!("fetch.error.runFailed", error = e))?;
-    if output.status.success() {
-        return Ok(PullResult {
+    match failures.as_slice() {
+        [] => Ok(PullResult {
             status: "completed".into(),
             message: match remote {
                 Some(name) => app_error!("fetch.completedFromRemote", remote = name),
                 None => app_error!("fetch.completedAllRemotes"),
             },
-        });
+        }),
+        // A login request goes back as is, so the app can ask for it and fetch again.
+        _ if failures.iter().any(|(_, detail)| detail.contains("credentials.error.")) => Err(failures
+            .into_iter()
+            .find(|(_, detail)| detail.contains("credentials.error."))
+            .map(|(_, detail)| detail)
+            .unwrap_or_default()),
+        [(_, detail)] if selected.len() == 1 => Err(app_error!("fetch.error.failedWithDetail", detail = detail)),
+        _ => Err(app_error!(
+            "fetch.error.someRemotesFailed",
+            remotes = failures.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", "),
+            detail = failures.iter().map(|(name, detail)| format!("{name}: {detail}")).collect::<Vec<_>>().join("\n")
+        )),
+    }
+}
+
+/// One remote's fetch; the error is Git's message with the remote's URLs replaced by its name.
+fn fetch_one(root: &Path, name: &str, prune: bool) -> Result<(), String> {
+    let urls = read(root, &["remote", "get-url", "--all", name])?;
+    let mut command = git_command(root);
+    command.args(["fetch", "--recurse-submodules=no"]);
+    if prune {
+        command.arg("--prune");
+    }
+    command.args(["--", name]);
+    prepare_network_command(root, &mut command)?;
+    let output = crate::credentials::output(root, &mut command)
+        .map_err(|e| app_error!("fetch.error.runFailed", error = e))?;
+    if output.status.success() {
+        return Ok(());
     }
     let mut details = String::from_utf8_lossy(&output.stderr).into_owned();
     for url in urls.lines().filter(|url| !url.is_empty()) {
-        details = details.replace(url, remote.unwrap_or("remote"));
+        details = details.replace(url, name);
     }
-    Err(app_error!("fetch.error.failedWithDetail", detail = details.trim()))
+    Err(details.trim().to_owned())
 }
 
 #[cfg(test)]
@@ -697,7 +721,7 @@ mod tests {
         let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
         let _ = fs::remove_file(f.local.join(".git/FETCH_HEAD"));
         assert_eq!(last_fetch(&f.local).unwrap(), None);
-        let result = fetch_remotes(&f.local, Some("origin")).unwrap();
+        let result = fetch_remotes(&f.local, Some("origin"), false).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
         assert!(last_fetch(&f.local).unwrap().is_some_and(|when| now.abs_diff(when) < 60));
         assert_eq!(result.message, app_error!("fetch.completedFromRemote", remote = "origin"));
@@ -711,8 +735,8 @@ mod tests {
             .stdout
             .is_empty()
         );
-        assert!(fetch_remotes(&f.local, Some("missing")).is_err());
-        fetch_remotes(&f.local, None).unwrap();
+        assert!(fetch_remotes(&f.local, Some("missing"), false).is_err());
+        fetch_remotes(&f.local, None, false).unwrap();
         assert_eq!(f.run(&["rev-parse", "backup/main"]), head);
         // Fetch never moves the branch or touches local files.
         assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
@@ -723,14 +747,33 @@ mod tests {
         assert!(!f.local.join("remote.txt").exists());
         // Detached HEAD still fetches; a repository without remotes explains why it cannot.
         f.run(&["checkout", "--detach"]);
-        fetch_remotes(&f.local, None).unwrap();
+        fetch_remotes(&f.local, None, false).unwrap();
         f.run(&["remote", "remove", "backup"]);
         f.run(&["remote", "remove", "origin"]);
         assert!(
-            fetch_remotes(&f.local, None)
+            fetch_remotes(&f.local, None, false)
                 .unwrap_err()
                 .contains("fetch.error.noRemotes")
         );
+    }
+
+    #[test]
+    fn an_unreachable_remote_does_not_block_the_others_and_prune_drops_deleted_branches() {
+        let f = Fixture::new();
+        let missing = f.root.join("missing repo");
+        f.run(&["remote", "add", "gone", missing.to_str().unwrap()]);
+        f.run_at(&f.source, &["branch", "old"]);
+        fetch_remotes(&f.local, Some("origin"), false).unwrap();
+        assert!(!f.run(&["rev-parse", "--verify", "origin/old"]).is_empty());
+        let remote_head = f.commit_at(&f.source, "remote.txt", "remote\n", "Remote");
+        f.run_at(&f.source, &["branch", "-D", "old"]);
+        let error = fetch_remotes(&f.local, None, false).unwrap_err();
+        assert!(error.contains("fetch.error.someRemotesFailed") && error.contains("gone"), "{error}");
+        // origin was still fetched, and without prune its deleted branch stays.
+        assert_eq!(f.run(&["rev-parse", "origin/main"]), remote_head);
+        assert!(git(&f.local, &["rev-parse", "--verify", "--quiet", "origin/old"]).unwrap().status.success());
+        fetch_remotes(&f.local, Some("origin"), true).unwrap();
+        assert!(!git(&f.local, &["rev-parse", "--verify", "--quiet", "origin/old"]).unwrap().status.success());
     }
 
     #[cfg(unix)]
@@ -756,7 +799,7 @@ mod tests {
         assert!(error.contains("Permission denied"), "{error}");
         assert!(!error.contains("fake-secret"), "{error}");
         assert!(read_pull_info(&f.local).unwrap().upstream_remote.is_none());
-        let error = fetch_remotes(&f.local, None).unwrap_err();
+        let error = fetch_remotes(&f.local, None, false).unwrap_err();
         assert!(error.contains("Permission denied"), "{error}");
         assert!(!error.contains("fake-secret"), "{error}");
     }

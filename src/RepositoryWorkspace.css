@@ -281,3 +281,4 @@ button.status-path { font: inherit; }
 .workspace-status .status-fetch { padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .workspace-status .status-fetch:hover:enabled { color: var(--text); text-decoration: underline; }
 .workspace-status .status-fetch.is-stale { color: var(--yellow); }
+.workspace-status .status-fetch.is-error { display: inline-flex; align-items: center; gap: 4px; color: var(--red); }

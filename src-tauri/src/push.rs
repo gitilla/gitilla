@@ -189,7 +189,7 @@ pub fn push_rejection(
     let root = Path::new(&repository.path);
     // A failed fetch still leaves the last known state, which is better than nothing.
     if refresh {
-        let _ = crate::pull::fetch_remotes(root, Some(remote));
+        let _ = crate::pull::fetch_remotes(root, Some(remote), false);
     }
     let Some(expected) = tracking_tip(root, remote, target_branch)? else {
         return Ok(PushRejection { expected: None, incoming: 0, commits: Vec::new(), outgoing: 0 });

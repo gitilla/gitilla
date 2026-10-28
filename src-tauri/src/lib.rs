@@ -850,9 +850,10 @@ async fn repository_last_fetch(path: String) -> Result<Option<u64>, String> {
 async fn repository_fetch(
     path: String,
     remote: Option<String>,
+    prune: Option<bool>,
 ) -> Result<pull::PullResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        pull::fetch_remotes(std::path::Path::new(&path), remote.as_deref())
+        pull::fetch_remotes(std::path::Path::new(&path), remote.as_deref(), prune.unwrap_or(false))
     })
     .await
     .map_err(|error| app_error!("fetch.error.completeFailed", error = error))?

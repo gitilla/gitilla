@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { gitPreferences } from "./gitPreferences";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
@@ -121,7 +122,7 @@ export function GroupPanel({ state, tabs, activePath, busyPaths, revision, onSel
     setPending(kind);
     paths.forEach((path) => onOperation(path, true));
     const results = await Promise.allSettled(paths.map(async (path) => {
-      if (kind === "fetch") { await invoke("repository_fetch", { path, remote: null }); return; }
+      if (kind === "fetch") { await invoke("repository_fetch", { path, remote: null, prune: gitPreferences().autoPrune }); return; }
       const info = await invoke<PullInfo>("repository_pull_info", { path });
       const result = await invoke<{ status: string; message: string }>("repository_pull", { path, branch: info.branch, remote: info.upstreamRemote, targetBranch: info.upstreamBranch, mode: "ff-only" });
       if (result.status !== "completed") throw new Error(result.message);

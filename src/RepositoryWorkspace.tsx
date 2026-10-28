@@ -162,7 +162,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [history, setHistory] = useState<History | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   // Last fetch from FETCH_HEAD (seconds), and a clock so "N min ago" keeps moving.
-  const { autoFetchMinutes } = useGitPreferences();
+  const { autoFetchMinutes, autoPrune } = useGitPreferences();
+  // The last background fetch that failed, shown on the fetch time in the status bar until a fetch succeeds.
+  const [backgroundFetchError, setBackgroundFetchError] = useState<string | null>(null);
   const [lastFetch, setLastFetch] = useState<number | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const lastAttempt = useRef(0);
@@ -327,7 +329,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     if (operation.current || mutating) return;
     operation.current = true; setOperationBusy(true);
     try {
-      const result = await invoke<{ message: string }>("repository_fetch", { path: repositoryPath, remote });
+      const result = await invoke<{ message: string }>("repository_fetch", { path: repositoryPath, remote, prune: autoPrune });
+      if (!remote) setBackgroundFetchError(null);
       showToast({ text: message(result.message) });
     } catch (error) { showToast({ text: message(String(error)), error: true }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
@@ -340,7 +343,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     const interval = autoFetchMinutes * 60_000;
     if ((lastFetch !== null && Date.now() - lastFetch * 1000 < interval) || Date.now() - lastAttempt.current < interval) return;
     backgroundFetchRunning = true; lastAttempt.current = Date.now();
-    invoke("repository_fetch", { path: repositoryPath, remote: null }).then(() => onRefresh(), () => {}).finally(() => { backgroundFetchRunning = false; });
+    // A remote that fails does not stop the others; the failure stays visible in the status bar.
+    invoke("repository_fetch", { path: repositoryPath, remote: null, prune: autoPrune }).then(() => setBackgroundFetchError(null), (error) => setBackgroundFetchError(String(error))).finally(() => { backgroundFetchRunning = false; onRefresh(); });
   };
   useEffect(() => { autoFetch.current(); }, [active, clock, lastFetch, autoFetchMinutes, history]);
   useEffect(() => { const focus = () => autoFetch.current(); window.addEventListener("focus", focus); return () => window.removeEventListener("focus", focus); }, []);
@@ -766,6 +770,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {undo.dialog}
     {commitOperation.dialog}
     <CommandPalette active={active} commands={commands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} searchCommits={searchCommits} onFilterCommits={(query, advanced) => setGraphFilter({ query, advanced, id: Date.now() })} />
-    <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className={`status-sync${fetchStale ? " is-stale" : ""}`} title={sync.published ? `${t("repository.aheadBehind", sync)}\n${t("push.alreadyOnRemote", { count: sync.published })}` : t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}{sync && <button type="button" className={`status-fetch${fetchStale ? " is-stale" : ""}`} disabled={mutating} title={t(fetchStale ? "repository.fetchStaleHint" : "repository.fetchNow")} onClick={() => void fetchRemotes(null)}>{lastFetch === null ? t("repository.neverFetched") : t("repository.lastFetch", { time: formatRelativeTime(lastFetch * 1000, locale, clock) })}</button>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
+    <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className={`status-sync${fetchStale ? " is-stale" : ""}`} title={sync.published ? `${t("repository.aheadBehind", sync)}\n${t("push.alreadyOnRemote", { count: sync.published })}` : t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}{sync && <button type="button" className={`status-fetch${fetchStale ? " is-stale" : ""}${backgroundFetchError ? " is-error" : ""}`} disabled={mutating} title={backgroundFetchError ? `${t("repository.backgroundFetchFailed")}\n${message(backgroundFetchError)}` : t(fetchStale ? "repository.fetchStaleHint" : "repository.fetchNow")} onClick={() => void fetchRemotes(null)}>{backgroundFetchError && <Icon name="triangle-alert" size={11} />}{lastFetch === null ? t("repository.neverFetched") : t("repository.lastFetch", { time: formatRelativeTime(lastFetch * 1000, locale, clock) })}</button>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
   </div>;
 }
