@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.
+- **Diff options always visible**: word wrap and ignore whitespace are toggle buttons in the diff toolbar instead of a menu. In a narrow panel they show only their icon.
 
 ## [0.3.0] - 2026-10-27
 

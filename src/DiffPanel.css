@@ -76,19 +76,11 @@
 .diff-previous .icon { transform: rotate(180deg); }
 .diff-navigation > span { min-width: 30px; text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .diff-toolbar .diff-mode { margin-left: 0; flex-shrink: 0; }
-.diff-options { position: relative; flex-shrink: 0; }
-.diff-options > summary { position: relative; display: grid; place-items: center; width: 28px; height: 28px; list-style: none; cursor: pointer; color: var(--muted); border-radius: var(--radius-s); }
-.diff-options > summary::-webkit-details-marker { display: none; }
-.diff-options > summary:hover { background: var(--hover); color: var(--text); }
-.diff-options[open] > summary { background: var(--raised); color: var(--text); }
-.diff-options-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.diff-options fieldset { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; min-width: 220px; margin: 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); box-shadow: var(--shadow-pop); }
-.diff-options:not([open]) > fieldset { display: none; }
-.diff-options label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--radius-s); cursor: pointer; font-size: 12px; white-space: nowrap; }
-.diff-options label:hover:has(input:enabled) { background: var(--hover); }
-.diff-options label:has(input:disabled) { opacity: .5; cursor: default; }
-.diff-options input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
-.diff-options kbd { margin-left: auto; }
+.diff-options { display: flex; flex-shrink: 0; gap: 2px; padding: 2px; background: var(--chrome); border-radius: var(--radius-s); }
+.diff-options button { display: flex; align-items: center; gap: 5px; padding: 5px 8px; font-size: 12px; font-weight: 400; background: transparent; border-color: transparent; color: var(--muted); border-radius: var(--radius-s); }
+.diff-options button:hover:enabled:not([aria-pressed="true"]) { background: var(--hover); color: var(--text); }
+.diff-options button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; }
+.diff-options button:disabled { opacity: .5; }
 .diff-hunk[aria-current="true"] td { border-left: 3px solid var(--accent); }
 .diff-hunk:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .diff-table.hunk { border-collapse: separate; border-spacing: 0; }
@@ -96,6 +88,8 @@
 .diff-table.hunk .diff-hunk td { background: var(--panel); padding: 10px 12px !important; }
 @media (max-width: 900px) { .diff-toolbar { gap: 6px; } .diff-navigation > span { display: none; } }
 .diff-panel { container-type: inline-size; }
+/* The option toggles drop their labels, and the hunk counter its text, before the view tabs start to shrink. */
+@container (max-width: 900px) { .diff-options .control-label, .diff-navigation > span { display: none; } .diff-options button { padding: 5px 6px; } }
 @container (max-width: 500px) {
   .diff-toolbar > .wip-control { display: none; }
   .diff-toolbar { padding: 0 8px; gap: 6px; }

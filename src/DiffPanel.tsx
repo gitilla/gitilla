@@ -35,21 +35,13 @@ export function DiffNavigation({ current, count, onNavigate }: { current: number
   </div>;
 }
 
-// Display options that don't change the diff's layout mode, kept in one menu so the toolbar stays light.
+// Display options that don't change the diff's layout mode, shown as visible toggles so they are found without a menu.
 function DiffOptions({ ignoreWhitespace, whitespaceDisabled, onIgnoreWhitespaceChange, wordWrap, wordWrapDisabled, onWordWrapChange }: { ignoreWhitespace: boolean; whitespaceDisabled: boolean; onIgnoreWhitespaceChange: (value: boolean) => void; wordWrap: boolean; wordWrapDisabled: boolean; onWordWrapChange: (value: boolean) => void }) {
   const { t } = useI18n();
-  const menu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (event: PointerEvent) => { if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false; };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
-  return <details ref={menu} className="diff-options" onKeyDown={(event) => {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); menu.current!.open = false; menu.current?.querySelector<HTMLElement>("summary")?.focus(); }
-  }}><summary aria-label={t("diff.options")} title={t("diff.options")}><Icon name="settings-2" />{(ignoreWhitespace || wordWrap) && <span className="diff-options-dot" aria-hidden="true" />}</summary><fieldset aria-label={t("diff.options")}>
-    <label title={t("diff.ignoreWhitespaceDescription")}><input className="diff-whitespace" type="checkbox" checked={ignoreWhitespace} disabled={whitespaceDisabled} onChange={(event) => onIgnoreWhitespaceChange(event.target.checked)} />{t("diff.ignoreWhitespace")}</label>
-    <label title={t("diff.wordWrapDescription")}><input className="diff-wrap" type="checkbox" checked={wordWrap} disabled={wordWrapDisabled} onChange={(event) => onWordWrapChange(event.target.checked)} />{t("diff.wordWrap")}<kbd>Alt+Z</kbd></label>
-  </fieldset></details>;
+  return <div className="diff-options" role="group" aria-label={t("diff.options")}>
+    <button className="diff-wrap" aria-pressed={wordWrap} disabled={wordWrapDisabled} aria-label={t("diff.wordWrap")} title={t("diff.wordWrapDescription")} onClick={() => onWordWrapChange(!wordWrap)}><Icon name="wrap-text" size={14} /><span className="control-label">{t("diff.wordWrapShort")}</span></button>
+    <button className="diff-whitespace" aria-pressed={ignoreWhitespace} disabled={whitespaceDisabled} aria-label={t("diff.ignoreWhitespace")} title={t("diff.ignoreWhitespaceDescription")} onClick={() => onIgnoreWhitespaceChange(!ignoreWhitespace)}><Icon name="space" size={14} /><span className="control-label">{t("diff.ignoreWhitespaceShort")}</span></button>
+  </div>;
 }
 
 export function HunkActions({ staged, disabled, disabledReason, onAction }: { staged: boolean; disabled: boolean; disabledReason?: string; onAction: (action: HunkAction) => void }) {
