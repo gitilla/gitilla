@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.
 
+### Changed
+- **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.
+
 ## [0.3.0] - 2026-10-27
 
 ### Added

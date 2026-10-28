@@ -10,6 +10,12 @@ test('saved editor preferences keep only known values', () => {
   assert.deepEqual(readEditorPreferences('not json'), defaultEditorPreferences);
 });
 
+test('word wrap is on by default but a saved choice wins', () => {
+  assert.equal(readEditorPreferences(null).wordWrap, true);
+  assert.equal(readEditorPreferences('{"fontSize":14}').wordWrap, true);
+  assert.equal(readEditorPreferences('{"wordWrap":false}').wordWrap, false);
+});
+
 test('font size steps through the sizes and stops at the ends', () => {
   assert.equal(stepCodeFontSize(12, 1), 13);
   assert.equal(stepCodeFontSize(12, -1), 11);
