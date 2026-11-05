@@ -511,6 +511,23 @@ test('theme text and primary actions keep readable contrast in every palette', a
   }
 });
 
+test('changes toolbar icons explain themselves on hover, disabled ones included', async () => {
+  const { default: WorktreePanel } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
+  const html = renderToStaticMarkup(createElement(WorktreePanel, {
+    repositoryPath: '/example', refreshRevision: 0, onRefresh() {}, selection: null, setSelection() {}, branch: 'main', onChanges() {},
+    operation: { current: false }, externalBusy: false, onBusyChange() {}, onStash() {}, head: 'a'.repeat(40),
+  }));
+  // Every toolbar action is wrapped, so a disabled button still gets a tooltip: WebKit reports no
+  // pointer events for disabled buttons, and the wrapper receives them instead.
+  for (const selector of ['new-file-trigger', 'discard-all-trigger', 'sort-files']) {
+    assert.match(html, new RegExp(`<span class="tooltip-anchor "><button class="icon-button ${selector}"`), selector);
+  }
+  assert.match(html, /<span class="tooltip-anchor "><button aria-pressed="true" aria-label="Elenco"/);
+  assert.match(html, /<span class="tooltip-anchor "><button aria-pressed="false" aria-label="Albero"/);
+  // The native title would show a second, slower tooltip next to the custom one.
+  assert.doesNotMatch(html, /class="icon-button (?:new-file-trigger|discard-all-trigger|sort-files)"[^>]*title=/);
+});
+
 test('tree view stages a whole folder with one action', async () => {
   const { FolderRows } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
   const { buildFileTree } = await server.ssrLoadModule('/src/worktree.ts');

@@ -9,7 +9,7 @@
 .file-list-toolbar .icon-button:disabled { opacity: .45; }
 .file-view-toggle { display: flex; gap: 0; margin-left: 4px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-s); background: transparent; overflow: hidden; }
 .file-view-toggle button { display: grid; place-items: center; width: 24px; height: 22px; border-radius: 0; border: 0; padding: 0; background: transparent; color: var(--muted); }
-.file-view-toggle button + button { border-left: 1px solid var(--border); }
+.file-view-toggle .tooltip-anchor + .tooltip-anchor button { border-left: 1px solid var(--border); }
 .file-view-toggle button:hover { color: var(--text); }
 .file-view-toggle button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 .changes-panel > .file-groups { display: flex; flex: 1; flex-direction: column; min-height: 188px; overflow-y: auto; }
