@@ -26,8 +26,12 @@
 .file-stage-action { color: var(--muted); }
 .file-row { display: flex; align-items: stretch; min-width: 0; }
 .file-row .changed-file { flex: 1; min-width: 0; }
-.file-stage-action { flex: 0 0 22px; display: grid; place-items: center; margin-right: 16px; padding: 0; border: 0; border-radius: var(--radius-s); margin-top: 5px; margin-bottom: 5px; background: transparent; opacity: 0; transition: background-color var(--motion-fast) var(--motion-ease); }
+.file-stage-action { flex: 0 0 22px; display: grid; place-items: center; margin-right: 16px; padding: 0; border: 0; border-radius: var(--radius-s); margin-top: 5px; margin-bottom: 5px; background: transparent; transition: background-color var(--motion-fast) var(--motion-ease); }
+/* Hidden until the row is hovered or focused. The selector is more specific than the global
+   `button:disabled` opacity, which would otherwise reveal every action while a stage runs. */
+.file-row .file-stage-action { opacity: 0; }
 .file-row:hover .file-stage-action, .file-row:has(:focus-visible) .file-stage-action, .row-selected .file-stage-action { opacity: 1; }
+.file-row:hover .file-stage-action:disabled, .file-row:has(:focus-visible) .file-stage-action:disabled, .row-selected .file-stage-action:disabled { opacity: .5; }
 .stage-moving-file { display: flex; overflow: hidden; background: var(--raised); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); list-style: none; }
 .stage-moving-file .changed-file { flex: 1; min-width: 0; }
 .stage-moving-file .file-stage-action { display: none; }
@@ -51,7 +55,17 @@
 .file-name + .file-directory { margin-left: 6px; font-size: 11px; }
 .file-renamed-from { color: var(--muted); }
 .file-renamed-arrow { margin-inline: 4px; }
-.file-folder summary { margin-left: 20px; display: list-item; min-height: 25px; padding: 4px 2px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.file-folder summary { position: relative; margin-left: 20px; display: list-item; min-height: 25px; padding: 4px 28px 4px 2px; color: var(--muted); font-size: 12px; cursor: pointer; }
+/* The folder action sits at the right edge of its row, revealed on hover or focus like the file rows. */
+.folder-stage-action { position: absolute; top: 50%; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); transform: translateY(-50%); transition: background-color var(--motion-fast) var(--motion-ease); }
+/* Same specificity guard as the file rows: a disabled action must stay hidden until its row is hovered. */
+.file-folder summary .folder-stage-action { opacity: 0; }
+.file-folder summary:hover .folder-stage-action, .file-folder summary:has(:focus-visible) .folder-stage-action, .folder-stage-action:focus-visible { opacity: 1; }
+.folder-stage-action:hover:enabled { background: var(--hover); color: var(--text); }
+.file-folder summary:hover .folder-stage-action:disabled, .file-folder summary:has(:focus-visible) .folder-stage-action:disabled, .folder-stage-action:focus-visible:disabled { opacity: .5; }
+.file-group-unstaged .folder-stage-action:enabled { color: var(--green); }
+@media (hover: none) { .file-folder summary .folder-stage-action { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .folder-stage-action { transition: none; } }
 .file-folder ul { padding-left: 15px; }
 .file-folder details:not([open]) > ul { display: none; }
 .files-empty { padding: 2px 12px 10px 28px; margin: 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
@@ -118,7 +132,7 @@
   .changes-panel > .commit-form textarea { flex: none; resize: vertical; }
 }
 
-@media (hover: none) { .file-stage-action { opacity: 1; } }
+@media (hover: none) { .file-row .file-stage-action { opacity: 1; } }
 
 .disclosure { display: inline-flex; }
 .disclosure[data-open="false"] .icon { transform: rotate(-90deg); }

@@ -511,6 +511,33 @@ test('theme text and primary actions keep readable contrast in every palette', a
   }
 });
 
+test('tree view stages a whole folder with one action', async () => {
+  const { FolderRows } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
+  const { buildFileTree } = await server.ssrLoadModule('/src/worktree.ts');
+  const files = [
+    { path: 'src/App.tsx', originalPath: null, status: 'modified', indexStatus: ' ', worktreeStatus: 'M' },
+    { path: 'src/components/File.tsx', originalPath: null, status: 'modified', indexStatus: ' ', worktreeStatus: 'M' },
+    { path: 'README.md', originalPath: null, status: 'modified', indexStatus: ' ', worktreeStatus: 'M' },
+  ];
+  const actions = [];
+  const render = (group) => renderToStaticMarkup(createElement('ul', null, createElement(FolderRows, {
+    node: buildFileTree(files), descending: false, path: 'folders:unstaged', group, disabled: false,
+    onAction: (paths, target) => actions.push([paths, target]),
+    renderFile: (file) => createElement('li', { key: file.path, className: 'file-row' }, file.path),
+  })));
+  const unstaged = render('unstaged');
+  // The folder action counts every file below it, subfolders included.
+  assert.match(unstaged, /class="folder-stage-action stage-action"/);
+  assert.match(unstaged, /aria-label="Metti in stage la cartella \(2 file\): src"/);
+  assert.match(unstaged, /title="Metti in stage la cartella \(2 file\)"/);
+  const staged = render('staged');
+  assert.match(staged, /class="folder-stage-action unstage-action"/);
+  assert.match(staged, /aria-label="Togli dallo stage la cartella \(2 file\): src"/);
+  // Conflicted files are resolved one by one, so no folder action is offered.
+  assert.doesNotMatch(render('conflicts'), /folder-stage-action/);
+  assert.deepEqual(actions, []);
+});
+
 test('commit composer has a keyboard accessible resize handle without remounting the form', async () => {
   const { default: WorktreePanel } = await server.ssrLoadModule('/src/WorktreePanel.tsx');
   const html = renderToStaticMarkup(createElement(WorktreePanel, {

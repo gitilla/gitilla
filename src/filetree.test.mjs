@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFileTree } from './worktree.ts';
+import { buildFileTree, folderFiles } from './worktree.ts';
 const file = (path, status = 'modified') => ({path, status, originalPath:null, indexStatus:' ', worktreeStatus:'M'});
 
 test('tree keeps root files and shared nested directories', () => {
@@ -21,4 +21,11 @@ test('folders with object prototype names and file-to-directory changes remain d
   assert.equal(root.folders.get('__proto__').folders.get('constructor').files.length,1);
   assert.equal(root.files[0].path,'config');
   assert.equal(root.folders.get('config').files[0].status,'untracked');
+});
+
+test('folderFiles collects every file below a folder, subfolders included', () => {
+  const root = buildFileTree([file('README.md'), file('src/App.tsx'), file('src/components/File.tsx'), file('src/components/deep/Other.tsx')]);
+  assert.deepEqual(folderFiles(root.folders.get('src')).map(entry => entry.path).sort(), ['src/App.tsx', 'src/components/File.tsx', 'src/components/deep/Other.tsx']);
+  assert.deepEqual(folderFiles(root.folders.get('src').folders.get('components')).map(entry => entry.path).sort(), ['src/components/File.tsx', 'src/components/deep/Other.tsx']);
+  assert.deepEqual(folderFiles(root).map(entry => entry.path).sort(), ['README.md', 'src/App.tsx', 'src/components/File.tsx', 'src/components/deep/Other.tsx']);
 });

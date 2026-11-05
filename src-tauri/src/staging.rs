@@ -696,6 +696,34 @@ mod tests {
     }
 
     #[test]
+    fn staging_every_file_of_a_folder_in_one_call_leaves_siblings_alone() {
+        let f = Fixture::new();
+        for folder in ["src/components/deep", "docs"] {
+            fs::create_dir_all(f.0.join(folder)).unwrap();
+        }
+        f.write("src/App.tsx", "base");
+        f.write("src/components/File.tsx", "base");
+        f.write("src/components/deep/Other.tsx", "base");
+        f.write("docs/guida.md", "base");
+        f.commit();
+        f.write("src/App.tsx", "changed");
+        f.write("src/components/File.tsx", "changed");
+        f.write("src/components/deep/Other.tsx", "changed");
+        f.write("docs/guida.md", "changed");
+        // The tree view sends every path below the folder, subfolders included.
+        let folder = ["src/App.tsx", "src/components/File.tsx", "src/components/deep/Other.tsx"];
+        let staged = f.apply("stage", &folder);
+        assert_eq!(staged.staged.len(), 3);
+        assert_eq!(staged.unstaged.len(), 1);
+        assert_eq!(staged.unstaged[0].path, "docs/guida.md");
+        assert_eq!(f.run(&["show", ":src/components/deep/Other.tsx"]), b"changed");
+        let unstaged = f.apply("unstage", &folder);
+        assert!(unstaged.staged.is_empty());
+        assert_eq!(unstaged.unstaged.len(), 4);
+        assert_eq!(fs::read(f.0.join("src/App.tsx")).unwrap(), b"changed");
+    }
+
+    #[test]
     fn discard_all_restores_head_and_removes_untracked_but_keeps_ignored() {
         let f = Fixture::new();
         f.write(".gitignore", "ignored\n");

@@ -3,7 +3,7 @@ import Skeleton from "./Skeleton";
 import { showToast } from "./Toasts";
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { buildFileTree, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
+import { buildFileTree, folderFiles, selectFiles, reconcileSelection, type ChangedFile, type FileTree, type WorktreeChanges, type FileSelection } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import CommitForm from "./CommitForm";
 import ResizeHandle from "./ResizeHandle";
@@ -62,19 +62,24 @@ function FileRow({ file, tree, selected, onSelect, group, disabled, onAction, ar
   </button>{group !== "conflicts" && <button className={`file-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled} onClick={() => onAction([file.path], group)} aria-label={`${group === "staged" ? "Unstage" : "Stage"}: ${file.path}`} title={group === "staged" ? t("changes.unstageFile") : t("changes.stageFile")}><StageIcon staged={group === "staged"} /></button>}</li>;
 }
 
-function FolderRows({ node, descending, renderFile, path }: { node: FileTree; descending: boolean; renderFile: (file: ChangedFile) => React.ReactNode; path: string }) {
-  const { locale } = useI18n();
+export function FolderRows({ node, descending, renderFile, path, prefix, group, disabled, onAction }: { node: FileTree; descending: boolean; renderFile: (file: ChangedFile) => React.ReactNode; path: string; prefix: string; group: Group; disabled: boolean; onAction: (paths: string[] | null, group: Group, folder?: string) => void }) {
+  const { t, locale } = useI18n();
   const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
   const direction = descending ? -1 : 1;
   return <>
-    {[...node.folders].sort(([a], [b]) => direction * collator.compare(a, b)).map(([name, folder]) => <li className="file-folder" key={name}><LayoutDetails section={`${path}/${name}`} defaultOpen={false}><summary><Icon name="folder-open" size={14} /> {name}</summary><ul><FolderRows node={folder} descending={descending} renderFile={renderFile} path={`${path}/${name}`} /></ul></LayoutDetails></li>)}
+    {[...node.folders].sort(([a], [b]) => direction * collator.compare(a, b)).map(([name, folder]) => {
+      const files = folderFiles(folder);
+      const folderPath = prefix ? `${prefix}/${name}` : name;
+      const label = t(group === "staged" ? "changes.unstageFolder" : "changes.stageFolder", { count: files.length });
+      return <li className="file-folder" key={name} data-folder-path={folderPath} data-file-group={group}><LayoutDetails section={`${path}/${name}`} defaultOpen={false}><summary><Icon name="folder-open" size={14} /> {name}{group !== "conflicts" && <button className={`folder-stage-action ${group === "staged" ? "unstage-action" : "stage-action"}`} disabled={disabled} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onAction(files.map((file) => file.path), group, folderPath); }} aria-label={`${label}: ${name}`} title={label}><StageIcon staged={group === "staged"} /></button>}</summary><ul><FolderRows node={folder} descending={descending} renderFile={renderFile} path={`${path}/${name}`} prefix={folderPath} group={group} disabled={disabled} onAction={onAction} /></ul></LayoutDetails></li>;
+    })}
     {[...node.files].sort((a, b) => direction * collator.compare(a.path, b.path)).map(renderFile)}
   </>;
 }
 
 function FileGroup({ group, title, files, tree, descending, defaultOpen, selection, onSelect, disabled, onAction }: {
   group: Group; title: string; files: ChangedFile[]; tree: boolean; descending: boolean; defaultOpen: boolean;
-  selection: Selection | null; onSelect: (selection: Selection | null) => void; disabled: boolean; onAction: (paths: string[] | null, group: Group) => void;
+  selection: Selection | null; onSelect: (selection: Selection | null) => void; disabled: boolean; onAction: (paths: string[] | null, group: Group, folder?: string) => void;
 }) {
   const { t, locale } = useI18n();
   const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
@@ -91,7 +96,7 @@ function FileGroup({ group, title, files, tree, descending, defaultOpen, selecti
   return <section className={`file-group file-group-${group} ${open ? "" : "group-collapsed"}`} aria-label={title}>
     <div className="file-group-header"><button className="file-group-heading" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={`${groupId}-files-${group}`}><span className="disclosure" data-open={open}><Icon name="chevron-down" size={12} /></span><span className="file-group-title">{title}</span><span className="file-count">{files.length}</span></button>{group !== "conflicts" && <button className={`group-stage-action ${group === "staged" ? "group-unstage-action" : "group-stage-all-action"}`} disabled={disabled || files.length === 0} onClick={() => onAction(picked.length > 1 ? picked : null, group)} title={picked.length > 1 ? t("changes.applyToSelected") : t("changes.applyToGroup")}><StageIcon staged={group === "staged"} /><span>{picked.length > 1 ? t(group === "staged" ? "changes.unstageCount" : "changes.stageCount", { count: picked.length }) : t(group === "staged" ? "changes.unstageAll" : "changes.stageAll")}</span></button>}</div>
     <div id={`${groupId}-files-${group}`} className="file-group-content" hidden={!open}>
-      {files.length ? <ul className="changed-files">{tree ? <FolderRows node={buildFileTree(files)} descending={descending} renderFile={renderFile} path={`folders:${group}`} /> : [...files].sort((a, b) => (descending ? -1 : 1) * collator.compare(a.path, b.path)).map(renderFile)}</ul> : <p className="files-empty">{group === "staged" ? <>{t("changes.emptyHintPrefix")} <kbd>S</kbd> {t("changes.emptyHintSuffix")}</> : t("changes.noFiles")}</p>}
+      {files.length ? <ul className="changed-files">{tree ? <FolderRows node={buildFileTree(files)} descending={descending} renderFile={renderFile} path={`folders:${group}`} prefix="" group={group} disabled={disabled} onAction={onAction} /> : [...files].sort((a, b) => (descending ? -1 : 1) * collator.compare(a.path, b.path)).map(renderFile)}</ul> : <p className="files-empty">{group === "staged" ? <>{t("changes.emptyHintPrefix")} <kbd>S</kbd> {t("changes.emptyHintSuffix")}</> : t("changes.noFiles")}</p>}
     </div>
   </section>;
 }
@@ -148,7 +153,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     return () => { active = false; };
   }, [repositoryPath, refreshRevision]);
 
-  async function act(paths: string[] | null, group: Group) {
+  async function act(paths: string[] | null, group: Group, folder?: string) {
     if (group === "conflicts" || operation.current || busy || !changes || changes.bare || error) return;
     operation.current = true;
     onBusyChange(true);
@@ -156,7 +161,7 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     setMutating(true); setActionError("");
     try {
       const result = await invoke<WorktreeChanges>("repository_stage", { path: repositoryPath, paths, action: group === "staged" ? "unstage" : "stage" });
-      prepareMotion(paths ?? changes[group].map((file) => file.path), group);
+      prepareMotion(paths ?? changes[group].map((file) => file.path), group, folder);
       setSnapshot({ path: repositoryPath, changes: result });
       setSelection((current) => reconcileSelection(current, result, true));
       showToast({ text: group === "staged" ? "changes.unstageCompleted" : "changes.stageCompleted" });
@@ -283,7 +288,8 @@ export default function WorktreePanel({ onFileAction, filesDisabled = false, fil
     }
     const key = event.key.toLowerCase();
     const summary = event.target instanceof Element ? event.target.closest("summary") : null;
-    if (summary && ["arrowleft", "arrowright", "h", "l"].includes(key) && !event.metaKey && !event.ctrlKey) {
+    // The folder action lives inside the summary: its own keys must not collapse the folder.
+    if (summary && !(event.target instanceof Element && event.target.closest(".folder-stage-action")) && ["arrowleft", "arrowright", "h", "l"].includes(key) && !event.metaKey && !event.ctrlKey) {
       event.preventDefault(); event.stopPropagation();
       const folder = summary.parentElement as HTMLDetailsElement;
       if (key === "arrowright" || key === "l") {

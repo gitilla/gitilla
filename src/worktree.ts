@@ -54,6 +54,13 @@ export function buildFileTree(files: ChangedFile[]): FileTree {
   return root;
 }
 
+/** Every file below a folder, subfolders included. */
+export function folderFiles(node: FileTree): ChangedFile[] {
+  const files = [...node.files];
+  for (const folder of node.folders.values()) files.push(...folderFiles(folder));
+  return files;
+}
+
 export type IgnoreScope = "file" | "extension" | "folder";
 // Escapes glob characters and a trailing space so .gitignore matches the literal name.
 const ignoreLiteral = (value: string) => value.replace(/[\\*?[]/g, "\\$&").replace(/ $/, "\\ ");

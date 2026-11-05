@@ -57,7 +57,7 @@ Su macOS l’eseguibile viene scritto in `src-tauri/target/debug/gitilla`, con i
 
 ## File staged, unstaged e conflitti (GK-016)
 
-Il pannello a destra del grafo mostra **File non in stage** e **File in stage**, con conteggi, icone di stato, percorsi e rinomine. Lo stesso file può apparire in entrambe le liste se contiene modifiche parzialmente in stage. Puoi comprimere i gruppi, cambiare tra **Percorso** e **Albero**, invertire l’ordinamento e selezionare una riga per vedere il percorso completo.
+Il pannello a destra del grafo mostra **File non in stage** e **File in stage**, con conteggi, icone di stato, percorsi e rinomine. Lo stesso file può apparire in entrambe le liste se contiene modifiche parzialmente in stage. Puoi comprimere i gruppi, cambiare tra **Percorso** e **Albero**, invertire l’ordinamento e selezionare una riga per vedere il percorso completo. Nella vista **Albero** ogni cartella ha un pulsante che mette in stage, o toglie dallo stage, tutti i file che contiene, sottocartelle comprese.
 
 In presenza di conflitti compaiono **File in conflitto** e **File risolti · in stage**. Le altre modifiche unstaged restano accessibili in un gruppo inizialmente compresso. Grafo e liste si aggiornano insieme con **Aggiorna** o quando la finestra torna attiva. Le liste hanno scorrimento interno e non spostano la pagina.
 
