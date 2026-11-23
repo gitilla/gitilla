@@ -37,7 +37,8 @@ export default function GitAccountSettings({ accounts, current, onChange }: { ac
       <label>{t("accounts.authorName")}<input autoFocus value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
       <label>{t("accounts.authorEmail")}<input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} required /></label>
       <div className="git-account-key"><span>{t("accounts.sshPrivateKey")}</span><code title={draft.sshKeyPath || t("accounts.noKeySelected")}>{draft.sshKeyPath || t("accounts.noKeySelected")}</code><button type="button" onClick={() => void chooseKey()}>{t("accounts.chooseKey")}</button>{draft.sshKeyPath && <button type="button" onClick={() => setDraft({ ...draft, sshKeyPath: "" })}>{t("accounts.removeKey")}</button>}</div>
-      <p>{t("accounts.sshKeyHint")}</p>
+      {draft.sshKeyPath && <label className="git-account-ssh-https"><input type="checkbox" checked={!!draft.sshForHttps} onChange={(event) => setDraft({ ...draft, sshForHttps: event.target.checked })} /><span><strong>{t("accounts.sshForHttps")}</strong><small>{t("accounts.sshForHttpsHint")}</small></span></label>}
+      {!(draft.sshKeyPath && draft.sshForHttps) && <p>{t("accounts.sshKeyHint")}</p>}
       <div className="git-account-editor-actions"><button type="submit" className="primary" disabled={!draft.name.trim() || !draft.email.trim()}>{t("accounts.save")}</button><button type="button" onClick={() => setDraft(null)}>{t("common.cancel")}</button></div>
     </form>}
     {current?.id && accounts.some((account) => account.id === current.id && !isActiveGitAccount(account, current)) && <p>{t("accounts.reselectToApplyHint")}</p>}

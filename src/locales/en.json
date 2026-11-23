@@ -27,6 +27,8 @@
   "accounts.save": "Save account",
   "accounts.select": "Select account",
   "accounts.sshKeyHint": "The key is used for SSH remotes; HTTPS continues to use saved credentials.",
+  "accounts.sshForHttps": "Use the SSH key for HTTPS remotes too",
+  "accounts.sshForHttpsHint": "Pull, push and fetch reach the servers of https:// remotes over SSH (git@server:…) with this key. The key must be registered on those servers; the remote URLs do not change.",
   "accounts.sshPrivateKey": "Private SSH key",
   "accounts.title": "Git accounts",
   "activity.count": "{count} operations",

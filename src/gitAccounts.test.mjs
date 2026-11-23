@@ -15,4 +15,13 @@ test('selected account badge requires the saved identity and key to match the re
   assert.equal(isActiveGitAccount({ ...account, email: 'updated@example.test' }, account), false);
   assert.equal(isActiveGitAccount({ ...account, sshKeyPath: '/keys/other' }, account), false);
   assert.equal(isActiveGitAccount(account, null), false);
+  assert.equal(isActiveGitAccount({ ...account, sshForHttps: true }, account), false);
+  assert.equal(isActiveGitAccount({ ...account, sshForHttps: true }, { ...account, sshForHttps: true }), true);
+  // Without a key the option has no effect, so it does not need applying again.
+  assert.equal(isActiveGitAccount({ ...account, sshKeyPath: '', sshForHttps: true }, { ...account, sshKeyPath: null }), true);
+});
+
+test('the SSH for HTTPS option is kept only when it is on', () => {
+  const saved = [{ id: 'a', name: 'A', email: 'a@example.test', sshKeyPath: '/k', sshForHttps: true }, { id: 'b', name: 'B', email: 'b@example.test', sshKeyPath: '/k', sshForHttps: 'yes' }];
+  assert.deepEqual(readGitAccounts(JSON.stringify(saved)).map((account) => account.sshForHttps), [true, undefined]);
 });

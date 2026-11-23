@@ -13,6 +13,9 @@ pub struct GitAccount {
     pub name: String,
     pub email: String,
     pub ssh_key_path: String,
+    /// Reach the HTTPS remotes of the repository over SSH too, with the same key.
+    #[serde(default)]
+    pub ssh_for_https: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -76,8 +79,41 @@ pub fn prepare_ssh_command(path: &Path, command: &mut Command) -> Result<(), Str
         command
             .env("GIT_SSH_COMMAND", ssh_command(&key))
             .env("GIT_SSH_VARIANT", "ssh");
+        if local_value(path, "gitilla.accountSshForHttps")?.as_deref() == Some("true") {
+            for (ssh, https) in ssh_rewrites(&remote_urls(path)?) {
+                crate::credentials::add_config(command, &format!("url.{ssh}.insteadOf"), &https);
+            }
+        }
     }
     Ok(())
+}
+
+fn remote_urls(path: &Path) -> Result<Vec<String>, String> {
+    let output = git(path, &["config", "--get-regexp", r"^remote\..*\.(url|pushurl)$"])?;
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| Some(line.split_once(' ')?.1.to_owned()))
+        .collect())
+}
+
+/// `(git@host:, https://host/)` for each HTTPS remote host, so Git reaches it over SSH with
+/// the account's key. Hosts with an explicit port are left alone: their SSH port is unknown.
+fn ssh_rewrites(urls: &[String]) -> Vec<(String, String)> {
+    let mut rewrites: Vec<(String, String)> = Vec::new();
+    for url in urls {
+        let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { continue };
+        let authority = rest.split('/').next().unwrap_or_default();
+        let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+        if host.is_empty() || host.contains(':') {
+            continue;
+        }
+        let prefix = format!("{}{authority}/", &url[..url.len() - rest.len()]);
+        let rewrite = (format!("git@{host}:"), prefix);
+        if !rewrites.contains(&rewrite) {
+            rewrites.push(rewrite);
+        }
+    }
+    rewrites
 }
 
 #[derive(Serialize)]
@@ -87,6 +123,7 @@ pub struct RepositoryGitAccount {
     pub name: Option<String>,
     pub email: Option<String>,
     pub ssh_key_path: Option<String>,
+    pub ssh_for_https: bool,
 }
 
 pub fn repository_account(path: &Path) -> Result<RepositoryGitAccount, String> {
@@ -97,6 +134,7 @@ pub fn repository_account(path: &Path) -> Result<RepositoryGitAccount, String> {
         name: repository_value(root, "user.name", false)?,
         email: repository_value(root, "user.email", false)?,
         ssh_key_path: local_value(root, "gitilla.accountSshKey")?,
+        ssh_for_https: local_value(root, "gitilla.accountSshForHttps")?.as_deref() == Some("true"),
     })
 }
 
@@ -219,6 +257,7 @@ fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), Stri
             set_value(scope, "user.email", original.email.as_deref())?;
             set_value(scope, "core.sshCommand", original.ssh_command.as_deref())?;
             set_value(scope, "gitilla.accountSshKey", None)?;
+            set_value(scope, "gitilla.accountSshForHttps", None)?;
             set_value(scope, "gitilla.accountId", None)?;
             set_value(scope, "gitilla.accountOriginal", None)?;
         }
@@ -251,6 +290,11 @@ fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), Stri
         "gitilla.accountSshKey",
         if key.is_empty() { None } else { Some(key) },
     )?;
+    set_value(
+        scope,
+        "gitilla.accountSshForHttps",
+        (!key.is_empty() && account.ssh_for_https).then_some("true"),
+    )?;
     set_value(scope, "gitilla.accountId", Some(&account.id))
 }
 
@@ -280,6 +324,25 @@ fn value(scope: &[&str], key: &str) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn https_remotes_are_rewritten_to_ssh_per_host() {
+        let urls = [
+            "https://gitlab.example.org/team/app.git",
+            "https://angelo@gitlab.example.org/team/other.git",
+            "https://gitlab.example.org/team/third.git",
+            "https://gitea.example.org:3000/repo.git",
+            "git@github.com:me/repo.git",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            ssh_rewrites(&urls),
+            [
+                ("git@gitlab.example.org:".to_owned(), "https://gitlab.example.org/".to_owned()),
+                ("git@gitlab.example.org:".to_owned(), "https://angelo@gitlab.example.org/".to_owned()),
+            ]
+        );
+    }
     use std::fs;
 
     #[test]
@@ -293,6 +356,7 @@ mod tests {
             name: "Angelo".into(),
             email: "personal@example.invalid".into(),
             ssh_key_path: personal.0.join("private-key").to_str().unwrap().into(),
+            ssh_for_https: false,
         };
         apply_account(&personal.0, Some(&account)).unwrap();
         assert_eq!(
@@ -316,6 +380,7 @@ mod tests {
             name: "Company".into(),
             email: "work@example.invalid".into(),
             ssh_key_path: String::new(),
+            ssh_for_https: false,
         };
         apply_account(&personal.0, Some(&corporate)).unwrap();
         assert_eq!(personal.run(&["config", "core.sshCommand"]), "original-ssh");
@@ -343,6 +408,7 @@ mod tests {
             name: "Name".into(),
             email: "email@example.invalid".into(),
             ssh_key_path: f.0.join("missing-key").to_str().unwrap().into(),
+            ssh_for_https: false,
         };
         assert!(apply_account(&f.0, Some(&account)).is_err());
         assert!(
@@ -374,6 +440,7 @@ mod tests {
             name: "Name".into(),
             email: "email@example.invalid".into(),
             ssh_key_path: String::new(),
+            ssh_for_https: false,
         };
         f.write(".git/config.lock", "another operation");
         let before = fs::read(f.0.join(".git/config")).unwrap();
@@ -412,6 +479,7 @@ mod tests {
             name: "Work".into(),
             email: "work@example.invalid".into(),
             ssh_key_path: String::new(),
+            ssh_for_https: false,
         };
         apply_account(&linked, Some(&account)).unwrap();
         assert_eq!(
@@ -452,6 +520,7 @@ mod tests {
             name: "Name".into(),
             email: "email@example.invalid".into(),
             ssh_key_path: key.to_str().unwrap().into(),
+            ssh_for_https: false,
         };
         apply_account(&f.0, Some(&account)).unwrap();
         let captured = f.0.join("arguments");
@@ -473,5 +542,45 @@ mod tests {
         let args = fs::read_to_string(captured).unwrap();
         assert_eq!(args.lines().nth(1), key.to_str());
         assert!(!f.0.join("injected").exists());
+    }
+
+    #[test]
+    fn https_remotes_go_over_ssh_when_the_account_asks_for_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = crate::test_support::Fixture::new("account-ssh-https");
+        let key = f.0.join("key");
+        fs::write(&key, "dummy test key").unwrap();
+        let recorder = f.0.join("ssh");
+        fs::write(&recorder, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$GITILLA_SSH_ARGS\"\nexit 1\n").unwrap();
+        fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
+        f.run(&["remote", "add", "origin", "https://example.invalid/team/repository.git"]);
+        let mut account = GitAccount {
+            id: "ssh".into(),
+            name: "Name".into(),
+            email: "email@example.invalid".into(),
+            ssh_key_path: key.to_str().unwrap().into(),
+            ssh_for_https: true,
+        };
+        let run = |account: &GitAccount| {
+            apply_account(&f.0, Some(account)).unwrap();
+            let captured = f.0.join("arguments");
+            let _ = fs::remove_file(&captured);
+            let mut command = crate::repository::git_command(&f.0);
+            command
+                .args(["ls-remote", "origin"])
+                .env("PATH", format!("{}:{}", f.0.display(), std::env::var("PATH").unwrap_or_default()))
+                .env("GITILLA_SSH_ARGS", &captured)
+                .env("GIT_TERMINAL_PROMPT", "0");
+            prepare_ssh_command(&f.0, &mut command).unwrap();
+            let _ = command.output().unwrap();
+            fs::read_to_string(captured).ok()
+        };
+        let args = run(&account).expect("ssh runs for the HTTPS remote");
+        assert!(args.lines().any(|line| line == "git@example.invalid"), "{args}");
+        assert!(args.contains("team/repository.git"), "{args}");
+        assert!(repository_account(&f.0).unwrap().ssh_for_https);
+        account.ssh_for_https = false;
+        assert_eq!(run(&account), None);
+        assert!(!repository_account(&f.0).unwrap().ssh_for_https);
     }
 }

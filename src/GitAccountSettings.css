@@ -21,3 +21,4 @@
 .git-account-settings .primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }.git-account-settings .primary:hover:enabled { background: var(--accent-hover); }
 .git-account-settings .git-account-error { color: var(--red); }
 @media (max-width: 520px) { .git-account-card { align-items: flex-start; flex-direction: column; }.git-account-card-identity { max-width: 100%; }.git-account-editor { grid-template-columns: 1fr; } }
+.git-account-editor .git-account-ssh-https { display: flex; align-items: flex-start; gap: 8px; grid-column: 1 / -1; cursor: pointer; }.git-account-editor .git-account-ssh-https input { flex: none; width: 14px; height: 14px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }.git-account-ssh-https span { display: grid; gap: 3px; }.git-account-ssh-https strong { font-size: 12px; font-weight: 500; }.git-account-ssh-https small { color: var(--muted); font-size: 11px; line-height: 1.5; }

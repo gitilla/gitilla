@@ -85,7 +85,7 @@ fn percent_decode(text: &str) -> String {
 /// Runs a network command with the app's askpass, then reports missing or rejected HTTPS
 /// credentials as a coded message in place of Git's error output.
 pub fn output(root: &Path, command: &mut Command) -> io::Result<Output> {
-    prepare(command);
+    prepare(root, command);
     let mut output = crate::activity::output(root, command)?;
     if !output.status.success() {
         if let Some(failure) = auth_failure(&String::from_utf8_lossy(&output.stderr)) {
@@ -109,12 +109,13 @@ pub fn needs_credentials(output: &Output) -> bool {
     String::from_utf8_lossy(&output.stderr).contains("\"key\":\"credentials.error.")
 }
 
-fn prepare(command: &mut Command) {
+fn prepare(root: &Path, command: &mut Command) {
     // Replaces any inherited askpass too: editors export their own in their terminals, and it
     // cannot answer once the app runs outside them.
     if let Ok(executable) = std::env::current_exe() {
         command.env("GIT_ASKPASS", executable).env(ASKPASS_ENV, "1");
     }
+    ignore_cli_helpers(root, command);
     let session = SESSION.lock().unwrap_or_else(|error| error.into_inner());
     if session.is_empty() {
         return;
@@ -131,18 +132,90 @@ fn prepare(command: &mut Command) {
         command.env(SESSION_ENV, json);
     }
     // An empty helper resets Git's helper list for that URL, so nothing stores what the user
-    // asked not to remember. Environment entries keep the command line untouched.
-    let mut count: usize = std::env::var("GIT_CONFIG_COUNT")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0);
+    // asked not to remember.
     for (origin, _) in session.iter().filter(|(_, entry)| entry.bypass_helpers) {
-        command
-            .env(format!("GIT_CONFIG_KEY_{count}"), format!("credential.{origin}.helper"))
-            .env(format!("GIT_CONFIG_VALUE_{count}"), "");
-        count += 1;
+        add_config(command, &format!("credential.{origin}.helper"), "");
     }
-    command.env("GIT_CONFIG_COUNT", count.to_string());
+}
+
+/// Adds a configuration entry for this command only, through `GIT_CONFIG_COUNT`, after the
+/// entries already set on `command` or inherited by the app. Environment entries keep the
+/// command line untouched.
+pub(crate) fn add_config(command: &mut Command, key: &str, value: &str) {
+    let count = command
+        .get_envs()
+        .find(|(name, _)| *name == "GIT_CONFIG_COUNT")
+        .and_then(|(_, value)| value?.to_str()?.parse().ok())
+        .or_else(|| std::env::var("GIT_CONFIG_COUNT").ok()?.parse().ok())
+        .unwrap_or(0usize);
+    command
+        .env(format!("GIT_CONFIG_KEY_{count}"), key)
+        .env(format!("GIT_CONFIG_VALUE_{count}"), value)
+        .env("GIT_CONFIG_COUNT", (count + 1).to_string());
+}
+
+/// `gh auth git-credential` and `glab auth git-credential`, which `gh auth login` and
+/// `glab auth login` can register for their host. They answer with the CLI's own token, often
+/// one made for the API that cannot push, and Git then copies it into the keychain.
+fn is_cli_helper(value: &str) -> bool {
+    value.contains("auth git-credential")
+}
+
+/// The `credential.<url>.helper` entries Git reads, in its order, as `(url, helper)`; the
+/// url is empty for the plain `credential.helper`.
+fn helper_entries(root: &Path) -> Vec<(String, String)> {
+    let Ok(output) = crate::repository::git(root, &["config", "--get-regexp", r"^credential\..*helper$"]) else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&output.stdout).lines().filter_map(parse_helper_entry).collect()
+}
+
+fn parse_helper_entry(line: &str) -> Option<(String, String)> {
+    let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+    let context = key.strip_prefix("credential.")?.strip_suffix("helper")?;
+    Some((context.strip_suffix('.').unwrap_or(context).to_owned(), value.to_owned()))
+}
+
+/// The helpers Git would ask for `url`, leaving out the CLI helpers of `is_cli_helper` together
+/// with the empty entry those CLIs write just before them to drop the others.
+fn effective_helpers(entries: &[(String, String)], url: &str) -> Vec<String> {
+    let applies = |context: &str| context.is_empty() || url.starts_with(context.trim_end_matches('/')) || context.starts_with(url);
+    let entries: Vec<&(String, String)> = entries.iter().filter(|(context, _)| applies(context)).collect();
+    let mut helpers = Vec::new();
+    for (index, (context, value)) in entries.iter().enumerate() {
+        if is_cli_helper(value) {
+            continue;
+        }
+        if value.is_empty() {
+            let cli_reset = entries.get(index + 1).is_some_and(|(next, helper)| next == context && is_cli_helper(helper));
+            if !cli_reset {
+                helpers.clear();
+            }
+            continue;
+        }
+        helpers.push(value.clone());
+    }
+    helpers
+}
+
+/// Leaves the `gh` and `glab` credential helpers out of Git's list for this command, so a CLI
+/// token used for pipelines or pull requests never replaces the user's own login. The
+/// configuration files stay as they are: Git in the terminal still asks those CLIs.
+fn ignore_cli_helpers(root: &Path, command: &mut Command) {
+    let entries = helper_entries(root);
+    let mut contexts: Vec<&str> = entries
+        .iter()
+        .filter(|(_, value)| is_cli_helper(value))
+        .map(|(context, _)| context.as_str())
+        .collect();
+    contexts.dedup();
+    for context in contexts {
+        let key = if context.is_empty() { "credential.helper".to_owned() } else { format!("credential.{context}.helper") };
+        add_config(command, &key, "");
+        for helper in effective_helpers(&entries, context) {
+            add_config(command, &key, &helper);
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -190,13 +263,10 @@ fn forget(origin: &str) {
     }
 }
 
-/// Whether Git has a credential helper for `origin`, such as the system keychain.
+/// Whether Git has a credential helper for `origin`, such as the system keychain. The `gh`
+/// and `glab` helpers do not count: the app leaves them out (see `ignore_cli_helpers`).
 fn helper_configured(origin: &str) -> Result<bool, String> {
-    let output = crate::repository::git(
-        &std::env::temp_dir(),
-        &["config", "--get-urlmatch", "credential.helper", origin],
-    )?;
-    Ok(output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty())
+    Ok(!effective_helpers(&helper_entries(&std::env::temp_dir()), origin).is_empty())
 }
 
 /// Credentials typed in the app for `origin`. Remembered ones go to Git's credential helper
@@ -249,12 +319,8 @@ pub struct StoredCredential {
 }
 
 fn helper_name(origin: &str) -> Option<String> {
-    let output = crate::repository::git(
-        &std::env::temp_dir(),
-        &["config", "--get-urlmatch", "credential.helper", origin],
-    )
-    .ok()?;
-    short_helper_name(String::from_utf8_lossy(&output.stdout).trim())
+    let helpers = effective_helpers(&helper_entries(&std::env::temp_dir()), origin);
+    short_helper_name(helpers.last()?)
 }
 
 /// `osxkeychain` for `/usr/bin/git-credential-osxkeychain`, `store` for `store --file x`,
@@ -301,7 +367,9 @@ fn credential_command(action: &str, fields: &str) -> Result<Output, String> {
         .env("GIT_ASKPASS", "")
         .env("SSH_ASKPASS", "")
         .env("GCM_INTERACTIVE", "never")
-        .env_remove(ASKPASS_ENV)
+        .env_remove(ASKPASS_ENV);
+    ignore_cli_helpers(&std::env::temp_dir(), &mut command);
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -583,7 +651,7 @@ mod tests {
             Session { credential: Credential { username: "u".into(), password: "p".into() }, bypass_helpers: true },
         );
         let mut command = Command::new("git");
-        prepare(&mut command);
+        prepare(Path::new("."), &mut command);
         SESSION.lock().unwrap().remove("https://session.example.org");
         let env: BTreeMap<String, String> = command
             .get_envs()
@@ -629,5 +697,41 @@ mod tests {
             assert_eq!(short_helper_name(value).as_deref(), Some(name), "{value}");
         }
         assert_eq!(short_helper_name(""), None);
+    }
+
+    #[test]
+    fn cli_helpers_and_their_reset_are_left_out() {
+        let entries: Vec<(String, String)> = [
+            "credential.helper osxkeychain",
+            "credential.https://gitlab.example.org.helper",
+            "credential.https://gitlab.example.org.helper !/opt/homebrew/bin/glab auth git-credential",
+            "credential.https://github.com.helper !gh auth git-credential",
+            "credential.https://work.example.org.helper",
+            "credential.https://work.example.org.helper store",
+        ]
+        .into_iter()
+        .filter_map(parse_helper_entry)
+        .collect();
+        assert_eq!(entries[1], ("https://gitlab.example.org".to_owned(), String::new()));
+        assert_eq!(effective_helpers(&entries, "https://gitlab.example.org"), ["osxkeychain"]);
+        assert_eq!(effective_helpers(&entries, "https://github.com"), ["osxkeychain"]);
+        // An empty entry the user wrote still drops the helpers before it.
+        assert_eq!(effective_helpers(&entries, "https://work.example.org"), ["store"]);
+        assert_eq!(effective_helpers(&entries[3..4], "https://github.com"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn config_entries_follow_the_ones_already_on_the_command() {
+        let mut command = Command::new("git");
+        command.env("GIT_CONFIG_COUNT", "2");
+        add_config(&mut command, "a.b", "c");
+        add_config(&mut command, "d.e", "");
+        let env: BTreeMap<String, String> = command
+            .get_envs()
+            .filter_map(|(key, value)| Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned())))
+            .collect();
+        assert_eq!(env["GIT_CONFIG_COUNT"], "4");
+        assert_eq!((env["GIT_CONFIG_KEY_2"].as_str(), env["GIT_CONFIG_VALUE_2"].as_str()), ("a.b", "c"));
+        assert_eq!((env["GIT_CONFIG_KEY_3"].as_str(), env["GIT_CONFIG_VALUE_3"].as_str()), ("d.e", ""));
     }
 }
