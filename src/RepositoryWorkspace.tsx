@@ -711,8 +711,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               void checkoutReference(reference);
             }} onKeyDown={(event) => { const targets = branchTargets(`${kind}:${reference.name}`); if ((event.key === "Delete" || event.key === "Backspace") && canDelete(targets)) { event.preventDefault(); setDeleteBranches(targets); } }}><Icon name={icon} /><span title={label === reference.name ? undefined : reference.name}>{label}</span>{reference.current && <Icon name="check" size={12} />}</button><GraphVisibilityButton visible={!visibility.hiddenBranches?.includes(`${kind}:${reference.name}`)} label={t(visibility.hiddenBranches?.includes(`${kind}:${reference.name}`) ? "sidebar.showBranch" : "sidebar.hideBranch", { name: reference.name })} onToggle={() => setVisibility((value) => { const key = `${kind}:${reference.name}`; const keys = branchVisibilityKeys(kind, [reference.name], history?.refs ?? []); const hidden = value.hiddenBranches ?? []; return { ...value, hiddenBranches: hidden.includes(key) ? hidden.filter((entry) => !keys.includes(entry)) : [...new Set([...hidden, ...keys])] }; })} /><CopyButton value={reference.name} label={t("sidebar.copyReferenceName")} />{kind === "local" && <button className="icon-button rename-branch" disabled={mutating || bare} aria-label={t("branch.rename") + ": " + reference.name} title={t("branch.rename") + ": " + reference.name} onClick={() => setBranchRequest({ action: "rename", kind, name: reference.name })}><Icon name="square-pen" size={12} /></button>}</div>;
             const renderFolder = (node: RefTree<(typeof references)[number]>, path: string, depth: number): ReactNode => <>
-              {/* The checked-out branch leads the list, so it is found without scanning the folders. */}
-              {depth === 0 && node.leaves.filter(({ ref }) => ref.current).map(({ label, ref }) => renderReference(ref, label, depth))}
               {node.folders.map(([name, folder]) => {
                 const names = refTreeRefs(folder).map((reference) => reference.name);
                 const folderVisible = names.some((name) => !visibility.hiddenBranches?.includes(`${kind}:${name}`));
@@ -722,7 +720,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
                   return { ...value, hiddenBranches: folderVisible ? [...new Set([...hidden, ...keys])] : hidden.filter((key) => !keys.includes(key)) };
                 })} /></summary>{renderFolder(folder, `${path}${name}/`, depth + 1)}</LayoutDetails>;
               })}
-              {node.leaves.filter(({ ref }) => depth > 0 || !ref.current).map(({ label, ref }) => renderReference(ref, label, depth))}
+              {node.leaves.map(({ label, ref }) => renderReference(ref, label, depth))}
             </>;
             return <LayoutDetails section={`refs:${kind}`} defaultOpen={false} className={`reference-section${visible ? "" : " graph-refs-hidden"}`} key={kind}><summary onContextMenu={(event) => showReferenceViewMenu(event, undefined, kind === "remote")}><Icon name="chevron-down" size={12} />{title}{kind === "remote" && <button type="button" className="icon-button section-action" disabled={mutating || bare} aria-label={t("remote.addEllipsis")} title={t("remote.addEllipsis")} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setRemoteDialog({ remote: null }); }}><Icon name="plus" size={12} /></button>}<GraphVisibilityButton visible={visible} label={t(kind === "local" ? visible ? "sidebar.hideAllLocalBranches" : "sidebar.showAllLocalBranches" : visible ? "sidebar.hideAllRemoteBranches" : "sidebar.showAllRemoteBranches")} onToggle={() => setVisibility((value) => {
               const hidden = value.hiddenBranches ?? [];
@@ -730,7 +728,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
               const keys = branchVisibilityKeys(kind, references.map((reference) => reference.name), history?.refs ?? []);
               return { ...value, hiddenBranches: allHidden ? hidden.filter((key) => !key.startsWith(`${kind}:`) && !keys.includes(key)) : [...new Set([...hidden, ...keys])] };
             })} /></summary>
-            {refTree ? renderFolder(buildRefTree(references), "", 0) : [...references].sort((a, b) => Number(!!b.current) - Number(!!a.current)).map((reference) => renderReference(reference, reference.name, 0))}
+            {refTree ? renderFolder(buildRefTree(references), "", 0) : references.map((reference) => renderReference(reference, reference.name, 0))}
             {/* A remote without fetched branches still has a row, for its menu and a first fetch. */}
             {kind === "remote" && remoteList.filter((remote) => !references.some((reference) => reference.name.startsWith(`${remote.name}/`))).map((remote) => <div className="reference-row remote-empty" key={`remote:${remote.name}`} onContextMenu={(event) => showReferenceViewMenu(event, remote.name)}><button type="button" className="sidebar-row" disabled={mutating || bare} title={t("remote.fetchFirstHint", { url: remote.fetchUrl })} onDoubleClick={() => void fetchRemotes(remote.name)}><Icon name="cloud" /><span>{remote.name}</span><small>{t("remote.noBranches")}</small></button></div>)}
             {!history && <Skeleton rows={3} label={t("sidebar.readingReferences")} />}
