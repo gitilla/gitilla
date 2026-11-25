@@ -202,7 +202,8 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       onWorktree();
     } catch (cause) {
       // A dirty working directory is the common, fixable case: show the dedicated dialog instead of a bare error line.
-      if (starting && kind === "merge" && req && String(cause) === dirtyMergeError) { setRequest(null); setBlocked({ request: req, mode: action as MergeMode }); }
+      // Keep the source picked in the Merge dialog: it reaches run() as `onto`, not in the request.
+      if (starting && kind === "merge" && req && String(cause) === dirtyMergeError) { setRequest(null); setBlocked({ request: { ...req, onto: onto ?? req.onto }, mode: action as MergeMode }); }
       else if (!direct && request) setError(String(cause));
       else fail(kind, String(cause));
     }
