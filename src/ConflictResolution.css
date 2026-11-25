@@ -1,22 +1,23 @@
 /* Merge tool: a large dialog with the app's header, toolbar and diff density. */
 .merge-view { --merge-ours: var(--blue); --merge-theirs: var(--purple); --merge-ours-bg: color-mix(in srgb, var(--merge-ours) 9%, var(--bg)); --merge-theirs-bg: color-mix(in srgb, var(--merge-theirs) 9%, var(--bg)); --merge-ours-picked: color-mix(in srgb, var(--merge-ours) 20%, var(--bg)); --merge-theirs-picked: color-mix(in srgb, var(--merge-theirs) 20%, var(--bg)); --merge-row: calc(var(--code-size) * 11 / 6); --merge-output-row: calc(var(--code-size) * 5 / 3);
-  display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; container: merge-view / inline-size; }
 .merge-view button { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .merge-view .icon-button { min-height: 28px; min-width: 28px; padding: 0; }
 .merge-view > .error { flex-shrink: 0; margin: 8px 12px 0; max-height: 130px; overflow: auto; }
 .merge-loading { padding: 16px; color: var(--muted); font-size: 12px; }
 
-/* Header: title and path, conflict navigation in the middle, search and undo on the right. */
-.merge-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; background: var(--chrome); border-bottom: 1px solid var(--divider); flex-shrink: 0; }
+/* Header: title and path, conflict navigation in the middle, search and undo on the right.
+   The tools column never gets narrower than its content (the search field shrinks to 140px first), so nothing overlaps the navigation. */
+.merge-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; background: var(--chrome); border-bottom: 1px solid var(--divider); flex-shrink: 0; }
 .merge-heading { min-width: 0; }
-.merge-heading h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.merge-heading h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .merge-heading code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
 .merge-nav { display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-s); }
 .merge-nav .merge-prev .icon { transform: rotate(180deg); }
 .merge-counter { padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .merge-header-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .merge-redo .icon { transform: scaleX(-1); }
-.merge-search { display: flex; align-items: center; gap: 6px; height: 28px; width: min(240px, 100%); margin: 0 6px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--muted); font-size: 12px; }
+.merge-search { display: flex; flex: 0 1 240px; align-items: center; gap: 6px; height: 28px; min-width: 140px; contain: inline-size; margin: 0 6px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--muted); font-size: 12px; }
 .merge-search:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .merge-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font: 12px var(--sans); outline: none; }
 .merge-search input:focus-visible { outline: none; }
@@ -32,8 +33,10 @@
 .merge-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; }
 .merge-pane-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 7px; background: var(--chrome); border-bottom: 1px solid var(--divider); min-width: 0; }
 .merge-pane-head.theirs, .merge-cell.theirs { border-left: 1px solid var(--divider); }
-.merge-pane-title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; }
-.merge-pane-title strong { font-weight: 600; }
+.merge-pane-title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; overflow: hidden; font-size: 12px; white-space: nowrap; }
+.merge-pane-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.merge-pane-title .merge-branch { flex-shrink: 100; }
+.merge-pane-head .merge-ghost { flex: none; white-space: nowrap; }
 .merge-branch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 11px var(--mono); color: var(--muted); }
 .merge-side-tag, .merge-legend i { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: var(--radius-s); font: 600 10px/1 var(--sans); font-style: normal; color: var(--on-accent); background: var(--merge-ours); }
 .merge-pane-head.theirs .merge-side-tag, .merge-hunk-half + .merge-hunk-half .merge-side-tag, .merge-legend i.theirs { background: var(--merge-theirs); }
@@ -146,7 +149,9 @@
 .conflict-state.is-open .icon { color: var(--yellow); }
 .conflict-state.is-ready .icon { color: var(--green); }
 
-@media (max-width: 900px) { .merge-header { grid-template-columns: auto minmax(0, 1fr) auto; } .merge-header-tools { grid-column: 1 / -1; justify-content: flex-start; padding-bottom: 8px; } .merge-view > footer .dialog-hint { display: none; } }
+/* Narrow tool (not window): search and undo move to a second header row. */
+@container merge-view (max-width: 560px) { .merge-header { grid-template-columns: auto minmax(0, 1fr) auto; } .merge-header-tools { grid-column: 1 / -1; padding-bottom: 8px; } .merge-search { flex: 1 1 auto; margin-right: auto; } }
+@media (max-width: 900px) { .merge-view > footer .dialog-hint { display: none; } }
 
 /* Folded run of unchanged lines; the same row sits in both panes so the grid stays aligned. */
 .merge-fold { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--merge-row); padding: 0 12px 0 52px; border: 0; border-block: 1px dashed var(--divider); border-radius: 0; background: var(--chrome); color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
