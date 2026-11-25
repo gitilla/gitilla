@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Branch order**: the checked-out branch keeps its place in the Local branches list instead of moving to the top; the checkmark marks it.
+- **Quieter, clearer interface details**: the selected commit row spans the whole graph width and keeps the normal text color, "Stage all" and "Unstage all" look the same, the AI buttons in the commit summary are neutral, every disabled primary button is grey, and the empty command palette starts with navigation instead of Create file. In a merge, the conflict tool footer says Close, Abort merge asks for confirmation, the bar says why Continue is blocked and hides Show changes when the Changes panel is open. Small controls get a 24 px click area.
 
 ### Added
 - **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.

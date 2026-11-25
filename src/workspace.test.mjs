@@ -688,7 +688,7 @@ test('cherry-pick preview lists the exact commit order and target branch', async
   assert.match(progress, /disabled="">Continua/);
   assert.match(progress, /Salta commit/);
   assert.match(progress, /Annulla cherry-pick/);
-  assert.match(progress, /risolvili nell’app/);
+  assert.match(progress, /selezionalo per risolverlo qui/);
 });
 
 test('revert preview identifies the commit and requires explicit mainline choice for merges', async () => {

@@ -164,8 +164,13 @@ mockIPC(async (command, args) => {
     const path = `${values.parent}/${values.name}`;
     return { name: values.name, path, gitDir: `${path}/.git`, branch: "main", head: sha(4), bare: false };
   }
+  if (command === "repository_conflict") {
+    const ours = "export function total(items) {\n  let sum = 0;\n  for (const item of items) sum += item.price;\n  return sum;\n}\n", theirs = "export function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);\n}\n";
+    const worktree = "// Cart helpers\n<<<<<<< HEAD\nexport function total(items) {\n  let sum = 0;\n  for (const item of items) sum += item.price;\n  return sum;\n}\n=======\nexport function total(items) {\n  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);\n}\n>>>>>>> feature/login\n\nexport const currency = \"EUR\";\n<<<<<<< HEAD\nexport const vat = 0.22;\n=======\nexport const vat = 0.2;\nexport const rounding = 2;\n>>>>>>> feature/login\n";
+    return { path: values.filePath, head: sha(4), branch: "feature/login", entries: "", ours: { id: sha(5), mode: "100644", text: ours }, theirs: { id: sha(6), mode: "100644", text: theirs }, worktree, fileMode: "100644", markerSize: 7, large: false };
+  }
   if (command === "repository_commit_operation") {
-    if (values.action === "status") return { kind: null, active: false, conflicts: 0, detail: "" };
+    if (values.action === "status") return values.path === "/fixture/conflicts" ? { kind: "merge", active: true, conflicts: 1, detail: "", source: "feature/login", target: "main" } : { kind: null, active: false, conflicts: 0, detail: "" };
     throw "Cherry-pick e revert si verificano nell’app nativa su repository reali.";
   }
   if (command === "repository_branch") {

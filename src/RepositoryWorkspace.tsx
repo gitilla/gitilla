@@ -253,7 +253,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const [pickedBranches, setPickedBranches] = useState<BranchKey[]>([]);
   const [deleteBranches, setDeleteBranches] = useState<BranchKey[] | null>(null);
   useEffect(() => { setPickedBranches((picked) => picked.filter((key) => history?.refs.some((ref) => `${ref.kind}:${ref.name}` === key))); }, [history]);
-  const commitOperation = useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy: mutating, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
+  const commitOperation = useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy: mutating, changesShown: selectedCommit === null && (!commitPanelInMenu || commitPanelOpen), onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
   const undo = useUndo({ repositoryPath, refreshRevision, active: active && !pipelinesOpen, bare, operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh });
   // Like a tag (GK-093): show the stash's row in the graph. A hidden stash still opens its details, with a note on why the graph can't show it.
   function revealStash(item: { id: string; message: string }) {
@@ -532,7 +532,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   };
   const openExternally = (open: () => Promise<unknown>) => void open().catch((cause) => showToast({ text: String(cause), error: true }));
   const commands: Command[] = [
-    ...([['create', 'fileEditor.createFile', 'plus'], ['edit', 'fileEditor.editFile', 'square-pen'], ['delete', 'file.delete', 'trash-2']] as const).map(([action, label, icon]): Command => ({ id: `file-${action}`, label: t(label), group: changesGroup, icon, danger: action === "delete", disabled: filesDisabled, disabledReason: filesDisabled ? filesDisabledReason : undefined, run: () => openFileAction(action) })),
     { id: "pipelines", label: t("pipelines.gitlabPipelines"), group: go, icon: "workflow", run: showPipelines },
     { id: "graph", label: t("graph.commitGraph"), group: go, icon: "git-fork", shortcut: [modifierKey, "1"], run: focusGraph },
     { id: "worktree", label: t("common.workingDirectory"), group: go, icon: "square-pen", shortcut: [modifierKey, "2"], run: showWorktree },
@@ -572,6 +571,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     { id: "open", label: t("repository.openTitle"), group: appGroup, icon: "folder-open", disabled: mutating, run: onOpen },
     { id: "open-in-terminal", label: t("repository.openInTerminal"), group: appGroup, icon: "terminal", search: t("repository.openInTerminalKeywords"), run: () => openExternally(() => openInExternalTerminal(repositoryPath)) },
     { id: "open-in-editor", label: t("repository.openInEditor"), group: appGroup, icon: "square-arrow-out-up-right", search: t("repository.openInEditorKeywords"), run: () => openExternally(() => openInExternalEditor(repositoryPath)) },
+    ...([['create', 'fileEditor.createFile', 'plus'], ['edit', 'fileEditor.editFile', 'square-pen'], ['delete', 'file.delete', 'trash-2']] as const).map(([action, label, icon]): Command => ({ id: `file-${action}`, label: t(label), group: changesGroup, icon, danger: action === "delete", disabled: filesDisabled, disabledReason: filesDisabled ? filesDisabledReason : undefined, run: () => openFileAction(action) })),
     ...([['editor', 'file.openInExternalEditor'], ['default', 'file.openWithDefaultApp']] as const).map(([target, label]): Command => ({ id: `file-open-${target}`, label: t(label), group: changesGroup, icon: "square-arrow-out-up-right", disabled: !diffSelection, disabledReason: diffSelection ? undefined : t("file.openNeedsSelection"), run: () => { if (diffSelection) openExternally(() => target === "editor" ? openInExternalEditor(repositoryPath, [diffSelection.path]) : openWithDefaultApp(repositoryPath, [diffSelection.path])); } })),
     ...paletteCommands.map((command) => ({ group: appGroup, ...command })),
     { id: "settings", label: t("settings.title"), group: appGroup, icon: "settings-2", run: () => onSettings?.() },

@@ -631,7 +631,7 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
                 case "sha": return <td key="sha" data-column="sha" className="commit-sha-column">{commit ? <CopyButton value={commit.id} label={t("commit.copySha")}><code className="commit-sha">{commit.id.slice(0, 7)}</code></CopyButton> : "—"}</td>;
                 case "date": return <td key="date" data-column="date" className="commit-date-column">{periodLabel && <span className="period-label">{periodLabel}</span>}<div className="commit-date" title={commit ? fullDateFormat.format(new Date(commit.timestamp * 1000)) : undefined}>{commit ? formatRelativeTime(commit.timestamp * 1000, locale, Date.now(), fit.compactDate ? "narrow" : "long") : t("time.now")}</div></td>;
               }
-            })}
+            })}{tools && <td className="graph-row-cap" aria-hidden="true" />}
           </tr>;
         })}{end < nodes.length && <tr className="graph-spacer" aria-hidden="true"><td colSpan={shown.length} style={{ height: (nodes.length - end) * rowHeight }} /></tr>}</tbody>
       </table>

@@ -28,7 +28,7 @@
 .ref-head, .ref-current { color: var(--accent); background: var(--selected); }
 .commit-subject { display: flex; align-items: center; gap: 8px; height: var(--graph-row, 36px); min-width: 0; overflow: hidden; white-space: nowrap; }
 .commit-select { width: 100%; text-align: left; font-weight: 400; padding: 0; border: none; border-radius: 0; background: transparent; color: var(--text); font-size: 12px; }
-.commit-select:hover:enabled { background: transparent; color: var(--accent); }
+.commit-select:hover:enabled { background: transparent; color: var(--text); }
 .commit-select:focus-visible { outline-offset: -2px; }
 .commit-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .merge-label { margin-left: auto; font-size: 11px; color: var(--muted); }
@@ -162,12 +162,13 @@
 .ref-current .ref-sync { color: inherit; opacity: .8; }
 .commit-message.auto-merge { color: var(--muted); }
 .quiet-merges .merge-label { display: none; }
-.commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .45; transition: opacity var(--motion-fast) var(--motion-ease); }
+.commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .6; transition: opacity var(--motion-fast) var(--motion-ease); }
 .commit-table td[data-column="commit"], .commit-table td[data-column="date"] { position: relative; }
 .commit-table tr.period-start > td:not(.graph-cell) { box-shadow: inset 0 1px var(--border); }
 .period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .period-first .period-label { transform: none; top: 1px; }
 .selected-commit .period-label { background: transparent; }
+.commit-table td.graph-row-cap { padding: 0; }
 .commit-table th.graph-header-cap { position: sticky; right: 0; z-index: 2; padding: 0 4px 0 0; overflow: visible; background: var(--chrome); box-shadow: inset 1px 0 var(--divider); cursor: default; }
 .graph-header-cap > div { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .graph-header-cap .graph-tools { margin-left: 0; }

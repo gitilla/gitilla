@@ -1,11 +1,10 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import ConfirmDialog from "./ConfirmDialog";
 import CopyButton from "./CopyButton";
 import { showToast } from "./Toasts";
-import { branchColorIndex } from "./graph";
 import { highlightedLines, languageForPath } from "./syntax";
 import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, lockfileCommand, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
 import { isMac } from "./keyboard";
@@ -51,7 +50,7 @@ function takeSide(parts: ConflictPart[], choices: LineChoices, side: Side): Line
 }
 
 function BranchName({ name }: { name: string }) {
-  return name ? <span className="merge-branch" style={{ "--lane": `var(--lane-${branchColorIndex(name)})` } as CSSProperties}><span className="ref-dot" />{name}</span> : null;
+  return name ? <span className="merge-branch">{name}</span> : null;
 }
 
 // Merge tool: A and B side by side on one aligned grid (one scroll), a checkbox per conflict block and per line.
@@ -331,7 +330,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflicts.conflictsLower")} · <kbd>{shortcutLabel("F")}</kbd> {t("conflicts.searchLower")} · <kbd>{shortcutLabel("Z")}</kbd> {t("conflicts.undoChoiceLower")} · <kbd>{shortcutLabel("S")}</kbd> {t("conflicts.saveLower")}</p>
         {status && <span className={`conflict-state${unresolved ? " is-open" : " is-ready"}`} role="status"><Icon name={unresolved ? "info" : "circle-check"} size={13} />{status}</span>}
         <button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("conflicts.reloadVersions")}</button>
-        <button disabled={pending} onClick={close}>{t("common.cancel")}</button>
+        <button disabled={pending} onClick={close}>{t("common.close")}</button>
         <button className="primary" disabled={!snapshot || loading || pending || unresolved} onClick={() => void save()}>{pending ? t("common.saving") : t("conflicts.saveAndMarkResolved")}</button>
       </footer>
     </>

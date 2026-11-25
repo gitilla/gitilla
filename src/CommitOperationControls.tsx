@@ -8,6 +8,7 @@ import { nextItemIndex } from "./keyboard";
 import { Icon } from "./WorkspaceControls";
 import { useI18n } from "./i18n";
 import { showToast } from "./Toasts";
+import ConfirmDialog from "./ConfirmDialog";
 import "./RepositoryDialogs.css";
 
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
@@ -140,8 +141,9 @@ function PublishedMark({ remote }: { remote?: string | null }) {
   return <span className="rebase-published" title={label} aria-label={label}><Icon name="cloud" size={12} /></span>;
 }
 
-export function CommitOperationProgress({ state, busy, onAction, onWorktree }: { state: CommitOperationState; busy: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void }) {
+export function CommitOperationProgress({ state, busy, changesShown, onAction, onWorktree }: { state: CommitOperationState; busy: boolean; changesShown: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void }) {
   const { t, message } = useI18n();
+  const [confirmAbort, setConfirmAbort] = useState(false);
   const reverting = state.kind === "revert";
   const rebasing = state.kind === "rebase";
   const merging = state.kind === "merge";
@@ -160,15 +162,16 @@ export function CommitOperationProgress({ state, busy, onAction, onWorktree }: {
     <div className="operation-bar-text">
       <strong>{title}{total > 0 && <span className="operation-bar-count">{t("conflicts.resolvedOfTotal", { resolved, count: total })}</span>}</strong>
       {total > 0 && <span className="operation-bar-progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={resolved} aria-label={t("conflicts.resolvedOfTotal", { resolved, count: total })}><span style={{ width: `${(resolved / total) * 100}%` }} /></span>}
-      <p>{state.conflicts ? t("conflicts.resolveInAppHint") : merging ? t("merge.reviewStageHint") : t("cherryPick.checkIndexHint")}</p>
+      <p>{state.conflicts ? t("conflicts.continueBlockedHint", { count: state.conflicts }) : merging ? t("merge.reviewStageHint") : t("cherryPick.checkIndexHint")}</p>
       {state.detail && <p className="operation-bar-detail" role="alert">{message(state.detail)}</p>}
     </div>
-    <div className="operation-bar-actions"><button disabled={busy} onClick={onWorktree}>{t("operation.showChanges")}</button>{!merging && <button disabled={busy} title={abortHelp} onClick={() => onAction("skip")}>{t("operation.skipCommit")}</button>}<button disabled={busy} title={abortHelp} onClick={() => onAction("abort")}>{merging ? t("merge.abort") : rebasing ? t("rebase.abort") : reverting ? t("revert.abort") : t("cherryPick.abort")}</button><button className="primary" title={state.conflicts ? t("conflicts.resolveFirst") : undefined} disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("common.continue")}</button></div>
+    <div className="operation-bar-actions">{!changesShown && <button disabled={busy} onClick={onWorktree}>{t("operation.showChanges")}</button>}{!merging && <button disabled={busy} title={abortHelp} onClick={() => onAction("skip")}>{t("operation.skipCommit")}</button>}<button disabled={busy} title={abortHelp} onClick={() => merging ? setConfirmAbort(true) : onAction("abort")}>{merging ? t("merge.abort") : rebasing ? t("rebase.abort") : reverting ? t("revert.abort") : t("cherryPick.abort")}</button><button className="primary" title={state.conflicts ? t("conflicts.resolveFirst") : undefined} disabled={busy || state.conflicts > 0} onClick={() => onAction("continue")}>{t("common.continue")}</button></div>
+    {confirmAbort && <ConfirmDialog title={t("merge.abortConfirmTitle")} description={t("merge.abortConfirmDescription")} confirm={t("merge.abort")} busy={busy} onConfirm={() => { setConfirmAbort(false); onAction("abort"); }} onClose={() => setConfirmAbort(false)} />}
   </section>;
 }
 
-export default function useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy, onBusyChange, onRefresh, onWorktree }: {
-  repositoryPath: string; refreshRevision: number; bare: boolean; operation: { current: boolean }; busy: boolean;
+export default function useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy, changesShown, onBusyChange, onRefresh, onWorktree }: {
+  repositoryPath: string; refreshRevision: number; bare: boolean; operation: { current: boolean }; busy: boolean; changesShown: boolean;
   onBusyChange: (value: boolean) => void; onRefresh: () => void; onWorktree: () => void;
 }) {
   const { t } = useI18n();
@@ -268,7 +271,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       finally { onBusyChange(false); }
     },
     progress: <>
-      {state?.active && <CommitOperationProgress state={state} busy={busy || checking} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
+      {state?.active && <CommitOperationProgress state={state} busy={busy || checking} changesShown={changesShown} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
     </>,
     dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => void stashAndMerge()} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits, actions) => void run("start", mainline, commits, undefined, undefined, actions)} onStashAndSubmit={(commits, actions) => void stashAndRebase(commits, actions)} />,
   };
