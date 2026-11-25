@@ -1,6 +1,6 @@
 # Gitilla design guidelines
 
-Rules for anyone (human or agent) changing Gitilla's interface. They come from the owner's decisions during the October 2026 redesign and match the code as of commit `8084601`. When a rule and the code disagree, follow the code that exists and flag the mismatch; don't silently "fix" either.
+Rules for anyone (human or agent) changing Gitilla's interface. They come from the owner's decisions during the October 2026 redesign and match the code as of commit `8084601`; §8 (settings) and §10 (i18n) were brought up to date at `5fffe8e`. When a rule and the code disagree, follow the code that exists and flag the mismatch; don't silently "fix" either.
 
 ## 1. Principles
 
@@ -102,19 +102,23 @@ Optional graph aids live in the **right-click menu on the graph header** (native
 
 Reference: `ThemeSettings.tsx`. Angelo found the old dialog confusing and arbitrary (General held only the language, Appearance mixed themes with layout toggles and hid zoom at the bottom), so it follows VS Code's settings layout.
 
-- **Layout**: left sidebar with **Cerca impostazioni** on top (focused on open, ⌘/Ctrl+F refocuses it, Esc clears it before closing) and the sections below; the page on the right shows one section: heading 17px/600, one muted line, then a `.settings-group` (bordered `--radius-l` box on `--bg`) of rows.
-- **Sections and what goes where**, grouped in the sidebar under muted 11px headings and ordered from the whole app, to the repository window (top to bottom), to Git:
-  - *Tutta l’app* › **Interfaccia**: language, theme, zoom.
-  - *Repository* › **Layout**: bars and panels of the window (tabs and actions on one row, commit panel as a menu entry).
-  - *Repository* › **Grafo**: compact graph and the graph aids (also in the graph header menu, §3).
-  - *Repository* › **Editor e diff**: syntax highlighting, line numbers.
-  - *Git* › **Account Git**: `GitAccountSettings`.
+- **Layout**: left sidebar with **Search settings** on top (focused on open, ⌘/Ctrl+F refocuses it, Esc clears it before closing) and the sections below; the page on the right shows one section: heading 17px/600, one muted line, then a `.settings-group` (bordered `--radius-l` box on `--bg`) of rows.
+- **Sections and what goes where** are declared once in `settingsSections` (`ThemeSettings.tsx`), grouped in the sidebar under muted 11px headings and ordered from the whole app, to the repository window (top to bottom), to Git:
+  - *Whole app* › **Interface** (`general`): language, theme, zoom, extended logging and the error and performance log, external editor and terminal commands.
+  - *Repository* › **Layout** (`layout`): bars and panels of the window (tabs and actions on one row, group worktree tabs, commit panel as a menu entry).
+  - *Repository* › **Graph** (`graph`): compact graph and the graph aids (also in the graph header menu, §3).
+  - *Repository* › **Editor and diff** (`editor`): syntax highlighting, line numbers, font, font size, tab width, word wrap.
+  - *Git* › **Commit and push** (`git`): background fetch and prune, skip hooks, AI provider, model and reasoning, OpenRouter key, commit message and explanation prompts, explanation cache.
+  - *Git* › **GitLab** (`gitlab`): `GitLabSettings`.
+  - *Git* › **Git accounts** (`accounts`): `GitAccountSettings`.
+  - *Git* › **HTTPS credentials** (`credentials`): `GitCredentialSettings` (saved credentials: show, edit, remove).
+  Sections with their own manager (GitLab, accounts, credentials) also appear as one row in the search results with a button that opens the section.
   Rows inside a section go from the broadest effect to the most specific (graph: row height, then time separators, hover, label links, merged labels). Angelo rejected an order that "looked random", so a new section or row must fit this order, not be appended at the end.
   A new preference goes in the section that answers "what does it change", never in a new catch-all.
 - **Setting rows** (`.setting-row`): title 13px/500 and one muted 12px sentence on the left, the control right-aligned. Every row is declared once in the `rows` list in `ThemeSettings.tsx` (`id`, `section`, `title`, `description`, `keywords`, `control`, optional `modified` / `onReset`), so section pages and search results always show the same row. `wide` rows (theme) put the control under the text.
-- **Controls by kind**: on/off → native checkbox (accent); a few exclusive values → `.dialog-segments` (language); numeric steps → stepper (zoom); visual choices → preview cards (themes); lists of things → their own manager (accounts). No `<select>` for two or three options.
+- **Controls by kind**: on/off → native checkbox (accent), the only boolean control in Settings; a few exclusive values → `.dialog-segments` (language, tab width); numeric steps → stepper (zoom, font size); longer lists of values → `.settings-select` (background fetch interval, font, AI provider and reasoning) or `SearchSelect` when the list is long enough to need a filter (AI model); free text → `.settings-command-input` / `.settings-textarea` (external commands, prompts); visual choices → preview cards (themes); lists of things → their own manager (GitLab, accounts, credentials). No `<select>` for two or three options.
 - **Modified rows** (value differs from its default) get the 2px accent marker on the left, like VS Code, and an undo icon to restore the default.
-- **Search** (`src/settingsSearch.ts`): every word must appear in the row's title, description, keywords or section name, ignoring case and accents; matches are highlighted with `--yellow-bg`/`--yellow`. Results are grouped by section with its icon; the sidebar shows a count per section and dims sections without results; clicking a section clears the search. Accounts appear as one row with "Gestisci account". Give every row Italian `keywords` (translated in `en.json`) with the words people might type that aren't in the title.
+- **Search** (`src/settingsSearch.ts`): every word must appear in the row's title, description, keywords or section name, ignoring case and accents; matches are highlighted with `--yellow-bg`/`--yellow`. Results are grouped by section with its icon; the sidebar shows a count per section and dims sections without results; clicking a section clears the search. Give every row a `keywords` key (e.g. `settings.zoom.keywords`, `settings.git.autoFetchKeywords`) whose text in both catalogs lists the words people might type that aren't in the title.
 - Defaults keep the current look. A new opt-in behavior defaults to off unless the owner said otherwise; a new graph aid defaults to on.
 - Persist in `localStorage` under a `gitilla.*` key, always inside `try/catch`, and the UI must work when storage throws. App-wide panel options go in `gitilla.panelPreferences` (`src/panelPreferences.ts`); validate each field when reading. A preference that is also toggled outside Settings uses a shared store (like `src/graphPreferences.ts`, `useSyncExternalStore`) so both places stay in sync.
 - If you change a default for existing users, rename the key rather than writing a migration.
@@ -153,7 +157,7 @@ Branch labels in the graph switch branches on double-click; Enter/Space provide 
 
 ### Context menus
 - Graph rows and graph header: native Tauri `Menu` (`showMenu` in `HistoryGraph.tsx`). File lists: the in-app `role="menu"` popover pattern (`file-stash-menu`) with keyboard support (Shift+F10, arrows, Esc).
-- **Merge choices (like reference):** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
+- **Merge choices:** branch context menus and drops offer "Fast-forward di Y a X" (pointer only, `--ff-only`) when HEAD is an ancestor of X, plus "Merge X in Y" (always a merge commit, `--no-ff`); these run at once. The palette and toolbar Merge dialog keep fast-forward-when-possible.
 - Branches (graph labels and repository-panel rows) can be dragged onto the current branch, in the graph or the panel, to merge them: `src/branchDrag.ts`, pointer events with a 6 px threshold and drop targets marked `data-merge-target` (WebView HTML5 drag-and-drop is unreliable).
 - **Branch folders:** Local branches and Remotes are grouped into collapsible folders by their `/` segments (`feat` › `settings-layout`, `origin` › `HEAD`, `main`); rows show only the last segment, with the full name in the tooltip. Each folder has its own eye toggle (shown on hover/focus, always shown when off) that hides or shows every branch inside it in the graph; a fully hidden folder is dimmed. The flat/folder switch is "Raggruppa per cartelle" in the right-click menu of the section headers and folder rows (native `Menu`), on by default and persisted per repository (`refTree` in `gitilla.layout:<path>`); folder open state is persisted like other sections (`refs:<kind>:<path>`). Grouping is `buildRefTree` in `src/refTree.ts`.
 - **Commit explanation (GK-281):** the commit context menu has *Explain commit with AI* — *Explain N commits with AI* when several are selected with ⌘/Ctrl or Shift, the same selection cherry-pick and squash use. The same action is in the palette and as a sparkles button in the commit details header. The reply opens in a 620 px `.git-dialog` (loading, error with Retry, Markdown with Copy / Regenerate / Close). Read-only: it never touches the working tree, so it is never disabled during Git operations and needs no confirmation.
@@ -212,8 +216,11 @@ Reference: `UndoControls.tsx` (toolbar, palette, ⌘Z / ⇧⌘Z) and `src-tauri/
 
 ## 10. Copy and i18n
 
-- Every visible string goes through `t()` from `src/i18n.tsx`. Keys are the Italian text; add the key to **both** `src/locales/it.json` and `src/locales/en.json` in the same change.
-- Tone: short, plain, sentence case, no exclamation marks, no marketing. Buttons say the action ("Discard all changes", "Restore file from this commit"), mirroring reference/VS Code wording where an equivalent exists.
+- Every visible string goes through `t()` from `src/i18n.tsx`. **Keys are semantic English identifiers** grouped by area (`changes.stageAll`, `merge.notStarted`, `settings.git.autoFetch`), never the Italian or English text. Add the key to **both** `src/locales/it.json` and `src/locales/en.json` in the same change; Italian is the default language, English is picked from the saved choice or the system language (`resolveLanguage`).
+- Shared words live under `common.*` (`common.repository`, `common.graph`); reuse them instead of adding a near-duplicate key.
+- **Plurals**: a key with `{count}` holds the general (`other`) form; `<key>_one` (and the other CLDR categories) override it where the language needs it (`pluralForm` in `i18n.tsx`, checked by `plurals.test.mjs`). Don't build plurals by hand in components.
+- **Backend messages are coded**: Rust returns `app_error!("<key>", …)` (`src-tauri/src/app_error.rs`), a key plus parameters, and the frontend shows it with `message()` / `localizeMessage`. Nested errors travel as the `error` / `detail` parameter and are translated too; Git output, paths and other parameters stay as they are. Every key used by the backend must exist in both catalogs (`backendMessages.test.mjs`). Never match on translated text to recognize an error.
+- Tone: short, plain, sentence case, no exclamation marks, no marketing. Buttons say the action ("Discard all changes", "Restore file from this commit"), mirroring VS Code wording where an equivalent exists.
 - Paths, Git output and repository content are never translated.
 - Dates in the graph are relative ("2 hours ago"), then absolute with the year only when it differs.
 
