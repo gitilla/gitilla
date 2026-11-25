@@ -1233,7 +1233,7 @@ test('compact application chrome keeps language in settings and removes inactive
   const { default: App } = await server.ssrLoadModule('/src/App.tsx');
   const html = renderToStaticMarkup(createElement(App));
   const header = html.match(/<header class="app-header"[^>]*>(.*?)<\/header>/)[1];
-  assert.match(header, /class="app-brand"/);
+  assert.doesNotMatch(header, /brand-mark/);
   assert.match(header, /class="icon-button open-repository"/);
   assert.doesNotMatch(header, /language-selector|global-search|wip-control|⌘ K/);
   assert.match(html, /data-setting="language"/);

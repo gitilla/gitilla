@@ -52,8 +52,7 @@ p.repo-path { color: var(--muted); }
 button { border-color: var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); }
 button:hover:enabled { background: var(--hover); }
 button:focus-visible, input:focus-visible, .wip-control:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.app-header { display: flex; align-items: center; gap: 6px; height: 40px; min-width: 0; padding: 0 12px 0 0; background: var(--chrome); }
-.app-brand { display: flex; align-items: center; justify-content: center; width: 56px; flex-shrink: 0; color: var(--accent); }
+.app-header { display: flex; align-items: center; gap: 6px; height: 40px; min-width: 0; padding: 0 12px 0 8px; background: var(--chrome); }
 .repository-tabs { display: flex; align-items: center; min-width: 0; gap: 4px; }
 .app-header > .icon { color: var(--accent); }
 .app-header > strong { font-size: 13px; font-weight: 600; }
@@ -75,7 +74,7 @@ main.has-repository { display: flex; flex-direction: column; max-width: none; pa
 .has-repository > .open-panel { margin: 24px auto; width: min(840px, calc(100% - 48px)); overflow: auto; }
 .repository-workspace:not([hidden]) { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .app-header .icon-only > button { background: transparent; }
-@media (max-width: 760px) { .app-header { gap: 6px; padding: 0 8px 0 0; } .repository-tab { max-width: 50vw; } .app-brand { width: 44px; } .global-search .control-label, .app-header > kbd { display: none; } }
+@media (max-width: 760px) { .app-header { gap: 6px; padding: 0 8px; } .repository-tab { max-width: 50vw; } .global-search .control-label, .app-header > kbd { display: none; } }
 .language-selector { flex-shrink: 0; max-width: 110px; padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-family: inherit; font-size: 11px; }
 .language-selector:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .open-tabs { display: flex; gap: 8px; margin: 16px 0; }
@@ -136,12 +135,11 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .repository-tab > .icon { color: var(--muted); }
 .repository-heading, .success-dot { color: var(--text); }
 
-/* One header row: brand, tabs, then the active repository's actions. On macOS it sits beside the traffic lights. */
+/* One header row: tabs, then the active repository's actions. On macOS it sits beside the traffic lights. */
 .app-shell { grid-template-rows: 44px minmax(0, 1fr); }
 .app-header { height: 44px; gap: 4px; border-bottom: 1px solid var(--divider); }
 /* The traffic lights do not zoom: keep their clearance and the row height at native size. */
 .mac-title-bar .app-header { padding-left: calc(78px / var(--app-zoom, 1)); height: max(44px, calc(44px / var(--app-zoom, 1))); }
-.mac-title-bar .app-brand { width: 32px; }
 .header-toolbar-slot { display: flex; flex: 1; align-self: stretch; min-width: 0; }
 /* Tabs grow until the actions reach their minimum width (.header-toolbar-slot), not up to a fixed half of the row. */
 .repository-tabs { max-width: none; }
