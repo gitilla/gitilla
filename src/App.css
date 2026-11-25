@@ -138,8 +138,8 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 /* One header row: tabs, then the active repository's actions. On macOS it sits beside the traffic lights. */
 .app-shell { grid-template-rows: 44px minmax(0, 1fr); }
 .app-header { height: 44px; gap: 4px; border-bottom: 1px solid var(--divider); }
-/* The traffic lights do not zoom: keep their clearance and the row height at native size. */
-.mac-title-bar .app-header { padding-left: calc(78px / var(--app-zoom, 1)); height: max(44px, calc(44px / var(--app-zoom, 1))); }
+/* The traffic lights do not zoom (tauri.conf.json centers them on this row): keep their clearance and the row height at native size. */
+.mac-title-bar .app-header { padding-left: calc(86px / var(--app-zoom, 1)); height: max(44px, calc(44px / var(--app-zoom, 1))); }
 .header-toolbar-slot { display: flex; flex: 1; align-self: stretch; min-width: 0; }
 /* Tabs grow until the actions reach their minimum width (.header-toolbar-slot), not up to a fixed half of the row. */
 .repository-tabs { max-width: none; }

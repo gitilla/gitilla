@@ -95,7 +95,7 @@
 .diff-fullscreen .workspace-center { position: absolute; inset: 0; display: block; }
 .diff-fullscreen .diff-panel { position: absolute; inset: 0; }
 /* Full screen covers the title bar: clear the macOS traffic lights like the app header does. */
-.mac-title-bar .diff-fullscreen .diff-panel > .diff-toolbar { padding-left: calc(78px / var(--app-zoom, 1)); }
+.mac-title-bar .diff-fullscreen .diff-panel > .diff-toolbar { padding-left: calc(86px / var(--app-zoom, 1)); }
 .sidebar-row:hover:enabled { background: var(--hover); }
 .reference-section > summary > .icon:first-child { transition: transform var(--motion-fast) var(--motion-ease); }
 .tag-sort-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: auto; padding: 4px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); opacity: 0; }

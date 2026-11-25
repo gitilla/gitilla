@@ -1,11 +1,9 @@
 /* Group switcher before the tabs (docs/DESIGN.md §7). */
 .group-switch-control { position: relative; display: flex; align-items: center; flex-shrink: 0; }
-.group-switch { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 200px; padding: 0 6px 0 4px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; }
-.group-switch.is-empty { padding: 0 6px 0 4px; border-color: transparent; background: transparent; color: var(--muted); }
+.group-switch { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 200px; padding: 0 6px 0 4px; border: 1px solid transparent; border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
 .group-switch[aria-expanded="true"] { background: var(--hover); }
 .group-switch > .icon { color: var(--muted); }
-.group-switch-glyph { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: var(--radius-s); background: var(--raised); color: var(--accent); }
-.group-switch.is-empty .group-switch-glyph { background: transparent; color: var(--muted); }
+.group-switch-glyph { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: var(--radius-s); color: var(--muted); }
 .group-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-switch-count { color: var(--muted); font: 400 11px var(--mono); }
 .group-switch-control + .repository-tabs { margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--divider); }
