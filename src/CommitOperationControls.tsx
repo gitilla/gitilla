@@ -21,7 +21,8 @@ type Request = { kind: CommitOperationKind; commits: Commit[]; head: string; bra
   /** Rebase only: commits already on a remote, where they are, local changes, and whether it was opened to drop commits. */
   published?: Record<string, boolean>; publishedOn?: string | null; dirty?: boolean; dropping?: boolean };
 
-export function MergeDialog({ request, busy, error, onClose, onSubmit }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (source: string) => void }) {
+/** With local changes the dialog says so up front and offers Stash and merge, instead of failing after Merge. */
+export function MergeDialog({ request, busy, error, onClose, onSubmit, onStashAndSubmit, onShowChanges }: { request: Request; busy: boolean; error: string; onClose: () => void; onSubmit: (source: string) => void; onStashAndSubmit: (source: string) => void; onShowChanges: () => void }) {
   const { t, message } = useI18n();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -36,7 +37,7 @@ export function MergeDialog({ request, busy, error, onClose, onSubmit }: { reque
   const sources = (request.sources ?? []).flatMap((item) => { const match = fuzzyMatch(item.name, filter); return match ? [{ ...item, match }] : []; });
   const selectedIndex = sources.findIndex((item) => item.ref === source);
   return <dialog ref={dialog} className="git-dialog" aria-labelledby={titleId} onKeyDown={(event) => event.stopPropagation()} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && source) onSubmit(source); }}>
+    <form aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && source) (request.dirty ? onStashAndSubmit : onSubmit)(source); }}>
       <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-merge" size={14} /></span><div><h2 id={titleId}>{t("merge.title")}</h2><p>{t("branch.youAreOn")} <code style={{ "--lane": `var(--lane-${branchColorIndex(request.branch)})` } as CSSProperties}>{request.branch}</code></p></div></header>
       <fieldset disabled={busy}><div className="ref-picker"><label className="ref-filter"><Icon name="search" size={14} /><input role="combobox" aria-label={t("merge.branchToMerge")} aria-expanded="true" aria-controls={listId} aria-activedescendant={selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined} placeholder={t("branch.searchPlaceholder")} value={filter} autoComplete="off" spellCheck={false} onChange={(event) => { setFilter(event.target.value); const first = (request.sources ?? []).find((item) => fuzzyMatch(item.name, event.target.value)); setSource(first?.ref ?? ""); }} onKeyDown={(event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -47,9 +48,9 @@ export function MergeDialog({ request, busy, error, onClose, onSubmit }: { reque
         {[false, true].map((remote) => sources.some((item) => item.remote === remote) && <div role="group" aria-label={t(remote ? "branch.remote" : "branch.local")} key={String(remote)}><div className="ref-group" aria-hidden="true">{t(remote ? "branch.remote" : "branch.local")}</div>{sources.map((item, index) => item.remote === remote && <div id={`${listId}-${index}`} key={item.ref} className="ref-option" role="option" aria-selected={source === item.ref} onClick={() => { if (!busy) setSource(item.ref); }} onDoubleClick={() => { if (!busy) onSubmit(item.ref); }}><span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(item.remote ? remoteBranchName(item.name) : item.name)})` } as CSSProperties} /><span className="ref-name">{[...item.name].map((char, position) => item.match.marks.includes(position) ? <mark key={position}>{char}</mark> : char)}</span></div>)}</div>)}
         {!sources.length && <p className="ref-empty">{t("common.noResultsFor", { query: filter })}</p>}
       </div></div></fieldset>
-      <p className="hint">{t("merge.fastForwardDescription")}</p>
+      {request.dirty ? <><p className="dialog-note is-warning"><Icon name="info" size={14} />{t("merge.dirtyWorkingTreeDescription")}</p><p className="hint">{t("merge.stashAndMergeDescription")}</p></> : <p className="hint">{t("merge.fastForwardDescription")}</p>}
       {error && <p className="error" role="alert">{message(error)}</p>}
-      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button><button className="primary" disabled={!source}>{busy ? t("common.pleaseWait") : t("merge.title")}</button></footer></fieldset>
+      <fieldset disabled={busy}><footer><button type="button" onClick={onClose}>{t("common.cancel")}</button>{request.dirty && <button type="button" onClick={onShowChanges}>{t("operation.showChanges")}</button>}<button className="primary" disabled={!source}>{busy ? t("common.pleaseWait") : t(request.dirty ? "merge.stashAndMerge" : "merge.title")}</button></footer></fieldset>
     </form>
   </dialog>;
 }
@@ -229,14 +230,13 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     showToast({ text: t("rebase.changesStashed") });
     await run("start", null, commits, undefined, req, actions);
   }
-  async function stashAndMerge() {
-    if (!blocked || operation.current || busy) return;
-    const { request: req, mode } = blocked;
+  async function stashAndMerge(req: Request, mode: MergeMode) {
+    if (operation.current || busy) return;
     operation.current = true; onBusyChange(true); setError("");
     try {
       await invoke("repository_stash_create", { path: repositoryPath, message: t("merge.beforeMerging", { source: shortRef(req.onto ?? "") }), paths: null });
     } catch (cause) { setError(String(cause)); operation.current = false; onBusyChange(false); onRefresh(); return; }
-    operation.current = false; onBusyChange(false); setBlocked(null);
+    operation.current = false; onBusyChange(false); setBlocked(null); setRequest(null);
     showToast({ text: t("merge.changesStashed") });
     await run(mode, null, [], req.onto, req);
   }
@@ -250,9 +250,9 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
       setError(""); setRequest({ kind, commits, head, branch });
     },
-    openMerge(sources: MergeSource[], source: string | null, head: string | null, branch: string | null) {
+    openMerge(sources: MergeSource[], source: string | null, head: string | null, branch: string | null, dirty = false) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
-      setError(""); setRequest({ kind: "merge", commits: [], head, branch, onto: source ?? undefined, sources });
+      setError(""); setRequest({ kind: "merge", commits: [], head, branch, onto: source ?? undefined, sources, dirty });
     },
     // Explicit choice from a menu or a drop: runs at once, without the dialog.
     merge(source: string, mode: "fast-forward" | "no-ff", head: string | null, branch: string | null) {
@@ -273,6 +273,6 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     progress: <>
       {state?.active && <CommitOperationProgress state={state} busy={busy || checking} changesShown={changesShown} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
     </>,
-    dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => void stashAndMerge()} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits, actions) => void run("start", mainline, commits, undefined, undefined, actions)} onStashAndSubmit={(commits, actions) => void stashAndRebase(commits, actions)} />,
+    dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => { if (blocked) void stashAndMerge(blocked.request, blocked.mode); }} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} onStashAndSubmit={(source) => void stashAndMerge({ ...request, onto: source }, "start")} onShowChanges={() => { if (!operation.current) { setRequest(null); setError(""); onWorktree(); } }} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits, actions) => void run("start", mainline, commits, undefined, undefined, actions)} onStashAndSubmit={(commits, actions) => void stashAndRebase(commits, actions)} />,
   };
 }

@@ -454,7 +454,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     if (operation.current || filesDisabled) return;
     setFileRequest({ action, path: action === "create" ? path.slice(0, path.lastIndexOf("/") + 1) : path });
   }
-  const openMerge = (source: string | null) => commitOperation.openMerge(mergeSources, source, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, currentBranch);
+  const openMerge = (source: string | null) => commitOperation.openMerge(mergeSources, source, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, currentBranch, (total ?? 0) > 0);
   // Cmd/Ctrl-click selects multiple branches; the menu and Delete act on the selection when the row is part of it.
   const branchTargets = (key: BranchKey) => pickedBranches.includes(key) ? pickedBranches : [key];
   const canDelete = (keys: BranchKey[]) => !mutating && !bare && keys.every((key) => key !== `local:${currentBranch}` && !key.endsWith("/HEAD"));
