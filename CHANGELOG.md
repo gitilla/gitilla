@@ -5,17 +5,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Fixed
-- **Stash and merge** from the Merge dialog keeps the branch you picked: the blocked dialog names it, the stash is labeled with it, and the merge that follows uses it instead of no branch or the one preselected from the command palette.
+## [0.5.0] - 2026-11-25
+
+### Added
+- **Stage a folder**: in the Tree view of the Changes panel, every folder has a button that stages or unstages all the files it contains, subfolders included.
+- **Tooltips in the Changes toolbar**: its buttons show a tooltip on hover and keyboard focus, and a disabled button still says why it is disabled.
+- **HTTPS remotes over SSH**: a Git account with an SSH key can reach the repository's HTTPS remotes over SSH as well.
 
 ### Changed
 - **Branch order**: the checked-out branch keeps its place in the Local branches list instead of moving to the top; the checkmark marks it.
 - **Quieter, clearer interface details**: the selected commit row spans the whole graph width and keeps the normal text color, "Stage all" and "Unstage all" look the same, the AI buttons in the commit summary are neutral, every disabled primary button is grey, and the empty command palette starts with navigation instead of Create file. In a merge, the conflict tool footer says Close, Abort merge asks for confirmation, the bar says why Continue is blocked and hides Show changes when the Changes panel is open. Small controls get a 24 px click area.
 - **Sentence case labels and a wider conflict tool**: section headings (Local branches, Remotes, Tags…), table headers and month separators are no longer in capitals, and the conflict tool has a maximize button that gives it the whole window.
+- **Tag order**: tags are sorted by the numbers in their names, so prefixes such as `v` or `release-` no longer decide the order (`v1.10.0` after `v1.9.2`). Tags without numbers go at the end. Applies to the sidebar, the worktree source picker and the new pipeline picker.
+- **Title bar**: the logo is gone from the header (it stays on the empty start screen), the macOS window buttons are centered on the tab row, and the group switcher is borderless like an inactive tab.
+- **Navigation rail**: all rail buttons share one size with centered icons, and the placeholder Connect GitHub entry at the bottom of the repository sidebar is removed.
 - **Merge dialog with local changes**: the dialog says up front that local changes block the merge and offers Stash and merge and Show changes, instead of failing after you press Merge.
 
+### Fixed
+- **Stash and merge** from the Merge dialog keeps the branch you picked: the blocked dialog names it, the stash is labeled with it, and the merge that follows uses it instead of no branch or the one preselected from the command palette.
+- **gh and glab tokens stay out of push and pull**: network commands and the HTTPS credentials page leave the gh and glab credential helpers out, so a token set up for pipelines no longer answers for pushes or ends up in the keychain. Git configuration files are not changed.
+- **Conflict tool header at narrow widths**: the search field no longer covers the conflict counter; below 560 px of tool width search and undo move to a second row, and in the A/B pane headers the branch name shrinks before the title.
+
+## [0.4.0] - 2026-10-28
+
 ### Added
-- **Compose commits with AI**: next to the commit message button, the AI splits all local changes into a sequence of focused commits. The plan can be edited before anything is created (move files between commits, reorder, rewrite messages, leave files out), and one undo takes back the whole sequence.
 - **Saved HTTPS credentials**: Settings › Git › HTTPS credentials lists the servers of recent repositories with the saved user name and where it is stored (Git's credential helper, the system keychain or only this session); passwords are never shown. Each login can be verified, changed or removed, through `git credential` so it works with the macOS Keychain and Git Credential Manager alike.
 - **Manage remotes**: add, edit and remove remotes from the Remotes section (the + button or the right-click menu). A remote can have a separate push URL, can be fetched right after adding, and can receive every local branch and tag at once, for a new empty repository. Remotes that were never fetched are listed too.
 - **Branch upstream**: right-click a local branch and choose Set upstream to pick the remote branch it tracks, change it or remove it.
@@ -24,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **GitLab forks and merge requests**: Fork on GitLab and add as remote, in the Remotes menu, creates your fork (or finds the one you have) and adds it as a remote. Pull requests in the sidebar lists the open merge requests and checks one out, adding the fork it comes from as a remote when needed.
 
 ### Changed
+- **Multi-remote sandbox**: the sandbox includes a fork with several remotes for testing remote and upstream workflows.
 - **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.
 - **Diff options always visible**: word wrap and ignore whitespace are toggle buttons in the diff toolbar instead of a menu. In a narrow panel they show only their icon.
 
