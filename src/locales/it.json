@@ -1558,7 +1558,6 @@
   "repository.fetchNow": "Fai il fetch ora",
   "repository.fetchStaleHint": "I contatori ↑↓ potrebbero non essere aggiornati. Clic per fare il fetch.",
   "repository.backgroundFetchFailed": "L’ultimo fetch in background non è riuscito. Clic per riprovare.",
-  "repository.connectGithub": "Collega GitHub",
   "repository.copyPath": "Copia percorso",
   "repository.currentBranch": "Branch corrente: {name}",
   "repository.detachedHead": "HEAD separato",

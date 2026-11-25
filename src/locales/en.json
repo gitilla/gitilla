@@ -1558,7 +1558,6 @@
   "repository.fetchNow": "Fetch now",
   "repository.fetchStaleHint": "The ↑↓ counters may be out of date. Click to fetch.",
   "repository.backgroundFetchFailed": "The last background fetch failed. Click to fetch again.",
-  "repository.connectGithub": "Connect GitHub",
   "repository.copyPath": "Copy path",
   "repository.currentBranch": "Current branch: {name}",
   "repository.detachedHead": "Detached HEAD",
