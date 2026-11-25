@@ -10,7 +10,7 @@
 .graph-scroll:focus, .graph-scroll:focus-visible { outline: none; }
 .commit-table { user-select: none; -webkit-user-select: none; border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 12px; text-align: left; }
 .commit-table thead { position: sticky; top: 0; z-index: 2; background: var(--chrome); }
-.commit-table th { height: 30px; padding: 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; white-space: nowrap; }
+.commit-table th { height: 30px; padding: 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .commit-table .graph-column { width: 116px; padding-left: 16px; }
 .commit-table .commit-author-column { width: 100px; }
 .commit-table .commit-sha-column { width: 76px; }
@@ -94,7 +94,7 @@
 .search-result small { margin-left: auto; color: var(--muted); }
 
 .commit-selection-hint { margin: 0; padding: 4px 12px; color: var(--muted); font-size: 11px; }
-.commit-table th { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 400; border-bottom: 1px solid var(--divider); }
+.commit-table th { font-size: 12px; font-weight: 400; border-bottom: 1px solid var(--divider); }
 /* Hover follows the pointer height: the graph cell spans every row, so :hover would only ever reach the first rendered one. */
 .commit-table tr.hovered-row td:not(.graph-cell), .graph-row-hover { background: var(--hover); }
 .history-toolbar h2 { font-size: 13px; }
@@ -165,7 +165,7 @@
 .commit-table tr.graph-dimmed td:not(.graph-cell) > * { opacity: .6; transition: opacity var(--motion-fast) var(--motion-ease); }
 .commit-table td[data-column="commit"], .commit-table td[data-column="date"] { position: relative; }
 .commit-table tr.period-start > td:not(.graph-cell) { box-shadow: inset 0 1px var(--border); }
-.period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
+.period-label { position: absolute; top: 0; right: 8px; z-index: 1; transform: translateY(-50%); padding: 0 6px; background: var(--bg); color: var(--muted); font: 11px/13px var(--mono); pointer-events: none; }
 .period-first .period-label { transform: none; top: 1px; }
 .selected-commit .period-label { background: transparent; }
 .commit-table td.graph-row-cap { padding: 0; }

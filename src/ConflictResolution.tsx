@@ -176,8 +176,10 @@ function OutputEditor({ value, sources, path, query, disabled, editor, onChange 
   </div>;
 }
 
-export default function ConflictResolution({ repositoryPath, filePath, operation, onBusyChange, onClose, onResolved }: {
+export default function ConflictResolution({ repositoryPath, filePath, operation, onBusyChange, onClose, onResolved, maximized, onToggleMaximize }: {
   repositoryPath: string; filePath: string; operation: { current: boolean }; onBusyChange: (value: boolean) => void; onClose: () => void; onResolved: () => void;
+  /** The same full-window toggle as the diff panel, so both sides get room for long lines. */
+  maximized: boolean; onToggleMaximize: () => void;
 }) {
   const { t, message } = useI18n();
   const navigating = useRef(0), panes = useRef<HTMLDivElement>(null), editor = useRef<HTMLTextAreaElement>(null), search = useRef<HTMLInputElement>(null);
@@ -299,6 +301,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("conflicts.searchInFile")} aria-label={t("conflicts.searchInFile")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
         <button type="button" className="icon-button" aria-label={t("conflicts.undoChoice")} title={`${t("conflicts.undoChoice")} (${shortcutLabel("Z")})`} disabled={manual || !history.past.length || pending} onClick={() => step("past")}><Icon name="undo-2" size={14} /></button>
         <button type="button" className="icon-button merge-redo" aria-label={t("conflicts.redoChoice")} title={`${t("conflicts.redoChoice")} (${shortcutLabel("Z", true)})`} disabled={manual || !history.future.length || pending} onClick={() => step("future")}><Icon name="undo-2" size={14} /></button>
+        <button type="button" className="icon-button" aria-label={maximized ? t("conflicts.restore") : t("conflicts.maximize")} title={maximized ? t("conflicts.restore") : t("conflicts.maximize")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} size={14} /></button>
         <button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" size={14} /></button>
       </div>
     </header>

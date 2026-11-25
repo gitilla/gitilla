@@ -14,7 +14,7 @@ section.open-panel { width: min(820px, 100%); margin: 0 auto; padding: 0; border
 .start-search input { width: 100%; padding: 12px 14px 12px 40px; border-radius: var(--radius-l); color: var(--text); font: 14px var(--sans); }
 .start-search input:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 
-.start-open-tabs h2, .open-panel .recent-repositories h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.start-open-tabs h2, .open-panel .recent-repositories h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .start-open-tabs h2 span, .open-panel .recent-repositories h2 span { font-weight: 400; letter-spacing: 0; }
 .start-open-tabs { margin: 0 0 22px; }
 .start-open-tabs > div { display: flex; flex-wrap: wrap; gap: 6px; }
