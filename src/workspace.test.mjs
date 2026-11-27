@@ -1857,3 +1857,49 @@ test('commit explanation errors are translated in both languages and match the R
   assert.match(rust, /app_error!\("commitExplanation\.error\.tooMany", count = MAX_COMMITS\)/);
   assert.match(catalogs.it['commitExplanation.error.tooMany'], /\{count\}/);
 });
+
+test('commit composer frees the summary input and groups AI tools into a labeled split control', async () => {
+  const { default: CommitForm } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  for (const language of ['it', 'en']) {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(CommitForm, {
+      repositoryPath: '/example/project', head: 'a'.repeat(40), branch: 'main', staged: 2, unstaged: 1, conflicts: 0, pending: false, loading: false,
+      async onCommit() {}, async onCompose() { return { created: [] }; },
+    })));
+    assert.match(html, /class="commit-ai-split"/);
+    assert.match(html, /class="generate-message"/);
+    assert.match(html, /class="commit-ai-more"/);
+    assert.match(html, language === 'it' ? />Genera<\/span>/ : />Generate<\/span>/);
+  }
+});
+
+test('WIP row displays WIP chip, semantic counters and compact diff-stat', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const history = {
+    commits: [{ id: 'a'.repeat(40), parents: [], subject: 'Initial commit', author: 'Test', timestamp: 1780000000 }],
+    refs: [],
+    wip: { parent: 'a'.repeat(40), staged: 2, unstaged: 1, untracked: 2, conflicts: 1, files: 5, added: 42, removed: 18 },
+    hasMore: false,
+  };
+  const html = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'en' }, createElement(CommitGraph, { history, selected: null, onSelect() {} })));
+  assert.match(html, /class="wip-ref-chip">WIP<\/span>/);
+  assert.match(html, /class="wip-stat wip-stat-conflicts">1 conflicted<\/span>/);
+  assert.match(html, /class="wip-stat wip-stat-staged">2 staged<\/span>/);
+  assert.match(html, /class="wip-stat wip-stat-unstaged">3 unstaged<\/span>/);
+  assert.match(html, /class="wip-diffstat"[^>]*><b>\+42<\/b><i>−18<\/i><\/span>/);
+});
+
+test('nextUnresolvedBlock jumps to the next open conflict and wraps cleanly', async () => {
+  const { nextUnresolvedBlock } = await server.ssrLoadModule('/src/conflicts.ts');
+  const blocks = [1, 3, 5, 7];
+  // Block 1 resolved, blocks 2, 3, 4 unresolved
+  const choices = { 1: { ours: [0], theirs: [] } };
+  assert.equal(nextUnresolvedBlock(blocks, choices, 1, 1), 2);
+  assert.equal(nextUnresolvedBlock(blocks, choices, 2, 1), 3);
+  assert.equal(nextUnresolvedBlock(blocks, choices, 4, 1), 2);
+  assert.equal(nextUnresolvedBlock(blocks, choices, 2, -1), 4);
+  // All resolved
+  const all = { 1: { ours: [0], theirs: [] }, 3: { ours: [0], theirs: [] }, 5: { ours: [0], theirs: [] }, 7: { ours: [0], theirs: [] } };
+  assert.equal(nextUnresolvedBlock(blocks, all, 1, 1), null);
+});

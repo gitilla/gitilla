@@ -48,7 +48,33 @@ pub struct WorkInProgress {
     pub conflicts: usize,
     /// Distinct paths across all groups: a file both staged and unstaged counts once.
     pub files: usize,
+    pub added: usize,
+    pub removed: usize,
     pub parent: Option<String>,
+}
+
+fn read_wip_diffstat(path: &Path, has_head: bool) -> (usize, usize) {
+    let args: &[&str] = if has_head {
+        &["diff", "--numstat", "HEAD"]
+    } else {
+        &["diff", "--numstat", "--cached"]
+    };
+    let Ok(bytes) = output(path, args) else {
+        return (0, 0);
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut added = 0usize;
+    let mut removed = 0usize;
+    for line in text.lines() {
+        let mut cols = line.split('\t');
+        if let (Some(a), Some(r)) = (cols.next(), cols.next()) {
+            if let (Ok(a_num), Ok(r_num)) = (a.parse::<usize>(), r.parse::<usize>()) {
+                added = added.saturating_add(a_num);
+                removed = removed.saturating_add(r_num);
+            }
+        }
+    }
+    (added, removed)
 }
 
 fn output(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
@@ -318,12 +344,19 @@ pub fn read_history_revealing(
             .map(|file| file.path.as_str())
             .collect::<std::collections::HashSet<_>>()
             .len();
+        let (added, removed) = if files > 0 {
+            read_wip_diffstat(path, repository.head.is_some())
+        } else {
+            (0, 0)
+        };
         Some(WorkInProgress {
             staged: changes.staged.len(),
             unstaged: changes.unstaged.len() - untracked,
             untracked,
             conflicts: changes.conflicts.len(),
             files,
+            added,
+            removed,
             parent: repository.head,
         })
     };

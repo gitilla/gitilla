@@ -24,6 +24,9 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState("");
   const [composing, setComposing] = useState(false);
+  const [aiMenuOpen, setAiMenuOpen] = useState(false);
+  const aiMenuRef = useRef<HTMLDivElement>(null);
+  const aiMenuButton = useRef<HTMLButtonElement>(null);
   const generation = useRef(0);
   // Starts from the Settings default and can be changed for the next commit only.
   const { skipHooks: skipHooksByDefault } = useGitPreferences();
@@ -55,6 +58,13 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   }
   // Stop Codex when the form goes away or shows another repository.
   useEffect(() => stopGenerating, [repositoryPath]);
+  useEffect(() => {
+    if (!aiMenuOpen) return;
+    const close = (event: PointerEvent) => { if (event.target instanceof Node && !aiMenuRef.current?.contains(event.target)) setAiMenuOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [aiMenuOpen]);
+  useEffect(() => { if (pending || loading) setAiMenuOpen(false); }, [pending, loading]);
   async function generateMessage() {
     if (generating) { stopGenerating(); return; }
     if (generateBlocked) return;
@@ -114,12 +124,15 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
     <fieldset disabled={pending || loadingMessage}>
       <div className="commit-summary-field"><label className="sr-only" htmlFor={`${formId}-commit-summary`}>{t("commitForm.summary")}</label><input ref={title} id={`${formId}-commit-summary`} value={summary} readOnly={generating} placeholder={generating ? t("commitForm.generatingMessage") : t("commitForm.summary")} autoComplete="off" spellCheck={false} aria-describedby={`${formId}-commit-summary-count ${formId}-commit-ready-hint`} onChange={(event) => setSummary(event.target.value)} onKeyDown={(event) => {
         if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); setDescriptionOpen(true); requestAnimationFrame(() => body.current?.focus()); }
-      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span><button type="button" className={`generate-message${generating ? " is-generating" : ""}`} disabled={!generating && generateBlocked} aria-label={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessage")} title={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessageHint")} onClick={() => void generateMessage()}><Icon name={generating ? "square" : "sparkles"} size={generating ? 9 : 16} /></button><button type="button" className="compose-commits" disabled={composeBlocked} aria-label={t("commitComposer.open")} title={t("commitComposer.openHint")} onClick={() => setComposing(true)}><Icon name="layers" size={15} /></button></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
+      }} /><span className="commit-summary-tools"><span id={`${formId}-commit-summary-count`} className={remaining < 0 ? "commit-length-warning" : length ? "" : "sr-only"} title={t("commitForm.summaryLengthHint")}>{remaining}</span></span><span className="commit-length-meter" aria-hidden="true"><i className={length > 72 ? "over" : length > 50 ? "long" : ""} style={{ width: `${Math.min(length / 72, 1) * 100}%` }} /></span></div>
       <LayoutDetails className="commit-description" section="commit:description" defaultOpen={false}>
         <summary><Icon name="chevron-down" size={14} /><span>{t("commitForm.description")}</span>{description.trim() && <span className="commit-description-preview">{description.trim().split("\n")[0]}</span>}</summary>
         <label className="sr-only" htmlFor={`${formId}-commit-description`}>{t("commitForm.description")}</label><textarea ref={body} id={`${formId}-commit-description`} value={description} placeholder={t("commitForm.descriptionPlaceholder")} rows={3} readOnly={generating} spellCheck={false} onChange={(event) => setDescription(event.target.value)} />
       </LayoutDetails>
-      <div className="commit-options"><span className="commit-checks"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label><label className="amend-checkbox" title={t("commitForm.skipHooksHint")}><input type="checkbox" checked={skipHooks} onChange={(event) => setSkipHooks(event.target.checked)} />{t("commitForm.skipHooks")}</label></span><WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" /></div>
+      <div className="commit-options"><span className="commit-checks"><label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label><label className="amend-checkbox" title={t("commitForm.skipHooksHint")}><input type="checkbox" checked={skipHooks} onChange={(event) => setSkipHooks(event.target.checked)} />{t("commitForm.skipHooks")}</label><WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" /></span><div ref={aiMenuRef} className="commit-ai-split" role="group" aria-label={t("commitForm.aiActions")}><button type="button" className={`generate-message${generating ? " is-generating" : ""}`} disabled={!generating && generateBlocked} aria-label={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessage")} title={generating ? t("commitForm.stopGenerating") : t("commitForm.generateMessageHint")} onClick={() => { setAiMenuOpen(false); void generateMessage(); }}><Icon name={generating ? "square" : "sparkles"} size={generating ? 9 : 13} /><span>{generating ? t("commitForm.aiStopShort") : t("commitForm.aiGenerateShort")}</span></button><button ref={aiMenuButton} type="button" className="commit-ai-more" disabled={generateBlocked && composeBlocked} aria-label={t("commitForm.aiMenu")} aria-haspopup="menu" aria-expanded={aiMenuOpen} title={t("commitForm.aiMenu")} onClick={() => setAiMenuOpen((value) => !value)} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); setAiMenuOpen(true); } }}><Icon name="chevron-down" size={11} /></button>{aiMenuOpen && <div className="commit-ai-menu" role="menu" aria-label={t("commitForm.aiActions")} onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape") { event.preventDefault(); setAiMenuOpen(false); aiMenuButton.current?.focus(); }
+      }}><button type="button" role="menuitem" disabled={!generating && generateBlocked} onClick={() => { setAiMenuOpen(false); void generateMessage(); }}><Icon name="sparkles" size={13} /><span><strong>{t("commitForm.generateMessage")}</strong><small>{t("commitForm.generateMessageHint")}</small></span></button><button type="button" role="menuitem" className="compose-commits" disabled={composeBlocked} onClick={() => { setAiMenuOpen(false); setComposing(true); }}><Icon name="layers" size={13} /><span><strong>{t("commitComposer.open")}</strong><small>{t("commitComposer.openHint")}</small></span></button></div>}</div></div>
       {amendHead && <p className="amend-warning">{t("commitForm.amendDescription")}</p>}
       {generateError && <div className="commit-error" role="alert"><strong>{t("commitForm.error.messageNotGenerated")}</strong><p>{message(generateError)}</p></div>}
       {error && <div className="commit-error" role="alert"><strong>{t("commitForm.error.notCreated")}</strong><p>{message(error)}</p></div>}

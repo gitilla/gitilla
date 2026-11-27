@@ -8,13 +8,20 @@
 
 /* Header: title and path, conflict navigation in the middle, search and undo on the right.
    The tools column never gets narrower than its content (the search field shrinks to 140px first), so nothing overlaps the navigation. */
-.merge-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; background: var(--chrome); border-bottom: 1px solid var(--divider); flex-shrink: 0; }
+.merge-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; background: var(--chrome); border-bottom: 1px solid var(--divider); flex-shrink: 0; }
 .merge-heading { min-width: 0; }
 .merge-heading h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .merge-heading code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.merge-nav-group { display: flex; align-items: center; gap: 6px; }
 .merge-nav { display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-s); }
 .merge-nav .merge-prev .icon { transform: rotate(180deg); }
 .merge-counter { padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.merge-view button.merge-next-open { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 8px; border: 1px solid var(--yellow-border); border-radius: var(--radius-s); background: var(--yellow-bg); color: var(--yellow); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.merge-view button.merge-next-open:hover:enabled { border-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 20%, var(--bg)); }
+.merge-all-resolved { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 1px solid var(--green-border); border-radius: var(--radius-s); background: var(--green-bg); color: var(--green); font-size: 11px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.merge-progress { height: 2px; flex-shrink: 0; background: var(--yellow-bg); overflow: hidden; }
+.merge-progress > span { display: block; height: 100%; background: var(--green); transition: width var(--motion-panel) var(--motion-ease); }
+@media (prefers-reduced-motion: reduce) { .merge-progress > span { transition: none; } }
 .merge-header-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .merge-redo .icon { transform: scaleX(-1); }
 .merge-search { display: flex; flex: 0 1 240px; align-items: center; gap: 6px; height: 28px; min-width: 140px; contain: inline-size; margin: 0 6px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--muted); font-size: 12px; }
@@ -31,7 +38,7 @@
 .merge-ruler button.is-resolved { background: var(--green); }
 .merge-ruler button.is-current { box-shadow: 0 0 0 1px var(--text); }
 .merge-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; }
-.merge-pane-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 7px; background: var(--chrome); border-bottom: 1px solid var(--divider); min-width: 0; }
+.merge-pane-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 7px; background: var(--chrome); border-bottom: 1px solid var(--divider); min-width: 0; }
 .merge-pane-head.theirs, .merge-cell.theirs { border-left: 1px solid var(--divider); }
 .merge-pane-title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; overflow: hidden; font-size: 12px; white-space: nowrap; }
 .merge-pane-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }

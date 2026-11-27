@@ -209,10 +209,12 @@ button.status-path { font: inherit; }
 .reference-row > .sidebar-row > .icon:first-child, .reference-row.sidebar-selected > .sidebar-row > .icon:first-child { color: var(--lane, var(--muted)); }
 .status-branch .icon { color: var(--lane, var(--lane-0)); }
 
-/* Toolbar inside the window header: one row with the tabs, search in the middle, sync on the right. */
-.header-toolbar-slot .git-actions-toolbar { flex: 1; align-self: stretch; height: auto; min-height: 0; padding: 0 0 0 8px; border: 0; background: transparent; }
+/* Toolbar inside the window header: one row with the tabs, compact ⌘P search trigger, and unified sync on the right. */
+.header-toolbar-slot .git-actions-toolbar { flex: 1; align-self: stretch; height: auto; min-height: 0; padding: 0 0 0 8px; border: 0; background: transparent; gap: 6px; }
 .header-toolbar-slot .git-actions-toolbar[hidden] { display: none; }
 .palette-trigger { display: flex; align-items: center; gap: 8px; flex: 0 1 340px; min-width: 120px; height: 28px; margin: 0 auto; padding: 0 6px 0 9px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 12px; font-weight: 400; }
+.header-toolbar-slot .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; gap: 5px; padding: 0 6px 0 8px; background: var(--panel); }
+.header-toolbar-slot .palette-trigger > span { display: none; }
 .palette-trigger:hover:enabled { border-color: var(--border); background: var(--hover); color: var(--text); }
 .palette-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-trigger kbd { margin-left: auto; padding: 0 5px; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11px var(--mono); }
@@ -223,20 +225,21 @@ button.status-path { font: inherit; }
 .tab-branch-slot .branch-switch:hover:enabled { background: var(--hover); }
 
 /* No overflow clipping here: the pull mode menu opens below the group. Inner corners are rounded per side instead. */
-.sync-group { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--divider); border-radius: var(--radius-s); }
+.sync-group { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--divider); border-radius: var(--radius-s); background: var(--panel); }
 .sync-group > .pull-control { border-radius: var(--radius-s) 0 0 var(--radius-s); }
 .sync-group > .push-control { border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+.sync-group > .pull-control:hover, .sync-group > .push-control:hover { background: var(--hover); }
 .git-actions-toolbar .sync-group .pull-menu { left: auto; right: 0; }
 .sync-group > .pull-control + .push-control { border-left: 1px solid var(--divider); }
-.git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 10px 0 7px; gap: 5px; border-radius: 0; background: transparent; color: var(--muted); }
-.git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-width: 20px; min-height: 26px; padding: 0 4px; border-radius: 0; color: var(--muted); }
+.git-actions-toolbar .sync-group .pull-trigger, .git-actions-toolbar .sync-group .push-trigger { min-height: 26px; padding: 0 6px 0 7px; gap: 4px; border-radius: 0; background: transparent; color: var(--muted); }
+.git-actions-toolbar .sync-group .pull-options, .git-actions-toolbar .sync-group .push-options { min-width: 18px; min-height: 26px; padding: 0 3px; border-radius: 0; color: var(--muted); }
 .sync-group .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sync-group .push-publish .control-label { position: static; width: auto; height: auto; clip-path: none; font-family: var(--sans); white-space: nowrap; }
 .sync-group .icon { color: inherit; }
 .sync-group .sync-glyph { color: var(--muted); }
 .sync-behind .pull-control .sync-glyph, .sync-ahead .push-control .sync-glyph { color: var(--accent); }
 .sync-diverged .pull-control .sync-glyph, .sync-diverged .push-control .sync-glyph { color: var(--yellow); }
-.sync-diverged { border-color: var(--yellow-border); }
+.sync-diverged { border-color: var(--yellow-border); background: var(--yellow-bg); }
 .git-actions-toolbar .git-account-selector { margin-left: 2px; }
 .git-actions-toolbar .git-account-selector > summary { padding: 2px; border-radius: 50%; }
 .git-actions-toolbar .account-selector-identity, .git-actions-toolbar .git-account-selector > summary > .icon { display: none; }
@@ -260,17 +263,16 @@ button.status-path { font: inherit; }
 /* In the single header row the actions share the width with the tabs: they compact by the room they get, not by the window,
    and never drop below their compact size, so the tabs give way and the account stays visible. */
 .header-toolbar-slot { container: header-toolbar / inline-size; }
-.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 420px; }
+.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 260px; }
 /* Stash and Pop share a box icon, so their short labels stay until the toolbar is truly cramped. */
 @container header-toolbar (max-width: 920px) {
   .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }
 }
-@container header-toolbar (max-width: 720px) {
+@container header-toolbar (max-width: 560px) {
   .git-actions-toolbar .stash-toolbar .control-label { display: none; }
 }
-@container header-toolbar (max-width: 720px) {
-  .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; }
-  .git-actions-toolbar .palette-trigger > span, .git-actions-toolbar .palette-trigger kbd { display: none; }
+@container header-toolbar (max-width: 440px) {
+  .git-actions-toolbar .palette-trigger kbd { display: none; }
   .git-actions-toolbar .sync-group .push-publish .control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .git-actions-toolbar .git-actions { gap: 4px; }
 }

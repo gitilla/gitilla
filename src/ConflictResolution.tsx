@@ -6,7 +6,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import CopyButton from "./CopyButton";
 import { showToast } from "./Toasts";
 import { highlightedLines, languageForPath } from "./syntax";
-import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, lockfileCommand, markHtml, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
+import { changedSpan, conflictLabels, conflictParts, composeConflict, composeConflictLines, editedConflictText, escapeHtml, hasConflictMarkers, lockfileCommand, markHtml, nextUnresolvedBlock, textLines, type ConflictFile, type ConflictPart, type LineChoices, type OutputLine } from "./conflicts";
 import { isMac } from "./keyboard";
 import "./ConflictResolution.css";
 
@@ -214,6 +214,8 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
   // Each side rebuilt from the markers and highlighted once, so tokens spanning lines keep their colors.
   const html = useMemo(() => parts ? Object.fromEntries(sides.map((side) => [side, htmlLines(parts.map((part) => part.kind === "context" ? part.text : part[side].join("")).join(""), filePath)])) as Record<Side, string[]> : undefined, [parts, filePath]);
   const open = blocks.filter((index) => !choices[index]).length;
+  const resolvedCount = blocks.length - open;
+  const nextOpen = nextUnresolvedBlock(blocks, choices, current, 1);
   const deleted = choice !== "result" && snapshot?.[choice] === null;
   const output = choice === "result" ? text : snapshot?.[choice]?.text ?? "";
   // Whole-file mode has no output to edit: it is resolved once a side is picked.
@@ -273,6 +275,10 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     if (command && event.key.toLowerCase() === "f") { event.preventDefault(); search.current?.focus(); search.current?.select(); }
     else if (command && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
     else if (command && event.key.toLowerCase() === "z" && !field) { event.preventDefault(); step(event.shiftKey ? "future" : "past"); }
+    else if (!field && !command && event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      const target = nextUnresolvedBlock(blocks, choices, current, event.key === "ArrowDown" ? 1 : -1);
+      if (target !== null) { event.preventDefault(); goTo(target); }
+    }
     else if (!field && !command && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); goTo(current + (event.key === "ArrowDown" ? 1 : -1)); }
   }
   function close() { if (pending) return; if (dirty) setClosing("close"); else onClose(); }
@@ -292,10 +298,15 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
     <header className="merge-header">
       <span className="dialog-glyph"><Icon name="git-merge" size={14} /></span>
       <div className="merge-heading"><h2 id="conflict-title">{t("conflicts.resolve")}</h2><code>{filePath}</code></div>
-      {blocks.length > 0 && <div className="merge-nav" role="group" aria-label={t("conflicts.previousNext")}>
-        <button type="button" className="icon-button merge-prev" aria-label={t("conflicts.previous")} title={`${t("conflicts.previous")} (↑)`} disabled={current <= 1} onClick={() => goTo(current - 1)}><Icon name="chevron-down" size={14} /></button>
-        <span className="merge-counter">{t("conflicts.position", { current, total: blocks.length })}</span>
-        <button type="button" className="icon-button" aria-label={t("conflicts.next")} title={`${t("conflicts.next")} (↓)`} disabled={current >= blocks.length} onClick={() => goTo(current + 1)}><Icon name="chevron-down" size={14} /></button>
+      {blocks.length > 0 && <div className="merge-nav-group">
+        <div className="merge-nav" role="group" aria-label={t("conflicts.previousNext")}>
+          <button type="button" className="icon-button merge-prev" aria-label={t("conflicts.previous")} title={`${t("conflicts.previous")} (↑)`} disabled={current <= 1} onClick={() => goTo(current - 1)}><Icon name="chevron-down" size={14} /></button>
+          <span className="merge-counter">{t("conflicts.position", { current, total: blocks.length })}</span>
+          <button type="button" className="icon-button" aria-label={t("conflicts.next")} title={`${t("conflicts.next")} (↓)`} disabled={current >= blocks.length} onClick={() => goTo(current + 1)}><Icon name="chevron-down" size={14} /></button>
+        </div>
+        {!manual && (nextOpen !== null
+          ? <button type="button" className="merge-next-open" title={`${t("conflicts.nextUnresolvedHint")} (Alt+↓)`} onClick={() => goTo(nextOpen)}><span>{t("conflicts.nextUnresolved")}</span><Icon name="chevron-down" size={12} /></button>
+          : <span className="merge-all-resolved" role="status"><Icon name="circle-check" size={12} />{t("conflicts.allResolved", { total: blocks.length })}</span>)}
       </div>}
       <div className="merge-header-tools">
         <label className="merge-search"><Icon name="search" size={13} /><input ref={search} type="search" placeholder={t("conflicts.searchInFile")} aria-label={t("conflicts.searchInFile")} value={query} onChange={(event) => { setQuery(event.target.value); setHit(-1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); findNext(event.shiftKey ? -1 : 1); } }} />{query && <span className="merge-search-count">{hits ? `${Math.max(0, hit) + 1}/${hits}` : "0"}</span>}</label>
@@ -305,6 +316,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         <button type="button" className="icon-button" aria-label={t("common.close")} title={t("common.close")} disabled={pending} onClick={close}><Icon name="x" size={14} /></button>
       </div>
     </header>
+    {blocks.length > 0 && !manual && <div className="merge-progress" role="progressbar" aria-label={t("conflicts.progressLabel", { resolved: resolvedCount, total: blocks.length })} aria-valuemin={0} aria-valuemax={blocks.length} aria-valuenow={resolvedCount}><span style={{ width: `${(resolvedCount / blocks.length) * 100}%` }} /></div>}
     {closing && <ConfirmDialog title={t(closing === "close" ? "conflicts.closeWithoutSavingTitle" : "conflicts.reloadVersionsTitle")} description={t(closing === "close" ? "conflicts.closeDescription" : "conflicts.reloadDescription")} confirm={t(closing === "close" ? "conflicts.discardAndClose" : "conflicts.discardAndReload")} busy={false} onClose={() => setClosing(null)} onConfirm={() => { if (closing === "close") onClose(); else { setClosing(null); setReload((n) => n + 1); } }} />}
     <>
       {error && <div className="error" role="alert">{message(error)}</div>}
@@ -330,7 +342,7 @@ export default function ConflictResolution({ repositoryPath, filePath, operation
         </section>
       </>}
       <footer>
-        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflicts.conflictsLower")} · <kbd>{shortcutLabel("F")}</kbd> {t("conflicts.searchLower")} · <kbd>{shortcutLabel("Z")}</kbd> {t("conflicts.undoChoiceLower")} · <kbd>{shortcutLabel("S")}</kbd> {t("conflicts.saveLower")}</p>
+        <p className="dialog-hint"><kbd>↑</kbd><kbd>↓</kbd> {t("conflicts.conflictsLower")} · <kbd>Alt+↓</kbd> {t("conflicts.nextUnresolvedLower")} · <kbd>{shortcutLabel("F")}</kbd> {t("conflicts.searchLower")} · <kbd>{shortcutLabel("Z")}</kbd> {t("conflicts.undoChoiceLower")} · <kbd>{shortcutLabel("S")}</kbd> {t("conflicts.saveLower")}</p>
         {status && <span className={`conflict-state${unresolved ? " is-open" : " is-ready"}`} role="status"><Icon name={unresolved ? "info" : "circle-check"} size={13} />{status}</span>}
         <button disabled={pending || loading} onClick={() => { if (!dirty) setReload((n) => n + 1); else setClosing("reload"); }}>{t("conflicts.reloadVersions")}</button>
         <button disabled={pending} onClick={close}>{t("common.close")}</button>

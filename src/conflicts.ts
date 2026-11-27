@@ -133,3 +133,15 @@ export function markHtml(html: string, start: number, end: number, className: st
   }
   return open ? out + "</mark>" : out;
 }
+
+/** 1-based conflict number of the next unresolved block after `currentBlock` (wrapping around), or null when all are resolved. */
+export function nextUnresolvedBlock(blocks: readonly number[], choices: LineChoices, currentBlock: number, direction: 1 | -1 = 1): number | null {
+  const total = blocks.length;
+  if (!total) return null;
+  const start = Math.max(0, Math.min(total - 1, currentBlock - 1));
+  for (let offset = 1; offset <= total; offset++) {
+    const idx = (start + direction * offset + total * 2) % total;
+    if (!choices[blocks[idx]]) return idx + 1;
+  }
+  return null;
+}
