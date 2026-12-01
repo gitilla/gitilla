@@ -2,9 +2,10 @@ use crate::repository::{git_command, inspect_repository};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    fs::{self, DirBuilder, File},
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -12,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Codex runs started from the commit form, keyed by repository, so a second
+/// AI runs started from the commit form, keyed by repository, so a second
 /// request or the cancel button can stop the one already running.
 #[derive(Default)]
 pub struct CommitMessages {
@@ -20,10 +21,7 @@ pub struct CommitMessages {
 }
 
 /// The AI provider, model and reasoning effort chosen in Gitilla's settings.
-/// Codex is the only provider for now; others (Claude, OpenCode) get their own
-/// arm in `run_provider` and `list_models`. Empty model and reasoning keep the
-/// provider's own configuration: the choice is passed as flags, so files like
-/// ~/.codex/config.toml are never changed.
+/// Empty model and reasoning keep the provider's own configuration.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiChoice {
@@ -155,6 +153,7 @@ fn generate(
 pub(crate) fn provider_name(provider: &str) -> &'static str {
     match provider {
         "openrouter" => "OpenRouter",
+        "antigravity" => "Antigravity",
         _ => "Codex",
     }
 }
@@ -236,21 +235,21 @@ fn truncate(mut text: String) -> String {
     text
 }
 
-/// Apps opened from the Finder get a minimal PATH, so also look where Homebrew,
-/// npm and the Codex installer put the CLI, and finally ask the login shell.
-fn codex_executable(extra: &[PathBuf]) -> Option<PathBuf> {
-    let filename = if cfg!(windows) { "codex.exe" } else { "codex" };
+/// Apps opened from the Finder get a minimal PATH, so also check install directories
+/// and finally ask the login shell.
+fn cli_executable(name: &str, extra: &[PathBuf]) -> Option<PathBuf> {
+    let filename = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let found = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .chain(extra.iter().cloned())
         .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(filename))
+        .map(|dir| dir.join(&filename))
         .find(|candidate| candidate.is_file());
     if found.is_some() || cfg!(windows) {
         return found;
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let output = Command::new(shell)
-        .args(["-lc", "command -v codex"])
+        .args(["-lc", "command -v \"$1\"", "--", name])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -282,6 +281,7 @@ fn search_dirs() -> Vec<PathBuf> {
         for dir in [
             ".local/bin",
             ".codex/bin",
+            ".gemini/bin",
             ".npm-global/bin",
             ".volta/bin",
             ".bun/bin",
@@ -314,10 +314,9 @@ fn valid_model_slug(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"-_.:/".contains(&c))
 }
 
-/// Codex with a PATH that also works for apps opened from the Finder.
-fn codex_command() -> Result<Command, String> {
+fn cli_command(name: &str) -> Option<Command> {
     let extra = search_dirs();
-    let executable = codex_executable(&extra).ok_or_else(|| codex_missing())?;
+    let executable = cli_executable(name, &extra)?;
     // Node-based installs need node, which usually sits next to codex.
     let mut dirs: Vec<PathBuf> = executable
         .parent()
@@ -332,7 +331,15 @@ fn codex_command() -> Result<Command, String> {
     command
         .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
         .env("NO_COLOR", "1");
-    Ok(command)
+    Some(command)
+}
+
+fn codex_command() -> Result<Command, String> {
+    cli_command("codex").ok_or_else(codex_missing)
+}
+
+fn antigravity_command() -> Result<Command, String> {
+    cli_command("agy").ok_or_else(|| app_error!("commitMessage.error.antigravityMissing"))
 }
 
 fn unsupported(provider: &str) -> String {
@@ -347,6 +354,7 @@ pub(crate) fn run_provider(
     match choice.provider.as_str() {
         "" | "codex" => run_codex(prompt, choice, cancelled),
         "openrouter" => run_openrouter(prompt, choice, cancelled),
+        "antigravity" => run_antigravity(prompt, choice, cancelled),
         other => Err(unsupported(other)),
     }
 }
@@ -356,6 +364,7 @@ pub fn list_models(provider: &str) -> Result<Vec<AiModel>, String> {
     match provider {
         "" | "codex" => list_codex_models(),
         "openrouter" => list_openrouter_models(),
+        "antigravity" => list_antigravity_models(),
         other => Err(unsupported(other)),
     }
 }
@@ -366,9 +375,12 @@ fn list_codex_models() -> Result<Vec<AiModel>, String> {
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| app_error!("commitMessage.error.startFailed", error = error))?;
+        .map_err(|error| cli_start_error("Codex", error))?;
     if !output.status.success() {
-        return Err(app_error!("commitMessage.error.modelsFailed", detail = String::from_utf8_lossy(&output.stderr).trim()));
+        return Err(app_error!(
+            "commitMessage.error.modelsFailed",
+            detail = String::from_utf8_lossy(&output.stderr).trim()
+        ));
     }
     parse_models(&output.stdout)
         .ok_or_else(|| app_error!("commitMessage.error.codexModelsUnrecognized"))
@@ -405,23 +417,48 @@ fn parse_models(json: &[u8]) -> Option<Vec<AiModel>> {
     )
 }
 
-fn run_codex(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String, String> {
+fn cli_start_error(provider: &str, error: std::io::Error) -> String {
+    app_error!(
+        "commitMessage.error.startFailed",
+        provider = provider,
+        error = error
+    )
+}
+
+fn with_cli_workspace<T>(
+    provider: &str,
+    run: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
     static RUNS: AtomicU64 = AtomicU64::new(0);
-    let command = codex_command()?;
-    // An empty working folder keeps Codex from browsing the repository: the diff is in the prompt.
+    // The diff is passed in the prompt. Run outside the repository in a private directory.
     let workspace = std::env::temp_dir().join(format!(
         "gitilla-commit-message-{}-{}",
         std::process::id(),
-        RUNS.fetch_add(1, Ordering::SeqCst)
+        RUNS.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::create_dir_all(&workspace)
-        .map_err(|error| app_error!("commitMessage.error.startFailed", error = error))?;
-    let result = run_in(command, &workspace, prompt, choice, cancelled);
-    let _ = std::fs::remove_dir_all(&workspace);
+    let builder = DirBuilder::new();
+    #[cfg(unix)]
+    let builder = {
+        let mut builder = builder;
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder
+    };
+    builder
+        .create(&workspace)
+        .map_err(|error| cli_start_error(provider, error))?;
+    let result = run(&workspace);
+    let _ = fs::remove_dir_all(&workspace);
     result
 }
 
-fn run_in(
+fn run_codex(prompt: &str, choice: &AiChoice, cancelled: &AtomicBool) -> Result<String, String> {
+    let command = codex_command()?;
+    with_cli_workspace("Codex", |workspace| {
+        run_codex_in(command, workspace, prompt, choice, cancelled)
+    })
+}
+
+fn run_codex_in(
     mut command: Command,
     workspace: &Path,
     prompt: &str,
@@ -429,8 +466,8 @@ fn run_in(
     cancelled: &AtomicBool,
 ) -> Result<String, String> {
     let reply = workspace.join("message.txt");
-    let log = std::fs::File::create(workspace.join("codex.log"))
-        .map_err(|error| app_error!("commitMessage.error.startFailed", error = error))?;
+    let log = File::create(workspace.join("codex.log"))
+        .map_err(|error| cli_start_error("Codex", error))?;
     command
         .args([
             "exec",
@@ -463,34 +500,16 @@ fn run_in(
         if error.kind() == std::io::ErrorKind::NotFound {
             codex_missing()
         } else {
-            app_error!("commitMessage.error.startFailed", error = error)
+            cli_start_error("Codex", error)
         }
     })?;
     let written = child
         .stdin
         .take()
         .map(|mut stdin| stdin.write_all(prompt.as_bytes()));
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|error| app_error!("commitMessage.error.waitFailed", error = error))?
-        {
-            break status;
-        }
-        let timed_out = started.elapsed() > TIMEOUT;
-        if cancelled.load(Ordering::SeqCst) || timed_out {
-            stop(&mut child);
-            return Err(if timed_out {
-                app_error!("commitMessage.error.timeout")
-            } else {
-                app_error!("commitMessage.error.cancelled")
-            });
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    };
+    let status = wait_for_cli(&mut child, "Codex", cancelled, TIMEOUT)?;
     if !status.success() {
-        let log = std::fs::read_to_string(workspace.join("codex.log")).unwrap_or_default();
+        let log = fs::read_to_string(workspace.join("codex.log")).unwrap_or_default();
         let detail = log
             .lines()
             .rev()
@@ -509,8 +528,160 @@ fn run_in(
     if let Some(Err(error)) = written {
         return Err(app_error!("commitMessage.error.sendFailed", error = error));
     }
-    std::fs::read_to_string(&reply)
-        .map_err(|_| app_error!("commitMessage.error.emptyReply"))
+    fs::read_to_string(&reply).map_err(|_| app_error!("commitMessage.error.emptyReply"))
+}
+
+fn wait_for_cli(
+    child: &mut Child,
+    provider: &str,
+    cancelled: &AtomicBool,
+    timeout: Duration,
+) -> Result<ExitStatus, String> {
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => {}
+            Err(error) => {
+                stop(child);
+                return Err(app_error!(
+                    "commitMessage.error.waitFailed",
+                    provider = provider,
+                    error = error
+                ));
+            }
+        }
+        let timed_out = started.elapsed() >= timeout;
+        if cancelled.load(Ordering::SeqCst) || timed_out {
+            stop(child);
+            return Err(if timed_out {
+                app_error!("commitMessage.error.timeout", provider = provider)
+            } else {
+                app_error!("commitMessage.error.cancelled")
+            });
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn run_antigravity(
+    prompt: &str,
+    choice: &AiChoice,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
+    let mut command = antigravity_command()?;
+    command.args([
+        "--sandbox",
+        "--disable-slash-commands",
+        "--settings",
+        r#"{"permissions":{"deny":["*"]},"toolPermission":"strict"}"#,
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--print",
+        "",
+    ]);
+    if !choice.model.is_empty() {
+        command.args(["--model", &choice.model]);
+    }
+
+    // Stream the diff through stdin so it stays out of argv and fits on Windows.
+    let input = format!(
+        "{}\n",
+        serde_json::json!({"event": "user", "message": {"role": "user", "content": prompt}})
+    );
+    let output = antigravity_output(command, Some(input.as_bytes()), cancelled, TIMEOUT)?;
+    parse_antigravity_reply(&output)
+        .ok_or_else(|| app_error!("commitMessage.error.antigravityReplyUnrecognized"))
+}
+
+fn parse_antigravity_reply(output: &str) -> Option<String> {
+    let event = output
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|event| event["event"].as_str() == Some("result"))?;
+    let result = &event["result"];
+    if result["status"].as_str()? != "SUCCESS" {
+        return None;
+    }
+    Some(result["response"].as_str()?.to_owned())
+}
+
+fn list_antigravity_models() -> Result<Vec<AiModel>, String> {
+    let mut command = antigravity_command()?;
+    command.arg("models");
+    let output = antigravity_output(
+        command,
+        None,
+        &AtomicBool::new(false),
+        Duration::from_secs(30),
+    )?;
+    Ok(parse_antigravity_models(&output))
+}
+
+fn parse_antigravity_models(output: &str) -> Vec<AiModel> {
+    output
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(id, name)| !id.is_empty() && valid_name(id) && !name.trim().is_empty())
+        .map(|(id, name)| AiModel {
+            slug: id.to_owned(),
+            name: name.trim().to_owned(),
+            description: String::new(),
+            // The CLI lists each effort variant as a separate model ID.
+            default_reasoning: String::new(),
+            reasoning: Vec::new(),
+        })
+        .collect()
+}
+
+fn antigravity_output(
+    mut command: Command,
+    input: Option<&[u8]>,
+    cancelled: &AtomicBool,
+    timeout: Duration,
+) -> Result<String, String> {
+    const PROVIDER: &str = "Antigravity";
+    with_cli_workspace(PROVIDER, |workspace| {
+        let output = workspace.join("output");
+        let log = workspace.join("stderr");
+        let start_error = |error| cli_start_error(PROVIDER, error);
+        command
+            .current_dir(workspace)
+            .stdout(File::create(&output).map_err(start_error)?)
+            .stderr(File::create(&log).map_err(start_error)?);
+        if let Some(input) = input {
+            // File-backed stdin keeps timeout and cancellation responsive during CLI startup.
+            let path = workspace.join("input");
+            fs::write(&path, input).map_err(start_error)?;
+            command.stdin(File::open(path).map_err(start_error)?);
+        } else {
+            command.stdin(Stdio::null());
+        }
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command.spawn().map_err(start_error)?;
+        drop(command);
+        let status = wait_for_cli(&mut child, PROVIDER, cancelled, timeout)?;
+        if !status.success() {
+            let log = fs::read_to_string(log).unwrap_or_default();
+            let detail = log
+                .lines()
+                .rev()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .map(|line| line.chars().take(400).collect::<String>())
+                .unwrap_or_else(|| status.to_string());
+            return Err(app_error!(
+                "commitMessage.error.antigravityFailed",
+                detail = detail
+            ));
+        }
+        fs::read_to_string(output)
+            .map_err(|_| app_error!("commitMessage.error.antigravityReplyUnrecognized"))
+    })
 }
 
 fn openrouter_missing() -> String {
@@ -663,10 +834,10 @@ fn parse_openrouter_models(json: &[u8]) -> Option<Vec<AiModel>> {
     Some(models)
 }
 
-fn stop(child: &mut std::process::Child) {
+fn stop(child: &mut Child) {
     #[cfg(unix)]
     {
-        // Codex starts helper processes; stop the whole group it leads.
+        // The CLI can start helper processes. Stop its process group.
         let _ = Command::new("kill")
             .arg("-TERM")
             .arg(format!("-{}", child.id()))
@@ -745,6 +916,30 @@ mod tests {
         );
         assert_eq!(models[0].reasoning, ["low", "high"]);
         assert!(parse_models(b"not json").is_none());
+    }
+
+    #[test]
+    fn antigravity_reads_model_variants_and_only_the_final_reply() {
+        let models = parse_antigravity_models(
+            "Fetching available models...\ngemini-4-neon-low\tGemini 4 Neon (Low)\n\tMissing ID\n",
+        );
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].slug, "gemini-4-neon-low");
+        assert_eq!(models[0].name, "Gemini 4 Neon (Low)");
+        assert!(models[0].reasoning.is_empty());
+
+        let output = r#"{"event":"step_update","step_update":{"text_delta":"Partial reply"}}
+{"event":"result","result":{"status":"SUCCESS","response":"Add a feature\n\nExplain the change."}}"#;
+        assert_eq!(
+            parse_antigravity_reply(output).as_deref(),
+            Some("Add a feature\n\nExplain the change.")
+        );
+        assert!(
+            parse_antigravity_reply(
+                r#"{"event":"result","result":{"status":"ERROR","response":"Partial reply"}}"#
+            )
+            .is_none()
+        );
     }
 
     #[test]

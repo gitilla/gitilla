@@ -814,8 +814,6 @@ test('main account selector displays the actual identity and keeps it visible af
 
 test('OpenRouter asks for a key in a password field and hides the reasoning row', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
-  const { aiProviders } = await server.ssrLoadModule('/src/gitPreferences.ts');
-  assert.deepEqual(aiProviders.map((provider) => provider.id), ['codex', 'openrouter']);
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {
@@ -831,6 +829,23 @@ test('OpenRouter asks for a key in a password field and hides the reasoning row'
     assert.match(html, />Rimuovi</);
     // OpenRouter has no reasoning-effort parameter, so the row is gone.
     assert.doesNotMatch(html, /data-setting="git-aiReasoning"/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
+test('Antigravity can be selected and uses the model picker without a separate effort or key', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const { aiProviders } = await server.ssrLoadModule('/src/gitPreferences.ts');
+  assert.deepEqual(aiProviders.map((provider) => provider.id), ['codex', 'openrouter', 'antigravity']);
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.aiProvider' ? 'antigravity' : null; } } });
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
+    assert.match(html, /<option value="antigravity" selected="">Antigravity<\/option>/);
+    assert.match(html, /data-setting="git-aiModel"/);
+    assert.doesNotMatch(html, /data-setting="git-ai(?:OpenrouterKey|Reasoning)"/);
   } finally {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
   }

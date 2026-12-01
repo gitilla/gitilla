@@ -96,8 +96,9 @@ Le stelline accanto al riepilogo generano il messaggio dal diff. In **Impostazio
 
 - **Codex** — richiede la CLI installata e `codex login`.
 - **OpenRouter** — richiede solo una chiave API, che si incolla nello stesso pannello. La chiave finisce nel portachiavi di sistema (Credential Manager su Windows, Keychain su macOS, Secret Service su Linux), mai in un file di Gitilla, e non viene mai rimostrata. In alternativa si può impostare `OPENROUTER_API_KEY`, che ha la precedenza.
+- **Antigravity** — richiede la CLI `agy` e l'accesso tramite `agy` nel terminale. Gitilla trova la CLI anche in `~/.gemini/bin` e recupera l'elenco con `agy models`. Le varianti con diversi livelli di ragionamento compaiono nel menu dei modelli.
 
-Il prompt è modificabile e vale per entrambi i provider. La generazione si annulla con lo stesso pulsante. La [ricostruzione GK-279](docs/GK-279.md) documenta il flusso, la scelta del portachiavi e le verifiche.
+Il prompt è modificabile e vale per tutti i provider. La generazione si annulla con lo stesso pulsante. La [ricostruzione GK-279](docs/GK-279.md) documenta il flusso, la scelta del portachiavi e le verifiche.
 
 ## Spiegare i commit con l'AI (GK-281)
 

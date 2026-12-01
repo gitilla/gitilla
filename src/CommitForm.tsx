@@ -56,7 +56,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
     ++generation.current; generatingRun.current = false; setGenerating(false);
     void invoke("repository_cancel_commit_message", { path: repositoryPath }).catch(() => {});
   }
-  // Stop Codex when the form goes away or shows another repository.
+  // Stop generation when the form goes away or shows another repository.
   useEffect(() => stopGenerating, [repositoryPath]);
   useEffect(() => {
     if (!aiMenuOpen) return;
