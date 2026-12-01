@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
-import { parseJobLog, type GitLabError, type JobLog, type LogSpan } from "./gitlab";
+import { showToast } from "./Toasts";
+import { jobLogText, parseJobLog, type GitLabError, type JobLog, type LogSpan } from "./gitlab";
 
 function LogText({ span }: { span: LogSpan }) {
   const style = span.style;
@@ -16,7 +17,7 @@ function sectionDuration(seconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function GitLabJobLog({ name, status, log, error, busy, jobLink, onRefresh, onClose }: { name: string; status?: ReactNode; log: JobLog | null; error: GitLabError | null; busy: boolean; jobLink?: ReactNode; onRefresh: () => void; onClose: () => void }) {
+export default function GitLabJobLog({ name, stage, live = false, status, log, error, busy, jobLink, onRefresh, onClose }: { name: string; stage?: string; live?: boolean; status?: ReactNode; log: JobLog | null; error: GitLabError | null; busy: boolean; jobLink?: ReactNode; onRefresh: () => void; onClose: () => void }) {
   const { t } = useI18n();
   const [follow, setFollow] = useState(true);
   // Sections whose collapsed state differs from what the log itself asked for.
@@ -26,10 +27,33 @@ export default function GitLabJobLog({ name, status, log, error, busy, jobLink, 
   const collapsed = new Set(lines.flatMap((line) => line.header && line.header.collapsed !== toggled.has(line.header.id) ? [line.header.id] : []));
   useEffect(() => { if (follow && output.current) output.current.scrollTop = output.current.scrollHeight; }, [lines, follow]);
   const toggle = (id: number) => setToggled((current) => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
+  async function copyLog() {
+    if (!lines.length) return;
+    try {
+      await navigator.clipboard.writeText(jobLogText(lines));
+      showToast({ text: t("fileStatus.copied") });
+    } catch {
+      showToast({ error: true, text: t("copy.failed") });
+    }
+  }
   return <section className="gitlab-job-log" aria-label={t("jobLog.title", { name })}>
-    <header>{status}<strong>{name}</strong>{jobLink}<label><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />{t("jobLog.follow")}</label><button type="button" disabled={busy} onClick={onRefresh}><Icon name="refresh-cw" size={12} />{t("jobLog.refresh")}</button><button type="button" className="icon-button" onClick={onClose} aria-label={t("jobLog.close")} title={t("jobLog.close")}><Icon name="x" size={12} /></button></header>
+    <header className="job-log-bar">
+      <div className="job-log-title">
+        {status}
+        <strong>{name}</strong>
+        {stage && <span className="job-log-stage">{stage}</span>}
+        {live && <span className="job-log-live"><span className="job-log-live-dot" aria-hidden="true" />{t("jobLog.live")}</span>}
+        {jobLink}
+      </div>
+      <div className="job-log-actions">
+        <label className="job-log-follow"><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />{t("jobLog.follow")}</label>
+        <button type="button" className="job-log-btn" disabled={!lines.length} onClick={() => void copyLog()} title={t("jobLog.copy")}><Icon name="copy" size={11} />{t("jobLog.copy")}</button>
+        <button type="button" className="job-log-btn" disabled={busy} onClick={onRefresh}><Icon name="refresh-cw" size={11} />{t("jobLog.refresh")}</button>
+        <button type="button" className="icon-button job-log-close" onClick={onClose} aria-label={t("jobLog.close")} title={t("jobLog.close")}><Icon name="x" size={12} /></button>
+      </div>
+    </header>
     {error && <p className="gitlab-error" role="alert">{t(`gitlab.error.${error.code}`)}</p>}
-    {log?.truncated && <p className="pipeline-job-hint">{t("jobLog.truncated")}</p>}
+    {log?.truncated && <p className="job-log-notice"><Icon name="info" size={12} />{t("jobLog.truncated")}</p>}
     <pre ref={output} tabIndex={0} aria-label={t("jobLog.output")} aria-busy={busy}
       onKeyDown={(event) => {
         if (event.key !== "a" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;

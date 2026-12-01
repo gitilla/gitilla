@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
@@ -21,16 +21,40 @@ import { sortTagNames } from "./tagOrder";
 import "./RepositoryDialogs.css";
 import "./GitLab.css";
 
-function Status({ status, compact = false }: { status: string; compact?: boolean }) {
+function StatusGlyph({ status, size = 14 }: { status: string; size?: number }) {
+  if (status === "running") {
+    return <svg className="pipeline-status-svg pipeline-spin" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56" /></svg>;
+  }
+  if (status === "success") {
+    return <svg className="pipeline-status-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 12 2 2 4-4" /></svg>;
+  }
+  if (status === "failed") {
+    return <svg className="pipeline-status-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6M9 9l6 6" /></svg>;
+  }
+  if (status === "canceled") {
+    return <svg className="pipeline-status-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8.5 8.5 7 7" /></svg>;
+  }
+  if (status === "skipped") {
+    return <svg className="pipeline-status-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><line x1="8" y1="12" x2="16" y2="12" /></svg>;
+  }
+  if (status === "manual") {
+    return <svg className="pipeline-status-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none" /></svg>;
+  }
+  return <svg className="pipeline-status-svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+}
+
+function Status({ status, compact = false, size }: { status: string; compact?: boolean; size?: number }) {
   const { t } = useI18n();
   const label = pipelineStatuses.includes(status as typeof pipelineStatuses[number]) ? t(pipelineStatusKey(status)) : status;
-  return <span className="pipeline-status" data-status={status} title={compact ? label : undefined}><span aria-hidden="true" />{compact ? <span className="sr-only">{label}</span> : label}</span>;
+  return <span className={compact ? "pipeline-status is-compact" : "pipeline-status is-badge"} data-status={status} title={compact ? label : undefined}><StatusGlyph status={status} size={size ?? (compact ? 14 : 11)} />{compact ? <span className="sr-only">{label}</span> : label}</span>;
 }
-function GitLabLink({ url, instance, children }: { url: string | null; instance: string; children: ReactNode }) {
+
+function GitLabLink({ url, instance, className, children }: { url: string | null; instance: string; className?: string; children: ReactNode }) {
   const { t } = useI18n();
   const safe = url ? safeGitLabUrl(url, instance) : null;
-  return <button type="button" className="gitlab-link" disabled={!safe} title={safe ?? t("pipelines.linkUnavailable")} onClick={() => { if (safe) void openUrl(safe).catch(() => showToast({ error: true, text: t("pipelines.error.openFailed") })); }}>{children}<Icon name="arrow-right" size={12} /></button>;
+  return <button type="button" className={className ? `gitlab-link ${className}` : "gitlab-link"} disabled={!safe} title={safe ?? t("pipelines.linkUnavailable")} onClick={() => { if (safe) void openUrl(safe).catch(() => showToast({ error: true, text: t("pipelines.error.openFailed") })); }}>{children}<Icon name="square-arrow-out-up-right" size={11} /></button>;
 }
+
 type PipelineRef = { name: string; tag: boolean };
 const pipelineRefKey = (ref: PipelineRef) => `${ref.tag ? "tag" : "branch"}:${ref.name}`;
 // The branches GitLab knows are the GitLab remote's tracking branches; tags have no remote prefix.
@@ -41,6 +65,7 @@ function pipelineRefs(refs: GitRef[], remote: string): PipelineRef[] {
     ...sortTagNames(refs.filter((ref) => ref.kind === "tag"), (ref) => ref.name).map((ref) => ({ name: ref.name, tag: true })),
   ];
 }
+
 function NewPipeline({ repositoryPath, remote, refs, branch, busy, error, projectUrl, instance, onClose, onRun }: { repositoryPath: string; remote: string; refs: PipelineRef[]; branch: string | null; busy: boolean; error: GitLabError | null; projectUrl: string | null; instance: string; onClose: () => void; onRun: (reference: string, variables: PipelineVariable[]) => void }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -109,8 +134,9 @@ function NewPipeline({ repositoryPath, remote, refs, branch, busy, error, projec
 }
 
 type Filter = "branch" | "all" | "running" | "failed";
-const filters: [Filter, string][] = [["branch", "pipelines.filter.currentBranch"], ["all", "pipelines.filter.all"], ["running", "pipelines.filter.running"], ["failed", "pipelines.filter.failed"]];
+const filters: [Filter, string][] = [["branch", "pipelines.filter.branchShort"], ["all", "pipelines.filter.all"], ["running", "pipelines.filter.running"], ["failed", "pipelines.filter.failed"]];
 type Loaded = { list: { key: string; page: PipelinePage; updated: Date }; detail: { key: string; value: PipelineDetail } | null; log: { key: string; value: JobLog | null; error: GitLabError | null } | null };
+
 function useWindowFocus() {
   const [focused, setFocused] = useState(() => document.visibilityState !== "hidden" && document.hasFocus());
   useEffect(() => {
@@ -120,6 +146,84 @@ function useWindowFocus() {
   }, []);
   return focused;
 }
+
+type StageEntry = { job: PipelineJob; trigger: boolean };
+type Connector = { d: string; x1: number; y1: number; x2: number; y2: number; status: string };
+
+function PipelineStagesDag({ stages, instance, logJobId, disabled, onSelectJob, onJobAction }: { stages: [string, StageEntry[]][]; instance: string; logJobId: number | null; disabled: boolean; onSelectJob: (job: PipelineJob) => void; onJobAction: (action: JobAction, job: PipelineJob) => void }) {
+  const { t } = useI18n();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [connectors, setConnectors] = useState<Connector[]>([]);
+  const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const stageSignature = stages.map(([name, jobs]) => `${name}:${jobs.map((e) => `${e.job.id}:${e.job.status}`).join(",")}`).join("|");
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const measure = () => {
+      const cols = [...canvas.querySelectorAll<HTMLElement>(".pipeline-stage")];
+      const base = canvas.getBoundingClientRect();
+      const next: Connector[] = [];
+      for (let i = 0; i < cols.length - 1; i++) {
+        const leftCards = [...cols[i].querySelectorAll<HTMLElement>(".pipeline-job")];
+        const rightCards = [...cols[i + 1].querySelectorAll<HTMLElement>(".pipeline-job")];
+        const count = Math.max(leftCards.length, rightCards.length);
+        for (let j = 0; j < count; j++) {
+          const src = leftCards[Math.min(j, leftCards.length - 1)];
+          const dst = rightCards[Math.min(j, rightCards.length - 1)];
+          if (!src || !dst) continue;
+          const sr = src.getBoundingClientRect();
+          const dr = dst.getBoundingClientRect();
+          const x1 = sr.right - base.left + canvas.scrollLeft;
+          const y1 = sr.top + sr.height / 2 - base.top;
+          const x2 = dr.left - base.left + canvas.scrollLeft;
+          const y2 = dr.top + dr.height / 2 - base.top;
+          const mx = (x1 + x2) / 2;
+          next.push({ d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`, x1, y1, x2, y2, status: src.dataset.status ?? "" });
+        }
+      }
+      setSvgSize({ w: canvas.scrollWidth, h: canvas.scrollHeight });
+      setConnectors(next);
+    };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(canvas);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [stageSignature]);
+
+  return <div className="pipeline-stages" ref={canvasRef}>
+    {connectors.length > 0 && <svg className="pipeline-dag-svg" width={svgSize.w} height={svgSize.h} aria-hidden="true">
+      {connectors.map((c, idx) => <g key={idx} className="pipeline-dag-edge" data-status={c.status}>
+        <path d={c.d} />
+        <circle cx={c.x1} cy={c.y1} r="2.2" />
+        <circle cx={c.x2} cy={c.y2} r="2.2" />
+      </g>)}
+    </svg>}
+    {stages.map(([stage, jobs]) => {
+      const done = jobs.filter(({ job, trigger }) => (trigger ? job.downstream_pipeline?.status ?? job.status : job.status) === "success").length;
+      return <section className="pipeline-stage" key={stage} aria-label={stage}>
+        <div className="pipeline-stage-head">
+          <h4>{stage}</h4>
+          <span className="pipeline-stage-count">{done}/{jobs.length}</span>
+        </div>
+        {jobs.map(({ job, trigger }) => trigger
+          ? <GitLabLink key={`trigger:${job.id}`} instance={instance} url={job.downstream_pipeline?.web_url ?? job.web_url} className="pipeline-trigger-link">
+            <span className="pipeline-job" data-status={job.downstream_pipeline?.status ?? job.status}>
+              <Status status={job.downstream_pipeline?.status ?? job.status} compact size={15} />
+              <span className="pipeline-job-info">
+                <span className="pipeline-job-name">{job.name}</span>
+                <span className="pipeline-job-sub">{t("pipelines.downstream")}</span>
+              </span>
+              <span className="pipeline-trigger-arrow" aria-hidden="true"><Icon name="square-arrow-out-up-right" size={11} /></span>
+            </span>
+          </GitLabLink>
+          : <JobRow key={`job:${job.id}`} job={job} selected={logJobId === job.id} disabled={disabled} onSelect={() => onSelectJob(job)} onAction={(action) => onJobAction(action, job)} />)}
+      </section>;
+    })}
+  </div>;
+}
+
 export default function GitLabPipelines({ repositoryPath, branch, refs, visible, refreshRevision, onSettings, onClose }: { repositoryPath: string; branch: string | null; refs: GitRef[]; visible: boolean; refreshRevision: number; onSettings: () => void; onClose: () => void }) {
   const { t, locale } = useI18n();
   const preferences = useGitLabPreferences();
@@ -130,6 +234,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const [actionError, setActionError] = useState<GitLabError | null>(null);
   const [discoveryError, setDiscoveryError] = useState<GitLabError | null>(null);
   const [filter, setFilter] = useState<Filter>(branch ? "branch" : "all");
+  const [search, setSearch] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const [chosen, setChosen] = useState<number | null>(null);
   const [logSelection, setLogSelection] = useState<{ target: string; pipeline: number; job: PipelineJob } | null>(null);
@@ -142,6 +247,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const [newPipeline, setNewPipeline] = useState(false);
   const [cancel, setCancel] = useState<Pipeline | null>(null);
   const [play, setPlay] = useState<PipelineJob | null>(null);
+  const [mappingOpen, setMappingOpen] = useState(false);
   const [mappingRemote, setMappingRemote] = useState("");
   const [mappingInstance, setMappingInstance] = useState("");
   const focused = useWindowFocus();
@@ -178,6 +284,16 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const status = filter === "running" || filter === "failed" ? filter : "";
   const listKey = JSON.stringify([targetKey, pageNumber, reference, status]);
   const list = loaded?.list.key === listKey ? loaded.list : null;
+  const searchTerm = search.trim().toLowerCase();
+  const visibleItems = (list?.page.items ?? []).filter((item) => {
+    if (!searchTerm) return true;
+    const idStr = String(item.iid ?? item.id);
+    return (item.title?.toLowerCase().includes(searchTerm) ?? false)
+      || item.ref.toLowerCase().includes(searchTerm)
+      || item.sha.toLowerCase().includes(searchTerm)
+      || idStr.includes(searchTerm)
+      || `#${idStr}`.includes(searchTerm);
+  });
   const selected = chosen ?? list?.page.items[0]?.id ?? null;
   const detailKey = `${targetKey}|${selected}`;
   const detail = loaded?.detail?.key === detailKey ? loaded.detail.value : null;
@@ -278,13 +394,12 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
       const focus = document.activeElement;
       if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented
         && (!focus || focus === document.body || rows.current?.contains(focus)) && !document.querySelector("dialog[open]")) {
-        const items = list?.page.items ?? [];
-        if (!items.length) return;
+        if (!visibleItems.length) return;
         event.preventDefault();
         if (writeBusy) return;
-        const index = items.findIndex((item) => item.id === selected);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : Math.max(0, Math.min(items.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
-        if (next !== index) { setChosen(items[next].id); setLogSelection(null); }
+        const index = visibleItems.findIndex((item) => item.id === selected);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? visibleItems.length - 1 : Math.max(0, Math.min(visibleItems.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+        if (next !== index) { setChosen(visibleItems[next].id); setLogSelection(null); }
         rows.current?.querySelectorAll<HTMLButtonElement>(".pipeline-row")[next]?.scrollIntoView({ block: "nearest" });
         return;
       }
@@ -294,7 +409,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [visible, newPipeline, cancel, play, logJob, onClose, list, selected, writeBusy]);
+  }, [visible, newPipeline, cancel, play, logJob, onClose, visibleItems, selected, writeBusy]);
   function rememberRemote(name: string) {
     setPageNumber(1); setChosen(null); setError(null); setActionError(null); retryAt.current = 0;
     try { updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } })); } catch { setError({ code: "storage" }); }
@@ -348,54 +463,132 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const pipelineTitle = list?.page.items.find((p) => p.id === selected)?.title;
   const displayedError = actionError ?? error;
   const supported = (remotes ?? []).filter((r) => r.instance || saved?.bindings[r.name]);
-  const stages = new Map<string, { job: PipelineJob; trigger: boolean }[]>();
+  const stages = new Map<string, StageEntry[]>();
   for (const stage of detail?.stages ?? []) stages.set(stage, []);
-  const pipelineJobs = [...(detail?.jobs ?? []).map((job) => ({ job, trigger: false })), ...(detail?.triggers ?? []).map((job) => ({ job, trigger: true }))].sort((a, b) => a.job.id - b.job.id);
+  const pipelineJobs: StageEntry[] = [...(detail?.jobs ?? []).map((job) => ({ job, trigger: false })), ...(detail?.triggers ?? []).map((job) => ({ job, trigger: true }))].sort((a, b) => a.job.id - b.job.id);
   for (const entry of pipelineJobs) { const stage = stages.get(entry.job.stage) ?? []; stage.push(entry); stages.set(entry.job.stage, stage); }
-  const mapping = remotes && remotes.length > 0 && <details className="pipeline-mapping"><summary>{t("pipelines.mapRemoteTitle")}</summary><form onSubmit={(event) => {
+  const stageEntries = [...stages];
+
+  // Progress bar metrics derived from the loaded pipeline jobs.
+  const allJobStatuses = pipelineJobs.map(({ job, trigger }) => trigger ? job.downstream_pipeline?.status ?? job.status : job.status);
+  const totalJobs = allJobStatuses.length;
+  const successCount = allJobStatuses.filter((s) => s === "success").length;
+  const failedCount = allJobStatuses.filter((s) => s === "failed").length;
+  const runningCount = allJobStatuses.filter((s) => s === "running").length;
+  const pendingCount = allJobStatuses.filter((s) => ["pending", "created", "preparing", "waiting_for_resource"].includes(s)).length;
+  const otherCount = Math.max(0, totalJobs - successCount - failedCount - runningCount - pendingCount);
+  const progressText = failedCount > 0
+    ? t("pipelines.progressFailed", { count: failedCount, done: successCount, total: totalJobs })
+    : runningCount > 0 || pendingCount > 0
+      ? t("pipelines.progressRunning", { running: runningCount, pending: pendingCount })
+      : t("pipelines.progressCompleted", { done: successCount, total: totalJobs });
+
+  // Focus job for quick 1-click log open in the empty log state.
+  const regularJobs = pipelineJobs.filter((e) => !e.trigger).map((e) => e.job);
+  const focusJob = regularJobs.find((j) => j.status === "failed")
+    ?? regularJobs.find((j) => j.status === "running")
+    ?? regularJobs[0]
+    ?? null;
+
+  const currentLogJob = logJob ? detail?.jobs.find((j) => j.id === logJob.id) ?? logJob : null;
+  const hostDisplay = instance ? (() => { try { return new URL(instance).host; } catch { return instance; } })() : "";
+
+  const mappingForm = remotes && remotes.length > 0 && <form className="pipeline-mapping-form" onSubmit={(event) => {
     event.preventDefault(); if (!mappingRemote || !mappingInstance) return;
     try {
       updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: mappingInstance } } } }));
-      setPageNumber(1); setChosen(null); setError(null); setActionError(null); retryAt.current = 0;
+      setPageNumber(1); setChosen(null); setError(null); setActionError(null); setMappingOpen(false); retryAt.current = 0;
     } catch { setError({ code: "storage" }); }
-  }}><label>{t("pipelines.remote")}<select aria-label={t("pipelines.chooseRemote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("pipelines.chooseRemote")}</option>{remotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
+  }}>
+    <label>{t("pipelines.remote")}<select aria-label={t("pipelines.chooseRemote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("pipelines.chooseRemote")}</option>{remotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
     <label>{t("gitlabSettings.instance")}<select aria-label={t("gitlabSettings.instance")} required disabled={busy} value={mappingInstance} onChange={(event) => setMappingInstance(event.target.value)}><option value="">{t("pipelines.chooseInstance")}</option>{preferences.connections.map((c) => <option key={c.instance}>{c.instance}</option>)}</select></label>
-    <button type="submit" disabled={busy || !mappingRemote || !mappingInstance}>{t("pipelines.mapRemote")}</button>
-    {!!remote && !!saved?.bindings[remote.name] && <button type="button" disabled={busy} onClick={() => { try { updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; const bindings = { ...entry.bindings }; delete bindings[remote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; }); } catch { setError({ code: "storage" }); } }}>{t("pipelines.removeMapping")}</button>}
-  </form></details>;
+    <div className="pipeline-mapping-actions">
+      <button type="submit" disabled={busy || !mappingRemote || !mappingInstance}>{t("pipelines.mapRemote")}</button>
+      {!!remote && !!saved?.bindings[remote.name] && <button type="button" disabled={busy} onClick={() => { try { updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; const bindings = { ...entry.bindings }; delete bindings[remote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; }); setMappingOpen(false); } catch { setError({ code: "storage" }); } }}>{t("pipelines.removeMapping")}</button>}
+    </div>
+  </form>;
+
+  const mappingDetails = remotes && remotes.length > 0 && <details className="pipeline-mapping"><summary>{t("pipelines.mapRemoteTitle")}</summary>{mappingForm}</details>;
+
   return <section className="gitlab-pipelines" aria-label={t("pipelines.gitlabPipelines")} hidden={!visible}>
     <header className="pipelines-bar">
-      <button type="button" className="pipelines-back" onClick={onClose} title={t("pipelines.returnToGraph")}><Icon name="arrow-right" size={14} />{t("common.graph")}<kbd>Esc</kbd></button>
-      <span className="pipelines-divider" aria-hidden="true" />
-      <h2>{t("pipelines.title")}</h2>
-      <span className="pipelines-project">{project?.key === targetKey ? project.value.path_with_namespace : remote?.project ?? ""}</span>
-      {remote && connected && <div className="pipelines-filter" role="group" aria-label={t("pipelines.filter.label")}>{filters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} disabled={writeBusy || (value === "branch" && !branch)} title={value === "branch" && branch ? branch : undefined} onClick={() => choose(value)}>{t(label)}</button>)}</div>}
+      <div className="pipelines-bar-left">
+        <button type="button" className="pipelines-back" onClick={onClose} title={t("pipelines.returnToGraph")}><Icon name="arrow-left" size={14} />{t("common.graph")}<kbd>Esc</kbd></button>
+        <span className="pipelines-divider" aria-hidden="true" />
+        <div className="pipelines-breadcrumb">
+          <h2>{t("pipelines.title")}</h2>
+          {(project?.key === targetKey ? project.value.path_with_namespace : remote?.project) && <>
+            <span className="pipelines-slash" aria-hidden="true">/</span>
+            <span className="pipelines-project" title={project?.key === targetKey ? project.value.path_with_namespace : remote?.project ?? ""}>{project?.key === targetKey ? project.value.path_with_namespace : remote?.project ?? ""}</span>
+          </>}
+        </div>
+      </div>
       <div className="pipelines-bar-actions">
-        <span className="pipelines-updated" role="status">{readBusy ? t("common.refreshing") : list ? t("pipelines.updatedAt", { time: list.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : ""}</span>
-        <button type="button" className="icon-button" disabled={busy || !connected || rateLimited} onClick={refreshNow} aria-label={t("common.refresh")} title={t("common.refresh")}><Icon name="refresh-cw" size={14} /></button>
-        <button type="button" className="primary" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("pipelines.refreshBeforeStarting") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={14} />{t("pipelines.new")}</button>
+        {(readBusy || list) && <span className="pipelines-sync-pill" role="status" title={list && !readBusy ? t("pipelines.updatedAt", { time: list.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : undefined}>
+          <span className={readBusy ? "pipelines-sync-dot is-busy" : "pipelines-sync-dot"} aria-hidden="true" />
+          {readBusy ? t("common.refreshing") : list?.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+        </span>}
+        <button type="button" className="icon-button pipelines-bar-icon" disabled={busy || !connected || rateLimited} onClick={refreshNow} aria-label={t("common.refresh")} title={t("common.refresh")}><Icon name="refresh-cw" size={14} /></button>
+        <button type="button" className="primary pipelines-new-btn" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("pipelines.refreshBeforeStarting") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={13} />{t("pipelines.new")}</button>
       </div>
     </header>
     {discoveryError && <p className="gitlab-error" role="alert">{t(`gitlab.error.${discoveryError.code}`)}</p>}
     {displayedError && <div className="gitlab-error" role="alert">{t(`gitlab.error.${displayedError.code}`)}{displayedError.retryAfter ? ` ${t("pipelines.retryInSeconds", { seconds: displayedError.retryAfter })}` : ""}{displayedError.reason && <pre>{displayedError.reason}</pre>}<button type="button" className="icon-button" aria-label={t("common.dismissError")} onClick={() => { setError(null); setActionError(null); }}><Icon name="x" size={12} /></button></div>}
     {uncertain && <p className="gitlab-error" role="alert">{t("pipelines.startUncertain")}</p>}
     {!remotes && !discoveryError && <Skeleton rows={4} label={t("pipelines.readingRemotes")} />}
-    {remotes && !remote && <div className="pipelines-empty"><Icon name="workflow" size={24} /><h3>{t(supported.length ? "pipelines.chooseGitlabRemote" : "pipelines.noRemoteRecognized")}</h3><p>{t("pipelines.connectInstanceHint")}</p>{supported.length > 0 && <select aria-label={t("pipelines.remote")} value="" onChange={(event) => rememberRemote(event.target.value)}><option value="" disabled>{t("pipelines.chooseGitlabRemote")}</option>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>}<button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
-    {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mapping}</div>}
+    {remotes && !remote && <div className="pipelines-empty"><Icon name="workflow" size={24} /><h3>{t(supported.length ? "pipelines.chooseGitlabRemote" : "pipelines.noRemoteRecognized")}</h3><p>{t("pipelines.connectInstanceHint")}</p>{supported.length > 0 && <select aria-label={t("pipelines.remote")} value="" onChange={(event) => rememberRemote(event.target.value)}><option value="" disabled>{t("pipelines.chooseGitlabRemote")}</option>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>}<button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mappingDetails}</div>}
+    {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mappingDetails}</div>}
     {remote && connected && <div className="pipelines-body" aria-busy={readBusy} style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}>
       <nav className="pipelines-list" aria-label={t("pipelines.list")}>
+        <div className="pipelines-sidebar-controls">
+          <div className="pipelines-filter" role="group" aria-label={t("pipelines.filter.label")}>
+            {filters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} disabled={writeBusy || (value === "branch" && !branch)} title={value === "branch" ? (branch ? `${t("pipelines.filter.currentBranch")} (${branch})` : t("pipelines.filter.currentBranch")) : t(label)} onClick={() => choose(value)}>{t(label)}</button>)}
+          </div>
+          <label className="pipelines-search">
+            <Icon name="search" size={12} />
+            <input type="text" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("pipelines.searchPlaceholder")} aria-label={t("pipelines.searchPlaceholder")} autoComplete="off" spellCheck={false} />
+            {search && <button type="button" className="icon-button pipelines-search-clear" onClick={() => setSearch("")} aria-label={t("pipelines.searchClear")} title={t("pipelines.searchClear")}><Icon name="x" size={11} /></button>}
+          </label>
+        </div>
         <div className="pipelines-rows" ref={rows}>
           {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
-          {list?.page.items.map((item) => <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
-            <Status status={item.status} compact />
-            <span className="pipeline-row-text">{item.title ? <span className="pipeline-row-title" title={item.title}>{item.title}</span> : <span className="pipeline-row-ref">{item.ref}</span>}<small><span>{item.title && <><code>{item.ref}</code> · </>}#{item.iid ?? item.id} · <code>{item.sha.slice(0, 8)}</code>{item.source ? ` · ${item.source}` : ""}</span><time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(item.created_at), locale)}</time></small></span>
-          </button>)}
+          {visibleItems.map((item) => {
+            const cachedDetail = detail?.pipeline.id === item.id ? detail : finishedDetails.current.get(`${targetKey}|${item.id}`);
+            const rowJobs = cachedDetail ? [...cachedDetail.jobs, ...cachedDetail.triggers].sort((a, b) => a.id - b.id).slice(0, 12) : null;
+            return <button type="button" className="pipeline-row" key={item.id} aria-pressed={selected === item.id} disabled={writeBusy} onClick={() => { setChosen(item.id); setLogSelection(null); }}>
+              <span className="pipeline-row-status"><Status status={item.status} compact size={14} /></span>
+              <span className="pipeline-row-text">
+                {item.title ? <span className="pipeline-row-title" title={item.title}>{item.title}</span> : <span className="pipeline-row-ref">{item.ref}</span>}
+                <small>
+                  <span className="pipeline-row-meta">
+                    {item.title && <code className="pipeline-ref-tag">{item.ref}</code>}
+                    <span className="pipeline-row-id">#{item.iid ?? item.id} · {item.sha.slice(0, 7)}</span>
+                  </span>
+                  <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(item.created_at), locale)}</time>
+                </small>
+                {rowJobs && rowJobs.length > 0 && <span className="pipeline-row-pips" aria-hidden="true">
+                  {rowJobs.map((j) => <span key={j.id} className="pipeline-row-pip" data-status={j.downstream_pipeline?.status ?? j.status} />)}
+                </span>}
+              </span>
+            </button>;
+          })}
           {list && !list.page.items.length && <div className="pipelines-empty"><p>{filter === "branch" && branch ? t("pipelines.noneOnBranch", { branch }) : t("pipelines.noneForFilters")}</p>{filter !== "all" && <button type="button" onClick={() => choose("all")}>{t("common.showAll")}</button>}</div>}
+          {list && list.page.items.length > 0 && !visibleItems.length && <div className="pipelines-empty"><p>{t("common.noResultsFor", { query: search })}</p><button type="button" onClick={() => setSearch("")}>{t("pipelines.searchClear")}</button></div>}
         </div>
-        {(pageNumber > 1 || list?.page.nextPage) && <footer className="pipelines-pagination"><button type="button" disabled={busy || pageNumber <= 1} onClick={() => { setPageNumber((v) => v - 1); setChosen(null); setLogSelection(null); }}>{t("common.previous")}</button><span>{t("pipelines.page", { number: pageNumber })}</span><button type="button" disabled={busy || !list?.page.nextPage} onClick={() => { setPageNumber(list!.page.nextPage!); setChosen(null); setLogSelection(null); }}>{t("common.next")}</button></footer>}
-        <footer className="pipelines-remote">
-          {supported.length > 1 ? <select aria-label={t("pipelines.remote")} disabled={busy} value={remote.name} onChange={(event) => rememberRemote(event.target.value)}>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select> : <span>{remote.name} · {instance}</span>}
-          {mapping}
+        <footer className="pipelines-footer">
+          {(pageNumber > 1 || list?.page.nextPage) && <div className="pipelines-pagination">
+            <button type="button" disabled={busy || pageNumber <= 1} onClick={() => { setPageNumber((v) => v - 1); setChosen(null); setLogSelection(null); }}>{t("common.previous")}</button>
+            <span>{t("pipelines.page", { number: pageNumber })}</span>
+            <button type="button" disabled={busy || !list?.page.nextPage} onClick={() => { setPageNumber(list!.page.nextPage!); setChosen(null); setLogSelection(null); }}>{t("common.next")}</button>
+          </div>}
+          <div className="pipelines-remote-pill" title={`${remote.name} · ${instance}`}>
+            <Icon name="cloud" size={12} />
+            {supported.length > 1
+              ? <select aria-label={t("pipelines.remote")} disabled={busy} value={remote.name} onChange={(event) => rememberRemote(event.target.value)}>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>
+              : <span className="pipelines-remote-label">{remote.name} · {hostDisplay}</span>}
+            {remotes && remotes.length > 0 && <button type="button" className="icon-button pipelines-remote-gear" aria-expanded={mappingOpen} aria-label={t("pipelines.mapRemoteTitle")} title={t("pipelines.mapRemoteTitle")} onClick={() => setMappingOpen((open) => !open)}><Icon name="settings" size={12} /></button>}
+          </div>
+          {mappingOpen && <div className="pipelines-remote-drawer">{mappingForm}</div>}
         </footer>
       </nav>
       <ResizeHandle className="pipelines-resizer" label={t("layout.pipelineListWidth")} orientation="vertical" value={listSize} min={15} max={50} onChange={setListSize} />
@@ -404,29 +597,73 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
         {selected && !pipeline && readBusy && <Skeleton rows={5} label={t("pipelines.loadingDetails")} />}
         {pipeline && <>
           <header className="pipeline-summary">
-            <div>
-              <h3>{t("pipelines.number", { id: pipeline.iid ?? pipeline.id })} <Status status={pipeline.status} /></h3>
-              {pipelineTitle && <p className="pipeline-summary-title">{pipelineTitle}</p>}
-              <p><Icon name="git-branch" size={12} /><code>{pipeline.ref}</code> · <code>{pipeline.sha.slice(0, 8)}</code>{pipeline.user ? ` · ${pipeline.user.name}` : ""}{pipeline.duration != null ? ` · ${formatDuration(pipeline.duration)}` : ""} · <time dateTime={pipeline.created_at}>{formatRelativeTime(Date.parse(pipeline.created_at), locale)}</time></p>
+            <div className="pipeline-summary-top">
+              <div className="pipeline-summary-heading">
+                <div className="pipeline-summary-kicker">
+                  <span className="pipeline-summary-num">{t("pipelines.number", { id: pipeline.iid ?? pipeline.id })}</span>
+                  <Status status={pipeline.status} />
+                </div>
+                <h3 className="pipeline-summary-title" title={pipelineTitle ?? pipeline.ref}>{pipelineTitle ?? pipeline.ref}</h3>
+              </div>
+              <div className="pipeline-actions">
+                {canCancelPipeline(pipeline.status) && <button type="button" className="pipeline-action-btn is-danger" disabled={busy || rateLimited} onClick={() => setCancel(pipeline)}><Icon name="x" size={12} />{t("pipelines.cancel")}</button>}
+                {canRetryPipeline(pipeline.status) && <button type="button" className="pipeline-action-btn" disabled={busy || rateLimited} onClick={() => void act("retry", pipeline.id)}><Icon name="refresh-cw" size={12} />{t("pipelines.retryFailedJobs")}</button>}
+                <GitLabLink instance={instance!} url={pipeline.web_url} className="pipeline-action-btn">{t("pipelines.openInGitlab")}</GitLabLink>
+              </div>
             </div>
-            <div className="pipeline-actions">
-              <button type="button" disabled={busy || rateLimited || !canCancelPipeline(pipeline.status)} title={!canCancelPipeline(pipeline.status) ? t("pipelines.notActive") : undefined} onClick={() => setCancel(pipeline)}><Icon name="x" size={12} />{t("pipelines.cancel")}</button>
-              <button type="button" disabled={busy || rateLimited || !canRetryPipeline(pipeline.status)} title={!canRetryPipeline(pipeline.status) ? t("pipelines.retryRequiresFailed") : undefined} onClick={() => void act("retry", pipeline.id)}><Icon name="refresh-cw" size={12} />{t("pipelines.retryFailedJobs")}</button>
-              <GitLabLink instance={instance!} url={pipeline.web_url}>{t("pipelines.openInGitlab")}</GitLabLink>
+            <div className="pipeline-meta-chips">
+              <span className="pipeline-meta-chip"><Icon name="git-branch" size={11} /><code>{pipeline.ref}</code></span>
+              <span className="pipeline-meta-chip"><code>{pipeline.sha.slice(0, 8)}</code></span>
+              {pipeline.user && <span className="pipeline-meta-text">{pipeline.user.name}</span>}
+              {pipeline.source && <span className="pipeline-meta-text">· {pipeline.source}</span>}
+              <span className="pipeline-meta-text">· <time dateTime={pipeline.created_at} title={new Date(pipeline.created_at).toLocaleString(locale)}>{formatRelativeTime(Date.parse(pipeline.created_at), locale)}</time></span>
             </div>
+            {detail && totalJobs > 0 && <div className="pipeline-progress">
+              <div className="pipeline-progress-track" aria-hidden="true">
+                {successCount > 0 && <span className="pipeline-progress-seg" data-status="success" style={{ width: `${(successCount / totalJobs) * 100}%` }} />}
+                {failedCount > 0 && <span className="pipeline-progress-seg" data-status="failed" style={{ width: `${(failedCount / totalJobs) * 100}%` }} />}
+                {runningCount > 0 && <span className="pipeline-progress-seg" data-status="running" style={{ width: `${(runningCount / totalJobs) * 100}%` }} />}
+                {pendingCount > 0 && <span className="pipeline-progress-seg" data-status="pending" style={{ width: `${(pendingCount / totalJobs) * 100}%` }} />}
+                {otherCount > 0 && <span className="pipeline-progress-seg" data-status="skipped" style={{ width: `${(otherCount / totalJobs) * 100}%` }} />}
+              </div>
+              <span className="pipeline-progress-label">{progressText}{pipeline.duration != null ? ` · ${formatDuration(pipeline.duration)}` : ""}</span>
+            </div>}
           </header>
-          {!detail ? <Skeleton rows={3} label={t("pipelines.loadingDetails")} /> : <><div className="pipeline-stages">
-            {[...stages].map(([stage, jobs], index) => <section className="pipeline-stage" key={stage} aria-label={stage}>
-              {index > 0 && <span className="pipeline-stage-link" aria-hidden="true" />}
-              <h4>{stage}</h4>
-              {jobs.map(({ job, trigger }) => trigger
-                ? <GitLabLink key={`trigger:${job.id}`} instance={instance!} url={job.downstream_pipeline?.web_url ?? job.web_url}><span className="pipeline-job" data-status={job.status}><Status status={job.downstream_pipeline?.status ?? job.status} compact /><span className="pipeline-job-name">{job.name}</span><small>{t("pipelines.downstream")}</small></span></GitLabLink>
-                : <JobRow key={`job:${job.id}`} job={job} selected={logJob?.id === job.id} disabled={busy || rateLimited} onSelect={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })} onAction={(action) => action === "play" ? setPlay(job) : void actOnJob(action, job)} />)}
-            </section>)}
-            {!stages.size && <p className="pipelines-empty">{t("pipelines.noJobs")}</p>}
-          </div>
-          {logJob ? <GitLabJobLog key={logJob.id} name={logJob.name} status={<Status status={detail?.jobs.find((j) => j.id === logJob.id)?.status ?? logJob.status} compact />} jobLink={<GitLabLink instance={instance!} url={logJob.web_url}>{t("pipelines.openJobInGitlab")}</GitLabLink>} log={log?.value ?? null} error={log?.error ?? null} busy={busy} onRefresh={refreshNow} onClose={() => setLogSelection(null)} />
-            : stages.size > 0 && <p className="pipeline-job-hint">{t("pipelines.selectJob")}</p>}
+          {!detail ? <Skeleton rows={3} label={t("pipelines.loadingDetails")} /> : <>
+            <section className="pipeline-dag-section" aria-label={t("pipelines.stagesAndJobs")}>
+              {stageEntries.length > 0 ? <>
+                <div className="pipeline-dag-header">
+                  <span className="pipeline-dag-label">{t("pipelines.stageFlow", { count: stageEntries.length })}</span>
+                  <span className="pipeline-dag-hint">{t(logJob ? "pipelines.closeJobHint" : "pipelines.selectJob")}</span>
+                </div>
+                <PipelineStagesDag
+                  stages={stageEntries}
+                  instance={instance!}
+                  logJobId={logJob?.id ?? null}
+                  disabled={busy || rateLimited}
+                  onSelectJob={(job) => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, pipeline: pipeline.id, job })}
+                  onJobAction={(action, job) => action === "play" ? setPlay(job) : void actOnJob(action, job)}
+                />
+              </> : <p className="pipelines-empty">{t("pipelines.noJobs")}</p>}
+            </section>
+            {logJob ? <GitLabJobLog
+              key={logJob.id}
+              name={logJob.name}
+              stage={currentLogJob?.stage ?? logJob.stage}
+              live={activeStatus(currentLogJob?.status ?? logJob.status)}
+              status={<Status status={currentLogJob?.status ?? logJob.status} compact size={13} />}
+              jobLink={<GitLabLink instance={instance!} url={logJob.web_url}>{t("pipelines.openJobInGitlab")}</GitLabLink>}
+              log={log?.value ?? null}
+              error={log?.error ?? null}
+              busy={busy}
+              onRefresh={refreshNow}
+              onClose={() => setLogSelection(null)}
+            /> : stageEntries.length > 0 && <div className="pipeline-log-empty">
+              <div className="pipeline-log-empty-icon"><Icon name="terminal" size={16} /></div>
+              <h4>{t("pipelines.noLogOpen")}</h4>
+              <p>{t("pipelines.selectJob")}</p>
+              {focusJob && <button type="button" className="pipeline-action-btn" onClick={() => setLogSelection({ target: targetKey, pipeline: pipeline.id, job: focusJob })}>{t("pipelines.openJobLog", { name: focusJob.name })}</button>}
+            </div>}
           </>}
         </>}
       </div>
@@ -436,17 +673,25 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     {cancel && <ConfirmDialog title={t("pipelines.cancel")} description={t("pipelines.cancelConfirm", { id: cancel.iid ?? cancel.id, ref: cancel.ref })} confirm={t("pipelines.cancel")} busy={busy} onClose={() => setCancel(null)} onConfirm={() => void act("cancel", cancel.id)} />}
   </section>;
 }
+
 const jobActionIcons: Record<JobAction, string> = { play: "play", cancel: "square", retry: "refresh-cw" };
 function JobRow({ job, selected, disabled, onSelect, onAction }: { job: PipelineJob; selected: boolean; disabled: boolean; onSelect: () => void; onAction: (action: JobAction) => void }) {
   const { t } = useI18n();
   const action = jobAction(job.status);
+  const statusLabel = pipelineStatuses.includes(job.status as typeof pipelineStatuses[number]) ? t(pipelineStatusKey(job.status)) : job.status;
+  const subText = job.duration !== null ? formatDuration(job.duration) : job.allow_failure ? t("pipelines.job.allowedToFail") : statusLabel;
   return <div className="pipeline-job-row">
-    <button type="button" className="pipeline-job" aria-pressed={selected} title={t("pipelines.showJobLogs", { name: job.name })} onClick={onSelect}>
-      <Status status={job.status} compact /><span className="pipeline-job-name">{job.name}</span>{job.duration !== null ? <small>{formatDuration(job.duration)}</small> : job.allow_failure ? <small>{t("pipelines.job.allowedToFail")}</small> : null}
+    <button type="button" className="pipeline-job" data-status={job.status} aria-pressed={selected} title={t("pipelines.showJobLogs", { name: job.name })} onClick={onSelect}>
+      <Status status={job.status} compact size={15} />
+      <span className="pipeline-job-info">
+        <span className="pipeline-job-name">{job.name}</span>
+        <span className="pipeline-job-sub">{subText}</span>
+      </span>
     </button>
     {action && <button type="button" className="pipeline-job-action" data-action={action} data-quiet={action === "retry" && job.status === "success" ? "" : undefined} disabled={disabled} aria-label={t(`pipelines.job.${action}`, { name: job.name })} title={t(`pipelines.job.${action}`, { name: job.name })} onClick={() => onAction(action)}><Icon name={jobActionIcons[action]} size={11} /></button>}
   </div>;
 }
+
 function formatDuration(seconds: number) {
   const total = Math.round(seconds);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
