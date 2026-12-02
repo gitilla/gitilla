@@ -6,7 +6,9 @@
 .group-switch-glyph { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: var(--radius-s); color: var(--muted); }
 .group-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-switch-count { color: var(--muted); font: 400 11px var(--mono); }
-.group-switch-control + .repository-tabs { margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--divider); }
+.group-switch-control:has(+ .repository-tabs) { align-self: stretch; padding-right: 8px; border-right: 1px solid var(--divider); }
+.group-switch-control:has(+ .repository-tabs) .group-menu { top: calc(100% + 2px); }
+.group-switch-control + .repository-tabs { margin-left: 4px; }
 
 .pull-menu.group-menu { width: min(420px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow: auto; border-radius: var(--radius-l); }
 .group-menu > p { margin: 2px 8px 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }

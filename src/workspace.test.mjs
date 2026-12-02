@@ -1278,6 +1278,19 @@ test('repository tabs expose independent panels, selected state and guarded clos
   assert.match(html, /class="icon-button close-repository-tab" tabindex="0" aria-label="Chiudi repository two"/);
 });
 
+test('repository tab strip converts vertical wheel scrolling and detects horizontal overflow', async () => {
+  const { tabWheelDelta, tabScrollOverflow } = await server.ssrLoadModule('/src/RepositoryTabs.tsx');
+  assert.equal(tabWheelDelta({ deltaX: 0, deltaY: 120, deltaMode: 0 }, 500), 120);
+  assert.equal(tabWheelDelta({ deltaX: 0, deltaY: -3, deltaMode: 1 }, 500), -72);
+  assert.equal(tabWheelDelta({ deltaX: 0, deltaY: 1, deltaMode: 2 }, 500), 500);
+  assert.equal(tabWheelDelta({ deltaX: 40, deltaY: 10, deltaMode: 0 }, 500), 0);
+  assert.equal(tabWheelDelta({ deltaX: 0, deltaY: 0, deltaMode: 0 }, 500), 0);
+  assert.deepEqual(tabScrollOverflow(0, 500, 500), { left: false, right: false });
+  assert.deepEqual(tabScrollOverflow(0, 500, 720), { left: false, right: true });
+  assert.deepEqual(tabScrollOverflow(120, 500, 720), { left: true, right: true });
+  assert.deepEqual(tabScrollOverflow(220, 500, 720), { left: true, right: false });
+});
+
 test('the opening screen shows saved recent repositories and allows removing unavailable entries', async () => {
   const { default: App } = await server.ssrLoadModule('/src/App.tsx');
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

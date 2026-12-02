@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { Menu } from "@tauri-apps/api/menu";
 import { useI18n } from "./i18n";
@@ -24,6 +24,21 @@ export function TabStatusMark({ status }: { status?: TabStatus }) {
   return <span className="tab-status tab-status-changes" title={label} aria-label={label} role="img" />;
 }
 
+/** Maps vertical mouse-wheel scrolling over the horizontal tab strip to horizontal scroll, leaving native trackpad horizontal gestures intact. */
+export function tabWheelDelta(event: { deltaX: number; deltaY: number; deltaMode: number }, clientWidth: number): number {
+  if (event.deltaY === 0 || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return 0;
+  const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? clientWidth : 1;
+  return event.deltaY * unit;
+}
+
+/** Reports whether the horizontal tab strip has hidden tabs off its left or right edge. */
+export function tabScrollOverflow(scrollLeft: number, clientWidth: number, scrollWidth: number): { left: boolean; right: boolean } {
+  return {
+    left: scrollLeft > 1,
+    right: scrollLeft + clientWidth < scrollWidth - 1,
+  };
+}
+
 export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyPaths, status = {}, onSelect, onClose, onFetch, groupWorktrees = false, onGroupWorktreesChange }: {
   tabs: RepositoryTab[]; activePath: string | null; showOpen: boolean; busy: boolean; busyPaths: Set<string>; status?: Record<string, TabStatus>;
   onSelect: (path: string) => void; onClose: (path: string) => void;
@@ -46,9 +61,49 @@ export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyP
     if (!items.length) return;
     void Menu.new({ items }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(left, top)))).catch(() => {});
   };
+  const navRef = useRef<HTMLElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
-  useEffect(() => { if (activePath) buttons.current.get(activePath)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [activePath]);
-  return <nav className="repository-tabs" role="tablist" aria-orientation="horizontal" aria-label={t("tabs.openRepositories")}>
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const sync = () => {
+      const next = tabScrollOverflow(el.scrollLeft, el.clientWidth, el.scrollWidth);
+      setOverflow((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      const delta = tabWheelDelta(event, el.clientWidth);
+      if (!delta) return;
+      event.preventDefault();
+      el.scrollLeft += delta;
+    };
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: false });
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    resize?.observe(el);
+    const mutation = typeof MutationObserver !== "undefined" ? new MutationObserver(sync) : null;
+    mutation?.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      el.removeEventListener("scroll", sync);
+      el.removeEventListener("wheel", onWheel);
+      resize?.disconnect();
+      mutation?.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    if (!activePath || showOpen) return;
+    const reveal = () => {
+      const item = buttons.current.get(activePath)?.closest<HTMLElement>(".repository-tab-item");
+      item?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    };
+    reveal();
+    if (typeof requestAnimationFrame === "undefined") return;
+    const frame = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(frame);
+  }, [activePath, showOpen, entries.length]);
+  return <nav ref={navRef} className="repository-tabs" role="tablist" aria-orientation="horizontal" aria-label={t("tabs.openRepositories")} data-overflow-left={overflow.left ? "true" : undefined} data-overflow-right={overflow.right ? "true" : undefined}>
     {entries.map(({ tab: { repository }, attached }) => { const index = tabs.findIndex((tab) => tab.repository.path === repository.path); const position = ordered.findIndex((tab) => tab.repository.path === repository.path); return <div className={`repository-tab-item${attached ? " is-worktree-tab" : ""}`} role="presentation" data-active={repository.path === activePath && !showOpen} key={repository.path} style={attached && repository.branch ? { "--lane": `var(--lane-${branchColorIndex(repository.branch)})` } as CSSProperties : undefined} onContextMenu={(event) => { event.preventDefault(); showMenu(event.clientX, event.clientY, repository); }}>
       <button ref={(node) => { if (node) buttons.current.set(repository.path, node); else buttons.current.delete(repository.path); }} id={`repository-tab-${index}`} className="repository-tab" role="tab" aria-selected={repository.path === activePath && !showOpen} aria-controls={`repository-panel-${index}`} tabIndex={repository.path === activePath ? 0 : -1} title={repository.path} disabled={busy} onClick={() => onSelect(repository.path)} onKeyDown={(event) => {
         if (event.ctrlKey || event.metaKey || event.altKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
