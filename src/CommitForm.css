@@ -7,7 +7,8 @@
 .commit-form .generate-message.is-generating { color: var(--text); }
 .commit-form .generate-message.is-generating .icon { color: var(--accent); fill: currentColor; }
 .commit-form .generate-message.is-generating::after { content: ""; width: 10px; height: 10px; border: 1.5px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: generate-message-spin .8s linear infinite; }
-.commit-ai-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 35; width: min(268px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--raised); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 2px; }
+.commit-ai-menu { position: fixed; z-index: 45; width: min(268px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--raised); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 2px; }
+.commit-ai-menu:focus { outline: none; }
 .commit-ai-menu > button { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); text-align: left; font-size: 12px; font-weight: 400; }
 .commit-ai-menu > button:hover:enabled, .commit-ai-menu > button:focus-visible { background: var(--selected); }
 .commit-ai-menu > button:disabled { opacity: .5; cursor: default; }

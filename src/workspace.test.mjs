@@ -1931,3 +1931,28 @@ test('nextUnresolvedBlock jumps to the next open conflict and wraps cleanly', as
   const all = { 1: { ours: [0], theirs: [] }, 3: { ours: [0], theirs: [] }, 5: { ours: [0], theirs: [] }, 7: { ours: [0], theirs: [] } };
   assert.equal(nextUnresolvedBlock(blocks, all, 1, 1), null);
 });
+
+test('AI commit menu stays inside the panel and viewport whether the split control wraps or not', async () => {
+  const { aiMenuPosition } = await server.ssrLoadModule('/src/CommitForm.tsx');
+  const viewport = { width: 1280, height: 800 };
+  // Wrapped to the left side of a narrow commit panel: opens aligned to the control's left edge.
+  assert.deepEqual(
+    aiMenuPosition({ left: 972, right: 1072, top: 700, bottom: 726 }, viewport, { left: 960, right: 1280 }),
+    { left: 972, bottom: 106 },
+  );
+  // Single-row wide commit panel: opens flush with the control's right edge.
+  assert.deepEqual(
+    aiMenuPosition({ left: 1168, right: 1268, top: 700, bottom: 726 }, viewport, { left: 880, right: 1280 }),
+    { left: 1000, bottom: 106 },
+  );
+  // Panel narrower than the menu: clamps inside the viewport instead of clipping off the right edge.
+  assert.deepEqual(
+    aiMenuPosition({ left: 1052, right: 1152, top: 700, bottom: 726 }, viewport, { left: 1040, right: 1280 }),
+    { left: 1004, bottom: 106 },
+  );
+  // Near the top of the viewport: flips below the trigger.
+  assert.deepEqual(
+    aiMenuPosition({ left: 972, right: 1072, top: 80, bottom: 106 }, viewport, { left: 960, right: 1280 }),
+    { left: 972, top: 112 },
+  );
+});
