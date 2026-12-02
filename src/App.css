@@ -80,9 +80,6 @@ main.has-repository { display: flex; flex-direction: column; max-width: none; pa
 .language-selector:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .open-tabs { display: flex; gap: 8px; margin: 16px 0; }
 .open-tabs [aria-pressed=true] { color: var(--text); background: var(--border); }
-.clone-form fieldset { display: flex; flex-direction: column; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
-.clone-form input { min-width: 0; width: 100%; }
-.clone-form > .error { white-space: pre-wrap; }
 
 :root { --motion-fast: 140ms; --motion-panel: 200ms; --motion-ease: cubic-bezier(.2,.8,.2,1); --divider: color-mix(in srgb, var(--border) 60%, transparent); }
 button, input, textarea, select, summary { transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease); }
@@ -100,7 +97,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .repository-tab[aria-selected="true"] { background: transparent; box-shadow: none; }
 .repository-tab-item .close-repository-tab { flex-shrink: 0; min-width: 24px; min-height: 24px; margin-right: 4px; opacity: 0; }
 .repository-tab-item:hover .close-repository-tab, .repository-tab-item:has(:focus-visible) .close-repository-tab, .repository-tab-item[data-active="true"] .close-repository-tab { opacity: 1; }
-.repository-tab-item .close-repository-tab:disabled { opacity: .4; }
+.repository-tab-item:hover .close-repository-tab:disabled, .repository-tab-item:has(:focus-visible) .close-repository-tab:disabled, .repository-tab-item[data-active="true"] .close-repository-tab:disabled { opacity: .4; }
+.repository-tab-item:not([data-active="true"]):not(:hover):not(:has(:focus-visible)) .close-repository-tab { opacity: 0; pointer-events: none; }
 .recent-repositories { margin: 20px 0 24px; }
 .recent-repositories h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
 .recent-repositories ul { max-height: 260px; overflow: auto; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }

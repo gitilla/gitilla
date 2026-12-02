@@ -88,20 +88,31 @@ pub fn output(root: &Path, command: &mut Command) -> io::Result<Output> {
     prepare(root, command);
     let mut output = crate::activity::output(root, command)?;
     if !output.status.success() {
-        if let Some(failure) = auth_failure(&String::from_utf8_lossy(&output.stderr)) {
-            if failure.rejected {
-                forget(&failure.origin);
-            }
-            let username = failure.username.unwrap_or_default();
-            output.stderr = if failure.rejected {
-                app_error!("credentials.error.rejected", origin = failure.origin, username = username)
-            } else {
-                app_error!("credentials.error.required", origin = failure.origin, username = username)
-            }
-            .into_bytes();
+        if let Some(coded) = map_auth_error(&String::from_utf8_lossy(&output.stderr)) {
+            output.stderr = coded.into_bytes();
         }
     }
     Ok(output)
+}
+
+/// Configures `GIT_ASKPASS` and session credentials on `command` before spawning a network command.
+pub(crate) fn prepare_command(root: &Path, command: &mut Command) {
+    prepare(root, command);
+}
+
+/// Converts a Git stderr auth failure into the coded credential error expected by the frontend,
+/// forgetting rejected credentials from the session cache.
+pub(crate) fn map_auth_error(stderr: &str) -> Option<String> {
+    let failure = auth_failure(stderr)?;
+    if failure.rejected {
+        forget(&failure.origin);
+    }
+    let username = failure.username.unwrap_or_default();
+    Some(if failure.rejected {
+        app_error!("credentials.error.rejected", origin = failure.origin, username = username)
+    } else {
+        app_error!("credentials.error.required", origin = failure.origin, username = username)
+    })
 }
 
 /// Whether `output` failed only because of HTTPS credentials (see `output`).

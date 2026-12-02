@@ -638,12 +638,45 @@ async fn git_credentials_verify(origin: String, paths: Vec<String>) -> Result<()
 }
 
 #[tauri::command]
-async fn clone_repository(url: String, parent: String, name: String) -> Result<Repository, String> {
+async fn clone_repository(
+    url: String,
+    parent: String,
+    name: String,
+    options: Option<clone::CloneOptions>,
+    clone_id: Option<String>,
+    on_progress: tauri::ipc::Channel<clone::CloneProgress>,
+) -> Result<Repository, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        clone::clone_repository(&url, std::path::Path::new(&parent), &name)
+        clone::clone_repository_streaming(
+            &url,
+            std::path::Path::new(&parent),
+            &name,
+            &options.unwrap_or_default(),
+            clone_id,
+            |progress| {
+                let _ = on_progress.send(progress);
+            },
+        )
     })
     .await
     .map_err(|e| app_error!("clone.error.cloneFailed", error = e))?
+}
+
+#[tauri::command]
+async fn cancel_clone(clone_id: String) -> bool {
+    clone::cancel_clone(&clone_id)
+}
+
+#[tauri::command]
+async fn check_clone_destination(
+    parent: String,
+    name: String,
+) -> Result<clone::CloneDestinationStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        clone::check_clone_destination(std::path::Path::new(&parent), &name)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1751,6 +1784,8 @@ pub fn run() {
             repository_conflict,
             repository_resolve_conflict,
             clone_repository,
+            cancel_clone,
+            check_clone_destination,
             git_credentials_save,
             git_credentials_list,
             git_credentials_update,

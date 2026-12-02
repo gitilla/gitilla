@@ -1,6 +1,6 @@
 import { useI18n } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
 import ThemeSettings, { themePaletteCommand, type SettingsSection } from "./ThemeSettings";
@@ -14,7 +14,8 @@ import Toasts, { ToastSlot, showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
 import RepositoryWorkspace from "./RepositoryWorkspace";
 import BrandMark from "./BrandMark";
-import CloneForm from "./CloneForm";
+import CloneForm, { cloneName, type CloneDraft, type StartCloneParams } from "./CloneForm";
+import { applyCloneProgress, type ActiveCloneJob, type CloneProgressEvent } from "./cloneHelpers";
 import StartPage from "./StartPage";
 import { Icon } from "./WorkspaceControls";
 import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
@@ -100,7 +101,25 @@ function App() {
   const [restoreFailures, setRestoreFailures] = useState<{ path: string; error: string }[]>([]);
   const [showOpen, setShowOpen] = useState(true);
   const [openMode, setOpenMode] = useState<"open" | "clone" | "init">("open");
-  const [cloneUrl, setCloneUrl] = useState("");
+  const [cloneDraft, setCloneDraft] = useState<CloneDraft>({
+    url: "",
+    parent: "",
+    name: "",
+    branch: "",
+    shallow: false,
+    recurseSubmodules: false,
+    initBranch: "main",
+  });
+  const [activeClone, setActiveClone] = useState<ActiveCloneJob | null>(null);
+  const [cloneError, setCloneError] = useState("");
+  const activeCloneRef = useRef<ActiveCloneJob | null>(null);
+  activeCloneRef.current = activeClone;
+  const showOpenRef = useRef(showOpen);
+  showOpenRef.current = showOpen;
+  const openModeRef = useRef(openMode);
+  openModeRef.current = openMode;
+  const tabsCountRef = useRef(0);
+  tabsCountRef.current = session.tabs.length;
   const [path, setPath] = useState(preferences.lastPath);
   const [openingBusy, setOpeningBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -270,7 +289,7 @@ function App() {
     let active = true, stop: (() => void) | undefined;
     void getCurrentWindow().onCloseRequested((event) => {
       if (terminalCounts.current.size) { event.preventDefault(); setPendingClose({}); }
-      else if (operations.current.size) { event.preventDefault(); showToast({ text: t("window.finishOperationBeforeClose"), error: true }); }
+      else if (operations.current.size || activeCloneRef.current) { event.preventDefault(); showToast({ text: t("window.finishOperationBeforeClose"), error: true }); }
     }).then((unlisten) => { if (active) stop = unlisten; else unlisten(); }).catch((error) => showToast({ text: String(error), error: true }));
     return () => { active = false; stop?.(); };
   }, [desktop]);
@@ -333,6 +352,99 @@ function App() {
       if (result) acceptRepository(result, browse ? undefined : requestedPath);
     } catch (cause) { setError(String(cause)); }
     finally { opening.current = false; setOpeningBusy(false); }
+  }
+
+  async function startClone(params: StartCloneParams) {
+    if (activeCloneRef.current || !desktop) return;
+    try { localStorage.setItem("gitilla.lastCloneParent", params.parent); } catch { /* ignore */ }
+    const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `clone-${Date.now()}`;
+    const destination = `${params.parent.replace(/[\\/]+$/, "")}/${params.name}`;
+    const initialJob: ActiveCloneJob = {
+      id,
+      url: params.url,
+      parent: params.parent,
+      name: params.name,
+      destination,
+      startedAt: Date.now(),
+      phase: "connecting",
+      percent: null,
+      received: null,
+      speed: null,
+      detail: "",
+      logs: [],
+      reachedPhaseOrder: 0,
+      cancelling: false,
+    };
+    setCloneError("");
+    setActiveClone(initialJob);
+    const onProgress = new Channel<CloneProgressEvent>();
+    onProgress.onmessage = (event) => {
+      setActiveClone((current) => current && current.id === id ? applyCloneProgress(current, event) : current);
+    };
+    try {
+      const result = await invoke<Repository>("clone_repository", {
+        url: params.url,
+        parent: params.parent,
+        name: params.name,
+        options: {
+          branch: params.branch ?? null,
+          depth: params.depth ?? null,
+          recurseSubmodules: params.recurseSubmodules,
+        },
+        cloneId: id,
+        onProgress,
+      });
+      setActiveClone(null);
+      setCloneDraft((current) => ({ ...current, url: "", name: "", branch: "" }));
+      const watchingClone = (showOpenRef.current && openModeRef.current === "clone") || tabsCountRef.current === 0;
+      if (watchingClone) {
+        acceptRepository(result);
+      } else {
+        setSession((current) => current.tabs.some((tab) => tab.repository.path === result.path)
+          ? current
+          : { ...current, tabs: [...current.tabs, { repository: result, revision: 0 }] });
+        setRecent((current) => rememberRepository(current, result));
+        showToast({
+          text: t("clone.completed", { name: result.name }),
+          action: {
+            label: "common.open",
+            run: () => {
+              setSession((current) => activateRepositoryTab(current, result.path));
+              setShowOpen(false);
+              setPath(result.path);
+            },
+          },
+        });
+      }
+    } catch (cause) {
+      const text = String(cause);
+      setActiveClone(null);
+      if (text.includes("clone.error.cancelled")) {
+        showToast({ text: t("clone.cancelled") });
+        return;
+      }
+      setCloneError(text);
+      if (!showOpenRef.current || openModeRef.current !== "clone") {
+        showToast({
+          error: true,
+          title: t("clone.failedInBackground", { name: params.name }),
+          text: message(text),
+          action: {
+            label: "clone.viewDetails",
+            run: () => { setOpenMode("clone"); setShowOpen(true); },
+          },
+        });
+      }
+    }
+  }
+
+  function cancelActiveClone() {
+    const job = activeCloneRef.current;
+    if (!job || job.cancelling) return;
+    setActiveClone((current) => current && current.id === job.id ? { ...current, cancelling: true } : current);
+    void invoke("cancel_clone", { cloneId: job.id }).catch(() => {});
   }
 
   /** Opens a recent repository in place of the active tab, so the tab bar does not grow. */
@@ -418,6 +530,20 @@ function App() {
       <header className="app-header" data-tauri-drag-region>
         {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
         {tabs.length ? <RepositoryTabs tabs={tabs} status={tabStatus} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} onFetch={(paths) => void fetchRepositories(paths)} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
+        {activeClone && (
+          <button
+            type="button"
+            className="clone-tab-pill"
+            data-active={showOpen && openMode === "clone"}
+            aria-label={t("clone.tabTitle", { name: activeClone.name })}
+            title={`${activeClone.name} · ${activeClone.url}`}
+            onClick={() => { setOpenMode("clone"); setShowOpen(true); }}
+          >
+            <span className="clone-spinner" aria-hidden="true" />
+            <span className="clone-tab-pill-name">{activeClone.name}</span>
+            {activeClone.percent !== null && <span className="clone-tab-pill-pct">{activeClone.percent}%</span>}
+          </button>
+        )}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value || !repository)} aria-label={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")} title={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
@@ -425,18 +551,41 @@ function App() {
       <main className={repository ? "has-repository" : undefined}>
         {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("session.someRepositoriesUnavailable")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("common.close")} title={t("common.close")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
         {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
-          <div className="start-header">
+          <div className={`start-header${openMode !== "open" ? " is-form" : ""}`}>
             {openMode !== "open" && <button className="icon-button" disabled={busy} aria-label={t("start.back")} title={t("start.back")} onClick={() => setOpenMode("open")}><Icon name="arrow-left" /></button>}
-            <h1 id="open-title">{t(openMode === "init" ? "init.title" : openMode === "clone" ? "clone.fromUrl" : "start.title")}</h1>
-            <div className="start-actions" role="group" aria-label={t("common.repository")}>
-              <button disabled={busy} aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}><Icon name="file-plus" size={14} />{t("init.action")}</button>
-              <button disabled={busy} aria-pressed={openMode === "clone"} onClick={() => { setCloneUrl(""); setOpenMode("clone"); }}><Icon name="arrow-down-to-line" size={14} />{t("start.clone")}</button>
-              <button className="primary" disabled={busy || !desktop} onClick={() => { setOpenMode("open"); void openRepository(true); }}><Icon name="folder-open" size={14} />{busy ? t("repository.opening") : t("start.openFolder")}</button>
-            </div>
+            <h1 id="open-title">{t(openMode === "init" ? "init.title" : openMode === "clone" ? (activeClone ? "clone.cloning" : "clone.fromUrl") : "start.title")}</h1>
+            {openMode === "open" ? (
+              <div className="start-actions" role="group" aria-label={t("common.repository")}>
+                <button disabled={busy} aria-pressed={false} onClick={() => setOpenMode("init")}><Icon name="file-plus" size={14} />{t("init.action")}</button>
+                <button disabled={busy} aria-pressed={false} onClick={() => { setCloneError(""); setOpenMode("clone"); }}><Icon name="arrow-down-to-line" size={14} />{activeClone ? t("clone.cloning") : t("start.clone")}</button>
+                <button className="primary" disabled={busy || !desktop} onClick={() => { setOpenMode("open"); void openRepository(true); }}><Icon name="folder-open" size={14} />{openingBusy ? t("repository.opening") : t("start.openFolder")}</button>
+              </div>
+            ) : !(openMode === "clone" && activeClone) ? (
+              <div className="mode-switch" role="group" aria-label={t("common.repository")}>
+                <button type="button" aria-pressed={openMode === "clone"} onClick={() => setOpenMode("clone")}><Icon name="arrow-down-to-line" size={13} />{t("start.clone")}</button>
+                <button type="button" aria-pressed={openMode === "init"} onClick={() => setOpenMode("init")}><Icon name="file-plus" size={13} />{t("init.action")}</button>
+              </div>
+            ) : null}
           </div>
-          {restoring ? <p className="intro" role="status">{t("session.restoring")}</p> : openMode !== "open" ? <CloneForm key={`${openMode}:${cloneUrl}`} mode={openMode} initialUrl={cloneUrl} desktop={desktop} busy={busy} onBusyChange={setOpeningBusy} onOpen={acceptRepository} /> : <>
+          {restoring ? <p className="intro" role="status">{t("session.restoring")}</p> : openMode !== "open" ? (
+            <CloneForm
+              mode={openMode}
+              desktop={desktop}
+              recentPaths={[...session.tabs.map((tab) => tab.repository.path), ...recent.map((entry) => entry.path)]}
+              activeClone={activeClone}
+              draft={cloneDraft}
+              onDraftChange={setCloneDraft}
+              error={cloneError}
+              onClearError={() => setCloneError("")}
+              onStartClone={(params) => void startClone(params)}
+              onCancelClone={cancelActiveClone}
+              onContinueInBackground={repository ? () => setShowOpen(false) : null}
+              onBack={() => setOpenMode("open")}
+              onOpen={acceptRepository}
+            />
+          ) : <>
           <StartPage recent={recent} tabs={session.tabs} status={tabStatus} busy={busy} desktop={desktop} onOpen={(target) => void openRepository(false, target)} onActivate={activate}
-            onClone={(url) => { setCloneUrl(url); setOpenMode("clone"); }} onRemove={(target) => setRecent((current) => current.filter((item) => item.path !== target))} />
+            onClone={(url) => { setCloneError(""); setCloneDraft((current) => ({ ...current, url, name: cloneName(url) })); setOpenMode("clone"); }} onRemove={(target) => setRecent((current) => current.filter((item) => item.path !== target))} />
           {!desktop && <p className="notice">{t("repository.openDesktopAppHint")}</p>}
           {error && <div className="error" id="open-error" role="alert"><strong>{t("repository.error.openFailed")}</strong><p>{message(error)}</p></div>}
           </>}
@@ -445,7 +594,7 @@ function App() {
           <RepositoryWorkspace groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onStatusChange={reportStatus} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={selectGroupRepository} onOpenRepositoryInPlace={(path) => void openRecentInTab(path)} />
         </div>)}
         {groupDialog && <GroupDialog group={groupDialog.group} tabs={session.tabs} onSave={saveGroup} onClose={() => setGroupDialog(null)} />}
-        {!session.tabs.length && !restoring && !recent.length && <aside className="empty-state"><BrandMark size={32} /><h2>{t("repository.noneOpen")}</h2><p>{t("welcome.description")}</p></aside>}
+        {!session.tabs.length && !restoring && !recent.length && openMode === "open" && <aside className="empty-state"><BrandMark size={32} /><h2>{t("repository.noneOpen")}</h2><p>{t("welcome.description")}</p></aside>}
       </main>
       {pendingClose && <ConfirmDialog title={t("window.terminateTerminalsTitle")} description={t("window.terminateTerminalsDescription")} confirm={t("window.terminateAndClose")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
       <CommandPalette active={(showOpen || !repository) && !restoring} commands={startCommands} />
