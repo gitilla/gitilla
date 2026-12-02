@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+### Added
+- **Antigravity as an AI provider**: commit messages and commit explanations can be written by the local Antigravity CLI (`agy`). Gitilla also finds it in `~/.gemini/bin`, lists its models with `agy models` and shows the reasoning-level variants in the model menu. Timeout and startup errors now name the provider in use instead of always saying Codex.
+- **Next open conflict**: the conflict tool header has a Next open button (also Alt+↓ and Alt+↑) that jumps to the next unresolved conflict, wrapping around, a thin progress bar of resolved conflicts and an "All resolved" badge when none are left.
+- **Changes summary in the graph**: the work in progress row shows how many files are staged, unstaged and conflicted, plus the lines added and removed.
+
+### Changed
+- **Clone page redesigned**: cloning shows live progress by phase (connecting, counting, receiving, resolving) with percentages and transfer speed, can be cancelled, and can continue in the background in its own tab that opens the repository when done. The page checks the destination folder as you type, remembers recent parent folders and has advanced options for branch, shallow clone and submodules. The Git output can be shown on demand, with any password in URLs hidden. A clone that fails on an empty folder frees the folder so you can fix the URL and retry, and HTTPS credentials are asked as for push and pull.
+- **GitLab pipelines view redesigned**: jobs are drawn as a stage flow graph with connectors and per-stage counts, a progress summary (running, pending, failed, passed), a filter by commit, pipeline id or SHA, and a log console that follows a running job live and can copy the log. Clicking a job again closes its log.
+- **Compact header**: the search in the window header is a compact ⌘P button, Pull and Push form one group, and the toolbar fits narrower windows before wrapping.
+- **AI commit actions as a split button**: in the commit form, Generate is a labeled button with a menu for the other AI actions, such as composing commits; the summary character counter takes less room.
+
 ## [0.5.0] - 2026-11-25
 
 ### Added
