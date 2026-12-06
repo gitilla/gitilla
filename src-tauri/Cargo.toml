@@ -7,7 +7,7 @@ authors = ["Gitilla Contributors"]
 repository = "https://github.com/gitilla/gitilla"
 homepage = "https://github.com/gitilla/gitilla"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -24,8 +24,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
-tauri-plugin-process = "2"
-tauri-plugin-updater = "2"
+tauri-plugin-process = "2.4"
+tauri-plugin-updater = "2.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"

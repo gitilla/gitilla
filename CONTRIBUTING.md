@@ -6,7 +6,7 @@ Thank you for your interest in contributing to Gitilla!
 
 1. Install the prerequisites listed in [README.md](README.md#prerequisites):
    - Node.js 22.12+ (matches [`.nvmrc`](.nvmrc))
-   - Rust 1.85+ (stable via `rustup`)
+   - Rust 1.90+ (stable via `rustup`)
    - Git in `PATH`
    - Tauri 2 OS build dependencies
 2. Install frontend dependencies:
