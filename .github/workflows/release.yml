@@ -89,8 +89,13 @@ jobs:
           releaseBody: |
             See [CHANGELOG.md](https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md) for the full list of changes in this release.
 
-            ### Notes for unsigned builds
-            - **macOS:** if Gatekeeper blocks the first launch, run `xattr -cr /Applications/Gitilla.app` in Terminal after moving Gitilla to `/Applications`.
+            ### Quick install (macOS & Linux)
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh
+            ```
+
+            ### Notes for unsigned manual downloads
+            - **macOS:** the `curl` installer above avoids Gatekeeper quarantine automatically. If you download the `.dmg` from a browser instead and Gatekeeper blocks the first launch, move `Gitilla.app` to `/Applications` and run `xattr -cr /Applications/Gitilla.app` in Terminal.
             - **Windows:** click **More info → Run anyway** on the Windows SmartScreen prompt.
           releaseDraft: true
           prerelease: false
