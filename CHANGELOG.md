@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Added
+- **Gitilla Workflows**: automate repeatable multi-step Git flows (such as `dev → int → main + Tag` or `dev → uat → prod`) from a new **Workflows** view in the navigation rail, the Command Palette (`⌘P`), and a header **Quick Run** menu for favorites.
+  - Visual step editor with starter templates and 7 typed step types: **Promote branch** (`source → target` with pull, merge strategy `auto`/`ff-only`/`--no-ff`, and push), **Fetch**, **Checkout**, **Merge**, **Push**, **Create & push Tag** (with SemVer `Patch`/`Minor`/`Major` suggestions), and **Local command** (with template variables `{{branch}}`, `{{tag}}`, `{{repo_name}}`, `{{date}}` and stop-on-error).
+  - Pre-flight dry-run preview showing working tree state, commits to promote, fast-forward eligibility, and explicit trust approval for shell commands stored in team-shared `.gitilla/workflows.json` files.
+  - Built-in guardrails: automatic local stash & restore, return to starting branch on completion, live step progress, step retry on failure, and pause/resume on merge conflicts integrated with the native Conflict Tool.
+
 ## [0.6.6] - 2026-12-06
 
 ### Fixed
