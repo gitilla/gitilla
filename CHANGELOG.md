@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-06
+
+### Changed
+- **Release pipeline reliability**: pre-create a single draft release before the 4-platform build matrix runs so concurrent jobs always upload assets to the same release without race conditions.
+
 ## [0.6.3] - 2026-12-06
 
 ### Added
