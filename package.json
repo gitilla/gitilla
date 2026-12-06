@@ -18,6 +18,7 @@
   "type": "module",
   "scripts": {
     "test": "node scripts/run-tests.mjs",
+    "check": "npm test && npm run build && cargo test --manifest-path src-tauri/Cargo.toml",
     "dev": "vite",
     "sandbox": "node scripts/sandbox.mjs",
     "build": "tsc && vite build",

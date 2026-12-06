@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build & Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libdbus-1-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Configure Git for tests
+        run: |
+          git config --global user.name "Gitilla CI"
+          git config --global user.email "ci@gitilla.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Typecheck & build frontend
+        run: npm run build
+
+      - name: Cargo check
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Run Rust tests (macOS / Windows)
+        if: runner.os != 'Linux'
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Run Rust tests (Linux headless)
+        if: runner.os == 'Linux'
+        # Headless Ubuntu runners have no unlocked D-Bus Secret Service daemon,
+        # so skip the two tests that exercise the live OS keychain.
+        run: >-
+          cargo test --manifest-path src-tauri/Cargo.toml --
+          --skip ai_secrets::tests::keychain_round_trip
+          --skip ai_secrets::tests::stored_key_is_trimmed
