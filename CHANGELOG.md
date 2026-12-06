@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-06
+
+### Fixed
+- **macOS Dock icon after update**: wait for the current process to exit before reopening the updated `.app` bundle via LaunchServices so macOS reuses the pinned Dock icon instead of spawning a temporary duplicate.
+
 ## [0.6.5] - 2026-12-06
 
 ### Fixed
