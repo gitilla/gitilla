@@ -544,6 +544,7 @@ mod tests {
         assert!(!f.0.join("injected").exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn https_remotes_go_over_ssh_when_the_account_asks_for_it() {
         use std::os::unix::fs::PermissionsExt;

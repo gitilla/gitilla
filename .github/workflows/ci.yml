@@ -74,8 +74,9 @@ jobs:
       - name: Run Rust tests (Linux headless)
         if: runner.os == 'Linux'
         # Headless Ubuntu runners have no unlocked D-Bus Secret Service daemon,
-        # so skip the two tests that exercise the live OS keychain.
+        # so skip the tests that exercise the live OS keychain.
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --
           --skip ai_secrets::tests::keychain_round_trip
           --skip ai_secrets::tests::stored_key_is_trimmed
+          --skip commit_message::tests::openrouter_without_a_key_explains_how_to_configure_it
