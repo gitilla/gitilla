@@ -38,10 +38,22 @@
 
 ## Download
 
-Pre-built installers for **macOS** (Apple Silicon & Intel), **Windows** (x64), and **Linux** (`.deb` / `.AppImage`) are published on the [GitHub Releases](https://github.com/gitilla/gitilla/releases) page.
+### Quick install (macOS & Linux — recommended)
 
-> **Note on unsigned builds:**
-> - **macOS:** if Gatekeeper blocks the first launch, move `Gitilla.app` to `/Applications` and run `xattr -cr /Applications/Gitilla.app` in Terminal.
+Install the latest release in one command without macOS Gatekeeper quarantine prompts (auto-detects Apple Silicon, Intel, and Linux x64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh
+```
+
+Once installed, Gitilla updates itself automatically in-app whenever a new release is published.
+
+### Manual installers
+
+Pre-built installers for **macOS** (Apple Silicon & Intel), **Windows** (x64), and **Linux** (`.deb`, `.rpm`, `.AppImage`) are also available on the [GitHub Releases](https://github.com/gitilla/gitilla/releases) page.
+
+> **Note on unsigned manual downloads:**
+> - **macOS:** if you download the `.dmg` from a browser and Gatekeeper blocks the first launch, move `Gitilla.app` to `/Applications` and run `xattr -cr /Applications/Gitilla.app` in Terminal (or use the `curl` one-liner above).
 > - **Windows:** click **More info → Run anyway** on the SmartScreen prompt.
 
 ### Runtime requirements
