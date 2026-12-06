@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
+### Added
+- **In-app auto-updater**: Gitilla checks GitHub Releases automatically on startup and every 6 hours (plus manually from Settings › Interface and the Command Palette). When a newer signed release is available, a compact update pill in the header downloads the update with live progress and restarts the app in place, with a fallback link to GitHub Releases.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added
