@@ -12,7 +12,7 @@ import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
 import "./RepositoryDialogs.css";
 
-// Tags: create (GK-089), annotate (GK-090), push (GK-091), delete (GK-092) and reveal in the graph (GK-093).
+// Tags: create, annotate, push, delete and reveal in the graph.
 export type TagRequest = { action: "create"; commit: string } | { action: "edit"; name: string } | { action: "push"; name: string | null } | { action: "delete"; name: string };
 type TagDetails = { name: string; target: string; annotated: boolean; message: string; tagger: string | null; date: number | null };
 type TagRemotes = { remotes: string[]; defaultRemote: string | null };

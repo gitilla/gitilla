@@ -30,7 +30,7 @@ test('parseCloneUrlBadge detects SSH, HTTPS and local paths', () => {
 });
 
 test('cloneName extracts folder name from URLs', () => {
-  assert.equal(cloneName('ssh://git@gitlab.example.com:10022/team/demo.git'), 'antimo');
+  assert.equal(cloneName('ssh://git@gitlab.example.com:10022/team/demo.git'), 'demo');
   assert.equal(cloneName('https://github.com/org/my-app/'), 'my-app');
 });
 
@@ -39,11 +39,11 @@ test('recentParentFolders deduplicates and prioritizes saved parent', () => {
     [
       '/Users/me/Desktop/work/gitilla',
       '/Users/me/Desktop/work/other',
-      '/Users/me/Desktop/my workspace/demo',
+      '/Users/me/Desktop/work team/demo',
     ],
-    '/Users/me/Desktop/my workspace',
+    '/Users/me/Desktop/work team',
   );
-  assert.deepEqual(folders, ['/Users/me/Desktop/my workspace', '/Users/me/Desktop/work']);
+  assert.deepEqual(folders, ['/Users/me/Desktop/work team', '/Users/me/Desktop/work']);
 });
 
 test('applyCloneProgress tracks phases, stats and logs cleanly', () => {

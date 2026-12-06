@@ -14,7 +14,7 @@ import "./RepositoryDialogs.css";
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
 export type CommitOperationState = { kind: CommitOperationKind | null; active: boolean; conflicts: number; detail: string; source?: string | null; target?: string | null };
 export type MergeSource = { ref: string; name: string; remote: boolean };
-/** What the interactive rebase does with each commit (GK-069, GK-070). */
+/** What the interactive rebase does with each commit. */
 export type RebaseAction = "pick" | "squash" | "drop";
 const rebaseActions: RebaseAction[] = ["pick", "squash", "drop"];
 type Request = { kind: CommitOperationKind; commits: Commit[]; head: string; branch: string; onto?: string; interactive?: boolean; sources?: MergeSource[]; actions?: Record<string, RebaseAction>;
@@ -259,7 +259,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
       void run(mode, null, [], source, { kind: "merge", commits: [], head, branch, onto: source });
     },
-    /** `drop` opens the interactive rebase with those commits already marked to be dropped (GK-069). */
+    /** `drop` opens the interactive rebase with those commits already marked to be dropped. */
     async openRebase(onto: string, interactive: boolean, head: string | null, branch: string | null, drop: string[] = []) {
       if (operation.current || busy || checking || !state || state.active || !head || !branch) return;
       setError(""); onBusyChange(true);

@@ -1,4 +1,4 @@
-//! Tags (GK-089 to GK-092): create lightweight and annotated tags, rewrite a tag's message,
+//! Tags: create lightweight and annotated tags, rewrite a tag's message,
 //! push tags to a remote and delete them locally and on remotes.
 use crate::repository::{Repository, git, git_command, inspect_repository};
 use serde::Serialize;

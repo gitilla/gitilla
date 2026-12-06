@@ -167,7 +167,7 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .repository-tab-item[data-active="true"] { max-width: min(440px, 100%); }
 .repository-tab-item[data-active="true"] .repository-tab { max-width: 220px; }
 .open-repository { flex-shrink: 0; }
-/* A linked worktree's tab sits against its repository's tab, named by its branch (GK-116). */
+/* A linked worktree's tab sits against its repository's tab, named by its branch. */
 /* An inactive tab's close button takes no room while hidden: it shows over the end of the name on hover or focus. */
 .repository-tab-item { position: relative; }
 .repository-tab-item:not([data-active="true"]) .close-repository-tab { position: absolute; top: 50%; right: 3px; margin: 0; translate: 0 -50%; background: linear-gradient(var(--hover), var(--hover)), var(--chrome); }

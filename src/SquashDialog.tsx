@@ -8,7 +8,7 @@ import "./RepositoryDialogs.css";
 
 type SquashPreview = { commits: { id: string; subject: string }[]; summary: string; description: string; head: string; branch: string | null; descendants: number; pushed: string[] };
 
-/** Squash (GK-070): one commit into its parent, or consecutive commits into one, with an editable message. */
+/** Squash: one commit into its parent, or consecutive commits into one, with an editable message. */
 export default function SquashDialog({ commitIds, repositoryPath, busy, operation, onBusyChange, onClose, onRefresh, onSquashed }: {
   commitIds: string[]; repositoryPath: string; busy: boolean; operation: { current: boolean };
   onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onSquashed: (id: string) => void;

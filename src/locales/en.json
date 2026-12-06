@@ -519,7 +519,6 @@
   "common.seconds": "{seconds} s",
   "common.showAll": "Show all",
   "common.wip": "WIP",
-  "common.wipTicket": "WIP · GK-083",
   "common.workingDirectory": "Working directory",
   "conflicts.closeDescription": "Your picked lines and edits to the output will be lost. The file stays in conflict.",
   "conflicts.closeWithoutSavingTitle": "Close without saving?",

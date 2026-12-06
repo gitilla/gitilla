@@ -42,9 +42,9 @@ export function tabScrollOverflow(scrollLeft: number, clientWidth: number, scrol
 export default function RepositoryTabs({ tabs, activePath, showOpen, busy, busyPaths, status = {}, onSelect, onClose, onFetch, groupWorktrees = false, onGroupWorktreesChange }: {
   tabs: RepositoryTab[]; activePath: string | null; showOpen: boolean; busy: boolean; busyPaths: Set<string>; status?: Record<string, TabStatus>;
   onSelect: (path: string) => void; onClose: (path: string) => void;
-  /** Fetches the given open repositories (GK-014): one tab, or all of them. */
+  /** Fetches the given open repositories: one tab, or all of them. */
   onFetch?: (paths: string[]) => void;
-  /** Draws each linked worktree's tab right after its repository's tab (GK-116). */
+  /** Draws each linked worktree's tab right after its repository's tab. */
   groupWorktrees?: boolean; onGroupWorktreesChange?: (value: boolean) => void;
 }) {
   const { t } = useI18n();

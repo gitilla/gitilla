@@ -239,7 +239,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
       if (action === "copy") setNotice(t("file.pathCopied"));
     } catch (cause) { setActionError(`${t(fileActionErrors[action])}: ${String(cause)}`); }
   }
-  // Right-clicking the file name offers the same file actions as the change list (GK-029).
+  // Right-clicking the file name offers the same file actions as the change list.
   const showFileMenu = (event: ReactMouseEvent) => {
     event.preventDefault();
     const missing = diff?.status === "deleted";

@@ -1,4 +1,4 @@
-//! Squashing consecutive commits of the checked-out branch into one (GK-070).
+//! Squashing consecutive commits of the checked-out branch into one.
 //!
 //! The squashed commit takes the tree of the newest commit, and the parents, author and date of
 //! the oldest one; later commits are recreated on top of it with the same trees. Since no tree

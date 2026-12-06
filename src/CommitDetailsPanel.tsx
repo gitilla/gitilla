@@ -20,7 +20,7 @@ export type CommitDetails = {
 };
 const statuses: Record<string, string> = { added: "fileStatus.added", modified: "fileStatus.modified", deleted: "fileStatus.deleted", renamed: "fileStatus.renamed", copied: "fileStatus.copied", typechanged: "fileStatus.typeChanged" };
 
-export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false, onRemoveFromStash, repositoryPath }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean; onRemoveFromStash?: (file: ChangedFile) => void; /** Offers opening the working copy of a file in other apps (GK-029). */ repositoryPath?: string }) {
+export function CommitDetailsContent({ details, selectedPath, onFile, githubRepository, onRestore, onFileHistory, restoreDisabled = false, onRemoveFromStash, repositoryPath }: { details: CommitDetails; selectedPath: string | null; onFile: (path: string) => void; githubRepository?: string | null; onRestore?: (file: ChangedFile) => void; onFileHistory?: (path: string, view: "history" | "blame") => void; restoreDisabled?: boolean; onRemoveFromStash?: (file: ChangedFile) => void; /** Offers opening the working copy of a file in other apps. */ repositoryPath?: string }) {
   const fileMenu = !!(onRestore || onFileHistory || onRemoveFromStash || repositoryPath);
   const { t, locale } = useI18n();
   const [menu, setMenu] = useState<{ x: number; y: number; file: ChangedFile; trigger: HTMLButtonElement } | null>(null);

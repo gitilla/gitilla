@@ -62,10 +62,10 @@ Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true }
 const terminals = new Map<number, Channel<unknown>>();
 let nextTerminal = 1;
 let credentialFixtures = [
-  { origin: "https://github.com", username: "angelo-solimeno", store: "helper", helper: "osxkeychain", repositories: ["gitilla", "ricettario", "dotfiles"] },
-  { origin: "http://localhost:8765", username: "prova", store: "helper", helper: "osxkeychain", repositories: ["ricettario"] },
-  { origin: "https://gitea.casa.lan:3000", username: "angelo", store: "session", helper: "osxkeychain", repositories: ["domotica"] },
-  { origin: "https://bitbucket.org", username: null, store: "missing", helper: "osxkeychain", repositories: ["vecchio-sito"] },
+  { origin: "https://github.com", username: "octocat", store: "helper", helper: "osxkeychain", repositories: ["gitilla", "docs-site", "dotfiles"] },
+  { origin: "http://localhost:8765", username: "demo", store: "helper", helper: "osxkeychain", repositories: ["docs-site"] },
+  { origin: "https://gitea.example.local:3000", username: "alice", store: "session", helper: "osxkeychain", repositories: ["home-lab"] },
+  { origin: "https://bitbucket.org", username: null, store: "missing", helper: "osxkeychain", repositories: ["legacy-site"] },
 ];
 type PreviewMenuItem = { id?: string; text?: string; enabled?: boolean; item?: string; handler?: { id: number } };
 let previewMenu: PreviewMenuItem[] = [];

@@ -1,4 +1,4 @@
-//! Commit Composer (GK-208): the AI splits the local changes into a sequence of focused
+//! Commit Composer: the AI splits the local changes into a sequence of focused
 //! commits, the user reviews and edits the plan, and Gitilla creates the commits in order.
 //!
 //! The plan works on whole files: each changed file goes into at most one commit. Creating

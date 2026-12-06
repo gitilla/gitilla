@@ -255,7 +255,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   useEffect(() => { setPickedBranches((picked) => picked.filter((key) => history?.refs.some((ref) => `${ref.kind}:${ref.name}` === key))); }, [history]);
   const commitOperation = useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy: mutating, changesShown: selectedCommit === null && (!commitPanelInMenu || commitPanelOpen), onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
   const undo = useUndo({ repositoryPath, refreshRevision, active: active && !pipelinesOpen, bare, operation, busy: mutating || commitOperation.active, onBusyChange: setOperationBusy, onRefresh });
-  // Like a tag (GK-093): show the stash's row in the graph. A hidden stash still opens its details, with a note on why the graph can't show it.
+  // Like a tag: show the stash's row in the graph. A hidden stash still opens its details, with a note on why the graph can't show it.
   function revealStash(item: { id: string; message: string }) {
     openCommit.current(item.id);
     if (!history?.commits.some((commit) => commit.id === item.id)) showToast({ text: visibility.stashes ? t("stash.revealNotShown", { name: item.message }) : t("stash.revealHidden") });

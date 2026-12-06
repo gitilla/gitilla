@@ -1,4 +1,4 @@
-//! Undo and redo of operations started from Gitilla (GK-077).
+//! Undo and redo of operations started from Gitilla.
 //!
 //! Each supported operation stores the refs, HEAD and stash list it found before and after it ran.
 //! Undo moves the repository from the "after" state back to the "before" one, and only when the

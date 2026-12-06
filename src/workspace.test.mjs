@@ -1503,14 +1503,6 @@ test('terminal sessions are tabs with their own close button and the Activity Lo
   }
 });
 
-test('catalog initialization and terminal cards are done and completion counter matches every card', () => {
-  const html = readFileSync(new URL('../reference-funzionalita.html', import.meta.url), 'utf8');
-  const cards = html.match(/<article\b[\s\S]*?<\/article>/g);
-  for (const id of ['002', '232', '233', '234', '242']) assert.match(cards.find(card => card.includes('GK-' + id + ' ·')), /data-status="done"/);
-  const done = cards.filter(card => card.includes('data-status="done"')).length;
-  assert.ok(html.includes('id="completion-count">' + done + '/' + cards.length + '</strong>'));
-});
-
 test('new unavailable tool commands stay visible with a reason and confirmation uses native dialog semantics', async () => {
   const { default: CommandPalette } = await server.ssrLoadModule('/src/CommandPalette.tsx');
   const palette = renderToStaticMarkup(createElement(CommandPalette, { commands: [{ id: 'terminal:close', label: 'Termina terminale', disabled: true, disabledReason: 'Nessun terminale aperto.', run() {} }], context: { repository: 'project', branch: 'main', color: 'var(--lane-0)' } }));

@@ -218,7 +218,7 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
     setPicked({ ids, anchor: picked?.anchor ?? id }); onSelect(id);
     const commit = history.commits.find((item) => item.id === id);
     const github = history.githubRepository;
-    // Squash and drop rewrite the checked-out branch and don't handle merge commits (GK-069, GK-070).
+    // Squash and drop rewrite the checked-out branch and don't handle merge commits.
     const rewritable = commits.length > 0 && commits.every((item) => item.parents.length < 2 && onCurrentBranch(item.id));
     const parentOfFirst = commits.length === 1 ? history.commits.find((item) => item.id === commits[0].parents[0]) : undefined;
     const squashable = rewritable && (commits.length === 1
@@ -295,7 +295,7 @@ export function CommitGraph({ branchMenuItems, onStashAction, stashDisabled = fa
   const wipSelected = worktreeSelected && selected === null;
   const nodes = [
     ...(dirty ? [{ id: "work-in-progress", parents: wip.parent && history.commits.some((commit) => commit.id === wip.parent) ? [wip.parent] : [] }] : []),
-    // Other worktrees with changes get their own WIP row, linked to the commit they have checked out (GK-115).
+    // Other worktrees with changes get their own WIP row, linked to the commit they have checked out.
     ...worktrees.filter((worktree) => history.commits.some((commit) => commit.id === worktree.head)).map((worktree) => ({ id: worktreeNodeId(worktree.path), parents: [worktree.head] })),
     ...history.commits,
   ];

@@ -537,7 +537,7 @@ pub fn run_rebase(
                     return Err(app_error!("rebase.error.invalidOrder"));
                 }
                 // One action per commit, in the same order: pick, squash into the previous kept
-                // commit, or drop (GK-069, GK-070). No actions means pick everything.
+                // commit, or drop. No actions means pick everything.
                 if !actions.is_empty() {
                     if actions.len() != ids.len()
                         || actions

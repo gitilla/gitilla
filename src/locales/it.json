@@ -519,7 +519,6 @@
   "common.seconds": "{seconds} s",
   "common.showAll": "Mostra tutte",
   "common.wip": "In sviluppo",
-  "common.wipTicket": "In sviluppo · GK-083",
   "common.workingDirectory": "Directory di lavoro",
   "conflicts.closeDescription": "Le righe scelte e le modifiche al risultato andranno perse. Il file resta in conflitto.",
   "conflicts.closeWithoutSavingTitle": "Chiudere senza salvare?",

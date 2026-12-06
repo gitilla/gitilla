@@ -58,7 +58,7 @@ function useModal() {
   return dialog;
 }
 
-/** Forks the GitLab project into the user's namespace and adds the fork as a remote (GK-082). */
+/** Forks the GitLab project into the user's namespace and adds the fork as a remote. */
 export function ForkDialog({ repositoryPath, remotes, busy, operation, onBusyChange, onClose, onRefresh, onDone, onSettings }: {
   repositoryPath: string; remotes: RemoteInfo[]; busy: boolean; operation: { current: boolean };
   onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onDone: (text: string, error?: boolean) => void; onSettings: () => void;
@@ -106,7 +106,7 @@ export function ForkDialog({ repositoryPath, remotes, busy, operation, onBusyCha
   </dialog>;
 }
 
-/** Open merge requests of the GitLab project; checking one out adds its fork as a remote when needed (GK-147). */
+/** Open merge requests of the GitLab project; checking one out adds its fork as a remote when needed. */
 export function MergeRequestsDialog({ repositoryPath, remotes, busy, operation, onBusyChange, onClose, onRefresh, onDone, onSettings }: {
   repositoryPath: string; remotes: RemoteInfo[]; busy: boolean; operation: { current: boolean };
   onBusyChange: (busy: boolean) => void; onClose: () => void; onRefresh: () => void; onDone: (text: string, error?: boolean) => void; onSettings: () => void;
