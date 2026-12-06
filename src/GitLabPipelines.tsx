@@ -224,6 +224,43 @@ function PipelineStagesDag({ stages, instance, logJobId, disabled, onSelectJob, 
   </div>;
 }
 
+const MAX_FINISHED_DETAILS = 25;
+const MAX_FINISHED_LOGS = 6;
+const MAX_FINISHED_LOG_CHARS = 4 * 1024 * 1024;
+
+function touchLru<T>(map: Map<string, T>, key: string): T | undefined {
+  const value = map.get(key);
+  if (value !== undefined) {
+    map.delete(key);
+    map.set(key, value);
+  }
+  return value;
+}
+
+function setBoundedDetails(map: Map<string, PipelineDetail>, key: string, value: PipelineDetail) {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > MAX_FINISHED_DETAILS) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function setBoundedLogs(map: Map<string, JobLog>, key: string, value: JobLog) {
+  map.delete(key);
+  if (value.text.length > MAX_FINISHED_LOG_CHARS) return;
+  map.set(key, value);
+  let total = 0;
+  for (const entry of map.values()) total += entry.text.length;
+  while (map.size > MAX_FINISHED_LOGS || (total > MAX_FINISHED_LOG_CHARS && map.size > 1)) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    total -= map.get(oldest)?.text.length ?? 0;
+    map.delete(oldest);
+  }
+}
+
 export default function GitLabPipelines({ repositoryPath, branch, refs, visible, refreshRevision, onSettings, onClose }: { repositoryPath: string; branch: string | null; refs: GitRef[]; visible: boolean; refreshRevision: number; onSettings: () => void; onClose: () => void }) {
   const { t, locale } = useI18n();
   const preferences = useGitLabPreferences();
@@ -265,7 +302,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   // Only the repository tab in front, with this page open and the app focused, talks to GitLab.
   const enabled = visible && focused;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; queue.current.invalidate(); }; }, []);
-  useEffect(() => { if (!visible) { setNewPipeline(false); setCancel(null); setPlay(null); } }, [visible]);
+  useEffect(() => { if (!visible) { setNewPipeline(false); setCancel(null); setPlay(null); finishedLogs.current.clear(); setLoaded((old) => old?.log ? { ...old, log: null } : old); } }, [visible]);
   useEffect(() => { if (!branch && filter === "branch") setFilter("all"); }, [branch, filter]);
   const instancesKey = JSON.stringify(preferences.connections.map((c) => c.instance));
   useEffect(() => {
@@ -333,7 +370,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
       let detailError: unknown = null;
       if (id) {
         const key = `${targetKey}|${id}`;
-        const cached = finishedDetails.current.get(key);
+        const cached = touchLru(finishedDetails.current, key);
         const summary = listed.page.items.find((p) => p.id === id);
         const recent = lastDetail.current?.key === key && lastDetail.current.tick === tick ? lastDetail.current.value : null;
         if (cached && !forced && (!summary || summary.status === cached.pipeline.status)) detailResult = { key, value: cached };
@@ -341,7 +378,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
         else {
           try {
             const value = await invoke<PipelineDetail>("gitlab_pipeline_detail", { target, pipelineId: id });
-            if (activeStatus(value.pipeline.status)) finishedDetails.current.delete(key); else finishedDetails.current.set(key, value);
+            if (activeStatus(value.pipeline.status)) finishedDetails.current.delete(key); else setBoundedDetails(finishedDetails.current, key, value);
             lastDetail.current = { key, tick, value };
             detailResult = { key, value };
           } catch (cause) { detailError = cause; }
@@ -351,12 +388,12 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
       if (logJob && logSelection?.pipeline === id && current()) {
         const key = `${targetKey}|${logJob.id}`;
         const job = [...detailResult?.value.jobs ?? []].find((j) => j.id === logJob.id) ?? logJob;
-        const cached = finishedLogs.current.get(key);
+        const cached = touchLru(finishedLogs.current, key);
         if (cached && !forced) logResult = { key, value: cached, error: null };
         else {
           try {
             const value = await invoke<JobLog>("gitlab_job_log", { target, jobId: logJob.id });
-            if (!activeStatus(job.status)) finishedLogs.current.set(key, value);
+            if (!activeStatus(job.status)) setBoundedLogs(finishedLogs.current, key, value);
             logResult = { key, value, error: null };
           } catch (cause) { logResult = { key, value: null, error: gitLabError(cause) }; }
         }

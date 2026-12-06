@@ -19,6 +19,7 @@ import FileFind from "./FileFind";
 import { defaultEditorPreferences, type EditorPreferences } from "./editorPreferences";
 
 type HunkAction = "stage" | "unstage" | "discard";
+const emptySyntax: HighlightedDiff = { old: new Map(), new: new Map() };
 const groupLabels = { staged: "changes.group.staged", unstaged: "changes.group.unstaged", conflicts: "changes.group.conflicts" };
 function CodeText({ line, side, syntax }: { line: DiffLine; side: "old" | "new"; syntax: HighlightedDiff }) {
   const { t } = useI18n();
@@ -127,7 +128,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   useEffect(() => {
     let active = true;
     setError("");
-    if (!selection) { setBusy(false); return; }
+    if (!selection) { setSnapshot(null); setBusy(false); return; }
     setBusy(true);
     invoke<FileDiff>(commitId ? "repository_commit_diff" : "repository_diff", commitId ? { path: repositoryPath, filePath: selection.path, commitId, ignoreWhitespace } : { path: repositoryPath, filePath: selection.path, group: selection.group, ignoreWhitespace })
       .then((result) => { if (active) setSnapshot({ identity, ignoreWhitespace, diff: result }); })
@@ -136,7 +137,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     return () => { active = false; };
   }, [repositoryPath, selection?.path, selection?.group, commitId, refreshRevision, ignoreWhitespace]);
   useEffect(() => {
-    if (!selection || !["code", "preview"].includes(view)) return;
+    if (!selection || !["code", "preview"].includes(view)) { setFileSnapshot(null); return; }
     let active = true;
     setError(""); setBusy(true);
     invoke<FileContent>("repository_file_content", { path: repositoryPath, filePath: selection.path, group: selection.group, commitId: commitId ?? null })
@@ -148,7 +149,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   // The unified view reads the new side of the file to show the unchanged lines between hunks.
   const [unifiedSnapshot, setUnifiedSnapshot] = useState<{ identity: string; content: string | null } | null>(null);
   useEffect(() => {
-    if (!selection || view !== "diff" || mode !== "inline") return;
+    if (!selection || view !== "diff" || mode !== "inline") { setUnifiedSnapshot(null); return; }
     let active = true;
     invoke<FileContent>("repository_file_content", { path: repositoryPath, filePath: selection.path, group: selection.group, commitId: commitId ?? null })
       .then((file) => { if (active) setUnifiedSnapshot({ identity, content: file.content }); })
@@ -160,7 +161,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const imageDiff = view === "diff" && !!diff?.binary && diff.image && diff.status !== "deleted";
   const [imageSnapshot, setImageSnapshot] = useState<{ identity: string; dataUrl: string | null } | null>(null);
   useEffect(() => {
-    if (!selection || !imageDiff) return;
+    if (!selection || !imageDiff) { setImageSnapshot(null); return; }
     let active = true;
     invoke<FileContent>("repository_file_content", { path: repositoryPath, filePath: selection.path, group: selection.group, commitId: commitId ?? null })
       .then((file) => { if (active) setImageSnapshot({ identity: fileIdentity, dataUrl: file.image ? file.dataUrl : null }); })
@@ -170,7 +171,7 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const diffImage = imageDiff && imageSnapshot?.identity === fileIdentity ? imageSnapshot.dataUrl : null;
   const unifiedContent = mode === "inline" && unifiedSnapshot?.identity === identity ? unifiedSnapshot.content : null;
   const shownHunks = useMemo(() => (unifiedContent === null ? null : expandHunks(hunks, unifiedContent)) ?? hunks.map((hunk) => ({ ...hunk, before: [], after: [] })), [hunks, unifiedContent]);
-  const syntax = useMemo(() => editorPreferences.syntaxHighlighting ? highlightDiff(shownHunks.map((hunk) => ({ ...hunk, lines: [...hunk.before, ...hunk.lines, ...hunk.after] })), selection?.path ?? "", diff?.originalPath) : { old: new Map(), new: new Map() }, [shownHunks, selection?.path, diff?.originalPath, editorPreferences.syntaxHighlighting]);
+  const syntax = useMemo(() => view === "diff" && editorPreferences.syntaxHighlighting ? highlightDiff(shownHunks.map((hunk) => ({ ...hunk, lines: [...hunk.before, ...hunk.lines, ...hunk.after] })), selection?.path ?? "", diff?.originalPath) : emptySyntax, [view, shownHunks, selection?.path, diff?.originalPath, editorPreferences.syntaxHighlighting]);
   const additions = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "added").length, 0);
   const removals = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "removed").length, 0);
   const blocked = busy || !!error || !!diff?.binary || !!diff?.truncated;

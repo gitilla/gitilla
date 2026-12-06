@@ -86,9 +86,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     setAccountFeedback(null);
   }, [accountFeedback, t]);
   const [pipelinesOpen, setPipelinesOpen] = useState(false);
-  const [pipelinesCreated, setPipelinesCreated] = useState(false);
   const [workflowsOpen, setWorkflowsOpen] = useState(false);
-  const [workflowsCreated, setWorkflowsCreated] = useState(false);
   const [workflowList, setWorkflowList] = useState<WorkflowDefinition[]>([]);
   const [launchWorkflowId, setLaunchWorkflowId] = useState<string | null>(null);
   const [activeWorkflowRun, setActiveWorkflowRun] = useState<WorkflowRunSnapshot | null>(null);
@@ -107,9 +105,9 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     });
     return () => { cancelled = true; };
   }, [repositoryPath, bare, refreshRevision]);
-  function showPipelines() { setWorkflowsOpen(false); setPipelinesCreated(true); setPipelinesOpen((value) => !value); }
-  function showWorkflows() { setPipelinesOpen(false); setWorkflowsCreated(true); setWorkflowsOpen((value) => !value); }
-  function openWorkflowRun(id: string) { setPipelinesOpen(false); setWorkflowsCreated(true); setWorkflowsOpen(true); setLaunchWorkflowId(id); }
+  function showPipelines() { setWorkflowsOpen(false); setPipelinesOpen((value) => !value); }
+  function showWorkflows() { setPipelinesOpen(false); setWorkflowsOpen((value) => !value); }
+  function openWorkflowRun(id: string) { setPipelinesOpen(false); setWorkflowsOpen(true); setLaunchWorkflowId(id); }
   // Another activity bar view goes back to the graph; a view that is already open stays open.
   function leavePipelines(event: MouseEvent<HTMLElement>) {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
@@ -204,7 +202,12 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     invoke<number | null>("repository_last_fetch", { path: repositoryPath }).then((value) => { if (current) setLastFetch(value); }).catch(() => {});
     return () => { current = false; };
   }, [repositoryPath, refreshRevision, bare]);
-  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    if (!active) return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [active]);
   const receiveHistory = useCallback((value: History) => { setHistory(value); setUpdatedAt(new Date()); }, []);
   // Remotes from the config, so one without fetched branches is listed too.
   const [remoteList, setRemoteList] = useState<RemoteInfo[]>([]);
@@ -559,7 +562,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     void Menu.new({ items: branchMenuItems(kind, name) }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
   const openExternally = (open: () => Promise<unknown>) => void open().catch((cause) => showToast({ text: String(cause), error: true }));
-  const commands: Command[] = [
+  const buildCommands = (): Command[] => [
     { id: "pipelines", label: t("pipelines.gitlabPipelines"), group: go, icon: "workflow", run: showPipelines },
     { id: "workflows", label: t("workflows.title"), group: go, icon: "zap", disabled: bare, run: showWorkflows },
     ...workflowList.map((wf): Command => ({ id: `workflow:${wf.id}`, label: t("workflows.runNamed", { name: wf.name }), group: t("workflows.title"), icon: "zap", disabled: bare, run: () => openWorkflowRun(wf.id) })),
@@ -784,8 +787,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         })}
         <div className="rail-spacer" /><KeyboardHelp /><button className="icon-button" onClick={() => onSettings?.()} aria-label={t("settings.title")} title={t("settings.title")}><Icon name="settings-2" size={20} />{(appUpdate.phase === "available" || appUpdate.phase === "ready") && <span className={`update-indicator-dot${appUpdate.phase === "ready" ? " is-ready" : ""}`} aria-hidden="true" />}</button>
       </nav>
-      {pipelinesCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><GitLabPipelines repositoryPath={repositoryPath} branch={history ? currentBranch : initialBranch} refs={history?.refs ?? []} visible={pipelinesOpen && active} refreshRevision={refreshRevision} onSettings={() => onSettings?.("gitlab")} onClose={closePipelines} /></Suspense>}
-      {workflowsCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><WorkflowsPanel repositoryPath={repositoryPath} repositoryName={repositoryName} branch={history ? currentBranch : initialBranch} refs={history?.refs ?? []} visible={workflowsOpen && active} launchWorkflowId={launchWorkflowId} onLaunchHandled={() => setLaunchWorkflowId(null)} onRefresh={onRefresh} onOpenConflicts={() => { setWorkflowsOpen(false); showWorktree(); revealChanges(); onRefresh(); }} onWorkflowsChange={setWorkflowList} onRunStateChange={setActiveWorkflowRun} onClose={closeWorkflows} /></Suspense>}
+      {pipelinesOpen && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><GitLabPipelines repositoryPath={repositoryPath} branch={history ? currentBranch : initialBranch} refs={history?.refs ?? []} visible={pipelinesOpen && active} refreshRevision={refreshRevision} onSettings={() => onSettings?.("gitlab")} onClose={closePipelines} /></Suspense>}
+      {(workflowsOpen || activeWorkflowRun?.status === "running") && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><WorkflowsPanel repositoryPath={repositoryPath} repositoryName={repositoryName} branch={history ? currentBranch : initialBranch} refs={history?.refs ?? []} visible={workflowsOpen && active} launchWorkflowId={launchWorkflowId} onLaunchHandled={() => setLaunchWorkflowId(null)} onRefresh={onRefresh} onOpenConflicts={() => { setWorkflowsOpen(false); showWorktree(); revealChanges(); onRefresh(); }} onWorkflowsChange={setWorkflowList} onRunStateChange={setActiveWorkflowRun} onClose={closeWorkflows} /></Suspense>}
       <aside id={sidebarId} className="repository-sidebar" inert={overlayOpen || !sidebarOpen} onKeyDown={(event) => {
         if (event.key !== "Escape" || !sidebarFloats || event.defaultPrevented) return;
         event.preventDefault(); closeFloatingSidebar();
@@ -870,7 +873,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {tags.dialog}
     {undo.dialog}
     {commitOperation.dialog}
-    <CommandPalette active={active} commands={commands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} searchCommits={searchCommits} onFilterCommits={(query, advanced) => setGraphFilter({ query, advanced, id: Date.now() })} />
+    <CommandPalette active={active} commands={buildCommands} context={{ repository: repositoryName, branch, color: laneOf(branch) }} searchCommits={searchCommits} onFilterCommits={(query, advanced) => setGraphFilter({ query, advanced, id: Date.now() })} />
     <footer className="workspace-status"><span className="status-branch" style={{ "--lane": `var(--lane-${branchColorIndex(branch)})` } as CSSProperties}><Icon name="git-branch" size={12} />{branch}</span>{sync ? <span className={`status-sync${fetchStale ? " is-stale" : ""}`} title={sync.published ? `${t("repository.aheadBehind", sync)}\n${t("push.alreadyOnRemote", { count: sync.published })}` : t("repository.aheadBehind", sync)}><Icon name="arrow-up-from-line" size={11} />{sync.ahead} <Icon name="arrow-down-to-line" size={11} />{sync.behind}</span> : <span className="status-sync">{t("repository.noUpstream")}</span>}{sync && <button type="button" className={`status-fetch${fetchStale ? " is-stale" : ""}${backgroundFetchError ? " is-error" : ""}`} disabled={mutating} title={backgroundFetchError ? `${t("repository.backgroundFetchFailed")}\n${message(backgroundFetchError)}` : t(fetchStale ? "repository.fetchStaleHint" : "repository.fetchNow")} onClick={() => void fetchRemotes(null)}>{backgroundFetchError && <Icon name="triangle-alert" size={11} />}{lastFetch === null ? t("repository.neverFetched") : t("repository.lastFetch", { time: formatRelativeTime(lastFetch * 1000, locale, clock) })}</button>}<button type="button" title={t("repository.copyPath")} className="status-path" onClick={() => void navigator.clipboard.writeText(repositoryPath).then(() => showToast({ text: t("file.pathCopied") }), () => showToast({ text: t("file.error.copyPathFailed"), error: true }))}>{repositoryPath}</button><span className="status-spacer" />{updatedAt && <span title={updatedAt.toLocaleString(locale)}>{t("pipelines.updatedAt", { time: updatedAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</span>}{appUpdate.currentVersion && <button type="button" className={`status-version${appUpdate.phase === "available" ? " is-available" : appUpdate.phase === "ready" ? " is-ready" : ""}`} title={t("updates.openAboutHint", { version: formatVersion(appUpdate.currentVersion) })} onClick={() => onSettings?.("about")}>{(appUpdate.phase === "available" || appUpdate.phase === "ready") && <span className="status-version-dot" aria-hidden="true" />}<span>{formatVersion(appUpdate.currentVersion)}</span></button>}<Icon name="folder-git-2" size={12} /><span>{t("repository.local")}</span></footer>
   </div>;
 }

@@ -35,7 +35,7 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
     // Stdin stays enabled from the start: xterm answers ConPTY's cursor-position query (ESC[6n) through the
     // same data path, and disabling it would leave the shell waiting forever. Input is queued until the
     // session id is known, so nothing is lost while the terminal opens.
-    const term = new Terminal({ cursorBlink: true, fontSize: 13, fontWeight: 400, fontWeightBold: 600, fontFamily: getComputedStyle(container.current!).getPropertyValue("--mono").trim(), scrollback: 5000, screenReaderMode: true });
+    const term = new Terminal({ cursorBlink: true, fontSize: 13, fontWeight: 400, fontWeightBold: 600, fontFamily: getComputedStyle(container.current!).getPropertyValue("--mono").trim(), scrollback: 2000 });
     const fit = new FitAddon();
     terminal.current = term;
     term.loadAddon(fit);

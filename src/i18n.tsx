@@ -23,19 +23,34 @@ export function translate(language: Language, key: string, parameters: Parameter
   const text = typeof candidate === "string" ? candidate : key;
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => String(parameters[name] ?? placeholder));
 }
-const aliases = new Map<string, string>();
-const messagePatterns: { key: string; names: string[]; pattern: RegExp }[] = [];
+let aliases: Map<string, string> | null = null;
+let messagePatterns: { key: string; names: string[]; pattern: RegExp }[] | null = null;
 const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-for (const key of Object.keys(it)) {
-  // Plural variants are reached through their base key, which carries the count.
-  if (/_(zero|one|two|few|many|other)$/.test(key)) continue;
-  for (const text of new Set([key, catalogs.it[key], catalogs.en[key]])) {
-    aliases.set(text, key);
-    const names = [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
-    if (names.length) messagePatterns.push({ key, names, pattern: new RegExp(`^${text.split(/\{\w+\}/).map(escapePattern).join("(.*?)")}$`, "s") });
+function getAliases(): Map<string, string> {
+  if (aliases) return aliases;
+  aliases = new Map<string, string>();
+  for (const key of Object.keys(it)) {
+    // Plural variants are reached through their base key, which carries the count.
+    if (/_(zero|one|two|few|many|other)$/.test(key)) continue;
+    aliases.set(key, key);
+    aliases.set(catalogs.it[key], key);
+    aliases.set(catalogs.en[key], key);
   }
+  return aliases;
 }
-messagePatterns.sort((a, b) => b.pattern.source.length - a.pattern.source.length);
+function getMessagePatterns() {
+  if (messagePatterns) return messagePatterns;
+  messagePatterns = [];
+  for (const key of Object.keys(it)) {
+    if (/_(zero|one|two|few|many|other)$/.test(key)) continue;
+    for (const text of new Set([key, catalogs.it[key], catalogs.en[key]])) {
+      const names = [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
+      if (names.length) messagePatterns.push({ key, names, pattern: new RegExp(`^${text.split(/\{\w+\}/).map(escapePattern).join("(.*?)")}$`, "s") });
+    }
+  }
+  messagePatterns.sort((a, b) => b.pattern.source.length - a.pattern.source.length);
+  return messagePatterns;
+}
 
 // The backend codes its messages as an i18n key plus parameters between \u0001 and \u0002
 // (see src-tauri/src/app_error.rs), so they can be found even inside other text.
@@ -68,11 +83,11 @@ export function localizeMessage(language: Language, raw: string, depth = 0): str
       return translate(language, coded.key, params);
     });
   }
-  const key = aliases.get(raw);
+  const key = getAliases().get(raw);
   if (key) return translate(language, key);
   if (depth >= 8) return raw;
   if (raw.startsWith("Error: ")) return `Error: ${localizeMessage(language, raw.slice(7), depth + 1)}`;
-  for (const entry of messagePatterns) {
+  for (const entry of getMessagePatterns()) {
     const match = entry.pattern.exec(raw);
     if (!match) continue;
     const parameters = Object.fromEntries(entry.names.map((name, index) => [name, ["error", "detail"].includes(name) ? localizeMessage(language, match[index + 1], depth + 1) : match[index + 1]]));

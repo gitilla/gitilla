@@ -1,5 +1,5 @@
 import { useI18n } from "./i18n";
-import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { modifierKey, nextItemIndex } from "./keyboard";
 import { fuzzyMatch, type FuzzyMatch } from "./fuzzy";
 import { Icon } from "./WorkspaceControls";
@@ -27,14 +27,21 @@ function highlight(text: string, marks: number[]) {
   return [...text].map((char, index) => marks.includes(index) ? <mark key={index}>{char}</mark> : <Fragment key={index}>{char}</Fragment>);
 }
 
-// searchCommits finds commits in the whole history, not only the loaded ones; onFilterCommits filters the graph instead of jumping to one commit.
-export default function CommandPalette({ active, commands, context, searchCommits, onFilterCommits }: { active: boolean; commands: Command[]; context?: PaletteContext; searchCommits?: (query: string) => Promise<Command[]>; onFilterCommits?: (query: string, advanced: boolean) => void }) {
+type CommandPaletteProps = {
+  active?: boolean;
+  commands: Command[] | (() => Command[]);
+  context?: PaletteContext;
+  searchCommits?: (query: string) => Promise<Command[]>;
+  onFilterCommits?: (query: string, advanced: boolean) => void;
+};
+
+function CommandPaletteDialog({ commands, context, searchCommits, onFilterCommits, initialPrefix = "", onDismiss }: Omit<CommandPaletteProps, "active"> & { initialPrefix?: string; onDismiss?: () => void }) {
   const { t } = useI18n();
   const titleId = useId();
   const listId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialPrefix);
   const [index, setIndex] = useState(0);
   const [nested, setNested] = useState<Command | null>(null);
   const chosen = useRef(false);
@@ -46,19 +53,19 @@ export default function CommandPalette({ active, commands, context, searchCommit
     } catch { return {}; }
   });
   useEffect(() => {
-    const open = (prefix = "") => { setNested(null); setQuery(prefix); setIndex(0); dialog.current?.showModal(); requestAnimationFrame(() => input.current?.focus()); };
-    const keys = (event: KeyboardEvent) => {
-      if (!active || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "p" || document.querySelector("dialog[open]")) return;
-      event.preventDefault(); event.stopPropagation(); open();
+    const element = dialog.current;
+    element?.showModal();
+    const frame = requestAnimationFrame(() => input.current?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      if (element?.open) element.close();
     };
-    const request = (event: Event) => { if (active && !document.querySelector("dialog[open]")) open((event as CustomEvent<string | undefined>).detail ?? ""); };
-    window.addEventListener("keydown", keys, true);
-    window.addEventListener(paletteEvent, request);
-    return () => { window.removeEventListener("keydown", keys, true); window.removeEventListener(paletteEvent, request); };
-  }, [active]);
+  }, []);
+
+  const commandList = useMemo(() => typeof commands === "function" ? commands() : commands, [commands]);
 
   // Without branches or commits to search (the start page), the palette lists commands only.
-  const refs = !!searchCommits || commands.some((command) => command.kind === "branch" || command.kind === "commit");
+  const refs = !!searchCommits || commandList.some((command) => command.kind === "branch" || command.kind === "commit");
   const mode = (!nested && refs && modes.includes(query[0] as Mode) ? query[0] : "") as Mode;
   const text = query.slice(mode.length).trim();
   const searchingHistory = !nested && !!searchCommits && (mode === "#" || (!mode && text.length >= 2)) && !!text;
@@ -68,8 +75,8 @@ export default function CommandPalette({ active, commands, context, searchCommit
     const timer = window.setTimeout(() => { searchCommits(text).then((items) => { if (current) setFound({ query: text, items }); }).catch(() => { if (current) setFound({ query: text, items: [] }); }); }, 200);
     return () => { current = false; window.clearTimeout(timer); };
   }, [searchingHistory, searchCommits, text]);
-  const loadedIds = new Set(commands.filter((command) => command.kind === "commit").map((command) => command.id));
-  const available = searchingHistory && found.query === text ? [...commands, ...found.items.filter((command) => !loadedIds.has(command.id))] : commands;
+  const loadedIds = useMemo(() => new Set(commandList.filter((command) => command.kind === "commit").map((command) => command.id)), [commandList]);
+  const available = searchingHistory && found.query === text ? [...commandList, ...found.items.filter((command) => !loadedIds.has(command.id))] : commandList;
   const filterCommands: Command[] = !nested && onFilterCommits && (mode === "#" || text) && mode !== ">" && mode !== "@" ? [
     ...(text ? [{ id: "filter-graph", label: t("palette.filterGraphFor", { query: text }), icon: "list-filter", shortcut: [modifierKey, "↵"], run: () => onFilterCommits(text, false) }] : []),
     { id: "filter-graph-advanced", label: t("palette.advancedSearch"), detail: t("palette.searchHint"), icon: "list-filter", run: () => onFilterCommits(text, true) },
@@ -126,7 +133,7 @@ export default function CommandPalette({ active, commands, context, searchCommit
   };
   const setMode = (next: Mode) => { setQuery(next + query.slice(mode.length)); setIndex(0); input.current?.focus(); };
   let position = -1;
-  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClose={() => { if (nested && !chosen.current) nested.cancel?.(); chosen.current = false; }}>
+  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClose={() => { if (nested && !chosen.current) nested.cancel?.(); chosen.current = false; onDismiss?.(); }}>
     <h2 id={titleId} className="sr-only">{t("palette.title")}</h2>
     <div className="palette-input">
       <Icon name="search" size={15} />
@@ -158,4 +165,26 @@ export default function CommandPalette({ active, commands, context, searchCommit
     {!matches.length && <p className="palette-empty">{text ? t("common.noResultsFor", { query: text }) : nested?.empty ?? t("palette.noMatchingCommands")}</p>}
     <footer className="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd>{t("common.chooseLower")}</span><span><kbd>↵</kbd>{t("palette.runLower")}</span>{nested ? <span><kbd>⌫</kbd>{t("palette.backLower")}</span> : filterCommands[0]?.id === "filter-graph" ? <span><kbd>{modifierKey}</kbd><kbd>↵</kbd>{t("palette.filterGraphLower")}</span> : refs && <span><kbd>@</kbd><kbd>#</kbd>{t("palette.branchesAndCommitsLower")}</span>}<span className="palette-footer-end"><kbd>esc</kbd>{t("palette.closeLower")}</span></footer>
   </dialog>;
+}
+
+// searchCommits finds commits in the whole history, not only the loaded ones; onFilterCommits filters the graph instead of jumping to one commit.
+export default function CommandPalette({ active = false, commands, context, searchCommits, onFilterCommits }: CommandPaletteProps) {
+  // Keep SSR rendering the dialog markup for tests while keeping closed palettes unmounted at runtime.
+  const isServer = typeof document === "undefined";
+  const [openState, setOpenState] = useState<{ prefix: string } | null>(null);
+  useEffect(() => {
+    if (!active) { setOpenState(null); return; }
+    const open = (prefix = "") => setOpenState({ prefix });
+    const keys = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "p" || document.querySelector("dialog[open]")) return;
+      event.preventDefault(); event.stopPropagation(); open();
+    };
+    const request = (event: Event) => { if (!document.querySelector("dialog[open]")) open((event as CustomEvent<string | undefined>).detail ?? ""); };
+    window.addEventListener("keydown", keys, true);
+    window.addEventListener(paletteEvent, request);
+    return () => { window.removeEventListener("keydown", keys, true); window.removeEventListener(paletteEvent, request); };
+  }, [active]);
+
+  if (!isServer && !openState) return null;
+  return <CommandPaletteDialog commands={commands} context={context} searchCommits={searchCommits} onFilterCommits={onFilterCommits} initialPrefix={openState?.prefix ?? ""} onDismiss={() => setOpenState(null)} />;
 }

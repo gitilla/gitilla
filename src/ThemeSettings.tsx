@@ -153,13 +153,19 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const search = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
+    const element = dialog.current;
     if (open) {
       setSection(initialSection); setQuery("");
       previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.current?.showModal();
+      element?.showModal();
       search.current?.focus();
-    } else if (dialog.current?.open) {
-      dialog.current.close(); previousFocus.current?.focus();
+      return () => {
+        if (element?.open) element.close();
+        if (previousFocus.current?.isConnected) previousFocus.current.focus();
+      };
+    } else if (element?.open) {
+      element.close();
+      if (previousFocus.current?.isConnected) previousFocus.current.focus();
     }
   }, [open, initialSection]);
 
