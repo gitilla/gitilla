@@ -282,3 +282,8 @@ button.status-path { font: inherit; }
 .workspace-status .status-fetch:hover:enabled { color: var(--text); text-decoration: underline; }
 .workspace-status .status-fetch.is-stale { color: var(--yellow); }
 .workspace-status .status-fetch.is-error { display: inline-flex; align-items: center; gap: 4px; color: var(--red); }
+.workspace-status .status-version { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.workspace-status .status-version:hover { background: var(--hover); color: var(--text); }
+.workspace-status .status-version.is-available { color: var(--accent); font-weight: 600; }
+.workspace-status .status-version.is-ready { color: var(--green); font-weight: 600; }
+.workspace-status .status-version-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

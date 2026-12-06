@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-06
+
+### Added
+- **Dedicated About & Updates settings section**: moved app updates out of Interface into its own **About** (*Informazioni*) tab in Settings with app version, license, quick links (GitHub, Changelog, Releases), environment info copy, live update status, and configurable automatic check frequency (`15m`, `30m`, `1h`, `6h`, or manual only — default: on startup + every 30 min).
+- **Main-screen update visibility**: clickable version chip in the bottom status bar (and Start page header) that opens About directly, plus an update status dot on the Settings gear icon in the navigation rail alongside the header update pill.
+
 ## [0.6.2] - 2026-12-06
 
 ### Added

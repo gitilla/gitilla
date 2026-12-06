@@ -608,7 +608,12 @@ function App() {
             <span>{t("updates.restartToUpdate")}</span>
           </button>
         )}
-        {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
+        {(!repository || showOpen) && desktop && appUpdate.currentVersion && appUpdate.phase !== "available" && appUpdate.phase !== "downloading" && appUpdate.phase !== "ready" && (
+          <button type="button" className="header-version-chip" title={t("updates.openAboutHint", { version: formatVersion(appUpdate.currentVersion) })} onClick={() => openSettings("about")}>
+            {formatVersion(appUpdate.currentVersion)}
+          </button>
+        )}
+        {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" />{(appUpdate.phase === "available" || appUpdate.phase === "ready") && <span className={`update-indicator-dot${appUpdate.phase === "ready" ? " is-ready" : ""}`} aria-hidden="true" />}</button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>
         {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("session.someRepositoriesUnavailable")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("common.close")} title={t("common.close")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
