@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-06
+
+### Changed
+- **Lower RAM usage & smoother graph scrolling**:
+  - Memoized `CommitGraph` layout, ref/sync maps, and offscreen branch tracking so scrolling and hovering no longer recompute the full commit graph or allocate temporary arrays across all loaded commits.
+  - Made `CommandPalette` and `ThemeSettings` lazy when closed, building repository palette commands on demand only when the palette is opened.
+  - Added bounded LRU caching for GitLab pipeline details and job logs, cleared inactive file/diff snapshots in `DiffPanel`, paused background 30s timers in inactive repository tabs, and unmounted closed GitLab/Workflows overlays when idle.
+  - Lazily initialized i18n fallback regex tables and tuned integrated terminal defaults (disabled always-on xterm accessibility DOM mirror and reduced default scrollback to 2000 lines).
+
 ## [0.7.0] - 2026-12-06
 
 ### Added
