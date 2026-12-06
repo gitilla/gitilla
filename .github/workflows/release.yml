@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.create.outputs.release_id }}
+      tag: ${{ steps.create.outputs.tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,6 +49,7 @@ jobs:
             const existing = releases.find((r) => r.draft && r.tag_name === tag);
             if (existing) {
               core.setOutput('release_id', String(existing.id));
+              core.setOutput('tag', tag);
               return;
             }
             const { data: created } = await github.rest.repos.createRelease({
@@ -60,6 +62,7 @@ jobs:
               prerelease: false,
             });
             core.setOutput('release_id', String(created.id));
+            core.setOutput('tag', tag);
 
   publish-tauri:
     name: Build (${{ matrix.label }})
@@ -137,8 +140,8 @@ jobs:
           # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          tagName: v__VERSION__
-          releaseName: "Gitilla v__VERSION__"
+          tagName: ${{ needs.create-release.outputs.tag }}
+          releaseName: "Gitilla ${{ needs.create-release.outputs.tag }}"
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
