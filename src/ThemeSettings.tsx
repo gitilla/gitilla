@@ -4,6 +4,7 @@ import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
 import GitLabSettings from "./GitLabSettings";
 import GitCredentialSettings from "./GitCredentialSettings";
+import AboutSettings from "./AboutSettings";
 import { useI18n, type Language } from "./i18n";
 import { applyTheme, themeLanes, themes, type Theme, type ThemePreference } from "./themes";
 import { codeFonts, codeFontSizes, codeFontStack, defaultEditorPreferences, stepCodeFontSize, tabWidths, type CodeFont, type EditorPreferences } from "./editorPreferences";
@@ -18,7 +19,7 @@ import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
 import { matchesSearch, searchRanges } from "./settingsSearch";
 import { SearchSelect } from "./SearchSelect";
 import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
-import { checkForUpdate, downloadAndInstallUpdate, formatVersion, loadCurrentVersion, openReleasesPage, restartToUpdate, useAppUpdate } from "./appUpdater";
+import { DEFAULT_UPDATE_CHECK_INTERVAL, UPDATE_CHECK_INTERVALS, checkForUpdate, downloadAndInstallUpdate, formatVersion, loadCurrentVersion, openReleasesPage, restartToUpdate, setUpdateCheckInterval, useAppUpdate, type UpdateCheckInterval } from "./appUpdater";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
 
@@ -31,10 +32,11 @@ function cacheSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export type SettingsSection = "general" | "layout" | "graph" | "editor" | "git" | "accounts" | "credentials" | "gitlab";
+export type SettingsSection = "general" | "about" | "layout" | "graph" | "editor" | "git" | "accounts" | "credentials" | "gitlab";
 // Sections go from the whole app, to the repository window from top to bottom, to Git.
 const settingsSections: { id: SettingsSection; group: string; label: string; description: string; icon: string }[] = [
   { id: "general", group: "settings.group.wholeApp", label: "settings.general.label", description: "settings.general.description", icon: "palette" },
+  { id: "about", group: "settings.group.wholeApp", label: "settings.about.label", description: "settings.about.description", icon: "info" },
   { id: "layout", group: "common.repository", label: "settings.layout.label", description: "settings.layout.description", icon: "panels-top-left" },
   { id: "graph", group: "common.repository", label: "common.graph", description: "settings.graph.description", icon: "git-fork" },
   { id: "editor", group: "common.repository", label: "settings.editor.label", description: "settings.editor.description", icon: "square-pen" },
@@ -242,7 +244,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
       {logInfo && <small className="setting-hint"><code>{logInfo.path}</code></small>}
       {logMessage && <small className={logMessage.error ? "setting-error" : "setting-hint"} role={logMessage.error ? "alert" : "status"}>{logMessage.text}</small>}
     </span> },
-    { id: "app-updates", section: "general", title: "settings.updates.label", description: "settings.updates.description", keywords: "settings.updates.keywords", wide: true, control: <span className="setting-stack">
+    { id: "app-updates", section: "about", title: "settings.updates.label", description: "settings.updates.description", keywords: "settings.updates.keywords", wide: true, control: <span className="setting-stack">
       <span className="openrouter-key-row">
         {appUpdate.phase === "ready" ? (
           <button type="button" className="settings-button primary" onClick={() => void restartToUpdate()}>{t("updates.restartToUpdate")}</button>
@@ -261,6 +263,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
       {appUpdate.phase === "ready" && appUpdate.version && <small className="setting-hint" role="status">{t("updates.readyToast", { version: formatVersion(appUpdate.version) })}</small>}
       {appUpdate.phase === "error" && appUpdate.error && <small className="setting-error" role="alert">{appUpdate.error}</small>}
     </span> },
+    { id: "update-check-interval", section: "about", title: "settings.updates.interval", description: "settings.updates.intervalDescription", keywords: "settings.updates.intervalKeywords", modified: appUpdate.checkInterval !== DEFAULT_UPDATE_CHECK_INTERVAL, onReset: () => setUpdateCheckInterval(DEFAULT_UPDATE_CHECK_INTERVAL), control: <select className="settings-select" aria-label={t("settings.updates.interval")} value={appUpdate.checkInterval} onChange={(event) => setUpdateCheckInterval(event.target.value as UpdateCheckInterval)}>{UPDATE_CHECK_INTERVALS.map((interval) => <option key={interval} value={interval}>{t(interval === "15m" ? "settings.updates.intervalOption15m" : interval === "30m" ? "settings.updates.intervalOption30m" : interval === "1h" ? "settings.updates.intervalOption1h" : interval === "6h" ? "settings.updates.intervalOption6h" : "settings.updates.intervalOptionManual")}</option>)}</select> },
     toolRow("editor", "settings.externalEditor"),
     toolRow("terminal", "settings.externalTerminal"),
     { id: "single-row-header", section: "layout", title: "settings.layout.singleRowHeader", description: "settings.layout.singleRowHeaderDescription", keywords: "settings.layout.singleRowHeaderKeywords", modified: panelPreferences.singleRowHeader !== defaultPanelPreferences.singleRowHeader, onReset: () => panel("singleRowHeader", defaultPanelPreferences.singleRowHeader), control: checkbox(panelPreferences.singleRowHeader, (value) => panel("singleRowHeader", value), "settings.layout.singleRowHeader") },
@@ -329,13 +332,14 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
           const index = settingsSections.findIndex((item) => item.id === section);
           const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : Math.max(0, Math.min(tabs.length - 1, index + (["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 1)));
           choose(settingsSections[next].id); tabs[next]?.focus();
-        }}>{settingsSections.map((item, index) => <Fragment key={item.id}>{item.group !== settingsSections[index - 1]?.group && <span className="settings-nav-group" role="presentation">{t(item.group)}</span>}<button type="button" id={`settings-tab-${item.id}`} role="tab" aria-selected={!searching && section === item.id} aria-controls="settings-section-panel" tabIndex={section === item.id ? 0 : -1} className={searching && !count(item.id) ? "settings-tab-empty" : undefined} onClick={() => choose(item.id)}><Icon name={item.icon} size={15} /><span>{t(item.label)}</span>{searching && count(item.id) > 0 && <span className="settings-tab-count">{count(item.id)}</span>}</button></Fragment>)}</nav>
+        }}>{settingsSections.map((item, index) => <Fragment key={item.id}>{item.group !== settingsSections[index - 1]?.group && <span className="settings-nav-group" role="presentation">{t(item.group)}</span>}<button type="button" id={`settings-tab-${item.id}`} role="tab" aria-selected={!searching && section === item.id} aria-controls="settings-section-panel" tabIndex={section === item.id ? 0 : -1} className={searching && !count(item.id) ? "settings-tab-empty" : undefined} onClick={() => choose(item.id)}><Icon name={item.icon} size={15} /><span>{t(item.label)}</span>{!searching && item.id === "about" && (appUpdate.phase === "available" || appUpdate.phase === "ready") && <span className={`settings-tab-dot${appUpdate.phase === "ready" ? " is-ready" : ""}`} aria-hidden="true" />}{searching && count(item.id) > 0 && <span className="settings-tab-count">{count(item.id)}</span>}</button></Fragment>)}</nav>
       </div>
       <section className="settings-content" id="settings-section-panel" role={searching ? "region" : "tabpanel"} aria-label={searching ? t("settings.searchResults") : undefined} aria-labelledby={searching ? undefined : `settings-tab-${section}`} tabIndex={0}>
         {searching ? matches.length ? settingsSections.filter((item) => count(item.id)).map((item) => <Fragment key={item.id}>
           <h3 className="settings-result-heading"><Icon name={item.icon} size={13} />{t(item.label)}</h3>
           <div className="settings-group">{matches.filter((row) => row.section === item.id).map(renderRow)}</div>
         </Fragment>) : <p className="settings-empty" role="status">{t("settings.noMatches", { query: query.trim() })}</p>
+        : section === "about" ? <AboutSettings />
         : section === "gitlab" ? open ? <GitLabSettings /> : null
         : section === "credentials" ? open ? <GitCredentialSettings repositoryPaths={repositoryPaths} /> : null
         : section === "accounts" ? <GitAccountSettings accounts={gitAccounts} onChange={onGitAccountsChange} current={currentGitAccount} />
