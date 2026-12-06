@@ -42,6 +42,7 @@ mod terminal;
 #[cfg(test)]
 mod test_support;
 mod undo;
+mod workflows;
 mod worktree;
 mod worktrees;
 
@@ -1800,6 +1801,173 @@ mod relaunch_tests {
     }
 }
 
+#[tauri::command]
+fn workflows_list(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<Vec<workflows::WorkflowDefinition>, String> {
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    workflows::list_workflows(&config_dir, std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn workflows_save(
+    app: tauri::AppHandle,
+    path: String,
+    workflow: workflows::WorkflowDefinition,
+) -> Result<workflows::WorkflowDefinition, String> {
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    workflows::save_workflow(&config_dir, std::path::Path::new(&path), workflow)
+}
+
+#[tauri::command]
+fn workflows_delete(
+    app: tauri::AppHandle,
+    path: String,
+    workflow_id: String,
+) -> Result<(), String> {
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    workflows::delete_workflow(&config_dir, std::path::Path::new(&path), &workflow_id)
+}
+
+#[tauri::command]
+async fn workflows_preflight(
+    app: tauri::AppHandle,
+    path: String,
+    workflow_id: String,
+    tag_override: Option<String>,
+) -> Result<workflows::PreflightReport, String> {
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::preflight(
+            &config_dir,
+            std::path::Path::new(&path),
+            &workflow_id,
+            tag_override.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn workflows_active_run(
+    runner: tauri::State<'_, std::sync::Arc<workflows::WorkflowRunner>>,
+    path: String,
+) -> Option<workflows::WorkflowRunSnapshot> {
+    runner.active_snapshot(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn workflows_clear_run(
+    runner: tauri::State<'_, std::sync::Arc<workflows::WorkflowRunner>>,
+    path: String,
+) {
+    runner.clear_finished(std::path::Path::new(&path));
+}
+
+#[tauri::command]
+async fn workflows_run(
+    app: tauri::AppHandle,
+    runner: tauri::State<'_, std::sync::Arc<workflows::WorkflowRunner>>,
+    path: String,
+    workflow_id: String,
+    tag_override: Option<String>,
+    trust_commands: Option<bool>,
+) -> Result<workflows::WorkflowRunSnapshot, String> {
+    use tauri::Emitter;
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let runner = runner.inner().clone();
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::run_workflow(
+            &config_dir,
+            &runner,
+            std::path::Path::new(&path),
+            &workflow_id,
+            tag_override.as_deref(),
+            trust_commands.unwrap_or(false),
+            |snapshot| {
+                let _ = app_handle.emit("workflow:progress", snapshot);
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn workflows_resume(
+    app: tauri::AppHandle,
+    runner: tauri::State<'_, std::sync::Arc<workflows::WorkflowRunner>>,
+    path: String,
+) -> Result<workflows::WorkflowRunSnapshot, String> {
+    use tauri::Emitter;
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let runner = runner.inner().clone();
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::resume_workflow(
+            &config_dir,
+            &runner,
+            std::path::Path::new(&path),
+            |snapshot| {
+                let _ = app_handle.emit("workflow:progress", snapshot);
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn workflows_retry_step(
+    app: tauri::AppHandle,
+    runner: tauri::State<'_, std::sync::Arc<workflows::WorkflowRunner>>,
+    path: String,
+) -> Result<workflows::WorkflowRunSnapshot, String> {
+    use tauri::Emitter;
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let runner = runner.inner().clone();
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::retry_failed_step(
+            &config_dir,
+            &runner,
+            std::path::Path::new(&path),
+            |snapshot| {
+                let _ = app_handle.emit("workflow:progress", snapshot);
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn workflows_abort(
+    app: tauri::AppHandle,
+    runner: tauri::State<'_, std::sync::Arc<workflows::WorkflowRunner>>,
+    path: String,
+) -> Result<workflows::WorkflowRunSnapshot, String> {
+    use tauri::Emitter;
+    let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let runner = runner.inner().clone();
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        workflows::abort_workflow(
+            &config_dir,
+            &runner,
+            std::path::Path::new(&path),
+            |snapshot| {
+                let _ = app_handle.emit("workflow:progress", snapshot);
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub use credentials::askpass_main;
 
@@ -1818,6 +1986,7 @@ pub fn run() {
         .manage(terminal::Terminals::default())
         .manage(gitlab::GitLab::new())
         .manage(undo::Journal::default())
+        .manage(std::sync::Arc::new(workflows::WorkflowRunner::default()))
         .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
         .manage(std::sync::Arc::new(commit_composer::CommitComposer::default()))
         .manage(std::sync::Arc::new(
@@ -1958,7 +2127,17 @@ pub fn run() {
             repository_stash_remove_file,
             repository_git_account,
             repository_apply_git_account,
-            relaunch_app
+            relaunch_app,
+            workflows_list,
+            workflows_save,
+            workflows_delete,
+            workflows_preflight,
+            workflows_active_run,
+            workflows_clear_run,
+            workflows_run,
+            workflows_resume,
+            workflows_retry_step,
+            workflows_abort
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

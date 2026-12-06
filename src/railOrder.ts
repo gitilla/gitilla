@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const railItems = ["repository", "group", "commit", "pull-requests", "pipelines", "terminal"] as const;
+export const railItems = ["repository", "group", "commit", "pull-requests", "pipelines", "workflows", "terminal"] as const;
 export type RailItem = (typeof railItems)[number];
 
 const storageKey = "gitilla.railOrder";

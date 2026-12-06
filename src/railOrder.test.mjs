@@ -9,12 +9,12 @@ test('uses the default order without a valid saved one', () => {
 });
 
 test('keeps the saved order, drops unknown and duplicate entries, and places missing ones after their default neighbour', () => {
-  assert.deepEqual(readRailOrder('["terminal","commit","nope","terminal","repository"]'), ['terminal', 'commit', 'pull-requests', 'pipelines', 'repository', 'group']);
-  assert.deepEqual(readRailOrder('["pipelines"]'), ['repository', 'group', 'commit', 'pull-requests', 'pipelines', 'terminal']);
+  assert.deepEqual(readRailOrder('["terminal","commit","nope","terminal","repository"]'), ['terminal', 'commit', 'pull-requests', 'pipelines', 'workflows', 'repository', 'group']);
+  assert.deepEqual(readRailOrder('["pipelines"]'), ['repository', 'group', 'commit', 'pull-requests', 'pipelines', 'workflows', 'terminal']);
 });
 
 test('moves an item before or after a target', () => {
-  assert.deepEqual(moveRailItem(railItems, 'terminal', 'repository', false), ['terminal', 'repository', 'group', 'commit', 'pull-requests', 'pipelines']);
-  assert.deepEqual(moveRailItem(railItems, 'repository', 'commit', true), ['group', 'commit', 'repository', 'pull-requests', 'pipelines', 'terminal']);
+  assert.deepEqual(moveRailItem(railItems, 'terminal', 'repository', false), ['terminal', 'repository', 'group', 'commit', 'pull-requests', 'pipelines', 'workflows']);
+  assert.deepEqual(moveRailItem(railItems, 'repository', 'commit', true), ['group', 'commit', 'repository', 'pull-requests', 'pipelines', 'workflows', 'terminal']);
   assert.deepEqual(moveRailItem(railItems, 'group', 'group', true), [...railItems]);
 });
