@@ -63,7 +63,7 @@ Pre-built installers for **macOS** (Apple Silicon & Intel), **Windows** (x64), a
 ### Prerequisites
 
 - **Node.js** 22.12+ (see [`.nvmrc`](.nvmrc))
-- **Rust** 1.85+ (stable toolchain via [rustup](https://rustup.rs/))
+- **Rust** 1.90+ (stable toolchain via [rustup](https://rustup.rs/))
 - **Git** in `PATH`
 - Platform build dependencies for [Tauri 2](https://v2.tauri.app/start/prerequisites/):
   - **macOS:** Xcode Command Line Tools (`xcode-select --install`)
