@@ -56,6 +56,7 @@ impl Fixture {
             ("user.email", "test@example.invalid"),
             ("commit.gpgsign", "false"),
             ("core.hooksPath", ".git/hooks"),
+            ("core.autocrlf", "false"),
         ] {
             f.run(&["config", key, value]);
         }

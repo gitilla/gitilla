@@ -414,6 +414,8 @@ mod tests {
                 &f.root,
                 &[
                     "clone",
+                    "-c",
+                    "core.autocrlf=false",
                     f.source.to_str().unwrap(),
                     f.local.to_str().unwrap(),
                 ],
@@ -427,6 +429,7 @@ mod tests {
                 ("user.email", "test@example.invalid"),
                 ("commit.gpgsign", "false"),
                 ("core.hooksPath", ".git/hooks"),
+                ("core.autocrlf", "false"),
             ] {
                 self.run_at(path, &["config", key, value]);
             }

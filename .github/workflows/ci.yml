@@ -54,6 +54,7 @@ jobs:
           git config --global user.name "Gitilla CI"
           git config --global user.email "ci@gitilla.invalid"
           git config --global init.defaultBranch main
+          git config --global core.autocrlf false
 
       - name: Install frontend dependencies
         run: npm ci
