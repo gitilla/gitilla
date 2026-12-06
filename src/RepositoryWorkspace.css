@@ -261,9 +261,9 @@ button.status-path { font: inherit; }
 .navigation-rail [data-rail-drop="after"] { box-shadow: 0 3px 0 -0.5px var(--accent); }
 
 /* In the single header row the actions share the width with the tabs: they compact by the room they get, not by the window,
-   and never drop below their compact size, so the tabs give way and the account stays visible. */
+   and never drop below their compact size, so the tabs give way and the account + update pill never overlap. */
 .header-toolbar-slot { container: header-toolbar / inline-size; }
-.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 260px; }
+.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 376px; }
 /* Stash and Pop share a box icon, so their short labels stay until the toolbar is truly cramped. */
 @container header-toolbar (max-width: 920px) {
   .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }
