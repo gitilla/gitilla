@@ -2,8 +2,10 @@
 name = "gitilla"
 version = "0.6.0"
 license = "GPL-3.0-only"
-description = "A Tauri App"
-authors = ["you"]
+description = "Fast, keyboard-friendly desktop Git client built with Tauri, React, and Rust"
+authors = ["Gitilla Contributors"]
+repository = "https://github.com/gitilla/gitilla"
+homepage = "https://github.com/gitilla/gitilla"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

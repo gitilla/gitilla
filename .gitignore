@@ -12,7 +12,7 @@ dist
 dist-ssr
 *.local
 
-# Configurazione Cargo locale del Mac (SDKROOT)
+# Local Cargo configuration (e.g. machine-specific SDK or linker overrides)
 /.cargo/config.toml
 
 # Editor directories and files
@@ -26,5 +26,5 @@ dist-ssr
 *.sln
 *.sw?
 
-# File temporanei lasciati dal mount FUSE della VM
+# Temporary FUSE mount files
 .fuse_hidden*
