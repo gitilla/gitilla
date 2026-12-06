@@ -1696,6 +1696,110 @@ fn repository_cancel_commit_explanation(
     explanations.cancel(&path);
 }
 
+/// Resolves the enclosing macOS `.app` bundle directory from an executable path
+/// shaped like `<bundle>.app/Contents/MacOS/<binary>`.
+#[cfg(any(target_os = "macos", test))]
+fn macos_app_bundle_path(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let macos_dir = exe.parent()?;
+    if macos_dir.file_name()? != "MacOS" {
+        return None;
+    }
+    let contents_dir = macos_dir.parent()?;
+    if contents_dir.file_name()? != "Contents" {
+        return None;
+    }
+    let bundle_dir = contents_dir.parent()?;
+    if bundle_dir.extension()? != "app" {
+        return None;
+    }
+    Some(bundle_dir.to_path_buf())
+}
+
+/// Restarts the application after an update.
+///
+/// On macOS, `app.restart()` launches the new instance before the current
+/// process finishes exiting, which causes the Dock to spawn a duplicate icon
+/// when the app is pinned. Waiting for the current PID to exit and then
+/// invoking `/usr/bin/open <bundle>.app` lets LaunchServices and the Dock
+/// rebind cleanly to the existing pinned Dock icon.
+#[tauri::command]
+fn relaunch_app(app: tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+
+        if let Some(bundle) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| macos_app_bundle_path(&exe))
+        {
+            let pid = std::process::id().to_string();
+            let script = concat!(
+                "pid=$1; bundle=$2; i=0; ",
+                "while kill -0 \"$pid\" 2>/dev/null && [ \"$i\" -lt 200 ]; do ",
+                "sleep 0.05; i=$((i + 1)); ",
+                "done; ",
+                "sleep 0.15; ",
+                "exec /usr/bin/open \"$bundle\""
+            );
+            let mut cmd = Command::new("/bin/sh");
+            cmd.arg("-c")
+                .arg(script)
+                .arg("gitilla-relaunch")
+                .arg(pid)
+                .arg(bundle)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .process_group(0);
+            if cmd.spawn().is_ok() {
+                app.exit(0);
+                return;
+            }
+        }
+    }
+
+    app.restart();
+}
+
+#[cfg(test)]
+mod relaunch_tests {
+    use super::macos_app_bundle_path;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn resolves_macos_app_bundle_from_executable_path() {
+        assert_eq!(
+            macos_app_bundle_path(Path::new("/Applications/Gitilla.app/Contents/MacOS/gitilla")),
+            Some(PathBuf::from("/Applications/Gitilla.app"))
+        );
+        assert_eq!(
+            macos_app_bundle_path(Path::new(
+                "/Users/dev/My Apps/Gitilla.app/Contents/MacOS/gitilla"
+            )),
+            Some(PathBuf::from("/Users/dev/My Apps/Gitilla.app"))
+        );
+    }
+
+    #[test]
+    fn ignores_non_bundle_or_non_macos_executable_paths() {
+        assert_eq!(
+            macos_app_bundle_path(Path::new("/Users/dev/gitilla/src-tauri/target/debug/gitilla")),
+            None
+        );
+        assert_eq!(
+            macos_app_bundle_path(Path::new(
+                "/Applications/Gitilla.app/Contents/Resources/helper"
+            )),
+            None
+        );
+        assert_eq!(
+            macos_app_bundle_path(Path::new("/Applications/Gitilla/Contents/MacOS/gitilla")),
+            None
+        );
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub use credentials::askpass_main;
 
@@ -1853,7 +1957,8 @@ pub fn run() {
             repository_stash_action,
             repository_stash_remove_file,
             repository_git_account,
-            repository_apply_git_account
+            repository_apply_git_account,
+            relaunch_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Update } from "@tauri-apps/plugin-updater";
@@ -258,8 +258,7 @@ export async function downloadAndInstallUpdate(): Promise<UpdateState> {
 
 export async function restartToUpdate(): Promise<void> {
   if (!isTauri()) return;
-  const { relaunch } = await import("@tauri-apps/plugin-process");
-  await relaunch();
+  await invoke("relaunch_app");
 }
 
 /** Starts background update checks (once shortly after startup, periodically, and on focus when due). */
