@@ -6,6 +6,8 @@
   "permissions": [
     "core:default",
     "opener:default",
+    "updater:default",
+    "process:allow-restart",
     "core:window:allow-start-dragging",
     "core:window:allow-destroy",
     "core:webview:allow-set-webview-zoom"
