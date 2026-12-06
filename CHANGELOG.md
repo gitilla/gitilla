@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-06
+
+### Fixed
+- **Header update pill layout**: reserve the full compact toolbar width so opening many repository tabs scrolls the tab strip instead of overlapping the update pill.
+- **Auto-updater download URLs**: pass the resolved release tag to `tauri-action` when uploading to a pre-created draft release so `latest.json` always points to valid versioned download URLs.
+
 ## [0.6.4] - 2026-12-06
 
 ### Changed
