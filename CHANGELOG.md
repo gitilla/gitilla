@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-06
+
+### Added
+- **One-line macOS & Linux installer**: added `install.sh` (`curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh`) to install the latest release directly without macOS browser quarantine prompts.
+
 ## [0.6.1] - 2026-12-06
 
 ### Added
