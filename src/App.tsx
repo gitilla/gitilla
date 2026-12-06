@@ -20,6 +20,7 @@ import StartPage from "./StartPage";
 import { Icon } from "./WorkspaceControls";
 import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
 import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
+import { checkForUpdate, downloadAndInstallUpdate, formatVersion, openReleasesPage, restartToUpdate, startAutoUpdatePolling, useAppUpdate } from "./appUpdater";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs, { type TabStatus } from "./RepositoryTabs";
@@ -479,6 +480,47 @@ function App() {
 
   const viewGroup = t("menu.view");
   const extendedLogging = useExtendedLogging();
+  const appUpdate = useAppUpdate();
+  useEffect(() => startAutoUpdatePolling(), []);
+  const runUpdateDownload = useCallback(async () => {
+    const result = await downloadAndInstallUpdate();
+    if (result.phase === "ready") {
+      showToast({
+        text: t("updates.readyToast", { version: formatVersion(result.version ?? "") }),
+        action: { label: "updates.restart", run: () => void restartToUpdate() },
+      });
+    } else if (result.phase === "error") {
+      showToast({
+        error: true,
+        title: t("updates.installFailedTitle"),
+        text: result.error ?? t("updates.checkFailed"),
+        action: { label: "updates.openReleases", run: () => void openReleasesPage() },
+      });
+    }
+  }, [t]);
+  const runManualUpdateCheck = useCallback(async () => {
+    const result = await checkForUpdate({ silent: false });
+    if (result.phase === "available" && result.version) {
+      showToast({
+        text: t("updates.availableToast", { version: formatVersion(result.version) }),
+        action: { label: "updates.download", run: () => void runUpdateDownload() },
+      });
+    } else if (result.phase === "up-to-date") {
+      showToast({ text: result.currentVersion ? t("updates.upToDateVersion", { version: formatVersion(result.currentVersion) }) : t("updates.upToDate") });
+    } else if (result.phase === "error") {
+      showToast({
+        error: true,
+        title: t("updates.checkFailedTitle"),
+        text: result.error ?? t("updates.checkFailed"),
+        action: { label: "updates.openReleases", run: () => void openReleasesPage() },
+      });
+    }
+  }, [t, runUpdateDownload]);
+  const updateCommand: Command = appUpdate.phase === "ready"
+    ? { id: "app-update", label: t("updates.restartToUpdate"), group: viewGroup, icon: "refresh-cw", disabled: !desktop, run: () => void restartToUpdate() }
+    : appUpdate.phase === "available" && appUpdate.version
+      ? { id: "app-update", label: t("updates.updateTo", { version: formatVersion(appUpdate.version) }), group: viewGroup, icon: "arrow-down-to-line", disabled: !desktop, run: () => void runUpdateDownload() }
+      : { id: "app-update", label: t("updates.checkForUpdates"), group: viewGroup, icon: "refresh-cw", disabled: !desktop || appUpdate.phase === "checking" || appUpdate.phase === "downloading", disabledReason: !desktop ? t("repository.openDesktopAppHint") : undefined, run: () => void runManualUpdateCheck() };
   const diagnosticsGroup = t("diagnostics.group");
   const diagnosticsFailed = (cause: unknown) => showToast({ text: message(String(cause)), error: true });
   const diagnosticsCommands: Command[] = [
@@ -504,6 +546,7 @@ function App() {
     { id: "group-view", label: groupViewOpen ? t("groups.hideView") : t("groups.showView"), group: viewGroup, icon: "layers", disabled: !repository, disabledReason: t("groups.openRepositoryForView"), run: () => setGroupViewOpen((value) => !value) },
     ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("groups.switchTo", { name: group.name }), group: t("groups.title"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("tabs.switchTo", { name: tab.repository.name }), group: t("menu.goTo"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
+    updateCommand,
     ...diagnosticsCommands,
   ];
   // The start page has no repository to act on: it offers opening one, tabs, groups, zoom and settings.
@@ -518,7 +561,7 @@ function App() {
     { id: "start-clone", label: t("clone.repositoryEllipsis"), group: repositoryGroup, icon: "arrow-down-to-line", disabled: busy, run: () => setOpenMode("clone") },
     { id: "start-init", label: t("init.repositoryEllipsis"), group: repositoryGroup, icon: "file-plus", disabled: busy, run: () => setOpenMode("init") },
     ...(repository ? [{ id: "start-return", label: t("repository.returnToName", { name: repository.name }), group: t("menu.goTo"), icon: "arrow-left", disabled: busy, run: () => setShowOpen(false) }] : []),
-    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|diagnostics-)/.test(command.id)),
+    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|app-update$|diagnostics-)/.test(command.id)),
     { id: "settings", label: t("settings.title"), icon: "settings-2", run: () => openSettings() },
   ];
 
@@ -546,6 +589,25 @@ function App() {
         )}
         <button className="icon-button open-repository" disabled={busy} onClick={() => setShowOpen((value) => !value || !repository)} aria-label={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")} title={showOpen && repository ? t("repository.returnTo") : t("repository.openTitle")}><Icon name={showOpen && repository ? "x" : "plus"} /></button>
         {panelPreferences.singleRowHeader ? <div id="workspace-toolbar-slot" className="header-toolbar-slot" data-tauri-drag-region /> : <div className="header-spacer" data-tauri-drag-region />}
+        {desktop && appUpdate.phase === "available" && appUpdate.version && (
+          <button type="button" className="update-pill" title={t("updates.updateTo", { version: formatVersion(appUpdate.version) })} onClick={() => void runUpdateDownload()}>
+            <Icon name="arrow-down-to-line" size={12} />
+            <span>{t("updates.updateShort", { version: formatVersion(appUpdate.version) })}</span>
+          </button>
+        )}
+        {desktop && appUpdate.phase === "downloading" && (
+          <button type="button" className="update-pill is-downloading" disabled aria-busy="true">
+            <span className="clone-spinner" aria-hidden="true" />
+            <span>{t("updates.downloadingShort")}</span>
+            {appUpdate.percent !== null && <span className="update-pill-pct">{appUpdate.percent}%</span>}
+          </button>
+        )}
+        {desktop && appUpdate.phase === "ready" && (
+          <button type="button" className="update-pill is-ready" title={t("updates.restartToUpdate")} onClick={() => void restartToUpdate()}>
+            <Icon name="refresh-cw" size={12} />
+            <span>{t("updates.restartToUpdate")}</span>
+          </button>
+        )}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" /></button>}
       </header>
       <main className={repository ? "has-repository" : undefined}>

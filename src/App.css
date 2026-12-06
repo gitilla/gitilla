@@ -180,3 +180,13 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .tab-status-changes { width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }
 .tab-status-operation { color: var(--accent); }
 .tab-status-operation.has-conflicts { color: var(--yellow); }
+
+/* Persistent header pill for in-app updates (available -> downloading -> restart). */
+.update-pill { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 28px; padding: 0 10px; border: 1px solid var(--accent-border); border-radius: var(--radius-s); background: var(--selected); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.update-pill:hover:enabled { background: color-mix(in srgb, var(--accent) 26%, var(--bg)); }
+.update-pill > .icon { color: var(--accent); }
+.update-pill.is-downloading { opacity: .88; cursor: default; }
+.update-pill.is-ready { background: var(--green-bg); border-color: var(--green-border); color: var(--text); }
+.update-pill.is-ready > .icon { color: var(--green); }
+.update-pill.is-ready:hover:enabled { background: color-mix(in srgb, var(--green) 24%, var(--bg)); }
+.update-pill-pct { font: 11px var(--mono); color: var(--accent); }

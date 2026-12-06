@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +42,14 @@
         "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
         "Resources/it.lproj/InfoPlist.strings": "macos/it.lproj/InfoPlist.strings"
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc4Q0Y5NTAxREJBQkM1QkEKUldTNnhhdmJBWlhQZUJLNHNaYWtyL0ZtSzVMMXRNZ01JNmFUcmI5MWs0Zm16cENaTzU2K3p4RDEK",
+      "endpoints": [
+        "https://github.com/gitilla/gitilla/releases/latest/download/latest.json"
+      ]
     }
   }
 }

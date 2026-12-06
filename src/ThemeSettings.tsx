@@ -18,6 +18,7 @@ import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
 import { matchesSearch, searchRanges } from "./settingsSearch";
 import { SearchSelect } from "./SearchSelect";
 import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
+import { checkForUpdate, downloadAndInstallUpdate, formatVersion, loadCurrentVersion, openReleasesPage, restartToUpdate, useAppUpdate } from "./appUpdater";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
 
@@ -184,6 +185,8 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     invoke<number>("clear_commit_explanation_cache").then((removed) => { setCacheInfo({ entries: 0, bytes: 0 }); setCacheMessage(t("settings.git.commitExplanationCacheCleared", { count: removed })); }, () => { loadCacheInfo(); setCacheMessage(t("settings.git.commitExplanationCacheClearFailed")); }).finally(() => { setCacheBusy(false); });
   };
   const extendedLogging = useExtendedLogging();
+  const appUpdate = useAppUpdate();
+  useEffect(() => { if (open) void loadCurrentVersion(); }, [open]);
   const [logInfo, setLogInfo] = useState<{ path: string; bytes: number } | null>(null);
   const [logMessage, setLogMessage] = useState<{ text: string; error: boolean } | null>(null);
   const loadLogInfo = () => { invoke<{ path: string; bytes: number }>("diagnostics_info").then(setLogInfo, () => setLogInfo(null)); };
@@ -238,6 +241,25 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
       </span>
       {logInfo && <small className="setting-hint"><code>{logInfo.path}</code></small>}
       {logMessage && <small className={logMessage.error ? "setting-error" : "setting-hint"} role={logMessage.error ? "alert" : "status"}>{logMessage.text}</small>}
+    </span> },
+    { id: "app-updates", section: "general", title: "settings.updates.label", description: "settings.updates.description", keywords: "settings.updates.keywords", wide: true, control: <span className="setting-stack">
+      <span className="openrouter-key-row">
+        {appUpdate.phase === "ready" ? (
+          <button type="button" className="settings-button primary" onClick={() => void restartToUpdate()}>{t("updates.restartToUpdate")}</button>
+        ) : appUpdate.phase === "available" && appUpdate.version ? (
+          <button type="button" className="settings-button primary" onClick={() => void downloadAndInstallUpdate()}>{t("updates.updateTo", { version: formatVersion(appUpdate.version) })}</button>
+        ) : (
+          <button type="button" className="settings-button" disabled={appUpdate.phase === "checking" || appUpdate.phase === "downloading"} onClick={() => void checkForUpdate({ silent: false })}>
+            {appUpdate.phase === "checking" ? t("updates.checking") : appUpdate.phase === "downloading" ? (appUpdate.percent !== null ? t("updates.downloadingPercent", { percent: appUpdate.percent }) : t("updates.downloading")) : t("updates.checkForUpdates")}
+          </button>
+        )}
+        <button type="button" className="settings-button" onClick={() => void openReleasesPage()}>{t("updates.openReleases")}</button>
+        {appUpdate.currentVersion && <span className="setting-hint">{t("updates.currentVersion", { version: formatVersion(appUpdate.currentVersion) })}</span>}
+      </span>
+      {appUpdate.phase === "up-to-date" && <small className="setting-hint" role="status">{t("updates.upToDate")}</small>}
+      {appUpdate.phase === "available" && appUpdate.version && <small className="setting-hint" role="status">{t("updates.availableToast", { version: formatVersion(appUpdate.version) })}</small>}
+      {appUpdate.phase === "ready" && appUpdate.version && <small className="setting-hint" role="status">{t("updates.readyToast", { version: formatVersion(appUpdate.version) })}</small>}
+      {appUpdate.phase === "error" && appUpdate.error && <small className="setting-error" role="alert">{appUpdate.error}</small>}
     </span> },
     toolRow("editor", "settings.externalEditor"),
     toolRow("terminal", "settings.externalTerminal"),
