@@ -1,0 +1,9 @@
+.error-boundary { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 0; padding: 24px; color: var(--muted); text-align: center; background: var(--bg); }
+.error-boundary-full { height: 100vh; }
+.error-boundary > .icon { color: var(--red, var(--accent)); }
+.error-boundary > strong { color: var(--text); font-size: 14px; font-weight: 600; }
+.error-boundary > p { max-width: 360px; margin: 0; font-size: 12px; }
+.error-boundary details { max-width: 480px; font-size: 11px; }
+.error-boundary summary { cursor: pointer; }
+.error-boundary code { display: block; margin-top: 6px; padding: 6px 8px; border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-family: var(--font-mono, monospace); text-align: left; white-space: pre-wrap; word-break: break-word; }
+.error-boundary > button { margin-top: 4px; }

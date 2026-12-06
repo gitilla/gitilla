@@ -1,0 +1,69 @@
+/* Two panes: the sequence of commits as a timeline, and the selected commit. */
+.commit-composer-dialog { width: min(860px, calc(100vw - 32px)); height: min(640px, calc(100vh - 48px)); display: flex; flex-direction: column; overflow: hidden; }
+.commit-composer-dialog > .dialog-header p { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+.composer-body { flex: 1; display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 0; margin: 0 -16px; border-top: 1px solid var(--divider); }
+
+.composer-timeline { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 12px 8px; overflow: auto; overscroll-behavior: contain; border-right: 1px solid var(--divider); background: var(--chrome); }
+.composer-timeline ol { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.composer-timeline li { position: relative; }
+/* The rail joins the dots of consecutive commits, as in the graph. */
+.composer-timeline li:not(:last-child, .composer-step-out)::after { content: ""; position: absolute; left: 17px; top: 26px; bottom: -12px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); pointer-events: none; }
+.composer-timeline li:has(+ .composer-step-out)::after { display: none; }
+.composer-step { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); text-align: left; font: inherit; }
+.composer-step:hover { background: var(--hover); }
+.composer-step.is-selected { background: var(--selected); }
+.composer-dot { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.composer-step .composer-dot { position: relative; z-index: 1; box-shadow: 0 0 0 3px var(--chrome); }
+.composer-step:hover .composer-dot { box-shadow: 0 0 0 3px var(--hover); }
+.composer-step.is-selected .composer-dot { box-shadow: 0 0 0 3px var(--selected); }
+.composer-dot.is-out { box-sizing: border-box; border: 1.5px dashed var(--muted); background: transparent; }
+.composer-step.is-invalid .composer-dot { background: var(--orange); }
+.composer-step-out { margin-top: 10px; }
+.composer-step-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; }
+.composer-step-summary { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.composer-step.is-invalid .composer-step-summary { color: var(--muted); font-style: italic; }
+.composer-step-meta { color: var(--muted); font-size: 11px; }
+.git-dialog button.composer-add { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); font-size: 12px; font-weight: 400; }
+.git-dialog button.composer-add:hover:enabled { background: var(--hover); color: var(--text); }
+.composer-skeleton { padding: 4px; }
+
+.composer-editor { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 12px 16px; overflow: auto; overscroll-behavior: contain; }
+.composer-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 12px; }
+.composer-status .icon { color: var(--purple); }
+.composer-editor .error { padding: 8px 10px; border-radius: var(--radius-s); font-size: 12px; }
+.composer-editor-header { display: flex; align-items: center; gap: 2px; min-height: 24px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.composer-editor-header .icon-button { min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; border-radius: var(--radius-s); }
+.composer-editor-header .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.composer-editor-header .icon-button:disabled { opacity: .4; }
+.composer-earlier .icon { transform: rotate(180deg); }
+.composer-summary { position: relative; display: flex; }
+.git-dialog .composer-summary input:not([type="radio"], [type="checkbox"]) { flex: 1; height: 32px; padding-right: 40px; font-size: 13px; font-weight: 500; }
+.git-dialog .composer-summary input[aria-invalid="true"] { border-color: var(--orange); }
+.composer-summary span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.composer-summary span.is-long { color: var(--orange); }
+.git-dialog .composer-editor textarea { min-height: 52px; padding: 8px 10px; font-size: 12px; }
+.composer-editor h3 { margin: 6px 0 0; color: var(--muted); font-size: 11px; font-weight: 600; }
+.composer-editor h3 span { margin-left: 4px; font-weight: 400; }
+.composer-files { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
+.composer-file { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 8px; border-radius: var(--radius-s); font-size: 12px; }
+.composer-file:hover, .composer-file.is-moving, .composer-file:focus-within { background: var(--hover); }
+.composer-file-status { display: grid; flex: none; place-items: center; width: 16px; }
+.composer-file-path { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; overflow: hidden; white-space: pre; user-select: text; }
+.composer-file-name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.composer-file-directory { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+.composer-file-lines { display: inline-flex; flex: none; gap: 5px; font: 11px var(--mono); }
+.composer-file-lines b { color: var(--green); font-weight: 400; }
+.composer-file-lines i { color: var(--red); font-style: normal; }
+.composer-move { position: relative; flex: none; }
+.git-dialog button.composer-move-button { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); color: var(--text); font-size: 11px; font-weight: 400; opacity: 0; }
+.composer-file:hover .composer-move-button, .composer-file.is-moving .composer-move-button, .composer-move-button:focus-visible { opacity: 1; }
+.composer-move-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 2; min-width: 220px; max-width: 320px; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--panel); box-shadow: var(--shadow-pop); }
+.git-dialog .composer-move-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); font-size: 12px; font-weight: 400; text-align: left; }
+.git-dialog .composer-move-menu button:hover, .git-dialog .composer-move-menu button:focus-visible { background: var(--hover); }
+.composer-move-menu button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-move-menu .composer-dot { width: 16px; height: 16px; font-size: 9px; }
+.composer-empty { margin: 0; color: var(--muted); font-size: 12px; white-space: normal; }
+.git-dialog p.composer-footnote { display: flex; gap: 6px; margin: auto 0 0; padding-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.5; white-space: normal; }
+.composer-footnote .icon { flex: none; margin-top: 2px; }
+.commit-composer-dialog footer button { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) { .composer-body { grid-template-columns: 180px minmax(0, 1fr); } }

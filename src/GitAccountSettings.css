@@ -1,0 +1,24 @@
+.git-account-settings { display: grid; gap: 12px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--divider); }
+.git-account-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.git-account-settings-heading h3 { margin: 0; font-size: 17px; }
+.git-account-settings > p, .git-account-editor > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.git-account-settings button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: 12px; }
+.git-account-settings button:hover:enabled { background: var(--hover); }
+.git-account-current { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--radius-s); background: var(--selected); }
+.git-account-current-identity { display: grid; gap: 4px; }
+.git-account-current small { color: var(--muted); font-size: 11px; }.git-account-current strong { font-size: 13px; }.git-account-current span > span { font-size: 12px; }
+.git-account-list { display: grid; gap: 8px; }
+.git-account-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); }
+.git-account-card-identity { display: grid; flex: 1; gap: 4px; min-width: 0; }.git-account-card-identity strong { font-size: 13px; }.git-account-card-identity > span { font-size: 12px; color: var(--muted); }
+.git-account-settings code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.git-account-card-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.account-in-use { display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-size: 11px; }.account-to-apply { color: var(--yellow); font-size: 11px; }
+.git-account-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: var(--radius-s); }
+.git-account-editor h4 { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+.git-account-editor label { display: grid; gap: 6px; font-size: 12px; }.git-account-editor input { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--text); }
+.git-account-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; grid-column: 1 / -1; }.git-account-key > span { width: 100%; font-size: 12px; }.git-account-key code { flex: 1; min-width: 100px; }
+.git-account-editor > p, .git-account-editor-actions { grid-column: 1 / -1; }.git-account-editor-actions { display: flex; gap: 8px; }
+.git-account-settings .primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }.git-account-settings .primary:hover:enabled { background: var(--accent-hover); }
+.git-account-settings .git-account-error { color: var(--red); }
+@media (max-width: 520px) { .git-account-card { align-items: flex-start; flex-direction: column; }.git-account-card-identity { max-width: 100%; }.git-account-editor { grid-template-columns: 1fr; } }
+.git-account-editor .git-account-ssh-https { display: flex; align-items: flex-start; gap: 8px; grid-column: 1 / -1; cursor: pointer; }.git-account-editor .git-account-ssh-https input { flex: none; width: 14px; height: 14px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }.git-account-ssh-https span { display: grid; gap: 3px; }.git-account-ssh-https strong { font-size: 12px; font-weight: 500; }.git-account-ssh-https small { color: var(--muted); font-size: 11px; line-height: 1.5; }

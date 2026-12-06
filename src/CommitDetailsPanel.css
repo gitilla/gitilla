@@ -1,0 +1,45 @@
+.commit-details-panel { overflow: hidden; }
+/* Same toolbar as the Changes panel: 36 px, 12 px semibold title, actions on the right. */
+/* The bar names the commit by its short SHA (click to copy); same height and actions as the Changes panel toolbar. */
+.commit-details-heading { display: flex; flex-shrink: 0; align-items: center; gap: 4px; height: 36px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--divider); }
+.commit-details-heading .copy-value { display: inline-flex; align-items: center; gap: 6px; height: 24px; margin-right: auto; padding: 0 6px; border: 0; background: transparent; color: var(--text); font-weight: 400; }
+.commit-details-heading .copy-value code { font: 12px var(--mono); }
+.commit-details-heading .copy-value .icon { color: var(--muted); opacity: 0; }
+.commit-details-heading .copy-value:hover .icon, .commit-details-heading .copy-value:focus-visible .icon { opacity: 1; }
+.commit-details-heading .icon-button { min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; }
+.commit-details-heading .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.commit-checkout { height: 24px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 400; }
+.commit-checkout:hover:enabled { background: var(--hover); color: var(--text); }
+.commit-metadata { flex-shrink: 1; min-height: 0; max-height: 60%; overflow: auto; overscroll-behavior: contain; padding: 14px 16px 12px; overflow-wrap: anywhere; }
+.commit-details-subject { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.commit-full-message { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--sans); color: var(--muted); }
+.commit-people { margin-bottom: 14px; }
+.commit-identity { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.commit-identity > div { min-width: 0; }
+.commit-identity strong { font-weight: 600; }
+.commit-identity > div > span, .commit-identity time { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
+.commit-identity strong, .commit-coauthors strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-coauthors { display: grid; gap: 6px; margin: 8px 0 0 4px; padding: 0; list-style: none; }
+.commit-coauthors li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; }
+.commit-coauthors li > div { flex: 1; min-width: 0; }
+.commit-coauthors strong { font-weight: 600; }
+.commit-coauthors li > div > span { display: block; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.commit-coauthors em { flex-shrink: 0; color: var(--muted); font-size: 11px; font-style: normal; }
+.commit-metadata .commit-ids { margin: 12px 0 0; }
+.commit-metadata .commit-ids > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; font-size: 11px; }
+.commit-metadata .commit-ids dt { color: var(--muted); }
+.commit-metadata .commit-ids dd { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+.commit-ids .copy-value { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; border: 0; background: transparent; color: var(--text); font-weight: 400; }
+.commit-ids .copy-value code { font: 11px var(--mono); }
+.commit-ids .copy-value .icon { color: var(--muted); opacity: 0; }
+.commit-ids .copy-value:hover .icon, .commit-ids .copy-value:focus-visible .icon { opacity: 1; }
+.commit-ids .copy-value { margin-left: -6px; }
+.commit-comparison { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+/* Flat section heading, like "Unstaged" / "Staged" in the Changes panel. */
+.commit-files-heading { display: flex; flex-shrink: 0; align-items: center; min-height: 28px; margin-top: 4px; padding: 0 16px; border-top: 1px solid var(--divider); }
+.commit-files-heading h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
+.commit-files-scroll { flex: 1; min-height: 75px; overflow: auto; overscroll-behavior: contain; }
+.commit-files-scroll .changed-file { padding-inline: 16px 8px; }
+.workspace-worktree { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
+.workspace-worktree[hidden] { display: none; }
+.workspace-worktree > .changes-panel { flex: 1; }

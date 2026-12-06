@@ -1,0 +1,12 @@
+.file-find { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; padding: 4px 12px 4px 10px; border-bottom: 1px solid var(--divider); background: var(--panel); color: var(--muted); }
+.file-find > .icon { flex-shrink: 0; }
+.file-find input { flex: 0 1 260px; min-width: 80px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--text); font: 12px var(--sans); outline: none; caret-color: var(--accent); }
+.file-find input:focus-visible { border-color: var(--accent); }
+.file-find input::-webkit-search-cancel-button { display: none; }
+.file-find-count { min-width: 64px; padding: 0 4px; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.file-find-count[data-empty="true"] { color: var(--red); }
+.file-find .icon-button { padding: 4px; border: 1px solid transparent; border-radius: var(--radius-s); background: transparent; color: var(--muted); }
+.file-find .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.file-find-previous .icon { transform: rotate(180deg); }
+::highlight(file-find-match) { background-color: color-mix(in srgb, var(--yellow) 35%, transparent); }
+::highlight(file-find-current) { background-color: var(--orange); color: var(--bg); }

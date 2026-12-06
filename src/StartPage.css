@@ -1,0 +1,48 @@
+/* Start screen: a heading with the three ways in, one search field, the open tabs as chips and a one-line recent list. */
+section.open-panel { width: min(820px, 100%); margin: 0 auto; padding: 0; border: 0; background: transparent; }
+.has-repository > section.open-panel { width: min(820px, calc(100% - 48px)); margin: 32px auto 24px; }
+.start-header { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.start-header h1 { flex: 1; min-width: 0; margin: 0; font-size: 20px; }
+.start-header > .icon-button { margin-left: -6px; }
+.start-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.start-actions button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; }
+.start-actions button:not(.primary) .icon { color: var(--accent); }
+.start-actions button[aria-pressed="true"] { background: var(--hover); border-color: var(--accent-border); }
+
+.start-search { position: relative; display: flex; align-items: center; margin-bottom: 22px; }
+.start-search > .icon { position: absolute; left: 14px; color: var(--muted); pointer-events: none; }
+.start-search input { width: 100%; padding: 12px 14px 12px 40px; border-radius: var(--radius-l); color: var(--text); font: 14px var(--sans); }
+.start-search input:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+
+.start-open-tabs h2, .open-panel .recent-repositories h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.start-open-tabs h2 span, .open-panel .recent-repositories h2 span { font-weight: 400; letter-spacing: 0; }
+.start-open-tabs { margin: 0 0 22px; }
+.start-open-tabs > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 28px; padding: 0 10px 0 4px; border-color: var(--divider); border-radius: 6px; background: var(--panel); }
+.start-chip > span:not(.start-initial) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.start-chip small { color: var(--accent); font: 11px var(--mono); white-space: nowrap; }
+.start-chip .start-initial { width: 20px; height: 20px; border-radius: 5px; }
+
+.start-initial { display: inline-grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; background: var(--lane); color: var(--on-lane, var(--bg)); font-size: 11px; font-weight: 600; line-height: 1; }
+
+.open-panel .recent-repositories { margin: 0; }
+.open-panel .recent-repositories ul.start-list { max-height: none; overflow: visible; padding: 4px; list-style: none; margin: 0; border: 1px solid var(--divider); border-radius: var(--radius-l); background: var(--panel); }
+.open-panel .recent-repositories li { display: flex; align-items: center; min-width: 0; padding-right: 6px; border-radius: 6px; }
+.open-panel .recent-repositories li:hover { background: transparent; }
+.open-panel .recent-repositories li[data-selected] { background: var(--selected); }
+.open-panel .recent-repository { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 40px; padding: 0 4px 0 10px; }
+.open-panel .recent-repository > .start-initial, .open-panel .recent-repository > .start-open-tag, .open-panel .recent-repository > time { flex: 0 0 auto; }
+.open-panel .recent-repository strong { flex-shrink: 0; max-width: 45%; font-size: 13px; }
+.open-panel .recent-repository-meta { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.open-panel .recent-repository-meta em { flex-shrink: 0; color: var(--accent); font: normal 11px var(--mono); }
+.open-panel .recent-repository-meta small, .open-panel .recent-repository small.recent-repository-meta { margin: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px var(--mono); }
+.open-panel .recent-repository time { flex-shrink: 0; color: var(--muted); font-size: 11px; }
+.start-open-tag { flex-shrink: 0; padding: 1px 6px; border-radius: 9px; background: var(--selected); color: var(--accent); font-size: 10px; font-weight: 600; }
+.start-direct > .icon { width: 22px; color: var(--accent); }
+.open-panel .recent-repositories li > .icon-button { visibility: hidden; }
+.open-panel .recent-repositories li[data-selected] > .icon-button,
+.open-panel .recent-repositories li:focus-within > .icon-button { visibility: visible; }
+.start-empty, .start-more { margin: 0; padding: 10px; color: var(--muted); font-size: 11px; text-align: center; }
+.start-list + .start-more { padding-bottom: 0; }
+.start-drop { margin-top: 14px; text-align: center; }
+@media (max-width: 620px) { .start-header { flex-wrap: wrap; } .open-panel .recent-repository-meta small { display: none; } }

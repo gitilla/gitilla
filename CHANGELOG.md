@@ -1,0 +1,160 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [0.6.0] - 2026-12-02
+
+### Added
+- **Antigravity as an AI provider**: commit messages and commit explanations can be written by the local Antigravity CLI (`agy`). Gitilla also finds it in `~/.gemini/bin`, lists its models with `agy models` and shows the reasoning-level variants in the model menu. Timeout and startup errors now name the provider in use instead of always saying Codex.
+- **Next open conflict**: the conflict tool header has a Next open button (also Alt+↓ and Alt+↑) that jumps to the next unresolved conflict, wrapping around, a thin progress bar of resolved conflicts and an "All resolved" badge when none are left.
+- **Changes summary in the graph**: the work in progress row shows how many files are staged, unstaged and conflicted, plus the lines added and removed.
+
+### Changed
+- **Clone page redesigned**: cloning shows live progress by phase (connecting, counting, receiving, resolving) with percentages and transfer speed, can be cancelled, and can continue in the background in its own tab that opens the repository when done. The page checks the destination folder as you type, remembers recent parent folders and has advanced options for branch, shallow clone and submodules. The Git output can be shown on demand, with any password in URLs hidden. A clone that fails on an empty folder frees the folder so you can fix the URL and retry, and HTTPS credentials are asked as for push and pull.
+- **GitLab pipelines view redesigned**: jobs are drawn as a stage flow graph with connectors and per-stage counts, a progress summary (running, pending, failed, passed), a filter by commit, pipeline id or SHA, and a log console that follows a running job live and can copy the log. Clicking a job again closes its log.
+- **Compact header**: the search in the window header is a compact ⌘P button, Pull and Push form one group, and the toolbar fits narrower windows before wrapping.
+- **AI commit actions as a split button**: in the commit form, Generate is a labeled button with a menu for the other AI actions, such as composing commits; the summary character counter takes less room.
+
+## [0.5.0] - 2026-11-25
+
+### Added
+- **Stage a folder**: in the Tree view of the Changes panel, every folder has a button that stages or unstages all the files it contains, subfolders included.
+- **Tooltips in the Changes toolbar**: its buttons show a tooltip on hover and keyboard focus, and a disabled button still says why it is disabled.
+- **HTTPS remotes over SSH**: a Git account with an SSH key can reach the repository's HTTPS remotes over SSH as well.
+
+### Changed
+- **Branch order**: the checked-out branch keeps its place in the Local branches list instead of moving to the top; the checkmark marks it.
+- **Quieter, clearer interface details**: the selected commit row spans the whole graph width and keeps the normal text color, "Stage all" and "Unstage all" look the same, the AI buttons in the commit summary are neutral, every disabled primary button is grey, and the empty command palette starts with navigation instead of Create file. In a merge, the conflict tool footer says Close, Abort merge asks for confirmation, the bar says why Continue is blocked and hides Show changes when the Changes panel is open. Small controls get a 24 px click area.
+- **Sentence case labels and a wider conflict tool**: section headings (Local branches, Remotes, Tags…), table headers and month separators are no longer in capitals, and the conflict tool has a maximize button that gives it the whole window.
+- **Tag order**: tags are sorted by the numbers in their names, so prefixes such as `v` or `release-` no longer decide the order (`v1.10.0` after `v1.9.2`). Tags without numbers go at the end. Applies to the sidebar, the worktree source picker and the new pipeline picker.
+- **Title bar**: the logo is gone from the header (it stays on the empty start screen), the macOS window buttons are centered on the tab row, and the group switcher is borderless like an inactive tab.
+- **Navigation rail**: all rail buttons share one size with centered icons, and the placeholder Connect GitHub entry at the bottom of the repository sidebar is removed.
+- **Merge dialog with local changes**: the dialog says up front that local changes block the merge and offers Stash and merge and Show changes, instead of failing after you press Merge.
+
+### Fixed
+- **Stash and merge** from the Merge dialog keeps the branch you picked: the blocked dialog names it, the stash is labeled with it, and the merge that follows uses it instead of no branch or the one preselected from the command palette.
+- **gh and glab tokens stay out of push and pull**: network commands and the HTTPS credentials page leave the gh and glab credential helpers out, so a token set up for pipelines no longer answers for pushes or ends up in the keychain. Git configuration files are not changed.
+- **Conflict tool header at narrow widths**: the search field no longer covers the conflict counter; below 560 px of tool width search and undo move to a second row, and in the A/B pane headers the branch name shrinks before the title.
+
+## [0.4.0] - 2026-10-28
+
+### Added
+- **Saved HTTPS credentials**: Settings › Git › HTTPS credentials lists the servers of recent repositories with the saved user name and where it is stored (Git's credential helper, the system keychain or only this session); passwords are never shown. Each login can be verified, changed or removed, through `git credential` so it works with the macOS Keychain and Git Credential Manager alike.
+- **Manage remotes**: add, edit and remove remotes from the Remotes section (the + button or the right-click menu). A remote can have a separate push URL, can be fetched right after adding, and can receive every local branch and tag at once, for a new empty repository. Remotes that were never fetched are listed too.
+- **Branch upstream**: right-click a local branch and choose Set upstream to pick the remote branch it tracks, change it or remove it.
+- **Prune when fetching**: a new setting, on by default, removes at every fetch the remote branches deleted on the remote.
+- **Fetch open repositories**: right-click a tab to fetch that repository or all open repositories at once; the second is also in the command palette.
+- **GitLab forks and merge requests**: Fork on GitLab and add as remote, in the Remotes menu, creates your fork (or finds the one you have) and adds it as a remote. Pull requests in the sidebar lists the open merge requests and checks one out, adding the fork it comes from as a remote when needed.
+
+### Changed
+- **Multi-remote sandbox**: the sandbox includes a fork with several remotes for testing remote and upstream workflows.
+- **Word wrap on by default** in the diff, file and editor views. A choice already saved in the settings is kept.
+- **Diff options always visible**: word wrap and ignore whitespace are toggle buttons in the diff toolbar instead of a menu. In a narrow panel they show only their icon.
+
+### Fixed
+- **Fetching several remotes**: one remote that cannot be reached no longer keeps the others from updating, and a failed background fetch is shown on the fetch time in the status bar.
+- **Ahead/behind in the graph** compares a branch with the remote branch it tracks, such as `upstream/main`, instead of always with `origin`.
+- **Checking out a branch of another remote**: `upstream/master` next to a local `master` that tracks `origin` no longer fails with "a branch named 'master' already exists". The local branch of the same name is reused only when it tracks that remote branch or nothing; otherwise the checkout creates `upstream-master`.
+- **Git servers on the local network (macOS)**: Gitilla now declares why it needs local network access, so macOS 15 and later can ask for the permission instead of silently blocking connections to a Gitea or GitLab on the LAN. Applies to the bundled app, not to `tauri dev`.
+
+## [0.3.0] - 2026-10-27
+
+### Added
+- **AI commit composer**: compose commits with AI directly from the commit form.
+- **Find bar** in the diff and file views.
+- **Background fetch** of the active repository, with a hint on how fresh the ahead/behind counters are.
+- **Repository tab status**: tabs show local changes and unfinished merges.
+- **Conflict progress**: merges and rebases name the branches they join and show how many conflicts are left.
+- **Push preview**: the push counter shows how many of the commits to push are already on a remote.
+
+### Changed
+- The commit composer was redesigned as a timeline with a commit editor.
+- Graph period labels moved to the When column.
+- Branch label text in the graph picks its color by contrast against the lane color.
+- The file menu in the change lists is grouped, with destructive actions at the bottom.
+- The reset dialog says what each mode changes and focuses the chosen mode.
+- Destructive dialogs focus Cancel and keep one button order.
+- The Stash and Pop labels stay in the toolbar until it is cramped.
+
+### Fixed
+- The conflict editor can take a side that has no lines, and taking a whole side resolves empty blocks.
+
+## [0.2.0] - 2026-10-26
+
+### Added
+- **Worktree management**: worktrees are listed in the sidebar, with dialogs to create, remove, lock and prune them; worktrees with local changes show WIP rows in the graph, and their tabs are grouped.
+- **HTTPS credentials prompt**: when Git needs a username or password for an HTTPS remote, Gitilla asks for them through its own askpass, which is now always used. User names in the prompt are decoded.
+- **Open in external apps**: open files and the repository in external applications.
+- **Rename remotes** from the sidebar context menu.
+- **New themes**: Gruvbox Dark and Light, plus the Catppuccin flavors. Theme palettes were aligned with their upstream specs, and the theme picker draws an app preview for each theme.
+- **Theme picker with live preview**: in the command palette as a vertical list, and in Settings as a compact select.
+- **Branch labels in the graph** show local/remote icons and sync status.
+- **New repository tab** with Cmd/Ctrl+N.
+- **GitLab pipelines**: the branch or tag for a new pipeline is picked from the remote's refs.
+- **Persistent log** of errors and performance, with an extended level.
+- **Sandbox**: layout edge cases and a password-protected remote for testing.
+- **Branch menu on graph labels**: right-clicking a branch label in the graph opens the same menu as the sidebar (checkout, merge, rebase onto, rename), with the commit's actions in a submenu.
+- **Discard changes** from the file context menu.
+- **Undo for destructive actions**: discarding all changes and deleting a branch can be undone; both dialogs show what will be lost before the click.
+- **Rejected pushes are explained**, with pull and push offered before force push.
+- **Rewriting published commits** asks for confirmation first, and rebase stashes local changes.
+
+### Changed
+- The start page was redesigned around a searchable repository list.
+- The checkout stash choices are shown as rows, and bringing the changes along is the default.
+- Nord and GitHub Light now match their official palettes.
+- The graph, sidebar and tabs fit into narrow windows.
+- Graph period labels sit in a fixed-width, left-aligned slot to the right of the commit column.
+- The Unstaged and Staged lists are sized and split by their file counts.
+- A single centered empty state is shown when there are no changes.
+- The commit box stays anchored at the bottom when the description is open, and the description stretches to fill the composer.
+- Split diff halves have equal widths; the diff toolbar stays on one row and keeps its layout mode buttons.
+- Panel resize handles are drawn as a thin divider.
+- The remote HEAD alias is hidden from branch lists and graph labels.
+- Backend errors are sent as i18n keys so the UI translates them, and messages pick singular or plural wording from the count.
+- Remaining UX audit items were polished.
+- New G-zilla app icon, brand mark and favicon.
+- The commit menu is grouped; drop, rebase and reset sit under the branch they rewrite.
+- The checked-out branch is listed first in the sidebar.
+- The multi-select hint in the graph disappears once multi-selection has been used, and is listed in the keyboard guide.
+- The Unstaged/Staged split is softer, and files that move between the two lists fade in.
+
+### Fixed
+- Deleting a file from the changes list left its staged content behind.
+- Resize handles stayed focused after a drag.
+
+## [0.1.0] - 2026-10-23
+
+### Added
+- **AI commit messages via OpenRouter**: generate commit messages with any OpenRouter model, picked from a searchable model selector.
+- **Explain commit with AI**: get an AI explanation of any commit; results are cached.
+- **Auto-stash on checkout**: when local changes block a checkout, Gitilla offers to stash them first and optionally reapply them on the target branch. If the checkout fails, the changes are restored. The dialog is wide enough to keep its action labels on one line.
+- **Branch checked out elsewhere**: when a branch is already checked out in another worktree, you can open that worktree, check out detached, or prune the stale worktree.
+- **Bulk stash deletion**: select several stashes in the sidebar and delete them together.
+- **Terminal tabs**: terminal tabs can be renamed and have a context menu.
+- **Graph column header**: a fixed end column now closes the header row and holds the graph tools, with short dividers marking column boundaries.
+- **Resizable pipeline list**: its width is remembered per repository.
+- **Command palette**: available on the repository start page; blame and file history can be started without a selected file.
+- **Panel error boundary**: a crashing panel is contained and offers a retry.
+- **Windows support**: path handling and process spawning fixed across the backend, with setup notes in the README.
+
+### Changed
+- The terminal and the activity log are now tabbed panels.
+- Sync and undo controls were reworked for consistency; sync counts sit beside their icons.
+- Large and binary conflicts are resolved by picking a whole version, and the next conflict opens after saving.
+- A popped stash is deleted once its conflicts are resolved.
+- The pipelines page has denser list rows and shows the triggering commit's subject in the list and summary.
+- Arrow keys move the pipeline selection instead of scrolling the list.
+- Opening a recent repository from the command palette uses the current tab.
+- Cmd/Ctrl+W closes only the active repository tab.
+- Header actions and the account menu stay visible with many tabs open.
+- Row selection in the graph snaps to rows, and panning stays inside the commit list.
+- A selected commit beyond the loaded graph page is loaded in a single read.
+
+### Fixed
+- Crash when resizing a graph column next to the header end column.
+- Pipeline arrow keys did not work while nothing had focus (WebKit does not focus clicked buttons).
+- Pressing + with no repository open hid the open repository page.

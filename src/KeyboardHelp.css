@@ -1,0 +1,16 @@
+.keyboard-help-trigger { display: inline-flex; padding: 6px 8px; border: 0; background: transparent; color: var(--muted); }
+.keyboard-help { max-width: 900px; width: calc(100vw - 40px); max-height: calc(100dvh - 60px); overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid var(--muted); background: var(--panel); color: var(--text); border-radius: var(--radius-l); box-shadow: var(--shadow-pop); font-size: 12px; }
+.keyboard-help::backdrop { background: var(--backdrop); }
+.keyboard-help header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.keyboard-help h2 { margin: 0; font-size: 13px; font-weight: 600; }.keyboard-help form button { border: 0; background: transparent; padding: 0 5px; }
+.keyboard-help p { color: var(--muted); line-height: 1.5; }
+.keyboard-help dl > div { grid-template-columns: minmax(150px, .9fr) minmax(0, 1fr); gap: 12px; padding: 7px 0; font-size: 12px; }
+.keyboard-help dt { color: var(--text); }.keyboard-help dd { color: var(--text); }
+@media (max-width: 520px) { .keyboard-help dl > div { grid-template-columns: 1fr; gap: 5px; } }
+/* Areas flow in two columns when there is room, so the list no longer fills the whole height. */
+.keyboard-help-groups { columns: 2 340px; column-gap: 28px; }
+.keyboard-help-group { break-inside: avoid; padding-bottom: 14px; }
+.keyboard-help-group h3 { margin: 0 0 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.keyboard-help dl { margin: 0; }
+.keyboard-help dl > div { display: grid; border-top: 1px solid var(--raised); }
+.keyboard-help dd { margin: 0; overflow-wrap: anywhere; }

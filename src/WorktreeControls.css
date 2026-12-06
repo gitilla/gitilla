@@ -1,0 +1,45 @@
+.worktree-section > summary .worktree-count { color: var(--muted); }
+.worktree-heading-actions { display: flex; gap: 2px; margin-left: auto; }
+.worktree-heading-actions .icon-button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); }
+.worktree-heading-actions .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.worktree-row { position: relative; display: flex; align-items: center; }
+.worktree-section .worktree-row > .sidebar-row { gap: 8px; }
+.worktree-row > .sidebar-row > .icon:first-child { color: var(--lane, var(--muted)); }
+.worktree-row .worktree-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font: 12px var(--mono); }
+.worktree-row .worktree-name.is-detached { color: var(--muted); font-family: var(--sans); }
+.worktree-row .worktree-name code { color: var(--text); font: 12px var(--mono); }
+.worktree-row .worktree-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.worktree-row .worktree-meta { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 11px; }
+.worktree-row .worktree-changes { display: inline-flex; align-items: center; gap: 4px; color: var(--yellow); }
+.worktree-row .worktree-changes::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.worktree-row .worktree-warning { color: var(--yellow); }
+.worktree-row.is-stale .worktree-name, .worktree-row.is-stale .worktree-name code, .worktree-row.is-stale .worktree-folder { color: var(--muted); text-decoration: line-through; }
+.worktree-row.is-menu > .sidebar-row { background: var(--selected); }
+.worktree-row .worktree-actions { position: absolute; right: 6px; display: none; gap: 2px; border-radius: var(--radius-s); background: var(--hover); }
+.worktree-row:hover .worktree-actions, .worktree-row:focus-within .worktree-actions { display: flex; }
+.worktree-row:hover .worktree-meta, .worktree-row:focus-within .worktree-meta { visibility: hidden; }
+.worktree-row:hover > .sidebar-row { background: var(--hover); }
+.worktree-actions .icon-button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; color: var(--muted); }
+.worktree-actions .icon-button:hover { color: var(--text); }
+
+.git-dialog.worktree-dialog { width: min(480px, calc(100vw - 32px)); }
+.worktree-dialog .worktree-ref-list { max-height: 160px; }
+.worktree-dialog .dialog-segments button:disabled { opacity: .45; }
+.git-dialog input.worktree-mono { font: 12px var(--mono); }
+.worktree-folder-row { display: flex; gap: 6px; }
+.worktree-folder-row input { flex: 1 1 auto; width: auto; min-width: 0; }
+.worktree-folder-row button { flex: none; height: 30px; padding: 0 10px; font-size: 12px; }
+.worktree-open-row { display: flex; align-items: center; gap: 8px; }
+.git-dialog label.worktree-check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 12px; }
+.git-dialog label.worktree-check input { flex: none; width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+.git-dialog .worktree-open-row select { width: auto; height: 26px; padding: 0 6px; font-size: 12px; }
+.git-dialog p.worktree-muted { margin: 0; color: var(--muted); }
+.worktree-danger-glyph { color: var(--red); }
+.worktree-dialog .reset-mode code { font: 11px var(--mono); }
+.worktree-stale-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.worktree-stale-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 26px; }
+.worktree-stale-list li > .icon { color: var(--yellow); }
+.worktree-stale-list li.is-locked { opacity: .55; }
+.worktree-stale-list li.is-locked > .icon { color: var(--muted); }
+.worktree-stale-list code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); }
+.worktree-stale-list small { color: var(--muted); font-size: 11px; }

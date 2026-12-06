@@ -1,0 +1,40 @@
+:root {
+  --bg: #1c1c1e; --panel: #232325; --raised: #2c2c2f; --border: #38383b; --text: #ececec; --muted: #98989d; --accent: #0a84ff; --purple: #b28cf0; --blue: #5aa9e6; --red: #ff6961; --on-danger: #ffffff;
+  --green: #63c97b; --yellow: #ffb340; --orange: #ff9f55; --cyan: #5ac8d8; --on-accent: #1c1c1e;
+  --backdrop: color-mix(in srgb, var(--bg) 65%, transparent);
+  --chrome: color-mix(in srgb, var(--bg) 70%, var(--panel));
+  --selected: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  --hover: color-mix(in srgb, var(--text) 9%, var(--raised));
+  --accent-hover: color-mix(in srgb, var(--accent) 85%, var(--text));
+  --accent-border: color-mix(in srgb, var(--accent) 40%, var(--border));
+  --red-bg: color-mix(in srgb, var(--red) 13%, var(--bg));
+  --scrim: color-mix(in srgb, var(--bg) 55%, transparent); /* Veil behind a floating panel. */
+  --red-border: color-mix(in srgb, var(--red) 45%, var(--border));
+  --green-bg: color-mix(in srgb, var(--green) 13%, var(--bg));
+  --green-border: color-mix(in srgb, var(--green) 35%, var(--border));
+  --yellow-border: color-mix(in srgb, var(--yellow) 45%, var(--border));
+  --yellow-bg: color-mix(in srgb, var(--yellow) 13%, var(--bg));
+  --purple-bg: color-mix(in srgb, var(--purple) 13%, var(--bg));
+  --purple-border: color-mix(in srgb, var(--purple) 40%, var(--border));
+  --blue-bg: color-mix(in srgb, var(--blue) 13%, var(--bg));
+  --danger: color-mix(in srgb, var(--red) 65%, #820020);
+}
+.primary, .create-commit { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.primary:hover:enabled, .create-commit:hover:enabled { background: var(--accent-hover); }
+input, textarea, select { color: var(--text); background-color: var(--bg); border-color: var(--border); }
+.stash-danger { color: var(--on-danger); }
+
+/* Shape, branch lanes and small details shared by every theme. */
+:root {
+  --radius-s: 4px; --radius-l: 8px; --shadow-pop: 0 8px 24px rgb(0 0 0 / .32);
+  --lane-muted: color-mix(in srgb, var(--muted) 75%, var(--bg)); --lane-0: var(--accent); --lane-1: var(--purple); --lane-2: var(--blue); --lane-3: var(--yellow); --lane-4: var(--red); --lane-5: var(--cyan); --lane-6: var(--green);
+}
+/* Lane colors come from themes.ts; Gitilla also dims merged branches with its own grey. */
+:root[data-theme="gitilla"] { --lane-muted: #6e6e73; }
+::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+input, textarea { caret-color: var(--accent); }
+* { scrollbar-width: thin; }
+kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius-s); background: var(--panel); color: var(--text); font: 11px/1 var(--sans); }
+
+.ref-badge { --lane-border: color-mix(in srgb, var(--lane, var(--border)) 70%, transparent); }
+:root { --graph-overlay: color-mix(in srgb, var(--bg) 92%, transparent); }

@@ -1,0 +1,152 @@
+.changes-panel { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); color: var(--text); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.file-stash-menu .file-delete-action { color: var(--red); }
+.file-list-toolbar { display: flex; align-items: center; flex-shrink: 0; gap: 2px; height: 36px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--divider); }
+.file-list-title { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; margin: 0; font-size: 12px; font-weight: 600; }
+.file-list-toolbar .icon-button { display: grid; place-items: center; min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.file-list-toolbar .icon-button:hover:enabled { background: var(--hover); color: var(--text); }
+.file-list-toolbar .discard-all-trigger:hover:enabled { background: var(--red-bg); color: var(--red); }
+.file-list-toolbar .stash-selected { margin: 0; }
+.file-list-toolbar .icon-button:disabled { opacity: .45; }
+.file-view-toggle { display: flex; gap: 0; margin-left: 4px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-s); background: transparent; overflow: hidden; }
+.file-view-toggle button { display: grid; place-items: center; width: 24px; height: 22px; border-radius: 0; border: 0; padding: 0; background: transparent; color: var(--muted); }
+.file-view-toggle .tooltip-anchor + .tooltip-anchor button { border-left: 1px solid var(--border); }
+.file-view-toggle button:hover { color: var(--text); }
+.file-view-toggle button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+.changes-panel > .file-groups { display: flex; flex: 1; flex-direction: column; min-height: 188px; overflow-y: auto; }
+.has-conflicts > .file-groups { min-height: 234px; }
+.file-group { display: flex; flex: 1 1 0px; flex-direction: column; min-height: 94px; }
+.file-group.group-collapsed { flex: 0 0 auto; min-height: 0; }
+.file-group-heading { flex-shrink: 0; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 40px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 5px 0; background: transparent; color: var(--text); font-size: 12px; font-weight: 600; text-align: left; }
+.file-group-heading:hover:enabled { background: var(--raised); }
+.file-group-header { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 0 20px; }
+.file-group-header .file-group-heading { min-width: 0; flex: 1; border-bottom: 0; }
+.group-stage-action { display: flex; align-items: center; gap: 3px; height: 22px; min-width: 22px; padding: 0 3px; border-radius: var(--radius-s); border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.group-stage-action:hover:enabled, .file-stage-action:hover:enabled { background: var(--hover); color: var(--text); }
+.group-stage-action:disabled { opacity: .45; }
+.file-stage-action { color: var(--muted); }
+.file-row { display: flex; align-items: stretch; min-width: 0; }
+.file-row .changed-file { flex: 1; min-width: 0; }
+.file-stage-action { flex: 0 0 22px; display: grid; place-items: center; margin-right: 16px; padding: 0; border: 0; border-radius: var(--radius-s); margin-top: 5px; margin-bottom: 5px; background: transparent; transition: background-color var(--motion-fast) var(--motion-ease); }
+/* Hidden until the row is hovered or focused. The selector is more specific than the global
+   `button:disabled` opacity, which would otherwise reveal every action while a stage runs. */
+.file-row .file-stage-action { opacity: 0; }
+.file-row:hover .file-stage-action, .file-row:has(:focus-visible) .file-stage-action, .row-selected .file-stage-action { opacity: 1; }
+.file-row:hover .file-stage-action:disabled, .file-row:has(:focus-visible) .file-stage-action:disabled, .row-selected .file-stage-action:disabled { opacity: .5; }
+.stage-moving-file { display: flex; overflow: hidden; background: var(--raised); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius-s); box-shadow: var(--shadow-pop); list-style: none; }
+.stage-moving-file .changed-file { flex: 1; min-width: 0; }
+.stage-moving-file .file-stage-action { display: none; }
+.changed-file { transition: background-color var(--motion-fast) var(--motion-ease); }
+@media (prefers-reduced-motion: reduce) { .changed-file, .file-stage-action { transition: none; }}
+.disclosure { color: var(--muted); font-size: 13px; }
+.file-count { color: var(--muted); }
+.file-group-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.file-group-content[hidden] { display: none; }
+.changed-files, .file-folder ul { list-style: none; padding: 0; margin: 0; }
+.changed-file { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 26px; padding: 3px 20px; border: 0; border-radius: 0; background: transparent; text-align: left; color: var(--text); font-size: 12px; font-weight: 400; }
+.changed-file:hover:enabled { background: var(--hover); }
+.changed-file.file-selected { background: var(--selected); color: var(--text); }
+/* The focus ring wraps the whole row, stage arrow included. */
+.file-row .changed-file:focus-visible { outline: none; }
+.file-row:has(> .changed-file:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.file-status { flex: 0 0 16px; color: var(--orange); }
+.status-added, .status-untracked { color: var(--accent); }
+.status-deleted { color: var(--red); }
+.status-renamed, .status-copied { color: var(--blue); }
+.status-conflicted { color: var(--orange); }
+.file-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.file-directory { color: var(--muted); }
+.file-name + .file-directory { margin-left: 6px; font-size: 11px; }
+.file-renamed-from { color: var(--muted); }
+.file-renamed-arrow { margin-inline: 4px; }
+.file-folder summary { position: relative; margin-left: 20px; display: list-item; min-height: 25px; padding: 4px 28px 4px 2px; color: var(--muted); font-size: 12px; cursor: pointer; }
+/* The folder action sits at the right edge of its row, revealed on hover or focus like the file rows. */
+.folder-stage-action { position: absolute; top: 50%; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--muted); transform: translateY(-50%); transition: background-color var(--motion-fast) var(--motion-ease); }
+/* Same specificity guard as the file rows: a disabled action must stay hidden until its row is hovered. */
+.file-folder summary .folder-stage-action { opacity: 0; }
+.file-folder summary:hover .folder-stage-action, .file-folder summary:has(:focus-visible) .folder-stage-action, .folder-stage-action:focus-visible { opacity: 1; }
+.folder-stage-action:hover:enabled { background: var(--hover); color: var(--text); }
+.file-folder summary:hover .folder-stage-action:disabled, .file-folder summary:has(:focus-visible) .folder-stage-action:disabled, .folder-stage-action:focus-visible:disabled { opacity: .5; }
+.file-group-unstaged .folder-stage-action:enabled { color: var(--green); }
+@media (hover: none) { .file-folder summary .folder-stage-action { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .folder-stage-action { transition: none; } }
+.file-folder ul { padding-left: 15px; }
+.file-folder details:not([open]) > ul { display: none; }
+.files-empty { padding: 2px 12px 10px 28px; margin: 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.files-empty kbd { min-width: 18px; height: 18px; font-size: 11px; }
+.files-message { padding: 12px; }
+/* With nothing to commit, one centered message replaces the two empty lists. */
+.changes-panel > .changes-empty { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 100px; padding: 16px; color: var(--muted); font-size: 11px; text-align: center; }
+.changes-empty .icon { opacity: .8; }
+.changes-empty strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.changes-panel > .changes-error { flex-shrink: 0; min-height: 0; max-height: 30%; overflow: auto; overscroll-behavior: contain; margin: 0 10px 10px; padding: 10px; font-size: 12px; }
+
+.changes-panel > * { flex-shrink: 0; }
+.changes-panel .file-row.row-selected { background: var(--selected); }
+.changes-panel .file-row.row-selected .changed-file { background: transparent; }
+.repository-safety { display: flex; align-items: center; gap: 7px; margin-top: auto; min-height: 40px; padding: 0 20px; background: var(--chrome); color: var(--muted); font-size: 12px; }
+.repository-safety .icon { color: var(--accent); }
+.safety-conflict .icon { color: var(--red); }
+.status-modified { color: var(--blue); }
+@media (max-width: 760px) { .file-list-toolbar { padding-left: 12px; } }
+@media (max-height: 700px) { .changes-panel { overflow-y: auto; } .changes-panel > .file-groups { flex: 0 0 auto; } .file-group-content { max-height: 160px; } }
+.changes-panel > .file-groups { gap: 0; padding: 4px 0 0; }
+.file-group { min-height: 56px; overflow: hidden; }
+.file-group.group-collapsed { min-height: 0; }
+.file-group-header { gap: 2px; padding: 0 8px 0 6px; }
+.file-group-header:hover { background: var(--hover); }
+.file-group-heading, .file-group-heading:hover:enabled { min-height: 28px; padding: 0; gap: 4px; background: transparent; font-weight: 600; }
+/* Breathing room between the group header and its first file row. */
+.file-group-content { padding-top: 6px; }
+.file-group-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-group-conflicts .file-group-heading .icon, .file-group-conflicts .file-group-title { color: var(--yellow); }
+.file-group .changed-file { padding-left: 28px; padding-right: 4px; }
+.file-group .file-stage-action { flex-basis: 20px; margin: 3px 8px 3px 0; }
+.file-group .file-folder summary { margin-left: 26px; }
+.file-count { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--raised); color: var(--muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.file-group:first-child:not(.group-collapsed) { flex-grow: var(--changes-split, 50); }
+.file-group-staged:not(.group-collapsed) { flex-grow: var(--staged-split, 50); }
+/* The automatic split follows the file counts as files move between lists: it glides slowly, and a file that lands in a list fades in. */
+.file-groups:not(.resizing) > .file-group { transition: flex-grow 420ms cubic-bezier(.33,0,.2,1); }
+.file-arrived { animation: file-arrive 260ms var(--motion-ease) both; }
+@keyframes file-arrive { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .file-groups > .file-group { transition: none; } .file-arrived { animation: none; } }
+.changes-resizer { display: flex; flex: 0 0 7px; align-items: center; cursor: row-resize; touch-action: none; outline-offset: -2px; }
+.changes-resizer::after { content: ''; flex: 1; height: 1px; background: var(--divider); }
+.changes-resizer:hover::after, .changes-resizer:focus-visible::after { background: var(--accent); }
+.changes-resizer:focus-visible { outline: 2px solid var(--accent); }
+.file-group.group-collapsed + .changes-resizer, .changes-resizer:has(+ .group-collapsed) { display: none; }
+.changes-panel > .file-groups { flex: 1 1 0; min-height: 100px; }
+.changes-panel > .commit-composer-resizer { flex: 0 0 8px; }
+.commit-composer-resizer::after { inset: 2px calc(50% - 16px); border-radius: var(--radius-s); background: var(--border); }
+.changes-panel > .commit-form { display: flex; flex-direction: column; flex: 0 0 var(--composer-size, 42%); min-height: 100px; max-height: 70%; overflow: auto; overscroll-behavior: contain; }
+.changes-panel > .commit-form:has(.commit-description:not([open])) { flex: 0 1 auto; }
+.changes-panel > .commit-form > fieldset { flex: 1 0 auto; }
+/* The open description takes the composer's spare height, so the commit button stays at the bottom.
+   A <details> lays its content out in its own box, so that box must be a flex column too, or the textarea keeps its own height and leaves a gap. */
+.changes-panel > .commit-form .commit-description[open] { display: flex; flex: 1 0 auto; flex-direction: column; }
+.changes-panel > .commit-form .commit-description[open]::details-content { display: flex; flex: 1 0 auto; flex-direction: column; }
+/* The composer divider sets the height, so the textarea's own resize grip is not needed. */
+.changes-panel > .commit-form textarea { flex: 1 0 60px; resize: none; }
+/* Without ::details-content the textarea cannot stretch: the composer hugs its content and keeps the grip instead. */
+@supports not selector(::details-content) {
+  .changes-panel > .commit-form { flex: 0 1 auto; }
+  .changes-panel > .commit-composer-resizer { display: none; }
+  .changes-panel > .commit-form textarea { flex: none; resize: vertical; }
+}
+
+@media (hover: none) { .file-row .file-stage-action { opacity: 1; } }
+
+.disclosure { display: inline-flex; }
+.disclosure[data-open="false"] .icon { transform: rotate(-90deg); }
+/* Group actions are labelled neutral pills, the same for staging and unstaging. */
+.file-group-header .group-stage-action { flex-shrink: 0; gap: 4px; height: 20px; padding: 0 8px 0 5px; border: 1px solid var(--border); border-radius: 10px; font-weight: 500; }
+.file-group-header .group-stage-action svg { width: 13px; height: 13px; }
+.file-group-unstaged .stage-action:enabled { color: var(--green); }
+.discard-all-files { display: grid; gap: 2px; max-height: 180px; overflow: auto; margin: 8px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); list-style: none; font: 12px var(--mono); }
+.discard-all-files li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.discard-all-files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discard-all-files small { flex: none; color: var(--red); font: 11px var(--sans); }
+.discard-all-files .discard-all-more { color: var(--muted); font-family: var(--sans); }
+.discard-hunk-dialog p.discard-all-undo { color: var(--muted); font-size: 11px; }
+.file-stash-menu .file-menu-separator { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }

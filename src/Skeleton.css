@@ -1,0 +1,7 @@
+.skeleton { display: flex; flex-direction: column; padding: 4px 0; }
+.skeleton-row { display: flex; align-items: center; height: var(--skeleton-row, 30px); padding: 0 16px; }
+.skeleton-row i { height: 9px; border-radius: var(--radius-s); background: linear-gradient(90deg, var(--raised), var(--hover, var(--panel)), var(--raised)); background-size: 200% 100%; animation: skeleton-shimmer 1.4s linear infinite; }
+.graph-skeleton { --skeleton-row: 34px; }
+.graph-skeleton .skeleton-row { padding-left: 52px; }
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-row i { animation: none; } }
