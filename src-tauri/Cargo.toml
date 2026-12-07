@@ -28,12 +28,12 @@ tauri-plugin-process = "2.4"
 tauri-plugin-updater = "2.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-base64 = "0.22"
+base64 = "0.23"
 tauri-plugin-dialog = "2"
 portable-pty = "0.9"
 url = "2"
 httpdate = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 ureq = { version = "3", features = ["platform-verifier"] }
 
 # The OpenRouter key lives in the OS keychain. keyring 3 enables no store by default, so each
