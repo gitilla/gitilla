@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-07
+
+### Added
+- **Line-level stage, unstage, and discard in local diffs**: select individual changed lines or Shift-click ranges from line numbers or `+`/`−` gutters in Hunk, Split, and Inline diff views, then stage, unstage, or discard only the selected lines via hunk action buttons or the right-click context menu. Supports untracked, added, and deleted files as well as missing final newline transitions.
+
 ## [0.7.1] - 2026-12-06
 
 ### Changed
