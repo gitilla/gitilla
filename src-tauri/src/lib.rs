@@ -1333,15 +1333,17 @@ async fn repository_hunk(
     index: usize,
     expected_patch: String,
     action: String,
+    selected_lines: Option<Vec<usize>>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        hunks::update_hunk(
+        hunks::update_hunk_lines(
             std::path::Path::new(&path),
             &file_path,
             &group,
             index,
             &expected_patch,
             &action,
+            selected_lines.as_deref(),
         )
     })
     .await

@@ -1,7 +1,8 @@
 export type FileDiff = { path: string; originalPath: string | null; status: string; group: string; binary: boolean; image: boolean; truncated: boolean; patch: string; conflict: boolean; message?: string | null };
-export type DiffLine = { kind: "context" | "added" | "removed" | "note"; text: string; oldLine: number | null; newLine: number | null; noNewline?: boolean };
+export type DiffLine = { kind: "context" | "added" | "removed" | "note"; text: string; oldLine: number | null; newLine: number | null; noNewline?: boolean; index?: number };
 export type DiffHunk = { header: string; lines: DiffLine[] };
 export type SplitRow = { left: DiffLine | null; right: DiffLine | null };
+export type LineSelection = { hunk: number; lines: number[]; anchor: number };
 
 export function parsePatch(patch: string): DiffHunk[] {
   const hunks: DiffHunk[] = [];
@@ -16,13 +17,48 @@ export function parsePatch(patch: string): DiffHunk[] {
       hunk = { header: raw, lines: [] }; hunks.push(hunk);
     } else if (hunk) {
       const text = raw.slice(1);
-      if (raw.startsWith("+")) hunk.lines.push({ kind: "added", text, oldLine: null, newLine: newLine++ });
-      else if (raw.startsWith("-")) hunk.lines.push({ kind: "removed", text, oldLine: oldLine++, newLine: null });
-      else if (raw.startsWith(" ")) hunk.lines.push({ kind: "context", text, oldLine: oldLine++, newLine: newLine++ });
-      else if (raw.startsWith("\\")) hunk.lines.push({ kind: "note", text: raw, oldLine: null, newLine: null });
+      const index = hunk.lines.length;
+      if (raw.startsWith("+")) hunk.lines.push({ kind: "added", text, oldLine: null, newLine: newLine++, index });
+      else if (raw.startsWith("-")) hunk.lines.push({ kind: "removed", text, oldLine: oldLine++, newLine: null, index });
+      else if (raw.startsWith(" ")) hunk.lines.push({ kind: "context", text, oldLine: oldLine++, newLine: newLine++, index });
+      else if (raw.startsWith("\\")) hunk.lines.push({ kind: "note", text: raw, oldLine: null, newLine: null, index });
     }
   }
   return hunks;
+}
+
+export function isSelectableDiffLine(line: DiffLine | null | undefined): line is DiffLine & { index: number } {
+  return !!line && (line.kind === "added" || line.kind === "removed") && typeof line.index === "number";
+}
+
+export function selectableLineIndices(hunk: DiffHunk): number[] {
+  return hunk.lines.flatMap((line) => isSelectableDiffLine(line) ? [line.index] : []);
+}
+
+export function toggleSelectedLine(
+  current: LineSelection | null,
+  hunkIndex: number,
+  lineIndex: number,
+  hunkLines: DiffLine[],
+  range: boolean,
+): LineSelection | null {
+  const target = hunkLines[lineIndex];
+  if (!isSelectableDiffLine(target)) return current;
+  if (!current || current.hunk !== hunkIndex) {
+    return { hunk: hunkIndex, lines: [lineIndex], anchor: lineIndex };
+  }
+  if (range) {
+    const low = Math.min(current.anchor, lineIndex);
+    const high = Math.max(current.anchor, lineIndex);
+    const ranged = hunkLines
+      .filter((line) => isSelectableDiffLine(line) && line.index >= low && line.index <= high)
+      .map((line) => line.index!);
+    return ranged.length ? { hunk: hunkIndex, lines: ranged, anchor: current.anchor } : null;
+  }
+  const next = current.lines.includes(lineIndex)
+    ? current.lines.filter((index) => index !== lineIndex)
+    : [...current.lines, lineIndex].sort((a, b) => a - b);
+  return next.length ? { hunk: hunkIndex, lines: next, anchor: lineIndex } : null;
 }
 
 /** Widest line in monospace columns, so split mode can give both halves the same width without measuring the DOM. */

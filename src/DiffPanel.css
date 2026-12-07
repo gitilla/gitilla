@@ -121,9 +121,21 @@
 .hunk-actions button { border-color: transparent; background: transparent; }
 .hunk-actions .stage-hunk { border-color: transparent; background: transparent; }
 @media (hover: hover) {
-  .diff-hunk:not(:hover):not(:has(:focus-visible)):not([aria-current="true"]) .hunk-actions { opacity: 0; }
+  .diff-hunk:not(:hover):not(:has(:focus-visible)):not([aria-current="true"]):not(.has-selection) .hunk-actions { opacity: 0; }
 }
 .hunk-actions { transition: opacity var(--motion-fast) var(--motion-ease); }
+.hunk-actions .clear-line-selection { color: var(--muted); }
+.hunk-actions .clear-line-selection:hover:enabled { color: var(--text); background: var(--hover); }
+.diff-number.is-selectable { cursor: pointer; }
+.diff-number.is-selectable:hover { background: var(--hover); color: var(--text); }
+.diff-line-toggle { padding: 0; border: 0; border-radius: 0; background: transparent; font: inherit; line-height: inherit; min-height: 0; cursor: pointer; vertical-align: baseline; }
+.diff-line-toggle:hover { background: var(--hover); }
+.diff-line-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.diff-number.is-selected { background: var(--selected); color: var(--text); font-weight: 600; }
+.diff-table:not(.split).has-line-numbers tr.is-selected > .diff-number:first-child,
+.diff-table.split.has-line-numbers .diff-number.is-selected,
+.diff-table:not(.has-line-numbers) .diff-code.is-selected { box-shadow: inset 3px 0 0 var(--accent); }
+.diff-code.is-selected { background: var(--selected); }
 .diff-navigation .icon-button:hover:enabled { background: var(--hover); }
 
 .conflict-resolve-action { display: flex; align-items: center; gap: 12px; font-size: 12px; }

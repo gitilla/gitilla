@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { toWindowPoint } from "./zoom";
-import { parsePatch, splitRows, splitColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, type DiffMode, type FileDiff, type DiffLine } from "./diff";
+import { parsePatch, splitRows, splitColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, isSelectableDiffLine, selectableLineIndices, toggleSelectedLine, type DiffMode, type FileDiff, type DiffLine, type LineSelection } from "./diff";
 import { ignoresShortcuts } from "./keyboard";
 import type { FileSelection } from "./worktree";
 import { highlightDiff, type HighlightedDiff } from "./syntax";
@@ -45,16 +45,29 @@ function DiffOptions({ ignoreWhitespace, whitespaceDisabled, onIgnoreWhitespaceC
   </div>;
 }
 
-export function HunkActions({ staged, disabled, disabledReason, onAction }: { staged: boolean; disabled: boolean; disabledReason?: string; onAction: (action: HunkAction) => void }) {
+export function HunkActions({ staged, disabled, disabledReason, selectedCount = 0, onClearSelection, onAction }: { staged: boolean; disabled: boolean; disabledReason?: string; selectedCount?: number; onClearSelection?: () => void; onAction: (action: HunkAction) => void }) {
   const { t } = useI18n();
+  const hasSelection = selectedCount > 0;
   return <span className="hunk-actions" role="group" aria-label={t("hunk.actions")}>
-    {!staged && <button className="discard-hunk" disabled={disabled} title={disabledReason ?? t("hunk.discardDescription")} onClick={() => onAction("discard")}>{t("hunk.discard")}</button>}
-    <button className="stage-hunk" disabled={disabled} title={disabledReason ?? (staged ? t("hunk.unstageDescription") : t("hunk.stageDescription"))} onClick={() => onAction(staged ? "unstage" : "stage")}>{staged ? t("hunk.unstage") : t("hunk.stage")}</button>
+    {hasSelection && onClearSelection && <button type="button" className="clear-line-selection" disabled={disabled} title={t("hunk.clearLineSelection")} onClick={onClearSelection}>{t("hunk.clearSelection")}</button>}
+    {!staged && <button type="button" className="discard-hunk" disabled={disabled} title={disabledReason ?? (hasSelection ? t("hunk.discardLinesDescription", { count: selectedCount }) : t("hunk.discardDescription"))} onClick={() => onAction("discard")}>{hasSelection ? t("hunk.discardLines", { count: selectedCount }) : t("hunk.discard")}</button>}
+    <button type="button" className="stage-hunk" disabled={disabled} title={disabledReason ?? (hasSelection ? t(staged ? "hunk.unstageLinesDescription" : "hunk.stageLinesDescription", { count: selectedCount }) : (staged ? t("hunk.unstageDescription") : t("hunk.stageDescription")))} onClick={() => onAction(staged ? "unstage" : "stage")}>{hasSelection ? t(staged ? "hunk.unstageLines" : "hunk.stageLines", { count: selectedCount }) : (staged ? t("hunk.unstage") : t("hunk.stage"))}</button>
   </span>;
 }
 
-function CodeCell({ line, side, syntax, lineNumbers }: { line: DiffLine | null; side: "old" | "new"; syntax: HighlightedDiff; lineNumbers: boolean }) {
-  return <>{lineNumbers && <td className="diff-number">{side === "old" ? line?.oldLine : line?.newLine}</td>}<td className={`diff-code ${line?.kind ?? "gap"}`}><span className="diff-sign" aria-hidden="true">{line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " "}</span>{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
+function LineSign({ line, selectable, selected, onToggle }: { line: DiffLine | null; selectable: boolean; selected: boolean; onToggle?: (shiftKey: boolean) => void }) {
+  const { t } = useI18n();
+  const sign = line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " ";
+  if (!selectable || !onToggle) return <span className="diff-sign" aria-hidden="true">{sign}</span>;
+  const lineNumber = line?.kind === "removed" ? line.oldLine : line?.newLine;
+  const label = lineNumber === null || lineNumber === undefined ? t("hunk.toggleLineGeneric") : t("hunk.toggleLine", { line: lineNumber });
+  return <button type="button" className={`diff-sign diff-line-toggle${selected ? " is-selected" : ""}`} aria-pressed={selected} aria-label={label} title={t("hunk.toggleLineHint")} onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }} onClick={(event) => { event.stopPropagation(); onToggle(event.shiftKey); }}>{sign}</button>;
+}
+
+function CodeCell({ line, side, syntax, lineNumbers, selectable, selected, onToggle, onContextMenu }: { line: DiffLine | null; side: "old" | "new"; syntax: HighlightedDiff; lineNumbers: boolean; selectable?: boolean; selected?: boolean; onToggle?: (shiftKey: boolean) => void; onContextMenu?: (event: ReactMouseEvent) => void }) {
+  const active = !!selectable && isSelectableDiffLine(line);
+  const selectedClass = selected ? " is-selected" : "";
+  return <>{lineNumbers && <td className={`diff-number${active ? " is-selectable" : ""}${selectedClass}`} data-selected={selected ? "true" : undefined} onMouseDown={active ? (event) => { if (event.shiftKey) event.preventDefault(); } : undefined} onClick={active && onToggle ? (event) => onToggle(event.shiftKey) : undefined} onContextMenu={active ? onContextMenu : undefined}>{side === "old" ? line?.oldLine : line?.newLine}</td>}<td className={`diff-code ${line?.kind ?? "gap"}${selectedClass}`} data-selected={selected ? "true" : undefined} onContextMenu={active ? onContextMenu : undefined}><LineSign line={line} selectable={active} selected={!!selected} onToggle={onToggle} />{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
 }
 
 export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh, historyRequest, onHistoryRequestHandled, onSelectCommit, historyEnabled = true, initialView = "diff", head, embedded = false, ignoreWhitespace = false, onIgnoreWhitespaceChange, editorPreferences = defaultEditorPreferences, onWordWrapChange, onConflictResolved, diffEnabled = true }: {
@@ -78,7 +91,8 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [discard, setDiscard] = useState<{ index: number; patch: string } | null>(null);
+  const [discard, setDiscard] = useState<{ index: number; patch: string; lines?: number[]; deletesNewFile: boolean } | null>(null);
+  const [lineSelection, setLineSelection] = useState<LineSelection | null>(null);
   const [view, setView] = useState<"diff" | "code" | "preview" | "history" | "blame">(initialView);
   const [fileSnapshot, setFileSnapshot] = useState<{ identity: string; file: FileContent } | null>(null);
   const discardDialog = useRef<HTMLDialogElement>(null);
@@ -88,14 +102,35 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     setDiscard(null);
     requestAnimationFrame(() => { if (discardTrigger.current?.isConnected) discardTrigger.current.focus(); });
   }
-  async function actHunk(action: HunkAction, index: number, patch: string) {
+  async function actHunk(action: HunkAction, index: number, patch: string, selectedLines?: number[]) {
     if (!selection || commitId || ignoreWhitespace || operation.current || externalBusy || pending) return;
     operation.current = true; onBusyChange(true); setPending(true); setActionError(""); setNotice("");
     try {
-      await invoke("repository_hunk", { path: repositoryPath, filePath: selection.path, group: selection.group, index, expectedPatch: patch, action });
+      await invoke("repository_hunk", {
+        path: repositoryPath,
+        filePath: selection.path,
+        group: selection.group,
+        index,
+        expectedPatch: patch,
+        action,
+        ...(selectedLines?.length ? { selectedLines } : {}),
+      });
       if (currentIdentity.current !== identity) return;
       closeDiscard();
-      setNotice(action === "discard" ? t("hunk.discarded") : action === "stage" ? t("hunk.staged") : t("hunk.unstaged"));
+      setLineSelection(null);
+      setNotice(
+        selectedLines?.length
+          ? action === "discard"
+            ? t("hunk.linesDiscarded", { count: selectedLines.length })
+            : action === "stage"
+              ? t("hunk.linesStaged", { count: selectedLines.length })
+              : t("hunk.linesUnstaged", { count: selectedLines.length })
+          : action === "discard"
+            ? t("hunk.discarded")
+            : action === "stage"
+              ? t("hunk.staged")
+              : t("hunk.unstaged"),
+      );
     } catch (cause) { if (currentIdentity.current === identity) setActionError(String(cause)); }
     finally { operation.current = false; onBusyChange(false); setPending(false); onRefresh(); }
   }
@@ -113,7 +148,8 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const historyPath = !commitId && fileDiff?.status === "renamed" ? fileDiff.originalPath ?? selection?.path ?? "" : selection?.path ?? "";
   const blameRevision = commitId ?? head ?? null;
   const viewport = useRef({ identity: viewportIdentity, mode, top: 0, left: 0 });
-  useEffect(() => { setNotice(""); setActionError(""); setDiscard(null); }, [identity]);
+  useEffect(() => { setNotice(""); setActionError(""); setDiscard(null); setLineSelection(null); }, [identity]);
+  useEffect(() => { setLineSelection(null); }, [diff?.patch, ignoreWhitespace]);
   useEffect(() => { setView(diffEnabled ? initialView : initialView === "diff" ? "code" : initialView); }, [identity, initialView, diffEnabled]);
   useEffect(() => { if (historyRequest && historyRequest.path === selection?.path) { setView(historyRequest.view); onHistoryRequestHandled?.(); } }, [historyRequest]);
   // A file opened at a revision has no diff to show: fall back to its contents.
@@ -175,6 +211,19 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
   const additions = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "added").length, 0);
   const removals = hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.kind === "removed").length, 0);
   const blocked = busy || !!error || !!diff?.binary || !!diff?.truncated;
+  const hunkActionsDisabled = ignoreWhitespace || blocked || pending || externalBusy || ["renamed", "copied", "typechanged"].includes(diff?.status ?? "");
+  const canSelectLines = !commitId && selection?.group !== "conflicts" && !hunkActionsDisabled;
+  function requestDiscard(index: number, patch: string, lines?: number[]) {
+    discardTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setActionError("");
+    const totalChanged = hunks[index] ? selectableLineIndices(hunks[index]).length : 0;
+    const deletesNewFile = diff?.status === "untracked" && hunks.length === 1 && (!lines?.length || lines.length === totalChanged);
+    setDiscard({ index, patch, lines, deletesNewFile });
+  }
+  function toggleLine(hunkIndex: number, lineIndex: number, range: boolean) {
+    if (!canSelectLines || !hunks[hunkIndex]) return;
+    setLineSelection((current) => toggleSelectedLine(current, hunkIndex, lineIndex, hunks[hunkIndex].lines, range));
+  }
   // Both split halves get the width of the widest line on either side, so they stay equal and the side labels line up.
   const splitWidth = useMemo(() => {
     if (mode !== "split") return undefined;
@@ -225,13 +274,14 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
     const keys = (event: KeyboardEvent) => {
       if (!active || !panel.current?.offsetParent || event.defaultPrevented || view === "history" || !selection) return;
       if (event.key === "Escape" && findOpen && panel.current.contains(document.activeElement)) { event.preventDefault(); closeFind(); return; }
+      if (event.key === "Escape" && lineSelection && !findOpen && !document.querySelector("dialog[open]")) { event.preventDefault(); event.stopPropagation(); setLineSelection(null); return; }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f" || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       setFindOpen(true); setFindRequest((value) => value + 1);
     };
     window.addEventListener("keydown", keys, true);
     return () => window.removeEventListener("keydown", keys, true);
-  }, [active, view, selection, findOpen]);
+  }, [active, view, selection, findOpen, lineSelection]);
   async function fileAction(action: FileAction) {
     if (!selection) return;
     setActionError("");
@@ -251,19 +301,47 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
       { id: "copy-path", text: t("file.copyFullPath"), action: () => void fileAction("copy") },
     ] }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => setActionError(String(cause)));
   };
+  const showLineMenu = (event: ReactMouseEvent, hunkIndex: number, lineIndex: number) => {
+    if (!canSelectLines || !selection || !diff) return;
+    if (window.getSelection()?.toString()) return;
+    event.preventDefault();
+    const targetLines = lineSelection && lineSelection.hunk === hunkIndex && lineSelection.lines.includes(lineIndex)
+      ? lineSelection.lines
+      : [lineIndex];
+    const staged = selection.group === "staged";
+    const items: Array<{ id: string; text: string; action: () => void } | { item: "Separator" }> = staged
+      ? [{ id: "unstage-lines", text: t("hunk.unstageLines", { count: targetLines.length }), action: () => void actHunk("unstage", hunkIndex, diff.patch, targetLines) }]
+      : [
+          { id: "stage-lines", text: t("hunk.stageLines", { count: targetLines.length }), action: () => void actHunk("stage", hunkIndex, diff.patch, targetLines) },
+          { id: "discard-lines", text: t("hunk.discardLines", { count: targetLines.length }), action: () => requestDiscard(hunkIndex, diff.patch, targetLines) },
+        ];
+    if (lineSelection) {
+      items.push({ item: "Separator" as const }, { id: "clear-line-selection", text: t("hunk.clearLineSelection"), action: () => setLineSelection(null) });
+    }
+    void Menu.new({ items }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => setActionError(String(cause)));
+  };
   // A conflicted text file opens the merge editor in place of the diff, like the graph gives way to the diff.
   // Binary conflicts open it too, in whole-file mode.
   if (!commitId && selection?.group === "conflicts" && !diff?.image) return <ConflictResolution key={selection.path} repositoryPath={repositoryPath} filePath={selection.path} operation={operation} maximized={maximized} onToggleMaximize={onToggleMaximize} onBusyChange={onBusyChange} onClose={() => { onClose(); onRefresh(); }} onResolved={() => { if (onConflictResolved) onConflictResolved(selection.path); else onClose(); onRefresh(); }} />;
-  const lineRow = (line: DiffLine, key: string | number) => <tr key={key} className={line.kind}>{editorPreferences.lineNumbers && <><td className="diff-number">{line.oldLine}</td><td className="diff-number">{line.newLine}</td></>}<td className={`diff-code ${line.kind}`}><span className="diff-sign" aria-hidden="true">{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span>{line.kind === "note" ? t("diff.noNewlineAtEof") : <CodeText line={line} side={line.kind === "removed" ? "old" : "new"} syntax={syntax} />}</td></tr>;
+  const lineRow = (line: DiffLine, key: string | number, hunkIndex?: number) => {
+    const selectable = hunkIndex !== undefined && canSelectLines && isSelectableDiffLine(line);
+    const selected = selectable && lineSelection?.hunk === hunkIndex && lineSelection.lines.includes(line.index);
+    const onToggle = selectable ? (shiftKey: boolean) => toggleLine(hunkIndex, line.index, shiftKey) : undefined;
+    const onContextMenu = selectable ? (event: ReactMouseEvent) => showLineMenu(event, hunkIndex, line.index) : undefined;
+    const onNumberMouseDown = selectable ? (event: ReactMouseEvent) => { if (event.shiftKey) event.preventDefault(); } : undefined;
+    const onNumberClick = selectable ? (event: ReactMouseEvent) => toggleLine(hunkIndex, line.index, event.shiftKey) : undefined;
+    const numberClass = `diff-number${selectable ? " is-selectable" : ""}${selected ? " is-selected" : ""}`;
+    return <tr key={key} className={`${line.kind}${selected ? " is-selected" : ""}`} data-selected={selected ? "true" : undefined}>{editorPreferences.lineNumbers && <><td className={numberClass} onMouseDown={onNumberMouseDown} onClick={onNumberClick} onContextMenu={onContextMenu}>{line.oldLine}</td><td className={numberClass} onMouseDown={onNumberMouseDown} onClick={onNumberClick} onContextMenu={onContextMenu}>{line.newLine}</td></>}<td className={`diff-code ${line.kind}${selected ? " is-selected" : ""}`} onContextMenu={onContextMenu}><LineSign line={line} selectable={selectable} selected={selected} onToggle={onToggle} />{line.kind === "note" ? t("diff.noNewlineAtEof") : <CodeText line={line} side={line.kind === "removed" ? "old" : "new"} syntax={syntax} />}</td></tr>;
+  };
   return <section ref={panel} className="diff-panel" data-file-find={view === "history" ? undefined : "true"} aria-labelledby={`${diffId}-title`} aria-busy={busy || pending}>
     <div className="diff-toolbar" data-tauri-drag-region={maximized && !embedded ? true : undefined}><div className="file-view-tabs" role="group" aria-label={t("diff.fileView")}>{([['diff', 'diff.view.diff'], ['code', 'diff.view.code'], ['preview', 'diff.view.preview']] as const).map(([id, label]) => <button key={id} aria-pressed={view === id} disabled={!selection || (id === "diff" && !diffEnabled)} title={id === "diff" && !diffEnabled ? t("diff.noDiffAtRevision") : undefined} onClick={() => setView(id)}>{t(label)}</button>)}{historyEnabled && <button data-file-history-trigger disabled={!selection} aria-pressed={view === "history"} onClick={() => setView("history")}>{t("file.history")}</button>}{(historyEnabled || commitId) && <button disabled={!selection} aria-pressed={view === "blame"} onClick={() => setView("blame")}>{t("file.blame")}</button>}</div>{view === "diff" && <><DiffNavigation current={activeHunk} count={blocked ? 0 : hunks.length} onNavigate={navigate} /><DiffOptions ignoreWhitespace={ignoreWhitespace} whitespaceDisabled={!selection || pending || externalBusy} onIgnoreWhitespaceChange={onIgnoreWhitespaceChange} wordWrap={editorPreferences.wordWrap} wordWrapDisabled={!selection || !onWordWrapChange} onWordWrapChange={(value) => onWordWrapChange?.(value)} /><div className="diff-mode" role="group" aria-label={t("diff.display")}><button disabled={blocked || !selection} aria-pressed={mode === "hunk"} onClick={() => onModeChange("hunk")} title={t("diff.hunkView")}>Hunk</button><button disabled={blocked || !selection} aria-pressed={mode === "split"} onClick={() => onModeChange("split")} title={t("diff.sideBySideView")}>{t("diff.split")}</button><button disabled={blocked || !selection} aria-pressed={mode === "inline"} onClick={() => onModeChange("inline")} title={t("diff.inlineView")}>{t("diff.unified")}</button></div></>}{embedded ? <button className="icon-button" aria-label={t("diff.showCommitInGraph")} title={t("diff.showCommitInGraph")} disabled={!onSelectCommit || !commitId} onClick={() => { if (commitId) onSelectCommit?.(commitId); }}><Icon name="git-commit-horizontal" /></button> : <button className="diff-maximize icon-button" aria-label={maximized ? t("diff.restore") : t("diff.maximize")} title={maximized ? t("diff.restore") : t("diff.maximize")} aria-pressed={maximized} onClick={onToggleMaximize}><Icon name={maximized ? "minimize-2" : "maximize-2"} /></button>}</div>
     {!embedded && <header className="diff-header" onContextMenu={selection ? showFileMenu : undefined}><Icon name="file" size={14} /><h2 id={`${diffId}-title`} title={selection?.path}>{selection?.path ?? t("diff.placeholderTitle")}</h2>{selection && <><span className="diff-group">{commitId ? `Commit ${commitId.slice(0, 7)}` : t(groupLabels[selection.group])}</span>{view === "diff" && !diff?.binary && <span className="diff-counts"><b>+{additions}</b><i>−{removals}</i></span>}<button className="icon-button" aria-label={t("file.openInExternalEditor")} title={t("file.openInExternalEditor")} disabled={diff?.status === "deleted"} onClick={() => void fileAction("editor")}><Icon name="square-arrow-out-up-right" size={14} /></button><button className="icon-button" aria-label={t("file.revealInFinder")} title={t("file.revealInFinder")} onClick={() => void fileAction("reveal")}><Icon name="folders" size={14} /></button><button className="icon-button" aria-label={t("file.copyFullPath")} title={t("file.copyFullPath")} onClick={() => void fileAction("copy")}><Icon name="copy" size={14} /></button><button className="close-diff icon-button" aria-label={t("diff.close")} title={t("diff.close")} onClick={onClose}><Icon name="x" size={14} /></button></>}</header>}
     {busy && selection && view === "diff" && <div className="diff-loading" role="status">{t("diff.readingDifferences")}</div>}
     {actionError && <div className="error diff-error" role="alert">{message(actionError)}</div>}
     <dialog ref={discardDialog} className="discard-hunk-dialog" aria-labelledby={`${diffId}-discard-title`} onCancel={(event) => { event.preventDefault(); if (!pending) closeDiscard(); }}>
-      <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><h2 id={`${diffId}-discard-title`}>{t("hunk.discardConfirmTitle")}</h2></header><p>{diff?.status === "untracked" ? t("hunk.discardNewFileDescription") : t("hunk.discardConfirmDescription")}</p><code>{selection?.path}</code>
+      <header className="dialog-header"><span className="dialog-glyph"><Icon name="trash-2" size={14} /></span><h2 id={`${diffId}-discard-title`}>{discard?.lines?.length ? t("hunk.discardLinesConfirmTitle", { count: discard.lines.length }) : t("hunk.discardConfirmTitle")}</h2></header><p>{discard?.deletesNewFile ? t("hunk.discardNewFileDescription") : discard?.lines?.length ? t("hunk.discardLinesConfirmDescription", { count: discard.lines.length }) : t("hunk.discardConfirmDescription")}</p><code>{selection?.path}</code>
       {actionError && <p role="alert">{message(actionError)}</p>}
-      <footer><button autoFocus={!!discard} disabled={pending} onClick={closeDiscard}>{t("common.cancel")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch); }}>{pending ? t("operation.inProgress") : t("hunk.discard")}</button></footer>
+      <footer><button autoFocus={!!discard} disabled={pending} onClick={closeDiscard}>{t("common.cancel")}</button><button className="discard-hunk" disabled={pending || externalBusy} onClick={() => { if (discard) void actHunk("discard", discard.index, discard.patch, discard.lines); }}>{pending ? t("operation.inProgress") : discard?.lines?.length ? t("hunk.discardLines", { count: discard.lines.length }) : t("hunk.discard")}</button></footer>
     </dialog>
     {view === "diff" && selection && ignoreWhitespace && <div className="diff-notice" role="status">{t("diff.whitespaceIgnoredNotice")}{!commitId && selection.group !== "conflicts" && <> {t("hunk.filterActiveHint")}</>}</div>}
     {diff?.originalPath && <div className="diff-notice">{t("diff.renamedLabel")}{" "}<code>{diff.originalPath}</code> → <code>{diff.path}</code></div>}
@@ -279,14 +357,22 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
       const positions = Array.from(element.querySelectorAll<HTMLElement>(".diff-hunk")).map((header) => header.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop);
       setActiveHunk(hunkAtScroll(positions, element.scrollTop, element.scrollHeight - element.clientHeight - element.scrollTop <= 2));
     }} tabIndex={0} role="region" aria-label={view === "diff" ? mode === "split" ? t("diff.sideBySide") : mode === "hunk" ? t("diff.hunkDiff") : t("diff.inline") : view === "blame" ? t("diff.fileBlame") : view === "code" ? t("diff.fileContents") : t("diff.filePreview")}>
-      {view === "blame" ? blameRevision ? <FileBlameView key={`${blameRevision}:${historyPath}`} repositoryPath={repositoryPath} filePath={historyPath} commitId={blameRevision} onCommit={onSelectCommit} /> : <p className="diff-message" role="status">{t("diff.noHistoryInReference")}</p> : view !== "diff" ? (busy && !fileContent ? <p className="diff-message" role="status">{t(view === "code" ? "diff.readingFileContents" : "diff.preparingPreview")}</p> : error ? <p className="diff-message error" role="alert">{message(error)}</p> : fileContent && selection ? <FilePreview path={selection.path} file={fileContent} syntaxHighlighting={editorPreferences.syntaxHighlighting} lineNumbers={editorPreferences.lineNumbers} codeOnly={view === "code"} /> : null) : !selection ? <div className="diff-empty"><Icon name="file" size={28} /><p>{t("diff.selectFile")}</p><span>{t("settings.editor.keywords")}</span></div> : error ? <div className="error diff-error" role="alert"><strong>{t("diff.error.readFailed")}</strong><p>{message(error)}</p></div> : diff?.binary ? diffImage ? <div className="image-preview diff-image"><img src={diffImage} alt={t("filePreview.label", { path: selection.path })} /></div> : <p className="diff-message">{t("diff.binaryFile")}</p> : diff?.truncated ? <p className="diff-message">{t("diff.tooLarge")}</p> : busy && !diff ? null : hunks.length === 0 ? <p className="diff-message">{(diff?.message ? message(diff.message) : "") || (ignoreWhitespace ? t("diff.noDifferencesWithWhitespaceFilter") : diff?.status === "renamed" ? t("diff.renamedWithoutChanges") : t("diff.noTextDifferences"))}</p> : <table className={`diff-table ${mode}${editorPreferences.lineNumbers ? " has-line-numbers" : ""}${editorPreferences.wordWrap ? " wrap" : ""}`} style={splitWidth ? { width: splitWidth } : undefined} aria-label={t("diff.changedLines")}><colgroup>{mode === "split" ? editorPreferences.lineNumbers ? <><col className="number-column" /><col /><col className="number-column" /><col /></> : <><col /><col /></> : editorPreferences.lineNumbers ? <><col className="number-column" /><col className="number-column" /><col /></> : <col />}</colgroup>{shownHunks.map((hunk, index) => <tbody key={index}>
+      {view === "blame" ? blameRevision ? <FileBlameView key={`${blameRevision}:${historyPath}`} repositoryPath={repositoryPath} filePath={historyPath} commitId={blameRevision} onCommit={onSelectCommit} /> : <p className="diff-message" role="status">{t("diff.noHistoryInReference")}</p> : view !== "diff" ? (busy && !fileContent ? <p className="diff-message" role="status">{t(view === "code" ? "diff.readingFileContents" : "diff.preparingPreview")}</p> : error ? <p className="diff-message error" role="alert">{message(error)}</p> : fileContent && selection ? <FilePreview path={selection.path} file={fileContent} syntaxHighlighting={editorPreferences.syntaxHighlighting} lineNumbers={editorPreferences.lineNumbers} codeOnly={view === "code"} /> : null) : !selection ? <div className="diff-empty"><Icon name="file" size={28} /><p>{t("diff.selectFile")}</p><span>{t("settings.editor.keywords")}</span></div> : error ? <div className="error diff-error" role="alert"><strong>{t("diff.error.readFailed")}</strong><p>{message(error)}</p></div> : diff?.binary ? diffImage ? <div className="image-preview diff-image"><img src={diffImage} alt={t("filePreview.label", { path: selection.path })} /></div> : <p className="diff-message">{t("diff.binaryFile")}</p> : diff?.truncated ? <p className="diff-message">{t("diff.tooLarge")}</p> : busy && !diff ? null : hunks.length === 0 ? <p className="diff-message">{(diff?.message ? message(diff.message) : "") || (ignoreWhitespace ? t("diff.noDifferencesWithWhitespaceFilter") : diff?.status === "renamed" ? t("diff.renamedWithoutChanges") : t("diff.noTextDifferences"))}</p> : <table className={`diff-table ${mode}${editorPreferences.lineNumbers ? " has-line-numbers" : ""}${editorPreferences.wordWrap ? " wrap" : ""}`} style={splitWidth ? { width: splitWidth } : undefined} aria-label={t("diff.changedLines")}><colgroup>{mode === "split" ? editorPreferences.lineNumbers ? <><col className="number-column" /><col /><col className="number-column" /><col /></> : <><col /><col /></> : editorPreferences.lineNumbers ? <><col className="number-column" /><col className="number-column" /><col /></> : <col />}</colgroup>{shownHunks.map((hunk, index) => {
+        const selectedForHunk = lineSelection?.hunk === index ? lineSelection.lines : [];
+        return <tbody key={index}>
         {hunk.before.map((line, lineIndex) => lineRow(line, `before-${lineIndex}`))}
-        <tr className="diff-hunk" tabIndex={-1} aria-current={index === activeHunk ? "true" : undefined}><td colSpan={mode === "split" ? editorPreferences.lineNumbers ? 4 : 2 : editorPreferences.lineNumbers ? 3 : 1}><span className="hunk-header-content"><span>{hunk.header}</span>{!commitId && selection?.group !== "conflicts" && <HunkActions staged={selection?.group === "staged"} disabledReason={ignoreWhitespace ? t("hunk.ignoreWhitespaceActiveHint") : undefined} disabled={ignoreWhitespace || blocked || pending || externalBusy || ["renamed", "copied", "typechanged"].includes(diff?.status ?? "")} onAction={(action) => {
-          if (action === "discard") { discardTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setActionError(""); setDiscard({ index, patch: diff!.patch }); }
-          else void actHunk(action, index, diff!.patch);
+        <tr className={`diff-hunk${selectedForHunk.length ? " has-selection" : ""}`} tabIndex={-1} aria-current={index === activeHunk ? "true" : undefined}><td colSpan={mode === "split" ? editorPreferences.lineNumbers ? 4 : 2 : editorPreferences.lineNumbers ? 3 : 1}><span className="hunk-header-content"><span>{hunk.header}</span>{!commitId && selection?.group !== "conflicts" && <HunkActions staged={selection?.group === "staged"} disabledReason={ignoreWhitespace ? t("hunk.ignoreWhitespaceActiveHint") : undefined} disabled={hunkActionsDisabled} selectedCount={selectedForHunk.length} onClearSelection={() => setLineSelection(null)} onAction={(action) => {
+          const lines = selectedForHunk.length ? selectedForHunk : undefined;
+          if (action === "discard") requestDiscard(index, diff!.patch, lines);
+          else void actHunk(action, index, diff!.patch, lines);
         }} />}</span></td></tr>
-        {mode === "split" ? splitRows(hunk.lines).map((row, rowIndex) => <tr key={rowIndex}><CodeCell line={row.left} side="old" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} /><CodeCell line={row.right} side="new" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} /></tr>) : hunk.lines.map((line, lineIndex) => lineRow(line, lineIndex))}{hunk.after.map((line, lineIndex) => lineRow(line, `after-${lineIndex}`))}
-      </tbody>)}</table>}
+        {mode === "split" ? splitRows(hunk.lines).map((row, rowIndex) => {
+          const leftIndex = isSelectableDiffLine(row.left) ? row.left.index : null;
+          const rightIndex = isSelectableDiffLine(row.right) ? row.right.index : null;
+          return <tr key={rowIndex}><CodeCell line={row.left} side="old" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} selectable={canSelectLines} selected={leftIndex !== null && selectedForHunk.includes(leftIndex)} onToggle={leftIndex !== null ? (shiftKey) => toggleLine(index, leftIndex, shiftKey) : undefined} onContextMenu={leftIndex !== null ? (event) => showLineMenu(event, index, leftIndex) : undefined} /><CodeCell line={row.right} side="new" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} selectable={canSelectLines} selected={rightIndex !== null && selectedForHunk.includes(rightIndex)} onToggle={rightIndex !== null ? (shiftKey) => toggleLine(index, rightIndex, shiftKey) : undefined} onContextMenu={rightIndex !== null ? (event) => showLineMenu(event, index, rightIndex) : undefined} /></tr>;
+        }) : hunk.lines.map((line, lineIndex) => lineRow(line, lineIndex, index))}{hunk.after.map((line, lineIndex) => lineRow(line, `after-${lineIndex}`))}
+      </tbody>;
+      })}</table>}
     </div>}
   </section>;
 }

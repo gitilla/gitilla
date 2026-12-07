@@ -621,6 +621,13 @@ test('hunk actions offer Stage and Discard for unstaged changes and Unstage for 
   assert.equal((blocked.match(/disabled=""/g) ?? []).length, 2);
   const whitespace = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: true, disabledReason: 'Disattiva «Ignora spazi» per agire sui singoli blocchi', onAction() {} }));
   assert.equal((whitespace.match(/title="Disattiva «Ignora spazi»/g) ?? []).length, 2);
+  const oneLine = renderToStaticMarkup(createElement(HunkActions, { staged: false, disabled: false, selectedCount: 1, onClearSelection() {}, onAction() {} }));
+  assert.match(oneLine, /Deseleziona/);
+  assert.match(oneLine, /Scarta 1 riga/);
+  assert.match(oneLine, /Stage di 1 riga/);
+  const manyStaged = renderToStaticMarkup(createElement(HunkActions, { staged: true, disabled: false, selectedCount: 3, onClearSelection() {}, onAction() {} }));
+  assert.match(manyStaged, /Unstage di 3 righe/);
+  assert.doesNotMatch(manyStaged, /Scarta/);
 });
 
 test('repository sidebar restores visibility and keeps a labelled reopen control', async () => {

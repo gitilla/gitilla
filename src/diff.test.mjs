@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch, splitRows, splitColumns, lineColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition } from './diff.ts';
+import { parsePatch, splitRows, splitColumns, lineColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, toggleSelectedLine, selectableLineIndices } from './diff.ts';
 
 test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
