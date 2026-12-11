@@ -1,6 +1,6 @@
 [package]
 name = "gitilla"
-version = "0.7.2"
+version = "0.7.3"
 license = "GPL-3.0-only"
 description = "Fast, keyboard-friendly desktop Git client built with Tauri, React, and Rust"
 authors = ["Gitilla Contributors"]

@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-11
+
+### Added
+- **GitLab pipeline bell notifications**: arm a notification bell from the pipeline detail actions or directly from active sidebar rows to receive both native desktop notifications (macOS, Windows, and Linux) and in-app toasts when a pipeline finishes or fails, with quick actions to jump straight to the pipeline or the failed job log.
+  - Background watcher keeps monitoring watched pipelines even when you return to the Graph or switch away from Gitilla, showing a subtle status dot on the Pipelines navigation rail icon.
+  - Header bell popover lists active watched pipelines and persists preferences for notification trigger (*Passed or failed* vs *Failed only*), desktop notifications, and automatic watching when starting or retrying pipelines from Gitilla.
+
 ## [0.7.2] - 2026-12-07
 
 ### Added
