@@ -27,6 +27,7 @@ mod ignore;
 mod init;
 #[cfg(target_os = "macos")]
 mod menu;
+mod notifications;
 mod pull;
 mod push;
 mod repository;
@@ -2020,6 +2021,7 @@ pub fn run() {
             gitlab::gitlab_job_log,
             gitlab::gitlab_pipeline_action,
             gitlab::gitlab_job_action,
+            notifications::send_desktop_notification,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

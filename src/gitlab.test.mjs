@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, newPipelinePageUrl, normalizeInstance, pollDelay, readGitLabPreferences, safeGitLabUrl, selectGitLabRemote, uncertainWrite, validVariables } from './gitlab.ts';
+import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, formatPipelineDuration, gitlabNotificationPreferences, newPipelinePageUrl, normalizeInstance, pollDelay, readGitLabPreferences, safeGitLabUrl, selectGitLabRemote, shouldNotifyPipelineStatus, uncertainWrite, validVariables } from './gitlab.ts';
 
 test('metadata strips secrets and accepts only HTTPS instances', () => {
   const prefs = readGitLabPreferences(JSON.stringify({ connections: [
@@ -126,4 +126,30 @@ test('job log sections become nested collapsible headers with durations', async 
 test('each job status offers the action GitLab shows next to it', async () => {
   const { jobAction } = await import('./gitlab.ts');
   assert.deepEqual(['manual', 'scheduled', 'running', 'pending', 'success', 'failed', 'canceled', 'skipped'].map(jobAction), ['play', 'play', 'cancel', 'cancel', 'retry', 'retry', 'retry', null]);
+});
+
+test('pipeline notification preferences sanitize values and decide outcomes per mode', () => {
+  assert.deepEqual(gitlabNotificationPreferences(readGitLabPreferences(null)), { mode: 'both', os: true, autoWatch: true });
+  const parsed = readGitLabPreferences(JSON.stringify({
+    connections: [],
+    repositories: {},
+    notifications: { mode: 'failed', os: false, autoWatch: false, extra: 'ignored' },
+  }));
+  assert.deepEqual(parsed.notifications, { mode: 'failed', os: false, autoWatch: false });
+  assert.deepEqual(gitlabNotificationPreferences(parsed), { mode: 'failed', os: false, autoWatch: false });
+  const fallback = readGitLabPreferences(JSON.stringify({
+    connections: [],
+    repositories: {},
+    notifications: { mode: 'invalid', os: 'yes', autoWatch: 1 },
+  }));
+  assert.deepEqual(fallback.notifications, { mode: 'both', os: true, autoWatch: true });
+
+  assert.equal(shouldNotifyPipelineStatus('success', 'both'), 'success');
+  assert.equal(shouldNotifyPipelineStatus('failed', 'both'), 'failed');
+  assert.equal(shouldNotifyPipelineStatus('canceled', 'both'), null);
+  assert.equal(shouldNotifyPipelineStatus('running', 'both'), null);
+  assert.equal(shouldNotifyPipelineStatus('success', 'failed'), null);
+  assert.equal(shouldNotifyPipelineStatus('failed', 'failed'), 'failed');
+  assert.equal(formatPipelineDuration(125.4), '2:05');
+  assert.equal(formatPipelineDuration(-3), '0:00');
 });

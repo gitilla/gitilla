@@ -15,10 +15,38 @@ export type PipelineJob = {
 export type PipelineDetail = { pipeline: Pipeline; jobs: PipelineJob[]; triggers: PipelineJob[]; stages: string[] };
 export type PipelinePage = { items: Pipeline[]; nextPage: number | null };
 export type PipelineVariable = { key: string; value: string };
+export type PipelineNotificationMode = "both" | "failed";
+export type GitLabNotificationPreferences = {
+  mode: PipelineNotificationMode;
+  os: boolean;
+  autoWatch: boolean;
+};
+export const defaultGitLabNotificationPreferences: GitLabNotificationPreferences = {
+  mode: "both",
+  os: true,
+  autoWatch: true,
+};
 export type GitLabPreferences = {
   connections: GitLabConnection[];
   repositories: Record<string, { remote?: string; bindings: Record<string, string> }>;
+  notifications?: GitLabNotificationPreferences;
 };
+export function gitlabNotificationPreferences(preferences: GitLabPreferences): GitLabNotificationPreferences {
+  return {
+    mode: preferences.notifications?.mode === "failed" ? "failed" : "both",
+    os: typeof preferences.notifications?.os === "boolean" ? preferences.notifications.os : defaultGitLabNotificationPreferences.os,
+    autoWatch: typeof preferences.notifications?.autoWatch === "boolean" ? preferences.notifications.autoWatch : defaultGitLabNotificationPreferences.autoWatch,
+  };
+}
+export function shouldNotifyPipelineStatus(status: string, mode: PipelineNotificationMode): "success" | "failed" | null {
+  if (status === "failed") return "failed";
+  if (status === "success") return mode === "both" ? "success" : null;
+  return null;
+}
+export function formatPipelineDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 export const pipelineStatuses = ["created", "waiting_for_resource", "preparing", "pending", "running", "success", "failed", "canceled", "skipped", "manual", "scheduled"] as const;
 export function canCancelPipeline(status: string) { return ["created", "waiting_for_resource", "preparing", "pending", "running", "manual", "scheduled"].includes(status); }
 export function canRetryPipeline(status: string) { return status === "failed" || status === "canceled"; }
@@ -63,7 +91,16 @@ export function readGitLabPreferences(raw: string | null): GitLabPreferences {
       const bindings = Object.fromEntries(Object.entries(entry.bindings ?? {}).filter((pair): pair is [string, string] => typeof pair[1] === "string" && connections.some((c) => c.instance === pair[1])));
       Object.defineProperty(repositories, path, { enumerable: true, configurable: true, writable: true, value: { remote: typeof entry.remote === "string" ? entry.remote : undefined, bindings } });
     }
-    return { connections, repositories };
+    const result: GitLabPreferences = { connections, repositories };
+    if (parsed.notifications && typeof parsed.notifications === "object") {
+      const n = parsed.notifications as { mode?: unknown; os?: unknown; autoWatch?: unknown };
+      result.notifications = {
+        mode: n.mode === "failed" ? "failed" : "both",
+        os: typeof n.os === "boolean" ? n.os : defaultGitLabNotificationPreferences.os,
+        autoWatch: typeof n.autoWatch === "boolean" ? n.autoWatch : defaultGitLabNotificationPreferences.autoWatch,
+      };
+    }
+    return result;
   } catch { return empty; }
 }
 export function selectGitLabRemote(remotes: GitLabRemote[], saved: string | undefined, bindings: Record<string, string>): GitLabRemote | undefined {

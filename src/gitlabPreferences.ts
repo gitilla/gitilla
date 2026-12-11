@@ -12,6 +12,9 @@ export function updateGitLabPreferences(update: (value: GitLabPreferences) => Gi
   current = next;
   listeners.forEach((listener) => listener());
 }
+export function getGitLabPreferences() {
+  return current;
+}
 export function useGitLabPreferences() {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => current, () => current);
 }

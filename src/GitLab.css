@@ -20,6 +20,39 @@
 .pipelines-sync-dot.is-busy { background: var(--accent); animation: pipeline-pulse 1.1s var(--motion-ease, ease) infinite; }
 .gitlab-pipelines .pipelines-bar-icon { width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--muted); }
 .gitlab-pipelines .pipelines-bar-icon:hover:enabled { color: var(--text); border-color: var(--accent-border); background: var(--hover); }
+.pipelines-bell-anchor { position: relative; display: inline-flex; }
+.gitlab-pipelines .pipelines-bell-trigger { position: relative; }
+.gitlab-pipelines .pipelines-bell-trigger.is-active { color: var(--accent); border-color: var(--accent-border); background: var(--selected); }
+.pipelines-bell-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 9.5px/15px var(--mono); text-align: center; box-shadow: 0 0 0 2px var(--panel); pointer-events: none; font-variant-numeric: tabular-nums; }
+.pipelines-bell-popover { position: absolute; top: calc(100% + 6px); right: 0; width: 304px; max-width: calc(100vw - 24px); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--panel); box-shadow: var(--shadow-pop); z-index: 30; overflow: hidden; display: flex; flex-direction: column; }
+.pipelines-bell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--divider); }
+.pipelines-bell-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text); }
+.gitlab-pipelines .pipelines-bell-close { min-width: 22px; min-height: 22px; width: 22px; height: 22px; padding: 0; border-radius: 4px; color: var(--muted); }
+.gitlab-pipelines .pipelines-bell-close:hover:enabled { background: var(--hover); color: var(--text); }
+.pipelines-bell-section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--divider); }
+.pipelines-bell-kicker { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pipelines-bell-kicker-sub { margin-top: 4px; }
+.pipelines-watched-list { display: flex; flex-direction: column; gap: 5px; max-height: 156px; overflow: auto; }
+.pipelines-watched-item { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.gitlab-pipelines .pipelines-watched-jump, .pipelines-watched-static { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 2px; border: 0; background: transparent; color: var(--text); text-align: left; justify-content: flex-start; }
+.gitlab-pipelines .pipelines-watched-jump:hover:enabled { color: var(--accent); }
+.pipelines-watched-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.pipelines-watched-name { font-size: 11px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pipelines-watched-meta { font: 10px/1.2 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitlab-pipelines .pipelines-watched-remove { min-width: 22px; min-height: 22px; width: 22px; height: 22px; padding: 0; border-radius: 4px; color: var(--muted); flex: none; }
+.gitlab-pipelines .pipelines-watched-remove:hover:enabled { background: var(--red-bg); color: var(--red); }
+.pipelines-watched-empty { margin: 0; font-size: 11px; line-height: 1.45; color: var(--muted); }
+.pipelines-bell-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.gitlab-pipelines .pipelines-bell-mode button { padding: 5px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; }
+.gitlab-pipelines .pipelines-bell-mode button:hover:enabled { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.gitlab-pipelines .pipelines-bell-mode button[aria-pressed="true"] { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.pipelines-bell-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; cursor: pointer; }
+.pipelines-bell-toggle-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pipelines-bell-toggle-text strong { font-size: 11.5px; font-weight: 500; color: var(--text); }
+.pipelines-bell-toggle-text small { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.pipelines-bell-toggle input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.pipelines-bell-foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--bg); color: var(--muted); font-size: 10.5px; line-height: 1.35; }
+.pipelines-bell-foot > .icon { flex: none; opacity: .8; }
 .gitlab-pipelines .pipelines-new-btn { height: 28px; padding: 0 11px; font-size: 11.5px; font-weight: 600; border-radius: var(--radius-s); }
 
 /* 2. Master-Detail Workspace */
@@ -44,9 +77,20 @@
 .gitlab-pipelines .pipelines-search-clear:hover:enabled { background: var(--hover); color: var(--text); }
 
 .pipelines-rows { flex: 1; min-height: 0; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.pipeline-row-wrap { position: relative; display: flex; align-items: stretch; }
 .gitlab-pipelines .pipeline-row { position: relative; display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 8px 10px 8px 11px; border: 1px solid transparent; border-radius: 6px; background: transparent; text-align: left; font-weight: 400; }
-.gitlab-pipelines .pipeline-row:hover:enabled { background: var(--panel); border-color: var(--divider); }
+.pipeline-row-wrap.has-bell.is-watched .pipeline-row,
+.pipeline-row-wrap.has-bell:hover .pipeline-row,
+.pipeline-row-wrap.has-bell:focus-within .pipeline-row { padding-right: 34px; }
+.gitlab-pipelines .pipeline-row:hover:enabled,
+.pipeline-row-wrap:hover .pipeline-row:enabled { background: var(--panel); border-color: var(--divider); }
 .gitlab-pipelines .pipeline-row[aria-pressed="true"] { background: var(--panel); border-color: var(--border); box-shadow: inset 2.5px 0 0 var(--accent); }
+.gitlab-pipelines .pipeline-row-bell { position: absolute; top: 7px; right: 7px; min-width: 22px; min-height: 22px; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); opacity: 0; transition: opacity var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease); }
+.pipeline-row-wrap:hover .pipeline-row-bell,
+.pipeline-row-wrap:focus-within .pipeline-row-bell,
+.gitlab-pipelines .pipeline-row-bell.is-watched { opacity: 1; }
+.gitlab-pipelines .pipeline-row-bell:hover:enabled { background: var(--raised); border-color: var(--border); color: var(--text); }
+.gitlab-pipelines .pipeline-row-bell.is-watched { color: var(--accent); background: var(--selected); border-color: var(--accent-border); }
 .pipeline-row-status { margin-top: 2px; flex: none; display: inline-flex; }
 .pipeline-row-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .pipeline-row-ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px var(--mono); color: var(--text); }
@@ -98,7 +142,7 @@
 .pipeline-spin { animation: pipeline-spin 1.4s linear infinite; }
 @keyframes pipeline-spin { to { transform: rotate(360deg); } }
 @keyframes pipeline-pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .pipeline-spin, .pipelines-sync-dot.is-busy, .pipeline-row-pip[data-status="running"], .pipeline-progress-seg[data-status="running"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pipeline-spin, .pipelines-sync-dot.is-busy, .pipeline-row-pip[data-status="running"], .pipeline-progress-seg[data-status="running"], .pipeline-watch-dot { animation: none; } }
 
 /* 4. Right Detail Pane: Hero Summary & Progress Strip */
 .pipeline-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; background: var(--panel); }
@@ -113,6 +157,9 @@
 .gitlab-pipelines .pipeline-action-btn:hover:enabled { background: var(--hover); border-color: var(--accent-border); text-decoration: none; color: var(--text); }
 .gitlab-pipelines .pipeline-action-btn.is-danger { color: var(--red); background: var(--red-bg); border-color: var(--red-border); }
 .gitlab-pipelines .pipeline-action-btn.is-danger:hover:enabled { border-color: var(--red); background: color-mix(in srgb, var(--red) 20%, var(--bg)); }
+.gitlab-pipelines .pipeline-watch-btn.is-watched { color: var(--accent); background: var(--selected); border-color: var(--accent-border); font-weight: 600; }
+.gitlab-pipelines .pipeline-watch-btn.is-watched:hover:enabled { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--bg)); color: var(--accent); }
+.pipeline-watch-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pipeline-pulse 1.4s var(--motion-ease, ease) infinite; flex: none; }
 
 .pipeline-meta-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--muted); }
 .pipeline-meta-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 5px; background: var(--bg); border: 1px solid var(--border); color: var(--text); font: 500 11px/1.3 var(--mono); }

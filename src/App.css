@@ -199,3 +199,4 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 8p
 .icon-button:has(.update-indicator-dot) { position: relative; }
 .update-indicator-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--chrome); pointer-events: none; }
 .update-indicator-dot.is-ready { background: var(--green); }
+.update-indicator-dot.is-failed { background: var(--red); }
