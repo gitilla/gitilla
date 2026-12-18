@@ -152,6 +152,35 @@ test('direct push requires a configured destination on the selected remote', asy
   }
 });
 
+test('commit and stash files use the global view, with a fallback to the first repository layout', async () => {
+  const { FileViewProvider } = await server.ssrLoadModule('/src/FileViewPreferences.tsx');
+  const { CommitDetailsContent } = await server.ssrLoadModule('/src/CommitDetailsPanel.tsx');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const saved = new Map([['gitilla.layout:/first', '{"tree":true}']]);
+  const files = ['src/ui/a.ts', 'src/ui/b.ts'].map(path => ({ path, status: 'modified' }));
+  const details = { id: 'a'.repeat(40), parents: [], subject: 'Test', message: 'Test', author: 'A', authorEmail: 'a@example.test', timestamp: 1780000000, files };
+  const render = (repositoryPath, stash = false) => renderToStaticMarkup(createElement(FileViewProvider, { repositoryPath },
+    createElement(CommitDetailsContent, { details, selectedPath: files[0].path, onFile() {}, onRemoveFromStash: stash ? () => {} : undefined })));
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => saved.get(key) ?? null } });
+    assert.match(render('/first'), /data-folder-path="src\/ui"/);
+    saved.set('gitilla.fileView', '{"tree":true,"descending":true}');
+    const tree = render('/second', true);
+    assert.match(tree, /file-view-toggle/);
+    assert.match(tree, /data-folder-path="src\/ui".*?<details[^>]*open/);
+    assert.match(tree, /data-file-path="src\/ui\/b.ts".*data-file-path="src\/ui\/a.ts" data-file-group="commit" aria-pressed="true"/);
+    assert.doesNotMatch(tree, /folder-stage-action|file-directory/);
+    saved.set('gitilla.fileView', '{"tree":false,"descending":false}');
+    const list = render('/first');
+    assert.doesNotMatch(list, /data-folder-path/);
+    assert.match(list, /file-directory">src\/ui/);
+    assert.ok(list.indexOf('a.ts') < list.indexOf('b.ts'));
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
+});
+
 test('commit details show historical metadata, escaped message and read-only file actions', async () => {
   const { CommitDetailsContent } = await server.ssrLoadModule('/src/CommitDetailsPanel.tsx');
   const sha = 'a'.repeat(40), parent = 'b'.repeat(40);

@@ -1,12 +1,12 @@
 export type RepositoryLayout = {
   fileHistorySize: number; pipelineListSize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; listSplit: number | null;
-  sidebarOpen: boolean; commitPanelOpen: boolean; tree: boolean; refTree: boolean; descending: boolean; tagsDescending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
+  sidebarOpen: boolean; commitPanelOpen: boolean; refTree: boolean; tagsDescending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
   sections: Record<string, boolean>;
 };
 
 export const defaultRepositoryLayout: RepositoryLayout = {
   fileHistorySize: 30, pipelineListSize: 26, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, listSplit: null,
-  sidebarOpen: true, commitPanelOpen: true, tree: false, refTree: true, descending: false, tagsDescending: false, authorPhotos: true, diffMode: "split", sections: {},
+  sidebarOpen: true, commitPanelOpen: true, refTree: true, tagsDescending: false, authorPhotos: true, diffMode: "split", sections: {},
 };
 
 export function readRepositoryLayout(raw: string | null, legacySidebar: string | null = null, sidebarDefault = true): RepositoryLayout {
@@ -22,7 +22,7 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
     listSplit: saved.listSplit === null || saved.listSplit === undefined ? null : size(saved.listSplit, 50, 20, 80),
     sidebarOpen: typeof saved.sidebarOpen === "boolean" ? saved.sidebarOpen : legacySidebar === "hidden" ? false : legacySidebar === "visible" ? true : sidebarDefault,
     commitPanelOpen: typeof saved.commitPanelOpen === "boolean" ? saved.commitPanelOpen : true,
-    tree: saved.tree === true, refTree: saved.refTree !== false, descending: saved.descending === true, tagsDescending: saved.tagsDescending === true, authorPhotos: saved.authorPhotos !== false,
+    refTree: saved.refTree !== false, tagsDescending: saved.tagsDescending === true, authorPhotos: saved.authorPhotos !== false,
     diffMode: saved.diffMode === "hunk" || saved.diffMode === "inline" ? saved.diffMode : "split",
     sections: saved.sections && typeof saved.sections === "object" && !Array.isArray(saved.sections) ? Object.fromEntries(Object.entries(saved.sections).filter(([, value]) => typeof value === "boolean")) : {},
   };

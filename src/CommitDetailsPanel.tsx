@@ -3,8 +3,9 @@ import AccountAvatar from "./AccountAvatar";
 import { useI18n } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { ChangedFile, WorktreeChanges } from "./worktree";
-import { RenamedFrom, StatusIcon } from "./WorktreePanel";
+import { buildFileTree, type ChangedFile, type WorktreeChanges } from "./worktree";
+import { FileViewControls, useFileView } from "./FileViewPreferences";
+import { FolderRows, RenamedFrom, StatusIcon } from "./WorktreePanel";
 import { Icon } from "./WorkspaceControls";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { showToast } from "./Toasts";
@@ -32,6 +33,19 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [menu]);
+  const { tree, descending } = useFileView();
+  const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const row = selectedRow.current;
+    if (!row) return;
+    for (let folder = row.closest("details"); folder; folder = folder.parentElement?.closest("details") ?? null) folder.open = true;
+    row.scrollIntoView({ block: "nearest" });
+  }, [selectedPath, tree, descending]);
+  const renderFile = (file: ChangedFile) => <li className="file-row" key={file.path}><button ref={selectedPath === file.path ? selectedRow : null} className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={fileMenu ? (event) => {
+        event.preventDefault(); onFile(file.path);
+        setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
+      } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><RenamedFrom file={file} /><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{!tree && file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span></button></li>;
   const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
   const { coAuthors, description } = splitCoAuthors(details.message.split("\n").slice(1).join("\n"), details.authorEmail);
   return <>
@@ -45,7 +59,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       <dl className="commit-ids"><div><dt>{details.parents.length > 1 ? t("commit.parents") : t("commit.parent")}</dt><dd>{details.parents.length ? details.parents.map((id) => <CopyButton key={id} value={id} label={t("commit.copySha")}><code title={id}>{id.slice(0, 7)}</code><Icon name="copy" size={12} /></CopyButton>) : t("commit.initial")}</dd></div></dl>
       {details.parents.length > 1 && <p className="commit-comparison">{t("commitDetails.mergeComparedWithFirstParent")}</p>}
     </div>
-    <div className="commit-files-heading"><h3>{t("commitDetails.filesChanged")}<span className="file-count">{details.files.length}</span></h3></div>
+    <div className="commit-files-heading file-list-toolbar"><h3 className="file-list-title">{t("commitDetails.filesChanged")}<span className="file-count">{details.files.length}</span></h3><FileViewControls /></div>
     <div className="commit-files-scroll" role="region" aria-label={t("commitDetails.filesChangedLabel")} tabIndex={0} onKeyDown={(event) => {
       if (ignoresShortcuts(event.target) || event.altKey) return;
       if (fileMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
@@ -57,16 +71,17 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       const key = event.key.toLowerCase();
       if (!["arrowup", "arrowdown", "j", "k", "home", "end"].includes(key) || !details.files.length) return;
       event.preventDefault(); event.stopPropagation();
-      const index = details.files.findIndex((file) => file.path === selectedPath);
-      const next = key === "home" ? 0 : key === "end" ? details.files.length - 1 : nextItemIndex(index, details.files.length, key === "arrowup" || key === "k");
-      onFile(details.files[next].path);
-      const row = event.currentTarget.querySelectorAll<HTMLButtonElement>(".changed-file")[next];
+      const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".changed-file")).filter((row) => row.offsetParent !== null);
+      if (!rows.length) return;
+      const index = rows.findIndex((row) => row.dataset.filePath === selectedPath);
+      const next = key === "home" ? 0 : key === "end" ? rows.length - 1 : nextItemIndex(index, rows.length, key === "arrowup" || key === "k");
+      const row = rows[next];
+      onFile(row.dataset.filePath!);
       row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: "nearest" });
     }}>
-      {details.files.length ? <ul className="changed-files">{details.files.map((file) => <li className="file-row" key={file.path}><button className={`changed-file ${selectedPath === file.path ? "file-selected" : ""}`} data-file-path={file.path} data-file-group="commit" aria-pressed={selectedPath === file.path} onClick={() => onFile(file.path)} onContextMenu={fileMenu ? (event) => {
-        event.preventDefault(); onFile(file.path);
-        setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
-      } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><RenamedFrom file={file} /><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span></button></li>)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
+      {details.files.length ? <ul className="changed-files">{tree
+        ? <FolderRows node={buildFileTree(details.files)} descending={descending} renderFile={renderFile} path="folders:commit" prefix="" group="commit" />
+        : [...details.files].sort((a, b) => (descending ? -1 : 1) * collator.compare(a.path, b.path)).map(renderFile)}</ul> : <p className="files-empty">{t("commitDetails.noFileChanges")}</p>}
     </div>
     {menu && fileMenu && <div ref={menuRef} className="file-stash-menu" role="menu" aria-label={t("file.actions")} style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => {
       event.stopPropagation();

@@ -35,9 +35,7 @@
 .commit-ids .copy-value:hover .icon, .commit-ids .copy-value:focus-visible .icon { opacity: 1; }
 .commit-ids .copy-value { margin-left: -6px; }
 .commit-comparison { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
-/* Flat section heading, like "Unstaged" / "Staged" in the Changes panel. */
-.commit-files-heading { display: flex; flex-shrink: 0; align-items: center; min-height: 28px; margin-top: 4px; padding: 0 16px; border-top: 1px solid var(--divider); }
-.commit-files-heading h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
+.commit-files-heading.file-list-toolbar { margin-top: 4px; padding-left: 16px; border-top: 1px solid var(--divider); }
 .commit-files-scroll { flex: 1; min-height: 75px; overflow: auto; overscroll-behavior: contain; }
 .commit-files-scroll .changed-file { padding-inline: 16px 8px; }
 .workspace-worktree { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
