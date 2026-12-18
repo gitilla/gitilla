@@ -987,11 +987,19 @@ pub async fn gitlab_fork(app: tauri::AppHandle, target: Target) -> Result<Projec
     .await
     .map_err(|_| ApiError::new("internal"))?
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineDiscovery {
+    username: String,
+    created_after: String,
+}
+
 fn list_pipelines(
     api: &ProjectApi,
     page_number: u32,
     reference: String,
     status: String,
+    discovery: Option<PipelineDiscovery>,
 ) -> Result<Page<Pipeline>> {
     if page_number == 0 {
         return Err(ApiError::new("invalid_request"));
@@ -1007,6 +1015,13 @@ fn list_pipelines(
     }
     if !status.is_empty() {
         query.push(("status", status));
+    }
+    if let Some(filter) = discovery {
+        if filter.username.trim().is_empty() || filter.created_after.is_empty() {
+            return Err(ApiError::new("invalid_request"));
+        }
+        query.push(("username", filter.username));
+        query.push(("created_after", filter.created_after));
     }
     page(api.request("GET", &["pipelines"], &query, None)?)
 }
@@ -1223,6 +1238,7 @@ pub async fn gitlab_pipelines(
     page_number: u32,
     reference: String,
     status: String,
+    discovery: Option<PipelineDiscovery>,
 ) -> Result<Page<Pipeline>> {
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
@@ -1232,6 +1248,7 @@ pub async fn gitlab_pipelines(
             page_number,
             reference,
             status,
+            discovery,
         )?;
         add_commit_titles(Path::new(&target.path), &mut page.items);
         Ok(page)
@@ -1651,6 +1668,20 @@ exit 2
     }
     #[cfg(unix)]
     #[test]
+    fn discovery_limits_pipelines_to_the_connected_account_and_time_window() {
+        let (fixture, state) = mock_cli(vec![(200, "", "[]".into())]);
+        let filter = PipelineDiscovery {
+            username: "alice".into(),
+            created_after: "2026-12-18T12:00:00Z".into(),
+        };
+        list_pipelines(&api(&state), 1, "".into(), "".into(), Some(filter)).unwrap();
+        let args = std::fs::read_to_string(fixture.0.join("args-1")).unwrap();
+        assert!(args.contains("username=alice"));
+        assert!(args.contains("created_after=2026-12-18T12%3A00%3A00Z"));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn cli_preserves_filters_and_pagination() {
         let (fixture, state) = mock_cli(vec![(
             200,
@@ -1658,7 +1689,7 @@ exit 2
             serde_json::json!([pipeline()]).to_string(),
         )]);
         let result =
-            list_pipelines(&api(&state), 2, "feature/test".into(), "running".into()).unwrap();
+            list_pipelines(&api(&state), 2, "feature/test".into(), "running".into(), None).unwrap();
         assert_eq!(result.next_page, Some(3));
         assert_eq!(result.items[0].id, 42);
         let args = std::fs::read_to_string(fixture.0.join("args-1")).unwrap();
@@ -1781,7 +1812,7 @@ exit 2
             assert!(!serde_json::to_string(&error).unwrap().contains("secret"));
         }
         let (fixture, state) = mock_cli(vec![(429, "Retry-After: 120\r\n", "{}".into())]);
-        let error = list_pipelines(&api(&state), 1, "".into(), "".into()).unwrap_err();
+        let error = list_pipelines(&api(&state), 1, "".into(), "".into(), None).unwrap_err();
         assert_eq!(error.retry_after, Some(120));
         assert_eq!(
             pipeline_action(&api(&state), "retry".into(), Some(42), None, vec![])
@@ -1803,7 +1834,7 @@ exit 2
         ]);
         for _ in 0..3 {
             assert_eq!(
-                list_pipelines(&api(&state), 1, "".into(), "".into())
+                list_pipelines(&api(&state), 1, "".into(), "".into(), None)
                     .unwrap_err()
                     .code,
                 "unauthorized"

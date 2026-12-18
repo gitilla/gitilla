@@ -8,6 +8,31 @@ export type Pipeline = {
   source: string | null; created_at: string; web_url: string; duration: number | null; user: GitLabUser | null;
   title?: string | null;
 };
+export type PushedRefs = {
+  path: string;
+  remote: string;
+  startedAt: number;
+  refs: Record<string, string>;
+};
+
+// GitLab filters by username server-side. List responses may omit the user object.
+export function accountPushPipelines(items: Pipeline[], username: string, since: number) {
+  return items.filter((item) =>
+    (item.source === "push" || item.source === "merge_request_event")
+    && (!item.user || item.user.username === username)
+    && Date.parse(item.created_at) >= since
+  );
+}
+
+export function pipelinesForPush(items: Pipeline[], push: PushedRefs) {
+  return items.filter((item) =>
+    (item.source === "push" || item.source === "merge_request_event")
+    && Object.prototype.hasOwnProperty.call(push.refs, item.ref)
+    && push.refs[item.ref] === item.sha
+    && Date.parse(item.created_at) >= push.startedAt - 1000
+  );
+}
+
 export type PipelineJob = {
   id: number; name: string; stage: string; status: string; web_url: string | null; duration: number | null; allow_failure: boolean;
   downstream_pipeline: { id: number; status: string; web_url: string } | null;

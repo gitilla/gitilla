@@ -193,8 +193,7 @@ pub fn push_local_refs(path: &Path, remote: &str, skip_hooks: bool) -> Result<()
         command.arg("--no-verify");
     }
     command.args(["--", remote, "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"]);
-    let output = crate::credentials::output(root, crate::push::non_interactive(root, &mut command)?)
-        .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
+    let output = crate::push::push_output(root, remote, &mut command, None)?;
     if !output.status.success() {
         let mut details = format!(
             "{}\n{}",

@@ -17,7 +17,7 @@ import type { GitRef } from "./HistoryGraph";
 import type { PullInfo } from "./PullButton";
 import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, formatPipelineDuration, jobAction, gitLabError, gitlabNotificationPreferences, newPipelinePageUrl, pipelineStatuses, pipelineStatusKey, pollDelay, safeGitLabUrl, selectGitLabRemote, uncertainWrite, validVariables, type GitLabError, type GitLabNotificationPreferences, type JobAction, type JobLog, type PipelineJob, type GitLabProject, type GitLabRemote, type GitLabTarget, type Pipeline, type PipelineDetail, type PipelinePage, type PipelineVariable } from "./gitlab";
 import { updateGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
-import { isPipelineWatched, requestBrowserNotificationPermission, syncObservedPipelineDetail, syncObservedPipelineList, toggleWatchPipeline, unwatchPipeline, usePipelineWatches, watchPipeline, type WatchedPipeline } from "./gitlabNotifications";
+import { isPipelineWatched, requestNotificationPermission, syncObservedPipelineDetail, syncObservedPipelineList, toggleWatchPipeline, unwatchPipeline, usePipelineWatches, watchPipeline, type WatchedPipeline } from "./gitlabNotifications";
 import { sortTagNames } from "./tagOrder";
 import "./RepositoryDialogs.css";
 import "./GitLab.css";
@@ -577,7 +577,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const selectedWatched = !!pipeline && !!targetKey && isPipelineWatched(targetKey, pipeline.id);
 
   function saveNotifyPrefs(patch: Partial<GitLabNotificationPreferences>) {
-    if (patch.os) requestBrowserNotificationPermission();
+    if (patch.os) requestNotificationPermission();
     try {
       updateGitLabPreferences((value) => ({
         ...value,
@@ -590,7 +590,6 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
 
   function toggleWatch(item: Pipeline, titleOverride?: string | null) {
     if (!targetKey || !activeStatus(item.status)) return;
-    if (notifyPrefs.os) requestBrowserNotificationPermission();
     toggleWatchPipeline({
       targetKey,
       repositoryPath,

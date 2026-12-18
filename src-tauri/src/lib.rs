@@ -1998,6 +1998,7 @@ pub fn run() {
             commit_explanation::CommitExplanations::default(),
         ))
         .setup(|app| {
+            push::register_push_events(app.handle());
             let path = app.path();
             if let (Ok(logs), Ok(config)) = (path.app_log_dir(), path.app_config_dir()) {
                 diagnostics::init(logs, config);
@@ -2023,6 +2024,7 @@ pub fn run() {
             gitlab::gitlab_job_log,
             gitlab::gitlab_pipeline_action,
             gitlab::gitlab_job_action,
+            notifications::request_notification_permission,
             notifications::send_desktop_notification,
             terminal::terminal_open,
             terminal::terminal_write,

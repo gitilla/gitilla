@@ -58,7 +58,7 @@ import { branchDragHandlers } from "./branchDrag";
 import { sortTagNames } from "./tagOrder";
 import type { WorkflowDefinition, WorkflowRunSnapshot } from "./workflows";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
-import { setPipelinesViewVisible, usePipelineWatches } from "./gitlabNotifications";
+import { setPipelinesViewVisible, useExternalPushDiscovery, usePipelineWatches } from "./gitlabNotifications";
 import "./Workflows.css";
 import "./RepositoryWorkspace.css";
 
@@ -88,6 +88,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     setAccountFeedback(null);
   }, [accountFeedback, t]);
   const [pipelinesOpen, setPipelinesOpen] = useState(false);
+  useExternalPushDiscovery(repositoryPath);
   const pipelineWatches = usePipelineWatches();
   const repoUnreadPipelineAlerts = pipelineWatches.unreadByRepo[repositoryPath] ?? [];
   const hasFailedPipelineAlert = repoUnreadPipelineAlerts.some((alert) => alert.outcome === "failed");

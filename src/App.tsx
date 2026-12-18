@@ -31,7 +31,8 @@ import { codeStyleProperties, defaultEditorPreferences, readEditorPreferences, t
 import { defaultPanelPreferences, readPanelPreferences, type PanelPreferences } from "./panelPreferences";
 import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
 import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, replaceRepositoryTab, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
-import { configurePipelineNotifier } from "./gitlabNotifications";
+import type { PushedRefs } from "./gitlab";
+import { configurePipelineNotifier, watchPushedPipelines } from "./gitlabNotifications";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
 export type { Repository } from "./repositorySession";
 
@@ -214,6 +215,13 @@ function App() {
     if (result) { setPath(path); setRecent((current) => rememberRepository(current, result)); }
   }
   activateRef.current = activate;
+  useEffect(() => {
+    if (!desktop) return;
+    const stop = listen<PushedRefs>("gitilla-push", ({ payload }) => {
+      void watchPushedPipelines(payload).catch((error) => console.warn("Pipeline discovery failed", error));
+    });
+    return () => { void stop.then((unlisten) => unlisten()); };
+  }, [desktop]);
   useEffect(() => {
     configurePipelineNotifier({
       translate: t,

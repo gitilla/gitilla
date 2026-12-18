@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, formatPipelineDuration, gitlabNotificationPreferences, newPipelinePageUrl, normalizeInstance, pollDelay, readGitLabPreferences, safeGitLabUrl, selectGitLabRemote, shouldNotifyPipelineStatus, uncertainWrite, validVariables } from './gitlab.ts';
+import { accountPushPipelines, activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, formatPipelineDuration, gitlabNotificationPreferences, newPipelinePageUrl, normalizeInstance, pipelinesForPush, pollDelay, readGitLabPreferences, safeGitLabUrl, selectGitLabRemote, shouldNotifyPipelineStatus, uncertainWrite, validVariables } from './gitlab.ts';
 
 test('metadata strips secrets and accepts only HTTPS instances', () => {
   const prefs = readGitLabPreferences(JSON.stringify({ connections: [
@@ -152,4 +152,26 @@ test('pipeline notification preferences sanitize values and decide outcomes per 
   assert.equal(shouldNotifyPipelineStatus('failed', 'failed'), 'failed');
   assert.equal(formatPipelineDuration(125.4), '2:05');
   assert.equal(formatPipelineDuration(-3), '0:00');
+});
+
+test('push discovery matches the destination and commit, including fast completions', () => {
+  const push = { startedAt: Date.parse('2026-12-18T12:00:00Z'), refs: { release: 'abc', v1: 'def' } };
+  const pipeline = { id: 1, ref: 'release', sha: 'abc', source: 'push', status: 'success', created_at: '2026-12-18T12:00:01Z' };
+  const tag = { ...pipeline, id: 2, ref: 'v1', sha: 'def', status: 'running' };
+  const mr = { ...pipeline, id: 3, source: 'merge_request_event' };
+  assert.deepEqual(pipelinesForPush([
+    pipeline, tag, mr, { ...pipeline, ref: 'main' }, { ...pipeline, sha: 'other' },
+    { ...pipeline, source: 'web' }, { ...pipeline, source: 'schedule' },
+    { ...pipeline, created_at: '2026-12-17T12:00:00Z' },
+  ], push), [pipeline, tag, mr]);
+});
+
+test('external pushes include only recent push and MR pipelines for the linked user', () => {
+  const since = Date.parse('2026-12-18T12:00:00Z');
+  const push = { source: 'push', created_at: '2026-12-18T12:01:00Z', user: { username: 'alice' } };
+  const mr = { ...push, source: 'merge_request_event', user: null };
+  assert.deepEqual(accountPushPipelines([
+    push, mr, { ...push, user: { username: 'bob' } }, { ...push, source: 'schedule' },
+    { ...push, source: 'web' }, { ...push, created_at: '2026-12-18T11:59:59Z' },
+  ], 'alice', since), [push, mr]);
 });

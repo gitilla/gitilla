@@ -51,7 +51,45 @@ fn escape_xml(raw: &str) -> String {
 }
 
 #[cfg(target_os = "macos")]
+fn native_notification(message: Option<(&str, &str)>) -> Result<bool, String> {
+    use std::ffi::{CString, c_char, c_int};
+
+    unsafe extern "C" {
+        fn gitilla_notify(title: *const c_char, body: *const c_char) -> c_int;
+    }
+
+    let result = if let Some((title, body)) = message {
+        let title = CString::new(title).map_err(|error| error.to_string())?;
+        let body = CString::new(body).map_err(|error| error.to_string())?;
+        // SAFETY: the bridge copies both strings before scheduling asynchronous work.
+        unsafe { gitilla_notify(title.as_ptr(), body.as_ptr()) }
+    } else {
+        // SAFETY: two null pointers select the permission-only path.
+        unsafe { gitilla_notify(std::ptr::null(), std::ptr::null()) }
+    };
+    match result {
+        0 => Ok(true),
+        1 => Ok(false), // Legacy macOS or no app bundle
+        2 => Err("notification_denied".into()),
+        _ => Err("notification_failed".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn request_notification_permission() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::spawn_blocking(|| native_notification(None))
+        .await
+        .map_err(|error| error.to_string())??;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
 fn dispatch(title: &str, body: &str, _critical: bool) -> Result<(), String> {
+    if native_notification(Some((title, body)))? {
+        return Ok(());
+    }
+    // Keep AppleScript for older systems and unbundled development builds.
     // Pass title and body via argv rather than interpolating them into AppleScript source.
     let script = r#"on run argv
   display notification (item 2 of argv) with title (item 1 of argv) sound name "default"

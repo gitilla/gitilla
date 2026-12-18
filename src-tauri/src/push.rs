@@ -133,6 +133,97 @@ pub(crate) fn non_interactive<'a>(
     Ok(command)
 }
 
+static PUSH_EVENTS: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+pub fn register_push_events(app: &tauri::AppHandle) {
+    let _ = PUSH_EVENTS.set(app.clone());
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PushedRefs<'a> {
+    path: &'a Path,
+    remote: &'a str,
+    started_at: u64,
+    refs: std::collections::BTreeMap<&'a str, &'a str>,
+}
+
+// Git's porcelain flags distinguish updates from unchanged, deleted and rejected refs.
+fn updated_refs(stdout: &str) -> impl Iterator<Item = (&str, &str)> {
+    stdout.lines().filter_map(|line| {
+        let mut fields = line.split('\t');
+        if !matches!(fields.next()?, " " | "+" | "*") {
+            return None;
+        }
+        let (source, destination) = fields.next()?.split_once(':')?;
+        let name = destination
+            .strip_prefix("refs/heads/")
+            .or_else(|| destination.strip_prefix("refs/tags/"))?;
+        Some((source, name))
+    })
+}
+
+pub(crate) fn push_output(
+    root: &Path,
+    remote: &str,
+    command: &mut std::process::Command,
+    head: Option<&str>,
+) -> Result<std::process::Output, String> {
+    use tauri::Emitter;
+
+    let started_at = std::time::UNIX_EPOCH
+        .elapsed()
+        .unwrap_or_default()
+        .as_millis() as u64;
+    let output = crate::credentials::output(root, non_interactive(root, command)?)
+        .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
+    if let Some(app) = PUSH_EVENTS.get() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let updates: Vec<_> = updated_refs(&stdout).collect();
+        if !updates.is_empty() {
+            // Bulk pushes and annotated tags need the commit behind each source ref.
+            let listing = if head.is_none() {
+                read(
+                    root,
+                    &[
+                        "for-each-ref",
+                        "--format=%(refname)%09%(objectname)%09%(*objectname)",
+                        "refs/heads",
+                        "refs/tags",
+                    ],
+                )
+                .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let tips: std::collections::HashMap<_, _> = listing
+                .lines()
+                .filter_map(|line| {
+                    let (name, ids) = line.split_once('\t')?;
+                    let (oid, peeled) = ids.split_once('\t')?;
+                    Some((name, if peeled.is_empty() { oid } else { peeled }))
+                })
+                .collect();
+            let refs = updates
+                .into_iter()
+                .filter_map(|(source, name)| {
+                    Some((name, head.or_else(|| tips.get(source).copied())?))
+                })
+                .collect();
+            let _ = app.emit(
+                "gitilla-push",
+                PushedRefs {
+                    path: root,
+                    remote,
+                    started_at,
+                    refs,
+                },
+            );
+        }
+    }
+    Ok(output)
+}
+
 pub fn push_branch(
     path: &Path,
     branch: &str,
@@ -293,8 +384,7 @@ fn run_push(
         command.arg(format!("--force-with-lease={destination}:{expected}"));
     }
     command.args(["--", remote, &format!("refs/heads/{branch}:{destination}")]);
-    let output = crate::credentials::output(root, non_interactive(root, &mut command)?)
-        .map_err(|error| app_error!("branch.error.pushRunFailed", error = error))?;
+    let output = push_output(root, remote, &mut command, repository.head.as_deref())?;
     if !output.status.success() {
         if lease.is_some() && String::from_utf8_lossy(&output.stdout).contains("[rejected] (stale info)") {
             return Err(app_error!("push.error.remoteChangedSinceFetch", remote = remote, target_branch = target_branch));
@@ -321,6 +411,15 @@ mod tests {
         sync::atomic::{AtomicU64, Ordering},
     };
     static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn push_events_only_include_changed_destinations() {
+        let output = "To example\n*\trefs/heads/local:refs/heads/new\t[new branch]\n \trefs/heads/main:refs/heads/main\t123..456\n+\trefs/tags/v1:refs/tags/v1\tforced\n=\trefs/heads/old:refs/heads/old\tup to date\n!\trefs/heads/a:refs/heads/a\trejected\n-\t:refs/tags/v2\tdeleted";
+        assert_eq!(
+            updated_refs(output).collect::<Vec<_>>(),
+            [("refs/heads/local", "new"), ("refs/heads/main", "main"), ("refs/tags/v1", "v1")]
+        );
+    }
 
     struct Fixture(PathBuf);
     impl Fixture {

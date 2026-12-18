@@ -1,18 +1,24 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
+  accountPushPipelines,
   activeStatus,
+  type GitLabConnection,
   formatPipelineDuration,
   gitLabError,
   gitlabNotificationPreferences,
+  pipelinesForPush,
   pollDelay,
+  type GitLabRemote,
+  type PipelinePage,
+  type PushedRefs,
   shouldNotifyPipelineStatus,
   type GitLabTarget,
   type Pipeline,
   type PipelineDetail,
   type PipelineJob,
 } from "./gitlab";
-import { getGitLabPreferences } from "./gitlabPreferences";
+import { getGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
 import { showToast } from "./Toasts";
 
 export type WatchedPipeline = {
@@ -163,8 +169,151 @@ export function isPipelineWatched(targetKey: string, pipelineId: number) {
   return snapshot.watched.some((entry) => entry.key === key);
 }
 
+// A manual dismissal or a fast completion can race an in-flight discovery request.
+const recentlyStopped = new Set<string>();
+function rememberStopped(key: string) {
+  recentlyStopped.add(key);
+  window.setTimeout(() => recentlyStopped.delete(key), 120000);
+}
+
+function watchDiscovered(target: GitLabTarget, projectLabel: string, items: Pipeline[]) {
+  const targetKey = JSON.stringify(target);
+  const finished: Pipeline[] = [];
+  const { mode } = gitlabNotificationPreferences(getGitLabPreferences());
+  for (const item of items) {
+    // Pipeline IDs are unique across projects on the same GitLab instance.
+    const key = pipelineWatchKey(target.instance, item.id);
+    if (recentlyStopped.has(key) || snapshot.watched.some((entry) =>
+      entry.target.instance === target.instance && entry.pipelineId === item.id)) continue;
+    if (!activeStatus(item.status) && !shouldNotifyPipelineStatus(item.status, mode)) continue;
+    registerWatch({
+      targetKey, target, repositoryPath: target.path, projectLabel,
+      pipelineId: item.id, iid: item.iid, ref: item.ref, title: item.title ?? null, status: item.status,
+    });
+    if (!activeStatus(item.status)) finished.push(item);
+  }
+  if (finished.length) syncObservedPipelineList(targetKey, finished, projectLabel);
+}
+
+// Discover pushes from any client without installing Git hooks or reading shell history.
+export function useExternalPushDiscovery(path: string) {
+  const prefs = useGitLabPreferences();
+  const enabled = gitlabNotificationPreferences(prefs).autoWatch && prefs.connections.length > 0;
+  const accounts = JSON.stringify(prefs.connections);
+  const bindings = JSON.stringify(prefs.repositories[path]?.bindings ?? {});
+  useEffect(() => {
+    if (!enabled || !isTauri()) return;
+    const connections: GitLabConnection[] = JSON.parse(accounts);
+    const mapping: Record<string, string> = JSON.parse(bindings);
+    const instances = connections.map((account) => account.instance);
+    const started = Date.now();
+    const cursors = new Map<string, number>();
+    const retryAt = new Map<string, number>();
+    let stopped = false;
+    let timer: number;
+    let remotes: GitLabRemote[] = [];
+    let refreshAt = 0;
+
+    async function check() {
+      try {
+        if (Date.now() >= refreshAt) {
+          remotes = await invoke<GitLabRemote[]>("gitlab_remotes", { path, instances });
+          refreshAt = Date.now() + 300000;
+        }
+        const checked = new Set<string>();
+        for (const remote of remotes) {
+          if (stopped) return;
+          const instance = mapping[remote.name] ?? remote.instance;
+          const username = connections.find((account) => account.instance === instance)?.username;
+          if (!instance || !username || Date.now() < (retryAt.get(instance) ?? 0)) continue;
+          const project = JSON.stringify([instance, remote.project]);
+          if (checked.has(project)) continue;
+          checked.add(project);
+          const target = { path, remote: remote.name, instance };
+          const before = Date.now();
+          const since = cursors.get(project) ?? started;
+          const discovery = { username, createdAfter: new Date(since).toISOString() };
+          try {
+            let pageNumber: number | null = 1;
+            do {
+              const page: PipelinePage = await invoke("gitlab_pipelines", {
+                target, pageNumber, reference: "", status: "", discovery,
+              });
+              if (stopped) return;
+              watchDiscovered(target, remote.project, accountPushPipelines(page.items, username, since));
+              const last = page.items[page.items.length - 1];
+              pageNumber = last && Date.parse(last.created_at) >= since && page.nextPage && page.nextPage > pageNumber
+                ? page.nextPage : null;
+            } while (pageNumber !== null);
+            // Overlap requests to catch pipelines indexed after their creation time.
+            cursors.set(project, Math.max(started, before - 10000));
+          } catch (cause) {
+            const error = gitLabError(cause);
+            if (error.retryAfter) retryAt.set(instance, Date.now() + error.retryAfter * 1000);
+            if (["unauthorized", "glab_missing"].includes(error.code)) retryAt.set(instance, Date.now() + 300000);
+          }
+        }
+      } catch {
+        // The repository may be temporarily unavailable.
+      } finally {
+        if (!stopped) timer = window.setTimeout(check, 30000);
+      }
+    }
+
+    timer = window.setTimeout(check, 30000);
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [path, enabled, accounts, bindings]);
+}
+
+export async function watchPushedPipelines(push: PushedRefs) {
+  const prefs = getGitLabPreferences();
+  const instances = prefs.connections.map((connection) => connection.instance);
+  const refs = Object.keys(push.refs);
+  if (!refs.length || !instances.length || !gitlabNotificationPreferences(prefs).autoWatch) return;
+  const remotes = await invoke<GitLabRemote[]>("gitlab_remotes", { path: push.path, instances });
+  const remote = remotes.find((item) => item.name === push.remote);
+  const instance = prefs.repositories[push.path]?.bindings[push.remote] ?? remote?.instance;
+  if (!remote || !instance || !instances.includes(instance)) return;
+  const target = { path: push.path, remote: push.remote, instance };
+  const enabled = () => {
+    const current = getGitLabPreferences();
+    return gitlabNotificationPreferences(current).autoWatch
+      && current.connections.some((connection) => connection.instance === instance);
+  };
+
+  // GitLab creates pipelines asynchronously. Keep retries bounded even when CI is skipped.
+  const pending = new Set(refs);
+  for (const delay of [1000, 3000, 6000, 12000, 20000, 30000]) {
+    await new Promise((resolve) => window.setTimeout(resolve, delay));
+    if (!enabled()) return;
+    try {
+      let pageNumber: number | null = 1;
+      while (pageNumber !== null && enabled()) {
+        const page: PipelinePage = await invoke<PipelinePage>("gitlab_pipelines", {
+          target, pageNumber, reference: refs.length === 1 ? refs[0] : "", status: "",
+        });
+        if (!enabled()) return;
+        const matches = pipelinesForPush(page.items, push);
+        for (const item of matches) pending.delete(item.ref);
+        watchDiscovered(target, remote.project, matches);
+        // Only page through recent launches when a bulk push can span multiple pages.
+        const last = page.items[page.items.length - 1];
+        pageNumber = pending.size && refs.length > 1 && last && Date.parse(last.created_at) >= push.startedAt - 1000
+          && page.nextPage && page.nextPage > pageNumber ? page.nextPage : null;
+      }
+      if (!pending.size) return;
+    } catch (cause) {
+      const error = gitLabError(cause);
+      if (error.retryAfter || ["unauthorized", "forbidden", "not_found", "glab_missing"].includes(error.code)) return;
+    }
+  }
+}
+
 export function watchPipeline(input: PipelineWatchInput): boolean {
-  if (!activeStatus(input.status)) return false;
+  return activeStatus(input.status) && registerWatch(input);
+}
+
+function registerWatch(input: PipelineWatchInput): boolean {
   const key = pipelineWatchKey(input.targetKey, input.pipelineId);
   const now = Date.now();
   const existing = snapshot.watched.find((entry) => entry.key === key);
@@ -187,6 +336,7 @@ export function watchPipeline(input: PipelineWatchInput): boolean {
     });
     return true;
   }
+  if (gitlabNotificationPreferences(getGitLabPreferences()).os) requestNotificationPermission();
   const entry: WatchedPipeline = {
     ...input,
     key,
@@ -202,6 +352,7 @@ export function watchPipeline(input: PipelineWatchInput): boolean {
 export function unwatchPipeline(targetKey: string, pipelineId: number) {
   const key = pipelineWatchKey(targetKey, pipelineId);
   if (!snapshot.watched.some((entry) => entry.key === key)) return;
+  rememberStopped(pipelineWatchKey(JSON.parse(targetKey).instance, pipelineId));
   updateSnapshot({
     ...snapshot,
     watched: snapshot.watched.filter((entry) => entry.key !== key),
@@ -216,8 +367,17 @@ export function toggleWatchPipeline(input: PipelineWatchInput): boolean {
   return watchPipeline(input);
 }
 
-export function requestBrowserNotificationPermission() {
-  if (typeof window === "undefined" || isTauri()) return;
+function reportNotificationError(error: unknown) {
+  const key = error === "notification_denied" ? "pipelines.notify.denied" : "pipelines.notify.deliveryFailed";
+  showToast({ error: true, text: translator(key) });
+}
+
+export function requestNotificationPermission() {
+  if (typeof window === "undefined") return;
+  if (isTauri()) {
+    void invoke("request_notification_permission").catch(reportNotificationError);
+    return;
+  }
   if (typeof Notification !== "undefined" && Notification.permission === "default") {
     void Notification.requestPermission().catch(() => undefined);
   }
@@ -230,7 +390,7 @@ function sendOsNotification(title: string, body: string, critical: boolean) {
       title,
       body,
       urgency: critical ? "critical" : "normal",
-    }).catch(() => undefined);
+    }).catch(reportNotificationError);
     return;
   }
   if (typeof Notification !== "undefined" && Notification.permission === "granted") {
@@ -301,6 +461,7 @@ function deliverNotification(alert: PipelineAlert) {
 function finalizeWatch(entry: WatchedPipeline, status: string, detail: PipelineDetail | null) {
   // Remove from watched immediately so concurrent list/detail refreshes can never double-fire.
   if (!snapshot.watched.some((item) => item.key === entry.key)) return;
+  rememberStopped(pipelineWatchKey(entry.target.instance, entry.pipelineId));
   const remaining = snapshot.watched.filter((item) => item.key !== entry.key);
   const prefs = gitlabNotificationPreferences(getGitLabPreferences());
   const outcome = shouldNotifyPipelineStatus(status, prefs.mode);

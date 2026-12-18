@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-18
+
+### Added
+- Pipeline alerts now follow branch and tag pushes from Gitilla, including workflow pushes. With auto-watch enabled, open repositories also check for new push and merge request pipelines triggered by your connected GitLab account from the terminal or other clients.
+
+### Fixed
+- Gitilla now requests native notification permission on macOS 11 and later, presents pipeline banners in the foreground and reports delivery errors.
+
 ## [0.7.4] - 2026-12-18
 
 ### Added
