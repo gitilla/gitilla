@@ -145,3 +145,11 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Verify macOS notification identity
+        if: runner.os == 'macOS'
+        run: |
+          app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Gitilla.app"
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")
+          codesign --verify --strict --verbose "$app"
+          codesign -d --verbose=2 "$app" 2>&1 | grep -Fx "Identifier=$bundle_id"
