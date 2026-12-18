@@ -61,8 +61,12 @@ static int notify_app(const char *title, const char *body) {
 }
 
 int gitilla_notify(const char *title, const char *body) {
-    if (@available(macOS 11.0, *)) {
+    // Rust links with -nodefaultlibs, so @available's compiler runtime helper is unavailable.
+    @autoreleasepool {
+        if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion < 11) return 1;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
         return notify_app(title, body);
+#pragma clang diagnostic pop
     }
-    return 1;
 }
