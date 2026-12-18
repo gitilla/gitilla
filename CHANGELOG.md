@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-18
+
+### Added
+- Browse changed files in commits and stashes as a folder tree or a flat list. Gitilla remembers the view and sort order across repositories and restarts, including in local changes.
+
+### Fixed
+- Pull preserves local merge commits and asks for confirmation before rebasing when branches have diverged.
+
 ## [0.7.3] - 2026-12-11
 
 ### Added
