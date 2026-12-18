@@ -1,3 +1,4 @@
+import { usePull } from "./usePull";
 import { useI18n } from "./i18n";
 import { requestUndo } from "./UndoControls";
 import { useEffect, useId, useRef, useState } from "react";
@@ -8,7 +9,6 @@ import "./PullButton.css";
 
 export type PullMode = "fetch-all" | "merge" | "ff-only" | "rebase";
 export type PullInfo = { branch: string; remotes: string[]; upstreamRemote: string | null; upstreamBranch: string | null };
-type PullResult = { status: "completed" | "conflicts"; message: string };
 export const pullModes: { id: PullMode; label: string; description: string }[] = [
   { id: "fetch-all", label: "pull.mode.fetchAll", description: "pull.mode.fetchAllDescription" },
   { id: "merge", label: "pull.mode.merge", description: "pull.mode.mergeDescription" },
@@ -35,6 +35,7 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
   repositoryPath: string; refreshRevision: number; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void; onConflicts: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void;
 }) {
   const { t, message } = useI18n();
+  const { runPull, pullDialog } = usePull(repositoryPath);
   const menuId = useId();
   const control = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -85,8 +86,8 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
 
   function closeSetup() { onSetupChange(false); requestAnimationFrame(() => trigger.current?.focus()); }
   async function receive(current: PullInfo, selectedMode: PullMode) {
-    const result = await invoke<PullResult>("repository_pull", { path: repositoryPath, branch: current.branch, remote: current.upstreamRemote, targetBranch: current.upstreamBranch, mode: selectedMode });
-    if (!mounted.current) return;
+    const result = await runPull({ branch: current.branch, remote: current.upstreamRemote, targetBranch: current.upstreamBranch, mode: selectedMode });
+    if (!mounted.current || !result) return;
     // An up-to-date pull records no step, so Undo is offered only when there is one to take back.
     const undoable = result.status !== "conflicts" && await invoke<{ undo: { kind: string } | null }>("repository_undo_state", { path: repositoryPath }).then((state) => state.undo?.kind === "pull", () => false);
     if (!mounted.current) return;
@@ -133,6 +134,7 @@ export default function PullButton({ count, repositoryPath, refreshRevision, ope
       const index = rows.indexOf(document.activeElement as HTMLButtonElement);
       rows[event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : (index + (event.key === "ArrowUp" ? rows.length - 1 : 1)) % rows.length]?.focus();
     }}><PullMenu mode={mode} disabled={busy} pullDisabled={!info} onPull={(value) => void pull(value)} onDefault={(value) => { setMode(value); try { localStorage.setItem("gitilla.pullMode", value); } catch { /* The preference stays valid for this session. */ } }} /></div>}
+    {pullDialog}
     {setupOpen && setupInfo && <form className="pull-setup" aria-label={t("pull.configureUpstream")} aria-busy={pending} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); } }} onSubmit={async (event) => {
       event.preventDefault();
       if (operation.current || !remote || !targetBranch.trim()) return;

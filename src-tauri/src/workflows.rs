@@ -1188,7 +1188,7 @@ fn execute_single_step(
                     if let (Some(up_remote), Some(up_branch)) =
                         (info.upstream_remote.as_deref(), info.upstream_branch.as_deref())
                     {
-                        pull::pull_branch(root, target, up_remote, up_branch, "ff-only")?;
+                        pull::pull_branch(root, target, up_remote, up_branch, "ff-only", None)?;
                     }
                 }
             }

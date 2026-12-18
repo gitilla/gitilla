@@ -891,6 +891,7 @@ async fn repository_pull(
     remote: String,
     target_branch: String,
     mode: String,
+    confirmed: Option<pull::PullHeads>,
 ) -> Result<pull::PullResult, String> {
     let journal = journal.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -899,8 +900,9 @@ async fn repository_pull(
             path,
             undo::Action::new("pull", format!("{remote}/{target_branch}"), undo::Move::Keep)
                 .detail(mode.as_str()),
-            || pull::pull_branch(path, &branch, &remote, &target_branch, &mode),
+            || pull::pull_branch(path, &branch, &remote, &target_branch, &mode, confirmed),
             |result| match result.status.as_str() {
+                "confirmation" => undo::Outcome::Ignore,
                 "completed" => undo::Outcome::Done,
                 _ => undo::Outcome::Pending,
             },

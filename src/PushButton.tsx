@@ -1,3 +1,4 @@
+import { usePull } from "./usePull";
 import { useI18n } from "./i18n";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -90,6 +91,7 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
 
 export default function PushButton({ count, published, repositoryPath, refreshRevision, onRefresh, onConflicts, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; published?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onConflicts?: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useI18n();
+  const { runPull, pullDialog } = usePull(repositoryPath);
   const pushId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const remoteSelect = useRef<HTMLSelectElement>(null);
@@ -157,12 +159,12 @@ export default function PushButton({ count, published, repositoryPath, refreshRe
     onBusyChange(true); setPending(true);
     let integrated = false;
     try {
-      const result = await invoke<{ status: string; message: string }>("repository_pull", { path: repositoryPath, branch: request.source.branch, remote: request.remote, targetBranch: request.target, mode: integrationMode() });
-      setRejected(null);
-      if (result.status === "conflicts") {
+      const result = await runPull({ branch: request.source.branch, remote: request.remote, targetBranch: request.target, mode: integrationMode() });
+      if (result) setRejected(null);
+      if (result?.status === "conflicts") {
         showToast({ error: true, title: t("pull.stoppedByConflicts"), text: result.message, action: onConflicts && { label: "pull.showConflictedFiles", run: onConflicts } });
         onConflicts?.();
-      } else integrated = true;
+      } else integrated = result?.status === "completed";
     } catch (cause) { setRejected(null); setError(String(cause)); }
     finally { setPending(false); }
     try { if (integrated) await send(request.source, request.remote, request.target, request.upstream); }
@@ -231,6 +233,7 @@ export default function PushButton({ count, published, repositoryPath, refreshRe
       <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? t("push.pushing") : t("push.pushCommits")}</button>
       <button type="button" disabled={pending} onClick={closeSetup}>{t("common.cancel")}</button>
     </form>}
+    {pullDialog}
     {rejected && <PushRejectedDialog request={rejected} busy={pending} onClose={() => setRejected(null)} onIntegrate={() => void integrateAndPush(rejected)} onForce={() => { setRejected(null); setForcePush({ source: rejected.source, remote: rejected.remote, target: rejected.target, upstream: rejected.upstream, expected: rejected.expected, lost: rejected.incoming, commits: rejected.commits }); }} />}
     {forcePush && <ForcePushDialog request={forcePush} busy={pending} onClose={() => setForcePush(null)} onConfirm={() => void confirmForcePush(forcePush)} />}
   </div>;

@@ -19,8 +19,16 @@ pub struct PullInfo {
 
 #[derive(Debug, Serialize)]
 pub struct PullResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmation: Option<PullHeads>,
     pub status: String,
     pub message: String,
+}
+
+#[derive(Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct PullHeads {
+    local: String,
+    upstream: String,
 }
 
 fn config(path: &Path, key: &str) -> Result<Option<String>, String> {
@@ -204,12 +212,67 @@ fn ensure_idle(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Pin both commits before choosing how to integrate. A confirmation is valid
+// only while both tips still match the history shown to the user.
+fn fetch_pull_heads(
+    root: &Path,
+    info: &PullInfo,
+    remote: &str,
+    target_branch: &str,
+    urls: &str,
+    original_head: Option<&str>,
+    confirmed: Option<&PullHeads>,
+) -> Result<PullHeads, String> {
+    let source = format!("refs/heads/{target_branch}");
+    let mut fetch = git_command(root);
+    fetch.args(["fetch", "--recurse-submodules=no", "--", remote, &source]);
+    prepare_network_command(root, &mut fetch)?;
+    let output = crate::credentials::output(root, &mut fetch)
+        .map_err(|e| app_error!("pull.error.runFailed", error = e))?;
+    if !output.status.success() {
+        let mut detail = String::from_utf8_lossy(&output.stderr).into_owned();
+        for url in urls.lines() {
+            detail = detail.replace(url, remote);
+        }
+        return Err(app_error!(
+            "pull.error.failedFrom",
+            remote = remote,
+            target_branch = target_branch,
+            detail = detail.trim()
+        ));
+    }
+    let heads = PullHeads {
+        local: read(root, &["rev-parse", "--verify", "HEAD"])?,
+        upstream: read(root, &["rev-parse", "--verify", "FETCH_HEAD^{commit}"])?,
+    };
+    // FETCH_HEAD is shared with other fetches. Check the tracking ref when
+    // the remote has a fetch mapping for this branch.
+    let tracking = git(root, &["rev-parse", "--verify", "--quiet", "@{upstream}"])?;
+    if tracking.status.success()
+        && String::from_utf8_lossy(&tracking.stdout).trim() != heads.upstream
+    {
+        return Err(app_error!("pull.error.branchOrUpstreamChanged"));
+    }
+    ensure_idle(root)?;
+    let current = read_pull_info(root)?;
+    if current.branch != info.branch
+        || current.upstream_remote != info.upstream_remote
+        || current.upstream_branch != info.upstream_branch
+        || original_head != Some(heads.local.as_str())
+        || confirmed.is_some_and(|expected| expected != &heads)
+    {
+        return Err(app_error!("pull.error.branchOrUpstreamChanged"));
+    }
+    Ok(heads)
+}
+
 pub fn pull_branch(
     path: &Path,
     branch: &str,
     remote: &str,
     target_branch: &str,
     mode: &str,
+    confirmed: Option<PullHeads>,
 ) -> Result<PullResult, String> {
     if !matches!(mode, "merge" | "rebase" | "ff-only") {
         return Err(app_error!("pull.error.invalidMode"));
@@ -233,27 +296,77 @@ pub fn pull_branch(
         read(root, &["remote", "get-url", "--all", remote])?
     };
     let mut command = git_command(root);
-    // Git autostash restores local content; staged/unstaged boundaries can be recombined.
-    command.args([
-        "-c",
-        "pull.ff=true",
-        "pull",
-        "--autostash",
-        "--no-edit",
-        "--recurse-submodules=no",
-    ]);
-    match mode {
-        "merge" => {
-            command.args(["--no-rebase", "--ff"]);
+    if mode == "rebase" || confirmed.is_some() {
+        let heads = fetch_pull_heads(
+            root,
+            &info,
+            remote,
+            target_branch,
+            &urls,
+            repository.head.as_deref(),
+            confirmed.as_ref(),
+        )?;
+        let range = format!("{}...{}", heads.local, heads.upstream);
+        let counts = read(root, &["rev-list", "--left-right", "--count", &range])?;
+        let (ahead, behind) = counts
+            .split_once('\t')
+            .ok_or_else(|| app_error!("identity.error.repositoryPullConfigUnreadable"))?;
+        if behind == "0" {
+            return Ok(PullResult {
+                confirmation: None,
+                status: "completed".into(),
+                message: app_error!(
+                    "pull.completedFrom",
+                    remote = remote,
+                    target_branch = target_branch
+                ),
+            });
         }
-        "rebase" => {
-            command.args(["--rebase", "--ff"]);
+        if ahead == "0" || mode != "rebase" {
+            let strategy = if mode == "merge" { "--ff" } else { "--ff-only" };
+            command.args([
+                "merge",
+                "--autostash",
+                "--no-edit",
+                strategy,
+                &heads.upstream,
+            ]);
+        } else {
+            let outgoing = format!("{}..{}", heads.upstream, heads.local);
+            if confirmed.is_none()
+                && !read(root, &["rev-list", "--merges", "-1", &outgoing])?.is_empty()
+            {
+                return Ok(PullResult {
+                    confirmation: Some(heads),
+                    status: "confirmation".into(),
+                    message: String::new(),
+                });
+            }
+            command.args([
+                "-c",
+                "rebase.updateRefs=false",
+                "rebase",
+                "--autostash",
+                "--rebase-merges",
+                &heads.upstream,
+            ]);
         }
-        _ => {
-            command.args(["--no-rebase", "--ff-only"]);
-        }
+    } else {
+        let strategy = if mode == "merge" { "--ff" } else { "--ff-only" };
+        command.args([
+            "-c",
+            "pull.ff=true",
+            "pull",
+            "--autostash",
+            "--no-edit",
+            "--recurse-submodules=no",
+            "--no-rebase",
+            strategy,
+            "--",
+            remote,
+            &format!("refs/heads/{target_branch}"),
+        ]);
     }
-    command.args(["--", remote, &format!("refs/heads/{target_branch}")]);
     prepare_network_command(root, &mut command)?;
     let output = crate::credentials::output(root, &mut command)
         .map_err(|e| app_error!("pull.error.runFailed", error = e))?;
@@ -267,17 +380,28 @@ pub fn pull_branch(
     }
     if !read_worktree_changes(root)?.conflicts.is_empty() {
         return Ok(PullResult {
+            confirmation: None,
             status: "conflicts".into(),
             message: app_error!("pull.conflictsDescription", detail = details.trim()),
         });
     }
     if output.status.success() {
         return Ok(PullResult {
+            confirmation: None,
             status: "completed".into(),
-            message: app_error!("pull.completedFrom", remote = remote, target_branch = target_branch),
+            message: app_error!(
+                "pull.completedFrom",
+                remote = remote,
+                target_branch = target_branch
+            ),
         });
     }
-    Err(app_error!("pull.error.failedFrom", remote = remote, target_branch = target_branch, detail = details.trim()))
+    Err(app_error!(
+        "pull.error.failedFrom",
+        remote = remote,
+        target_branch = target_branch,
+        detail = details.trim()
+    ))
 }
 
 /// Fetches one remote, or every configured remote when `remote` is `None`.
@@ -330,6 +454,7 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>, prune: bool) -> Result<P
     }
     match failures.as_slice() {
         [] => Ok(PullResult {
+            confirmation: None,
             status: "completed".into(),
             message: match remote {
                 Some(name) => app_error!("fetch.completedFromRemote", remote = name),
@@ -456,7 +581,7 @@ mod tests {
             self.run_at(path, &["rev-parse", "HEAD"])
         }
         fn pull(&self, mode: &str) -> Result<PullResult, String> {
-            pull_branch(&self.local, "main", "origin", "main", mode)
+            pull_branch(&self.local, "main", "origin", "main", mode, None)
         }
     }
     impl Drop for Fixture {
@@ -486,6 +611,87 @@ mod tests {
             assert_eq!(f.pull(mode).unwrap().status, "completed");
             assert_eq!(f.run(&["stash", "list"]), "");
         }
+    }
+
+    fn merge_dev(f: &Fixture) -> String {
+        f.run(&["checkout", "-b", "dev"]);
+        for name in ["B", "C", "D"] {
+            f.commit_at(&f.local, name, name, name);
+        }
+        f.run(&["checkout", "main"]);
+        f.run(&["merge", "--no-ff", "-m", "Merge dev", "dev"]);
+        f.run(&["rev-parse", "HEAD"])
+    }
+
+    #[test]
+    fn rebase_pull_keeps_unpublished_merge_when_remote_has_not_advanced() {
+        let f = Fixture::new();
+        let original = merge_dev(&f);
+        fs::write(f.local.join("file.txt"), "staged").unwrap();
+        f.run(&["add", "file.txt"]);
+        fs::write(f.local.join("file.txt"), "unstaged").unwrap();
+        assert_eq!(f.pull("rebase").unwrap().status, "completed");
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), original);
+        assert_eq!(f.run(&["show", ":file.txt"]), "staged");
+        assert_eq!(
+            fs::read_to_string(f.local.join("file.txt")).unwrap(),
+            "unstaged"
+        );
+    }
+
+    #[test]
+    fn diverged_pull_waits_for_choice_and_preserves_merge_structure() {
+        for mode in ["merge", "rebase"] {
+            let f = Fixture::new();
+            let original = merge_dev(&f);
+            let dev = f.run(&["rev-parse", "dev"]);
+            let remote = f.commit_at(&f.source, "remote", "incoming", "Remote");
+            f.run(&["config", "rebase.updateRefs", "true"]);
+            let pending = f.pull("rebase").unwrap();
+            assert_eq!(pending.status, "confirmation");
+            assert_eq!(f.run(&["rev-parse", "HEAD"]), original);
+            assert!(!f.local.join("remote").exists());
+            let result = pull_branch(
+                &f.local,
+                "main",
+                "origin",
+                "main",
+                mode,
+                pending.confirmation,
+            )
+            .unwrap();
+            assert_eq!(result.status, "completed");
+            assert_eq!(f.run(&["rev-parse", "dev"]), dev);
+            assert_eq!(f.run(&["diff", "--name-only", &original, "HEAD"]), "remote");
+            if mode == "merge" {
+                assert_eq!(f.run(&["rev-parse", "HEAD^1"]), original);
+                assert_eq!(f.run(&["rev-parse", "HEAD^2"]), remote);
+            } else {
+                assert_eq!(f.run(&["rev-parse", "HEAD^1"]), remote);
+                assert_eq!(f.run(&["log", "-1", "--format=%s"]), "Merge dev");
+                assert_eq!(f.run(&["rev-list", "--count", "HEAD^1..HEAD^2"]), "3");
+            }
+        }
+    }
+
+    #[test]
+    fn changed_remote_invalidates_pull_confirmation() {
+        let f = Fixture::new();
+        let original = merge_dev(&f);
+        f.commit_at(&f.source, "remote", "first", "Remote");
+        let pending = f.pull("rebase").unwrap();
+        f.commit_at(&f.source, "remote", "second", "Another change");
+        let error = pull_branch(
+            &f.local,
+            "main",
+            "origin",
+            "main",
+            "rebase",
+            pending.confirmation,
+        )
+        .unwrap_err();
+        assert!(error.contains("pull.error.branchOrUpstreamChanged"));
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), original);
     }
 
     #[test]
@@ -666,7 +872,7 @@ mod tests {
             ("main", "origin", "other", "merge"),
             ("main", "origin", "main", "invalid"),
         ] {
-            assert!(pull_branch(&f.local, branch, remote, target, mode).is_err());
+            assert!(pull_branch(&f.local, branch, remote, target, mode, None).is_err());
         }
         for state in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
             fs::write(f.local.join(".git").join(state), &head).unwrap();
