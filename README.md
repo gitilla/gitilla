@@ -11,7 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://gitilla.github.io/gitilla/"><strong>Website &amp; Downloads</strong></a>
+  <a href="https://gitilla.github.io/"><strong>Website &amp; Downloads</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://gitilla.github.io/compare/">Compare</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/gitilla/gitilla/releases/latest">Latest Release</a>
   &nbsp;·&nbsp;
@@ -45,7 +47,7 @@
 
 ## Download
 
-Visit the **[Gitilla download page](https://gitilla.github.io/gitilla/#download)** for platform-aware direct links, or grab installers directly from [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest).
+Visit the **[Gitilla download page](https://gitilla.github.io/#download)** for platform-aware direct links, or grab installers directly from [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest).
 
 ### Quick install (macOS & Linux)
 
@@ -59,10 +61,10 @@ curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | s
 
 | Platform | Packages | Typical size | Download |
 | --- | --- | ---: | --- |
-| **macOS (Apple Silicon)** | `.dmg` (`aarch64`) | ~5.0 MB | [Download page](https://gitilla.github.io/gitilla/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
-| **macOS (Intel)** | `.dmg` (`x64`) | ~5.5 MB | [Download page](https://gitilla.github.io/gitilla/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
-| **Windows (x64)** | `-setup.exe`, `.msi` | ~3.9–5.4 MB | [Download page](https://gitilla.github.io/gitilla/#download-windows) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
-| **Linux (x64)** | `.deb`, `.rpm` / `.AppImage` | ~6.0 MB / ~84 MB | [Download page](https://gitilla.github.io/gitilla/#download-linux) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **macOS (Apple Silicon)** | `.dmg` (`aarch64`) | ~5.0 MB | [Download page](https://gitilla.github.io/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **macOS (Intel)** | `.dmg` (`x64`) | ~5.5 MB | [Download page](https://gitilla.github.io/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **Windows (x64)** | `-setup.exe`, `.msi` | ~3.9–5.4 MB | [Download page](https://gitilla.github.io/#download-windows) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **Linux (x64)** | `.deb`, `.rpm` / `.AppImage` | ~6.0 MB / ~84 MB | [Download page](https://gitilla.github.io/#download-linux) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
 
 Once installed, Gitilla checks GitHub Releases on your chosen schedule (Settings → **About**), verifies the cryptographic signature of each update package before installation, and lets you update in-app.
 

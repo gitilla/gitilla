@@ -1,4 +1,4 @@
-name: Deploy Website (GitHub Pages)
+name: Validate Website & Trigger Root Site Deploy
 
 on:
   push:
@@ -15,19 +15,10 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
-    name: Build & deploy website
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  validate-and-notify:
+    name: Validate website sync & notify gitilla.github.io
     runs-on: ubuntu-latest
 
     steps:
@@ -36,71 +27,19 @@ jobs:
         with:
           ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
 
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v5
+      - name: Run website automation tests
+        run: node --test scripts/release-automation.test.mjs
 
-      - name: Fetch latest published release metadata
-        id: fetch_release
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const path = require('path');
-            const { pathToFileURL } = require('url');
-            const { normalizeGitHubReleasePayload } = await import(pathToFileURL(path.resolve('scripts/sync-website-release.mjs')).href);
-
-            const maxAttempts = context.eventName === 'release' ? 3 : 1;
-            let latest = null;
-            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-              try {
-                const { data: rel } = await github.rest.repos.getLatestRelease({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                });
-                latest = rel;
-                const parsed = normalizeGitHubReleasePayload(rel);
-                if (parsed.matched === 7 || attempt === maxAttempts) {
-                  if (parsed.matched < 7) {
-                    core.warning(`Release ${rel.tag_name} has ${parsed.matched}/7 installers (missing: ${parsed.missingKeys.join(', ')})`);
-                  } else {
-                    core.info(`Fetched latest release ${rel.tag_name} (7/7 installers)`);
-                  }
-                  break;
-                }
-                core.info(`Release ${rel.tag_name} has ${parsed.matched}/7 installers; retrying in 5s (${attempt}/${maxAttempts})...`);
-                await new Promise((r) => setTimeout(r, 5000));
-              } catch (err) {
-                core.warning(`Could not fetch latest release (attempt ${attempt}/${maxAttempts}): ${err.message}`);
-                if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, 5000));
-              }
-            }
-            if (latest) {
-              fs.writeFileSync('/tmp/latest-release.json', JSON.stringify(latest));
-              core.setOutput('has_release', 'true');
-            } else {
-              core.setOutput('has_release', 'false');
-            }
-
-      - name: Sync website release metadata, static HTML, changelog & canonical URLs
+      - name: Trigger gitilla/gitilla.github.io deploy (if ROOT_PAGES_DISPATCH_TOKEN is set)
         env:
-          PAGE_URL: ${{ steps.pages.outputs.base_url }}
-          HAS_RELEASE: ${{ steps.fetch_release.outputs.has_release }}
+          DISPATCH_TOKEN: ${{ secrets.ROOT_PAGES_DISPATCH_TOKEN }}
         run: |
-          args=()
-          if [ "$HAS_RELEASE" = "true" ]; then
-            args+=(--release-json /tmp/latest-release.json)
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "ROOT_PAGES_DISPATCH_TOKEN not set; gitilla/gitilla.github.io will deploy on its daily schedule or manual workflow_dispatch."
+            exit 0
           fi
-          if [ -n "$PAGE_URL" ]; then
-            args+=(--base-url "$PAGE_URL")
-          fi
-          node scripts/sync-website-release.mjs "${args[@]}"
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: website
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            https://api.github.com/repos/gitilla/gitilla.github.io/dispatches \
+            -d '{"event_type":"website-updated"}'
