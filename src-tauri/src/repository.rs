@@ -38,8 +38,23 @@ pub struct Repository {
     pub(crate) bare: bool,
 }
 
+/// Prevents Windows from flashing a console window when spawning non-interactive
+/// CLI tools (`git`, `glab`, `cmd`, `taskkill`, etc.) from the GUI process.
+#[cfg(windows)]
+pub(crate) fn hide_console_window(command: &mut Command) -> &mut Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn hide_console_window(command: &mut Command) -> &mut Command {
+    command
+}
+
 pub(crate) fn git_command(path: &Path) -> Command {
     let mut command = Command::new("git");
+    hide_console_window(&mut command);
     command.arg("-C").arg(path).env("GIT_OPTIONAL_LOCKS", "0");
     // The selected repository takes precedence over the parent process's Git variables.
     for key in [

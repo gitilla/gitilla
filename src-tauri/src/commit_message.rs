@@ -328,6 +328,7 @@ fn cli_command(name: &str) -> Option<Command> {
     ));
     dirs.extend(extra);
     let mut command = Command::new(executable);
+    crate::repository::hide_console_window(&mut command);
     command
         .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
         .env("NO_COLOR", "1");

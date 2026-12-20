@@ -138,16 +138,9 @@ fn launch(command: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 fn hide_console(command: &mut Command) -> &mut Command {
-    use std::os::windows::process::CommandExt;
     // Editor launchers like code.cmd would otherwise flash a console window.
-    command.creation_flags(0x0800_0000)
-}
-
-#[cfg(not(windows))]
-fn hide_console(command: &mut Command) -> &mut Command {
-    command
+    crate::repository::hide_console_window(command)
 }
 
 /// macOS apps named by their app name (like "Sublime Text") open through `open -a`.

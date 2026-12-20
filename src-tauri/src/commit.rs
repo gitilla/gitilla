@@ -108,6 +108,7 @@ fn commit(
         format!("{summary}\n\n{description}\n")
     };
     let mut command = Command::new("git");
+    crate::repository::hide_console_window(&mut command);
     if amend_head.is_some() {
         command
             .arg("-C")

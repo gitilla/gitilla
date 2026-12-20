@@ -282,7 +282,16 @@ function App() {
     return () => window.removeEventListener("keydown", keys, true);
   }, [busy]);
   useEffect(() => {
-    const refresh = () => { if (session.activePath && !showOpen) refreshRepository(session.activePath); };
+    // A Windows console stealing focus can trigger another refresh as soon as it closes.
+    const windows = navigator.platform.startsWith("Win");
+    let lastFocusRefresh = -Infinity;
+    const refresh = () => {
+      if (!session.activePath || showOpen) return;
+      const now = performance.now();
+      if (windows && now - lastFocusRefresh < 1500) return;
+      lastFocusRefresh = now;
+      refreshRepository(session.activePath);
+    };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [session.activePath, showOpen, refreshRepository]);

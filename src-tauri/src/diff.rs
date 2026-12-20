@@ -70,6 +70,7 @@ fn conflict_is_binary(root: &Path, file_path: &str) -> Result<bool, String> {
 // Stop Git at the response limit rather than buffering an arbitrarily large patch.
 pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
     let mut command = Command::new("git");
+    crate::repository::hide_console_window(&mut command);
     command
         .arg("-C")
         .arg(path)

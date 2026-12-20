@@ -244,6 +244,7 @@ fn cli_command(
     has_body: bool,
 ) -> Command {
     let mut command = Command::new(executable);
+    crate::repository::hide_console_window(&mut command);
     command
         .args([
             "api",
@@ -542,6 +543,7 @@ fn read_glab_token(state: &GitLab, instance: &Url) -> Option<String> {
     let host = instance.host_str()?;
     let run = |args: &[&str]| {
         let mut command = Command::new(&executable);
+        crate::repository::hide_console_window(&mut command);
         command
             .args(args)
             .current_dir(std::env::temp_dir())

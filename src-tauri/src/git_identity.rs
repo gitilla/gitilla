@@ -299,7 +299,9 @@ fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), Stri
 }
 
 fn config(args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new("git")
+    let mut command = Command::new("git");
+    crate::repository::hide_console_window(&mut command);
+    command
         .args(args)
         .output()
         .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))

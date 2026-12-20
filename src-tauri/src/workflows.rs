@@ -1025,6 +1025,7 @@ fn run_shell_command(root: &Path, command: &str, cwd: Option<&str>) -> Result<St
     #[cfg(target_os = "windows")]
     let mut cmd = {
         let mut c = Command::new("cmd");
+        crate::repository::hide_console_window(&mut c);
         c.args(["/C", command]);
         c
     };

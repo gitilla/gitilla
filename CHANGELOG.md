@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-20
+
+### Fixed
+- On Windows, opening or refreshing a repository could trigger a stream of Command Prompt windows. Background commands now run without opening a console, and rapid focus changes no longer trigger repeated refreshes. Terminals you open explicitly still work as before.
+
 ## [0.7.8] - 2026-12-20
 
 ### Added
