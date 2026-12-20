@@ -1,0 +1,43 @@
+{
+  "tag": "v0.7.7",
+  "version": "0.7.7",
+  "publishedAt": "2026-12-18T16:18:13Z",
+  "releaseUrl": "https://github.com/gitilla/gitilla/releases/tag/v0.7.7",
+  "assets": {
+    "macosArm64": {
+      "name": "Gitilla_0.7.7_aarch64.dmg",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_aarch64.dmg",
+      "size": 4971347
+    },
+    "macosX64": {
+      "name": "Gitilla_0.7.7_x64.dmg",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64.dmg",
+      "size": 5475745
+    },
+    "windowsExe": {
+      "name": "Gitilla_0.7.7_x64-setup.exe",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64-setup.exe",
+      "size": 3899044
+    },
+    "windowsMsi": {
+      "name": "Gitilla_0.7.7_x64_en-US.msi",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64_en-US.msi",
+      "size": 5390336
+    },
+    "linuxDeb": {
+      "name": "Gitilla_0.7.7_amd64.deb",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_amd64.deb",
+      "size": 6016300
+    },
+    "linuxRpm": {
+      "name": "Gitilla-0.7.7-1.x86_64.rpm",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla-0.7.7-1.x86_64.rpm",
+      "size": 6021176
+    },
+    "linuxAppImage": {
+      "name": "Gitilla_0.7.7_amd64.AppImage",
+      "url": "https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_amd64.AppImage",
+      "size": 84212216
+    }
+  }
+}

@@ -5,7 +5,19 @@
 <h1 align="center">Gitilla</h1>
 
 <p align="center">
-  Fast, keyboard-friendly desktop Git client built with Tauri 2, React, TypeScript, and Rust.
+  <strong>A desktop Git client for people who live in the commit graph.</strong><br />
+  Stage individual lines, resolve conflicts side by side, automate repeatable Git workflows, and monitor GitLab pipelines.<br />
+  Native Tauri 2 + Rust desktop app — free and open source for macOS, Windows, and Linux.
+</p>
+
+<p align="center">
+  <a href="https://gitilla.github.io/gitilla/"><strong>Website &amp; Downloads</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/gitilla/gitilla/releases/latest">Latest Release</a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/gitilla/gitilla/issues">Report a Bug</a>
 </p>
 
 <p align="center">
@@ -18,49 +30,116 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0" />
   </a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-555" alt="Platforms: macOS, Windows, Linux" />
 </p>
 
----
-
-## Features
-
-- **Commit graph & history:** multi-lane commit graph with WIP summary, ahead/behind tracking, branch folders, drag-to-merge, interactive rebase, cherry-pick, squash, revert, reset, tags, and stashes.
-- **Staging, diffs & file editor:** flat or tree changes view, folder staging, hunk and line-level staging, inline and side-by-side diffs with syntax highlighting, file preview, file history, blame, and an integrated working-tree text editor.
-- **Built-in merge conflict resolver:** side-by-side A/B conflict editor with per-line and per-block selection, conflict navigation, search, undo/redo, and live editable output.
-- **Session undo & redo:** revert local Git operations started from Gitilla (commits, amends, checkouts, resets, merges, rebases, tags, stashes) with safeguards against overwriting pushed history.
-- **Multi-repository workflows:** repository tabs, repository groups with batch fetch/pull, linked worktree management, integrated PTY terminal tabs, and an activity/diagnostics log.
-- **Command palette & keyboard navigation:** fuzzy command palette (`Cmd/Ctrl+P`) with `@` branch search, `#` full-history commit search, and full keyboard shortcuts (`?`).
-- **GitLab integration:** view pipelines as a stage flow graph, inspect live job logs, trigger/retry/cancel pipelines, fork projects, and check out merge requests via `glab`.
-- **Optional AI assistance:** generate commit messages, split changes with Commit Composer, and explain commits using **Codex**, **OpenRouter** (key stored in the OS keychain), or **Antigravity (`agy`)**.
-- **Themes & localization:** built-in light and dark themes, zoom controls, and English/Italian UI.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/graph-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="website/assets/screenshots/graph-light.png" />
+    <img src="website/assets/screenshots/graph-dark.png" alt="Gitilla main workspace showing a multi-lane commit graph, local branches, tags, worktrees, and staged/unstaged changes" width="100%" />
+  </picture>
+</p>
 
 ---
 
 ## Download
 
-### Quick install (macOS & Linux — recommended)
+Visit the **[Gitilla download page](https://gitilla.github.io/gitilla/#download)** for platform-aware direct links, or grab installers directly from [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest).
 
-Install the latest release in one command without macOS Gatekeeper quarantine prompts (auto-detects Apple Silicon, Intel, and Linux x64):
+### Quick install (macOS & Linux)
+
+Auto-detects macOS (Apple Silicon / Intel) and Linux x64 ([view `install.sh`](install.sh)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh
 ```
 
-Once installed, Gitilla updates itself automatically in-app whenever a new release is published.
+### Pre-built installers
 
-### Manual installers
+| Platform | Packages | Typical size | Download |
+| --- | --- | ---: | --- |
+| **macOS (Apple Silicon)** | `.dmg` (`aarch64`) | ~5.0 MB | [Download page](https://gitilla.github.io/gitilla/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **macOS (Intel)** | `.dmg` (`x64`) | ~5.5 MB | [Download page](https://gitilla.github.io/gitilla/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **Windows (x64)** | `-setup.exe`, `.msi` | ~3.9–5.4 MB | [Download page](https://gitilla.github.io/gitilla/#download-windows) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+| **Linux (x64)** | `.deb`, `.rpm` / `.AppImage` | ~6.0 MB / ~84 MB | [Download page](https://gitilla.github.io/gitilla/#download-linux) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
 
-Pre-built installers for **macOS** (Apple Silicon & Intel), **Windows** (x64), and **Linux** (`.deb`, `.rpm`, `.AppImage`) are also available on the [GitHub Releases](https://github.com/gitilla/gitilla/releases) page.
+Once installed, Gitilla checks GitHub Releases on your chosen schedule (Settings → **About**), verifies the cryptographic signature of each update package before installation, and lets you update in-app.
 
-> **Note on unsigned manual downloads:**
-> - **macOS:** if you download the `.dmg` from a browser and Gatekeeper blocks the first launch, move `Gitilla.app` to `/Applications` and run `xattr -cr /Applications/Gitilla.app` in Terminal (or use the `curl` one-liner above).
-> - **Windows:** click **More info → Run anyway** on the SmartScreen prompt.
+> **Note on OS code-signing:** Gitilla verifies the cryptographic signature of each in-app update package, while macOS Developer ID notarization and Windows Authenticode publisher certificates are not yet configured. Always verify downloads come from `github.com/gitilla/gitilla` before overriding OS warnings.
+> - **macOS:** if you download a `.dmg` from a browser and Gatekeeper warns on first launch, move `Gitilla.app` to `/Applications` and choose **Open Anyway** in **System Settings → Privacy & Security**.
+> - **Windows:** click **More info → Run anyway** on the Windows SmartScreen prompt.
 
 ### Runtime requirements
 
 - [`git`](https://git-scm.com/) available in your `PATH`.
 
-### Optional integrations
+---
+
+## What you can do
+
+### Stage, unstage, and discard individual lines
+
+Inspect changes inline, side by side, or by hunk with syntax highlighting. Click or `Shift`-click gutter markers to stage, unstage, or discard exact lines — across modified, added, deleted, and untracked files. Switch between flat list and folder tree views (including inside commits and stashes), stage entire folders, or edit working-tree files right in the built-in editor.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/staging-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="website/assets/screenshots/staging-light.png" />
+    <img src="website/assets/screenshots/staging-dark.png" alt="Gitilla split diff view with individual lines selected for line-level staging and discard" width="100%" />
+  </picture>
+</p>
+
+### Resolve merge conflicts side by side
+
+Compare current and incoming changes in an A/B conflict workspace with per-block and per-line picks, live editable merged output, progress tracking, search, undo/redo, maximize mode, and quick navigation (`Alt+↓` / `Alt+↑`) to jump straight to the next unresolved conflict.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/conflict-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="website/assets/screenshots/conflict-light.png" />
+    <img src="website/assets/screenshots/conflict-dark.png" alt="Gitilla built-in side-by-side merge conflict resolver with live merged output" width="100%" />
+  </picture>
+</p>
+
+### Inspect GitLab pipelines with desktop notifications
+
+View GitLab CI pipelines as a stage flow graph, stream ANSI-colored live job logs, trigger/retry/cancel jobs, fork projects, and check out merge requests. Arm the **notification bell** (or enable auto-watch on push) to monitor pipelines in the background and receive native macOS, Windows, and Linux alerts when a build finishes or fails.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/gitlab-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="website/assets/screenshots/gitlab-light.png" />
+    <img src="website/assets/screenshots/gitlab-dark.png" alt="Gitilla GitLab pipelines stage flow graph with ANSI job log console and notification bell" width="100%" />
+  </picture>
+</p>
+
+### Automate repeatable flows with Gitilla Workflows
+
+Turn multi-branch release trains (such as `dev → staging → main + Tag`) into reusable visual workflows with 7 typed steps: **Promote branch**, **Fetch**, **Checkout**, **Merge**, **Push**, **Create & push Tag** (with SemVer suggestions), and **Local command**. Every run starts with a **pre-flight dry-run preview** showing commit counts, fast-forward eligibility, auto-stash guardrails, and explicit approval for commands in team-shared `.gitilla/workflows.json` files. If a merge hits conflicts, the workflow pauses cleanly into the conflict tool and resumes when resolved.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/workflows-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="website/assets/screenshots/workflows-light.png" />
+    <img src="website/assets/screenshots/workflows-dark.png" alt="Gitilla Workflows pre-flight dry-run preview showing commit counts, fast-forward checks, and SemVer tag suggestions" width="100%" />
+  </picture>
+</p>
+
+---
+
+## More features
+
+- **Commit graph & history:** deterministic per-branch lane colors, WIP summary, ahead/behind sync counters, branch folders, drag-to-merge, interactive rebase, cherry-pick, squash, reword, revert, reset, tags, and stashes.
+- **Session Undo & Redo:** reverse local Git operations started from Gitilla (commits, amends, checkouts, resets, merges, rebases, tags, stashes) with explicit confirmation before touching pushed history.
+- **Multi-repository workflows:** repository tabs, repository groups with batch fetch/pull, linked worktree management, integrated PTY terminal tabs, background clone progress, and an activity diagnostics log.
+- **Command palette & keyboard navigation:** fuzzy command palette (`Cmd/Ctrl+P`) with `@` branch search, `#` full-history commit search, and full keyboard shortcuts (`?`).
+- **12 built-in themes & localization:** Automatic OS appearance plus Gitilla, GitHub Dark/Light, Dracula, Nord, Catppuccin (Latte, Frappé, Macchiato, Mocha), Gruvbox Dark/Light, and Tokyo Night — with zoom controls and English/Italian UI.
+- **Optional AI assistance (off by default):** generate commit messages, split changes with Commit Composer, and explain commits using **Codex CLI**, **OpenRouter** (key stored in the OS keychain), or **Antigravity (`agy`)**.
+
+---
+
+## Optional integrations
 
 - **GitLab pipelines & merge requests:** install [GitLab CLI (`glab`)](https://docs.gitlab.com/cli/), authenticate with `glab auth login`, and link your instance in **Settings → GitLab**.
 - **AI commit tools:** configure your preferred provider in **Settings → Commit and push**:
@@ -113,6 +192,7 @@ npm run check                               # Run all of the above
 
 ## Documentation & Community
 
+- [Website & Downloads](https://gitilla.github.io/gitilla/)
 - [Changelog](CHANGELOG.md)
 - [Contributing Guide](CONTRIBUTING.md)
 - [Design & UI Guidelines](docs/DESIGN.md)

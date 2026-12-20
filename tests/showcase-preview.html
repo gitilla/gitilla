@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gitilla — Showcase Capture</title>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var scene = params.get("scene") || "graph";
+        var theme = params.get("theme") || "gitilla";
+        var REPO_MAIN = "/demo/acme-commerce";
+        var REPO_API = "/demo/acme-payments";
+        var REPO_WEB = "/demo/acme-storefront";
+
+        localStorage.clear();
+        localStorage.setItem("gitilla.language", "en");
+        localStorage.setItem("gitilla.theme", theme);
+        localStorage.setItem("gitilla.multiSelectLearned", "1");
+        localStorage.setItem("gitilla.updateCheckInterval", "manual");
+        localStorage.setItem(
+          "gitilla.repositorySession",
+          JSON.stringify({ paths: [REPO_MAIN, REPO_API, REPO_WEB], activePath: REPO_MAIN })
+        );
+        localStorage.setItem("gitilla.lastRepositoryPath", REPO_MAIN);
+        localStorage.setItem(
+          "gitilla.repoGroups",
+          JSON.stringify({
+            groups: [{ id: "commerce-stack", name: "commerce-stack", paths: [REPO_MAIN, REPO_API, REPO_WEB] }],
+            activeGroupId: "commerce-stack"
+          })
+        );
+        localStorage.setItem(
+          "gitilla.gitlab",
+          JSON.stringify({
+            connections: [{ instance: "https://gitlab.example/", username: "elena", name: "Elena Chen" }],
+            repositories: {
+              "/demo/acme-commerce": {
+                remote: "origin",
+                bindings: { origin: "https://gitlab.example/" }
+              }
+            },
+            notifications: { mode: "both", os: true, autoWatch: true }
+          })
+        );
+        localStorage.setItem(
+          "gitilla.layout:/demo/acme-commerce",
+          JSON.stringify({
+            sidebarOpen: true,
+            authorPhotos: false,
+            sections: {
+              "refs:local": true,
+              "refs:remote": false,
+              "refs:tags": true,
+              "worktrees": true,
+              "stashes": false
+            }
+          })
+        );
+        if (scene === "staging") {
+          localStorage.setItem("gitilla.diffMode", "split");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/tests/showcase-preview.tsx"></script>
+  </body>
+</html>

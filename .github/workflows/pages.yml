@@ -1,0 +1,110 @@
+name: Deploy Website (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build & deploy website
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
+
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Refresh release fallback & canonical URLs
+        uses: actions/github-script@v7
+        env:
+          PAGE_URL: ${{ steps.pages.outputs.base_url }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            // 1. Refresh website/release-fallback.json from the latest published release if available.
+            try {
+              const { data: rel } = await github.rest.repos.getLatestRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+              });
+              const version = rel.tag_name.replace(/^v/i, '');
+              const expected = {
+                macosArm64: `Gitilla_${version}_aarch64.dmg`,
+                macosX64: `Gitilla_${version}_x64.dmg`,
+                windowsExe: `Gitilla_${version}_x64-setup.exe`,
+                windowsMsi: `Gitilla_${version}_x64_en-US.msi`,
+                linuxDeb: `Gitilla_${version}_amd64.deb`,
+                linuxRpm: `Gitilla-${version}-1.x86_64.rpm`,
+                linuxAppImage: `Gitilla_${version}_amd64.AppImage`,
+              };
+              const byName = new Map(rel.assets.map((a) => [a.name, a]));
+              const assets = {};
+              let matched = 0;
+              for (const [key, filename] of Object.entries(expected)) {
+                const found = byName.get(filename);
+                if (found) {
+                  assets[key] = { name: found.name, url: found.browser_download_url, size: found.size, available: true };
+                  matched++;
+                } else {
+                  assets[key] = { name: filename, url: rel.html_url, size: null, available: false };
+                }
+              }
+              if (matched > 0) {
+                const fallback = {
+                  tag: rel.tag_name,
+                  version,
+                  publishedAt: rel.published_at,
+                  releaseUrl: rel.html_url,
+                  assets,
+                };
+                fs.writeFileSync('website/release-fallback.json', JSON.stringify(fallback, null, 2) + '\n');
+                core.info(`Updated release-fallback.json to ${rel.tag_name} (${matched}/7 assets)`);
+              }
+            } catch (err) {
+              core.warning(`Could not refresh release-fallback.json: ${err.message}`);
+            }
+
+            // 2. Rewrite absolute canonical/OG/sitemap URLs if deployed to a custom domain or different Pages base URL.
+            const baseUrl = (process.env.PAGE_URL || '').replace(/\/+$/, '');
+            const defaultBase = 'https://gitilla.github.io/gitilla';
+            if (baseUrl && baseUrl !== defaultBase) {
+              for (const relPath of ['website/index.html', 'website/it/index.html', 'website/robots.txt', 'website/sitemap.xml']) {
+                const content = fs.readFileSync(relPath, 'utf8');
+                fs.writeFileSync(relPath, content.replaceAll(defaultBase, baseUrl));
+              }
+              core.info(`Rewrote canonical/OG URLs to ${baseUrl}`);
+            }
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

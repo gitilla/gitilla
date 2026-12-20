@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="it" data-asset-base="../assets">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gitilla — Client Git desktop open source</title>
+    <meta
+      name="description"
+      content="Un client Git desktop pensato per chi lavora nel commit graph. Stage per singola riga, risolutore di conflitti affiancato, workflow Git riutilizzabili e pipeline GitLab. Gratuito e open source (GPL-3.0) per macOS, Windows e Linux."
+    />
+    <link rel="icon" type="image/svg+xml" href="../assets/gitilla.svg" />
+    <link rel="canonical" href="https://gitilla.github.io/gitilla/it/" />
+    <link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/" />
+    <link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Gitilla" />
+    <meta property="og:title" content="Gitilla — Il client Git desktop per chi vive nel commit graph" />
+    <meta
+      property="og:description"
+      content="Stage per singola riga, risoluzione conflitti affiancata, workflow di promozione branch e pipeline GitLab. App nativa Tauri 2 + Rust per macOS, Windows e Linux."
+    />
+    <meta property="og:url" content="https://gitilla.github.io/gitilla/it/" />
+    <meta property="og:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Gitilla — Client Git desktop open source" />
+    <meta
+      name="twitter:description"
+      content="Commit graph, stage per singola riga, conflitti affiancati, workflow Git riutilizzabili e pipeline GitLab. GPL-3.0."
+    />
+    <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
+
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Vai al contenuto</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./">
+          <img src="../assets/gitilla.svg" alt="" width="26" height="26" />
+          <span>Gitilla</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Navigazione principale">
+          <a href="#features">Funzionalità</a>
+          <a href="#workflows">Workflow</a>
+          <a href="#download">Download</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            class="version-pill"
+            data-release-version
+            href="https://github.com/gitilla/gitilla/releases/tag/v0.7.7"
+            rel="noopener"
+          >v0.7.7</a>
+          <div class="lang-switch" aria-label="Lingua">
+            <a href="../" hreflang="en">EN</a>
+            <span aria-current="page">IT</span>
+          </div>
+          <a class="btn btn-ghost btn-sm header-github" href="https://github.com/gitilla/gitilla" rel="noopener">GitHub</a>
+          <a class="btn btn-primary btn-sm" href="#download">Scarica</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container">
+          <div class="hero-copy">
+            <h1>Il client Git desktop per chi vive nel commit graph.</h1>
+            <p class="hero-lead">
+              Fai lo stage di singole righe, risolvi i conflitti di merge fianco a fianco,
+              automatizza le promozioni tra branch e monitora le pipeline GitLab — in un’app nativa
+              e veloce scritta con Tauri 2 e Rust.
+            </p>
+
+            <div class="hero-cta-row">
+              <a
+                id="hero-primary-download"
+                class="btn btn-primary"
+                href="#download"
+              >Scarica Gitilla</a>
+              <a class="btn btn-ghost" href="#download">Tutte le piattaforme</a>
+              <a class="btn btn-ghost" href="https://github.com/gitilla/gitilla" rel="noopener">Codice sorgente</a>
+            </div>
+
+            <div id="hero-arch-choice" class="hero-arch-choice" hidden>
+              <span>Scegli architettura Mac:</span>
+              <a
+                data-mac-arch="arm64"
+                href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_aarch64.dmg"
+              >Apple Silicon (.dmg)</a>
+              <span>·</span>
+              <a
+                data-mac-arch="x64"
+                href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64.dmg"
+              >Intel (.dmg)</a>
+            </div>
+
+            <p class="hero-meta">
+              <span data-release-version>v0.7.7</span>
+              <span class="dot" aria-hidden="true">·</span>
+              <span id="hero-meta-size">macOS · Windows · Linux</span>
+              <span class="dot" aria-hidden="true">·</span>
+              <span>Gratuito e open source (GPL-3.0)</span>
+            </p>
+          </div>
+
+          <div class="hero-showcase">
+            <div class="showcase-bar">
+              <div class="scene-tabs" role="tablist" aria-label="Schermate dell'applicazione">
+                <button id="scene-tab-graph" type="button" class="scene-tab" role="tab" aria-selected="true" aria-controls="hero-showcase-panel" tabindex="0" data-scene-tab="graph">
+                  Commit graph
+                </button>
+                <button id="scene-tab-staging" type="button" class="scene-tab" role="tab" aria-selected="false" aria-controls="hero-showcase-panel" tabindex="-1" data-scene-tab="staging">
+                  Stage per riga
+                </button>
+                <button id="scene-tab-workflows" type="button" class="scene-tab" role="tab" aria-selected="false" aria-controls="hero-showcase-panel" tabindex="-1" data-scene-tab="workflows">
+                  Workflow
+                </button>
+                <button id="scene-tab-conflict" type="button" class="scene-tab" role="tab" aria-selected="false" aria-controls="hero-showcase-panel" tabindex="-1" data-scene-tab="conflict">
+                  Conflitti
+                </button>
+                <button id="scene-tab-gitlab" type="button" class="scene-tab" role="tab" aria-selected="false" aria-controls="hero-showcase-panel" tabindex="-1" data-scene-tab="gitlab">
+                  Pipeline GitLab
+                </button>
+              </div>
+
+              <div class="theme-toggle" role="group" aria-label="Tema screenshot">
+                <button type="button" class="theme-btn" aria-pressed="true" data-theme-toggle="dark">
+                  <span class="swatch swatch-dark" aria-hidden="true"></span>
+                  Gitilla Dark
+                </button>
+                <button type="button" class="theme-btn" aria-pressed="false" data-theme-toggle="light">
+                  <span class="swatch swatch-light" aria-hidden="true"></span>
+                  GitHub Light
+                </button>
+              </div>
+            </div>
+
+            <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+              <picture id="hero-picture">
+                <source type="image/webp" srcset="../assets/screenshots/graph-dark.webp" />
+                <img
+                  src="../assets/screenshots/graph-dark.png"
+                  alt="Schermata principale di Gitilla con commit graph multi-lane, branch locali, tag e pannello delle modifiche"
+                  width="1920"
+                  height="1200"
+                />
+              </picture>
+            </div>
+            <p id="hero-caption" class="showcase-caption">
+              Commit graph multi-lane con colori per branch, riepilogo WIP e modifiche locali.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quattro pilastri -->
+      <section class="pillars" aria-label="Punti di forza">
+        <div class="container pillars-grid">
+          <div class="pillar">
+            <h2>Nativo e leggero</h2>
+            <p>
+              Realizzato con Tauri 2 e Rust anziché Electron. Gli installer desktop pesano 3,9–6,0 MB
+              su macOS, Windows e Linux (.deb/.rpm).
+            </p>
+          </div>
+          <div class="pillar">
+            <h2>Pensato per la tastiera</h2>
+            <p>
+              Command Palette fuzzy (<kbd>⌘P</kbd> / <kbd>Ctrl+P</kbd>) con ricerca branch
+              <code>@</code>, ricerca commit su tutta la cronologia <code>#</code> e scorciatoie complete.
+            </p>
+          </div>
+          <div class="pillar">
+            <h2>Sicuro di default</h2>
+            <p>
+              Undo e Redo di sessione per annullare commit, reset, merge e checkout locali — con
+              conferma esplicita prima di toccare cronologia già pushata.
+            </p>
+          </div>
+          <div class="pillar">
+            <h2>Locale e GPL-3.0</h2>
+            <p>
+              Nessun account obbligatorio, nessun abbonamento, nessuna telemetria. Lavora
+              direttamente sul tuo <code>git</code> locale e sul keychain di sistema.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Approfondimento funzionalità -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>Progettato per il lavoro Git reale, non solo commit e push.</h2>
+            <p>
+              Ogni vista è studiata per restare pulita, leggibile e fedele a come funziona Git.
+            </p>
+          </div>
+
+          <div class="feature-rows">
+            <!-- 1. Stage per riga -->
+            <article class="feature-row">
+              <div class="feature-text">
+                <h3>Stage, unstage o scarto di singole righe</h3>
+                <p>
+                  Esplora i diff inline, affiancati o per hunk con evidenziazione della sintassi.
+                  Fai clic o <kbd>Shift</kbd>-clic sui numeri di riga per selezionare solo le righe
+                  che vuoi includere nel commit.
+                </p>
+                <ul class="feature-list">
+                  <li style="--lane-dot: var(--lane-1)">Vista a lista piatta o ad albero cartelle con stage dell’intera cartella</li>
+                  <li style="--lane-dot: var(--lane-1)">Funziona su file modificati, aggiunti, eliminati e non tracciati</li>
+                  <li style="--lane-dot: var(--lane-1)">Editor di testo integrato, anteprima file, cronologia file e blame</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                  <picture data-scene="staging">
+                    <source type="image/webp" srcset="../assets/screenshots/staging-dark.webp" />
+                    <img
+                      src="../assets/screenshots/staging-dark.png"
+                      alt="Diff affiancato di Gitilla con singole righe selezionate per lo stage selettivo"
+                      width="1920"
+                      height="1200"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+              </div>
+            </article>
+
+            <!-- 2. Gitilla Workflows -->
+            <article id="workflows" class="feature-row reverse">
+              <div class="feature-text">
+                <div class="workflow-chain" aria-label="Esempio di catena workflow">
+                  <span class="lane-chip" style="--chip-color: var(--lane-1)">dev</span>
+                  <span class="chain-arrow" aria-hidden="true">→</span>
+                  <span class="lane-chip" style="--chip-color: var(--lane-2)">staging</span>
+                  <span class="chain-arrow" aria-hidden="true">→</span>
+                  <span class="lane-chip filled" style="--chip-color: var(--lane-0)">main</span>
+                  <span class="chain-arrow" aria-hidden="true">→</span>
+                  <span class="lane-chip" style="--chip-color: var(--lane-5)">v2.5.0</span>
+                </div>
+                <h3>Automatizza flussi Git ripetitivi con anteprima di esecuzione</h3>
+                <p>
+                  Trasforma i rilasci ricorrenti in workflow visuali multi-step. Verifica in anticipo
+                  i commit da promuovere, l’idoneità al fast-forward e i tag SemVer suggeriti prima
+                  di eseguire qualsiasi comando.
+                </p>
+                <ul class="feature-list">
+                  <li style="--lane-dot: var(--lane-0)">7 tipi di step: Promuovi branch, Fetch, Checkout, Merge, Push, Tag e Comando locale</li>
+                  <li style="--lane-dot: var(--lane-0)">Auto-stash e ripristino, ritorno al branch iniziale e pausa/ripresa sui conflitti</li>
+                  <li style="--lane-dot: var(--lane-0)">Condivisibili in team con <code>.gitilla/workflows.json</code> e approvazione esplicita dei comandi</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                  <picture data-scene="workflows">
+                    <source type="image/webp" srcset="../assets/screenshots/workflows-dark.webp" />
+                    <img
+                      src="../assets/screenshots/workflows-dark.png"
+                      alt="Anteprima dry-run di Gitilla Workflows per la promozione da dev a staging a main con tag"
+                      width="1920"
+                      height="1200"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+              </div>
+            </article>
+
+            <!-- 3. Risolutore conflitti -->
+            <article class="feature-row">
+              <div class="feature-text">
+                <h3>Risolvi i conflitti di merge fianco a fianco</h3>
+                <p>
+                  Confronta le modifiche correnti e in ingresso in vista A/B con selezione per blocco
+                  o per riga, output modificabile in tempo reale e barra di avanzamento dei conflitti
+                  rimanenti.
+                </p>
+                <ul class="feature-list">
+                  <li style="--lane-dot: var(--lane-3)">Salta al prossimo conflitto aperto con <kbd>Alt+↓</kbd> / <kbd>Alt+↑</kbd></li>
+                  <li style="--lane-dot: var(--lane-3)">Espansione a tutta finestra, ricerca interna e undo/redo delle modifiche</li>
+                  <li style="--lane-dot: var(--lane-3)">Integrato con merge, rebase, cherry-pick e Workflow in pausa</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                  <picture data-scene="conflict">
+                    <source type="image/webp" srcset="../assets/screenshots/conflict-dark.webp" />
+                    <img
+                      src="../assets/screenshots/conflict-dark.png"
+                      alt="Risolutore di conflitti affiancato A/B di Gitilla con output modificabile in tempo reale"
+                      width="1920"
+                      height="1200"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+              </div>
+            </article>
+
+            <!-- 4. Pipeline GitLab -->
+            <article class="feature-row reverse">
+              <div class="feature-text">
+                <h3>Monitora le pipeline GitLab con notifiche desktop</h3>
+                <p>
+                  Visualizza gli stage come grafo di flusso, segui i log live con colori ANSI, avvia
+                  o riesegui pipeline, fai checkout di merge request e attiva la campanella per
+                  ricevere notifiche native al termine della build.
+                </p>
+                <ul class="feature-list">
+                  <li style="--lane-dot: var(--lane-5)">Watcher in background attivo anche mentre torni sul commit graph</li>
+                  <li style="--lane-dot: var(--lane-5)">Auto-watch sui push di branch e tag effettuati da Gitilla o da terminale</li>
+                  <li style="--lane-dot: var(--lane-5)">Basato sull’autenticazione locale di GitLab CLI (<code>glab</code>)</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                  <picture data-scene="gitlab">
+                    <source type="image/webp" srcset="../assets/screenshots/gitlab-dark.webp" />
+                    <img
+                      src="../assets/screenshots/gitlab-dark.png"
+                      alt="Vista pipeline GitLab di Gitilla con grafo degli stage e log di un job fallito"
+                      width="1920"
+                      height="1200"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Altre funzionalità -->
+      <section class="section section-border">
+        <div class="container">
+          <div class="section-header">
+            <h2>Tutto ciò che serve nell’uso quotidiano</h2>
+            <p>Strumenti pratici che restano discreti finché non ti servono.</p>
+          </div>
+
+          <div class="extras-grid">
+            <div class="extra-item">
+              <h3>Gruppi multi-repo e worktree</h3>
+              <p>
+                Raggruppa microservizi correlati con fetch/pull di gruppo, gestisci worktree
+                collegati e apri terminali PTY integrati per ogni repository.
+              </p>
+            </div>
+            <div class="extra-item">
+              <h3>Controllo completo della cronologia</h3>
+              <p>
+                Drag-to-merge, rebase interattivo, cherry-pick, squash, reword, revert, reset,
+                commit firmati, tag, stash e registro attività diagnostico.
+              </p>
+            </div>
+            <div class="extra-item">
+              <h3>AI opzionale (BYOK / locale)</h3>
+              <p>
+                Disattivata di default. Quando configurata, genera messaggi di commit, suddivide le
+                modifiche con Commit Composer e spiega i commit via Codex CLI, OpenRouter o Antigravity.
+              </p>
+            </div>
+            <div class="extra-item">
+              <h3>12 temi integrati</h3>
+              <p>
+                Segue automaticamente il tema di sistema oppure permette di scegliere tra 12 palette
+                chiare e scure ad alto contrasto, con interfaccia in inglese e italiano.
+              </p>
+              <div class="theme-swatches" aria-label="Esempi di temi integrati">
+                <span class="theme-tag"><i style="background:#e9a23b"></i>Gitilla</span>
+                <span class="theme-tag"><i style="background:#4493f8"></i>GitHub</span>
+                <span class="theme-tag"><i style="background:#bd93f9"></i>Dracula</span>
+                <span class="theme-tag"><i style="background:#88c0d0"></i>Nord</span>
+                <span class="theme-tag"><i style="background:#cba6f7"></i>Catppuccin</span>
+                <span class="theme-tag"><i style="background:#fabd2f"></i>Gruvbox</span>
+                <span class="theme-tag"><i style="background:#7aa2f7"></i>Tokyo Night</span>
+              </div>
+            </div>
+            <div class="extra-item">
+              <h3>Aggiornamenti in-app</h3>
+              <p>
+                Gitilla controlla le release su GitHub all’intervallo che preferisci, verifica la
+                firma crittografica di ogni pacchetto di aggiornamento prima dell’installazione e
+                ti permette di aggiornare direttamente dall’header.
+              </p>
+            </div>
+            <div class="extra-item">
+              <h3>Identità SSH e credenziali</h3>
+              <p>
+                Account Git e chiavi SSH per singolo repository, remote HTTPS via SSH e clonazione
+                in background con avanzamento live.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sezione Download -->
+      <section id="download" class="section section-border">
+        <div class="container">
+          <div class="section-header">
+            <h2>Scarica Gitilla</h2>
+            <p>
+              Build pronte per macOS, Windows e Linux. Richiede <code>git</code> disponibile nel
+              <code>PATH</code>.
+            </p>
+          </div>
+
+          <div class="download-box">
+            <span id="download-macos" class="anchor-target" aria-hidden="true"></span>
+            <span id="download-windows" class="anchor-target" aria-hidden="true"></span>
+            <span id="download-linux" class="anchor-target" aria-hidden="true"></span>
+            <div class="download-top">
+              <div class="os-tabs" role="tablist" aria-label="Sistema operativo">
+                <button id="os-tab-macos" type="button" class="os-tab" role="tab" aria-selected="true" aria-controls="os-panel-macos" tabindex="0" data-os-tab="macos">
+                  macOS
+                </button>
+                <button id="os-tab-windows" type="button" class="os-tab" role="tab" aria-selected="false" aria-controls="os-panel-windows" tabindex="-1" data-os-tab="windows">
+                  Windows
+                </button>
+                <button id="os-tab-linux" type="button" class="os-tab" role="tab" aria-selected="false" aria-controls="os-panel-linux" tabindex="-1" data-os-tab="linux">
+                  Linux
+                </button>
+              </div>
+
+              <div class="release-status">
+                <span id="release-status-text">Ultima release: v0.7.7</span>
+                <a
+                  id="release-notes-link"
+                  href="https://github.com/gitilla/gitilla/releases/tag/v0.7.7"
+                  rel="noopener"
+                >Note di rilascio</a>
+              </div>
+            </div>
+
+            <!-- macOS -->
+            <div id="os-panel-macos" class="download-panel" role="tabpanel" aria-labelledby="os-tab-macos" data-os-panel="macos">
+              <h3 class="panel-heading">macOS</h3>
+              <div class="command-card">
+                <div class="command-head">
+                  <strong>Installazione rapida da terminale (Apple Silicon e Intel)</strong>
+                  <a href="https://github.com/gitilla/gitilla/blob/main/install.sh" rel="noopener">
+                    Vedi install.sh
+                  </a>
+                </div>
+                <div class="command-line">
+                  <code>curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh</code>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    data-copy-command="curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh"
+                  >Copia</button>
+                </div>
+                <p class="command-note">
+                  Rileva automaticamente Apple Silicon o Intel e installa <code>Gitilla.app</code>
+                  in <code>/Applications</code> (o <code>~/Applications</code>).
+                </p>
+              </div>
+
+              <div class="asset-grid">
+                <div class="asset-card" data-asset-key="macosArm64">
+                  <div>
+                    <div class="asset-title">
+                      <strong>macOS — Apple Silicon</strong>
+                      <span class="asset-size" data-asset-size>5,0 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla_0.7.7_aarch64.dmg</p>
+                  </div>
+                  <p class="asset-desc">Per Mac con chip M1, M2, M3, M4 (arm64).</p>
+                  <a
+                    class="btn btn-primary btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_aarch64.dmg"
+                  >Scarica</a>
+                </div>
+
+                <div class="asset-card" data-asset-key="macosX64">
+                  <div>
+                    <div class="asset-title">
+                      <strong>macOS — Intel</strong>
+                      <span class="asset-size" data-asset-size>5,5 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla_0.7.7_x64.dmg</p>
+                  </div>
+                  <p class="asset-desc">Per Mac Intel x86_64.</p>
+                  <a
+                    class="btn btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64.dmg"
+                  >Scarica</a>
+                </div>
+              </div>
+
+              <div class="signing-notice">
+                <strong>Nota sulla notarizzazione macOS</strong>
+                <p>
+                  Le build di Gitilla non sono ancora firmate con un certificato Apple Developer ID
+                  a pagamento. Gitilla verifica la firma crittografica di ogni aggiornamento in-app
+                  prima dell’installazione, ma scaricando il <code>.dmg</code> dal browser macOS
+                  Gatekeeper può mostrare un avviso al primo avvio: dopo aver verificato che il file
+                  provenga da <code>github.com/gitilla/gitilla</code>, sposta
+                  <code>Gitilla.app</code> in <code>/Applications</code> e scegli
+                  <strong>Apri comunque</strong> in <strong>Impostazioni di Sistema → Privacy e
+                  sicurezza</strong>.
+                </p>
+              </div>
+            </div>
+
+            <!-- Windows -->
+            <div id="os-panel-windows" class="download-panel" role="tabpanel" aria-labelledby="os-tab-windows" data-os-panel="windows">
+              <h3 class="panel-heading">Windows</h3>
+              <div class="asset-grid">
+                <div class="asset-card" data-asset-key="windowsExe">
+                  <div>
+                    <div class="asset-title">
+                      <strong>Windows x64 Installer (.exe)</strong>
+                      <span class="asset-size" data-asset-size>3,9 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla_0.7.7_x64-setup.exe</p>
+                  </div>
+                  <p class="asset-desc">Installer NSIS consigliato per Windows 10 e 11 (x64).</p>
+                  <a
+                    class="btn btn-primary btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64-setup.exe"
+                  >Scarica</a>
+                </div>
+
+                <div class="asset-card" data-asset-key="windowsMsi">
+                  <div>
+                    <div class="asset-title">
+                      <strong>Windows x64 Pacchetto (.msi)</strong>
+                      <span class="asset-size" data-asset-size>5,4 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla_0.7.7_x64_en-US.msi</p>
+                  </div>
+                  <p class="asset-desc">Pacchetto MSI per Windows 10 e 11 (x64).</p>
+                  <a
+                    class="btn btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_x64_en-US.msi"
+                  >Scarica</a>
+                </div>
+              </div>
+
+              <div class="signing-notice">
+                <strong>Nota su Windows SmartScreen</strong>
+                <p>
+                  Gli installer Windows non sono ancora firmati con un certificato Authenticode.
+                  SmartScreen può mostrare un avviso di autore sconosciuto al primo avvio: scegli
+                  <strong>Ulteriori informazioni → Esegui comunque</strong> dopo aver verificato che
+                  il file provenga da <code>github.com/gitilla/gitilla</code>.
+                </p>
+              </div>
+            </div>
+
+            <!-- Linux -->
+            <div id="os-panel-linux" class="download-panel" role="tabpanel" aria-labelledby="os-tab-linux" data-os-panel="linux">
+              <h3 class="panel-heading">Linux</h3>
+              <div class="command-card">
+                <div class="command-head">
+                  <strong>Installazione rapida AppImage (Linux x64)</strong>
+                  <a href="https://github.com/gitilla/gitilla/blob/main/install.sh" rel="noopener">
+                    Vedi install.sh
+                  </a>
+                </div>
+                <div class="command-line">
+                  <code>curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh</code>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    data-copy-command="curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh"
+                  >Copia</button>
+                </div>
+                <p class="command-note">
+                  Scarica l’ultima AppImage x86_64 in <code>~/.local/bin/gitilla</code>.
+                </p>
+              </div>
+
+              <div class="asset-grid">
+                <div class="asset-card" data-asset-key="linuxDeb">
+                  <div>
+                    <div class="asset-title">
+                      <strong>Debian / Ubuntu (.deb)</strong>
+                      <span class="asset-size" data-asset-size>6,0 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla_0.7.7_amd64.deb</p>
+                  </div>
+                  <p class="asset-desc">Pacchetto nativo per Debian, Ubuntu, Pop!_OS, Mint (x64).</p>
+                  <a
+                    class="btn btn-primary btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_amd64.deb"
+                  >Scarica</a>
+                </div>
+
+                <div class="asset-card" data-asset-key="linuxRpm">
+                  <div>
+                    <div class="asset-title">
+                      <strong>Fedora / RHEL (.rpm)</strong>
+                      <span class="asset-size" data-asset-size>6,0 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla-0.7.7-1.x86_64.rpm</p>
+                  </div>
+                  <p class="asset-desc">Pacchetto nativo per Fedora, RHEL, Rocky, openSUSE (x64).</p>
+                  <a
+                    class="btn btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla-0.7.7-1.x86_64.rpm"
+                  >Scarica</a>
+                </div>
+
+                <div class="asset-card" data-asset-key="linuxAppImage">
+                  <div>
+                    <div class="asset-title">
+                      <strong>AppImage portabile</strong>
+                      <span class="asset-size" data-asset-size>84,2 MB</span>
+                    </div>
+                    <p class="asset-file" data-asset-file>Gitilla_0.7.7_amd64.AppImage</p>
+                  </div>
+                  <p class="asset-desc">Pacchetto autonomo Linux x64 con librerie runtime incluse.</p>
+                  <a
+                    class="btn btn-sm"
+                    data-asset-link
+                    href="https://github.com/gitilla/gitilla/releases/download/v0.7.7/Gitilla_0.7.7_amd64.AppImage"
+                  >Scarica</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="download-footer">
+              <span>Cerchi checksum, versioni precedenti o sorgenti?</span>
+              <div>
+                <a href="https://github.com/gitilla/gitilla/releases" rel="noopener">Tutte le release su GitHub</a>
+                <span> · </span>
+                <a href="https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+                <span> · </span>
+                <a href="https://github.com/gitilla/gitilla#build-from-source" rel="noopener">Compila da sorgente</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="section section-border">
+        <div class="container">
+          <div class="section-header">
+            <h2>Domande frequenti</h2>
+          </div>
+
+          <div class="faq-list">
+            <div class="faq-item">
+              <h3>Perché Gitilla è gratuito e open source?</h3>
+              <p>
+                Gitilla è rilasciato con licenza <a href="https://github.com/gitilla/gitilla/blob/main/LICENSE" rel="noopener">GPL-3.0</a>.
+                Puoi leggere tutto il codice Rust e TypeScript, compilarlo in autonomia e contribuire
+                su GitHub.
+              </p>
+            </div>
+            <div class="faq-item">
+              <h3>Raccoglie telemetria o richiede un account?</h3>
+              <p>
+                No. Gitilla funziona interamente in locale usando il tuo <code>git</code> e il
+                gestore credenziali di sistema. Le integrazioni opzionali (GitLab via <code>glab</code>
+                o provider AI) si attivano solo se le configuri tu.
+              </p>
+            </div>
+            <div class="faq-item">
+              <h3>Perché macOS o Windows mostrano un avviso al primo avvio?</h3>
+              <p>
+                I certificati Apple Developer ID e Windows Authenticode hanno costi annuali non
+                ancora configurati per questo progetto open source. Tutte le release sono compilate
+                in modo trasparente su
+                <a href="https://github.com/gitilla/gitilla/actions/workflows/release.yml" rel="noopener">GitHub Actions</a>
+                direttamente dai tag del repository.
+              </p>
+            </div>
+            <div class="faq-item">
+              <h3>Come funzionano gli aggiornamenti?</h3>
+              <p>
+                Gitilla controlla le release su GitHub all’intervallo scelto (o manualmente da
+                <strong>Impostazioni → Informazioni</strong>), verifica la firma crittografica di
+                ogni pacchetto di aggiornamento prima dell’installazione e aggiorna in-app con
+                barra di avanzamento.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Gitilla — Client Git desktop open source (GPL-3.0)</span>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/gitilla/gitilla" rel="noopener">GitHub</a>
+          <a href="https://github.com/gitilla/gitilla/releases" rel="noopener">Release</a>
+          <a href="https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+          <a href="https://github.com/gitilla/gitilla/blob/main/CONTRIBUTING.md" rel="noopener">Contribuire</a>
+          <a href="https://github.com/gitilla/gitilla/blob/main/SECURITY.md" rel="noopener">Sicurezza</a>
+          <a href="../" hreflang="en">English</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script type="module" src="../app.js"></script>
+  </body>
+</html>
