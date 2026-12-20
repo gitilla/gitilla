@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-20
+
+### Added
+- Gitilla now draws its logo from a commit graph while your workspace opens. Click or press a key to skip the animation. It stays off when your system requests reduced motion.
+- The [Gitilla website](https://gitilla.github.io/gitilla/) now animates the logo into the interactive commit graph preview and redraws the navigation logo on hover or keyboard focus.
+
 ## [0.7.7] - 2026-12-18
 
 ### Fixed

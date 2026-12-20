@@ -1,3 +1,4 @@
+import { initMotion } from "./motion.js";
 import {
   INSTALL_COMMAND,
   RELEASES_LATEST_URL,
@@ -111,7 +112,9 @@ function initShowcaseControls() {
   const themeButtons = Array.from(document.querySelectorAll("[data-theme-toggle]"));
   const themedPictures = Array.from(document.querySelectorAll("picture[data-scene]"));
 
+  let stopIntro;
   function updateVisuals() {
+    stopIntro?.();
     const info = t.scenes[activeScene];
     setScreenshotPicture(heroPicture, activeScene, activeTheme, info?.alt);
     if (heroCaption && info) heroCaption.textContent = info.caption;
@@ -160,6 +163,7 @@ function initShowcaseControls() {
   }
 
   updateVisuals();
+  stopIntro = initMotion();
 }
 
 function parseDownloadHash(hash) {
@@ -258,8 +262,7 @@ function applyReleaseData(release, visitor) {
 
   const statusEl = document.getElementById("release-status-text");
   if (statusEl) {
-    statusEl.textContent =
-      release.source === "fallback" ? t.fallbackNote(release.tag) : t.liveNote(release.tag);
+    statusEl.textContent = release.source === "fallback" ? t.fallbackNote(release.tag) : t.liveNote(release.tag);
   }
 
   const releaseNotesLink = document.getElementById("release-notes-link");
