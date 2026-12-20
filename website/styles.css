@@ -78,6 +78,7 @@ body {
 #features,
 #workflows,
 #download,
+#changelog,
 #faq,
 .anchor-target {
   scroll-margin-top: 72px;
@@ -966,6 +967,122 @@ html.js-tabs .panel-heading {
   border-color: var(--accent);
 }
 
+/* Recent Releases / What's New */
+.section-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.section-header-row .section-header {
+  margin-bottom: 0;
+}
+
+.releases-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.release-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.release-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.release-tag {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: #f5f5f7;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 3px 8px;
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+
+.release-tag:hover {
+  border-color: var(--accent);
+}
+
+.release-date {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.release-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.release-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.release-items strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.release-items code {
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.release-kind {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--bg);
+}
+
+.release-kind-added {
+  border-color: rgba(99, 201, 123, 0.35);
+  color: var(--green);
+}
+
+.release-kind-fixed {
+  border-color: rgba(233, 162, 59, 0.35);
+  color: var(--lane-0);
+}
+
+.release-kind-changed {
+  border-color: rgba(90, 169, 230, 0.35);
+  color: var(--lane-5);
+}
+
 /* FAQ */
 .faq-list {
   display: grid;
@@ -1041,6 +1158,7 @@ html.js-tabs .panel-heading {
   .extras-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .releases-grid,
   .faq-list {
     grid-template-columns: 1fr;
   }

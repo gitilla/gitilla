@@ -7,10 +7,12 @@ const hasExplicitTests = extraArgs.some((arg) => arg.endsWith('.test.mjs'));
 
 const discoveredTests = hasExplicitTests
   ? []
-  : readdirSync('src')
-      .filter((name) => name.endsWith('.test.mjs'))
-      .sort()
-      .map((name) => join('src', name));
+  : ['src', 'scripts'].flatMap((dir) =>
+      readdirSync(dir)
+        .filter((name) => name.endsWith('.test.mjs'))
+        .sort()
+        .map((name) => join(dir, name)),
+    );
 
 const result = spawnSync(
   process.execPath,
