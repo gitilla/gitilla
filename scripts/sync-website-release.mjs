@@ -9,12 +9,31 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseChangelog, renderRecentReleasesHtml } from "./changelog.mjs";
+import {
+  escapeHtml,
+  filterPublishedReleases,
+  parseChangelog,
+  renderRecentReleasesHtml,
+} from "./changelog.mjs";
 import { expectedAssetNames, formatBytes } from "../website/releases.js";
 
 const DEFAULT_BASE_URL = "https://gitilla.github.io/gitilla";
+const RELEASES_LATEST_URL = "https://github.com/gitilla/gitilla/releases/latest";
 const RELEASES_START = "<!-- AUTO:RECENT_RELEASES:START -->";
 const RELEASES_END = "<!-- AUTO:RECENT_RELEASES:END -->";
+
+export function sanitizeGitHubUrl(rawUrl, fallback = RELEASES_LATEST_URL) {
+  if (typeof rawUrl !== "string") return fallback;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === "https:" && parsed.hostname === "github.com") {
+      return parsed.href;
+    }
+  } catch {
+    // Fall back safely.
+  }
+  return fallback;
+}
 
 export function normalizeGitHubReleasePayload(rel) {
   const tag = String(rel.tag_name ?? rel.tag ?? "").trim();
@@ -22,8 +41,8 @@ export function normalizeGitHubReleasePayload(rel) {
   if (!tag || !version) {
     throw new Error("Invalid release payload: missing tag_name/tag");
   }
-  const releaseUrl =
-    rel.html_url ?? rel.releaseUrl ?? `https://github.com/gitilla/gitilla/releases/tag/${encodeURIComponent(tag)}`;
+  const defaultReleaseUrl = `https://github.com/gitilla/gitilla/releases/tag/${encodeURIComponent(tag)}`;
+  const releaseUrl = sanitizeGitHubUrl(rel.html_url ?? rel.releaseUrl, defaultReleaseUrl);
   const publishedAt = rel.published_at ?? rel.publishedAt ?? null;
   const expected = expectedAssetNames(version);
 
@@ -31,18 +50,25 @@ export function normalizeGitHubReleasePayload(rel) {
   if (Array.isArray(rel.assets)) {
     for (const a of rel.assets) {
       if (a && typeof a.name === "string" && typeof a.browser_download_url === "string") {
-        byName.set(a.name, { name: a.name, url: a.browser_download_url, size: a.size ?? null });
+        const safeUrl = sanitizeGitHubUrl(a.browser_download_url, "");
+        if (safeUrl) {
+          byName.set(a.name, { name: a.name, url: safeUrl, size: typeof a.size === "number" ? a.size : null });
+        }
       }
     }
   } else if (rel.assets && typeof rel.assets === "object") {
     for (const item of Object.values(rel.assets)) {
       if (item && typeof item.name === "string" && typeof item.url === "string" && item.available !== false) {
-        byName.set(item.name, { name: item.name, url: item.url, size: item.size ?? null });
+        const safeUrl = sanitizeGitHubUrl(item.url, "");
+        if (safeUrl) {
+          byName.set(item.name, { name: item.name, url: safeUrl, size: typeof item.size === "number" ? item.size : null });
+        }
       }
     }
   }
 
   const assets = {};
+  const missingKeys = [];
   let matched = 0;
   for (const [key, filename] of Object.entries(expected)) {
     const found = byName.get(filename);
@@ -51,89 +77,132 @@ export function normalizeGitHubReleasePayload(rel) {
       matched += 1;
     } else {
       assets[key] = { name: filename, url: releaseUrl, size: null, available: false };
+      missingKeys.push(key);
     }
   }
 
-  return { tag, version, publishedAt, releaseUrl, assets, matched };
+  return { tag, version, publishedAt, releaseUrl, assets, matched, missingKeys };
 }
 
-export function updateHtmlWithRelease(html, release, { locale, recentReleasesHtml }) {
-  let out = html;
+/**
+ * Replaces the inner HTML of a balanced `<div ... data-asset-key="KEY">` block without
+ * ever crossing into adjacent cards.
+ */
+function replaceAssetCardBlock(html, key, transform) {
+  const openRe = new RegExp(`<div\\b[^>]*\\bdata-asset-key="${key}"[^>]*>`);
+  const match = openRe.exec(html);
+  if (!match) return html;
 
-  // 1. Update header version pill (<a class="version-pill" data-release-version href="...">vX.Y.Z</a>)
+  const startIdx = match.index;
+  const tokenRe = /<\/?div\b[^>]*>/gi;
+  tokenRe.lastIndex = startIdx;
+
+  let depth = 0;
+  let endIdx = -1;
+  let token;
+  while ((token = tokenRe.exec(html)) !== null) {
+    if (token[0].startsWith("</")) {
+      depth -= 1;
+      if (depth === 0) {
+        endIdx = tokenRe.lastIndex;
+        break;
+      }
+    } else {
+      depth += 1;
+    }
+  }
+
+  if (endIdx === -1) return html;
+  const block = html.slice(startIdx, endIdx);
+  const updated = transform(block);
+  return `${html.slice(0, startIdx)}${updated}${html.slice(endIdx)}`;
+}
+
+export function updateHtmlWithRelease(html, release, { locale, recentReleasesHtml } = {}) {
+  let out = html;
+  const safeTag = escapeHtml(release.tag);
+  const safeReleaseUrl = escapeHtml(sanitizeGitHubUrl(release.releaseUrl));
+
+  // Use replacement callbacks everywhere so `$&`, `$1`, `$$` in metadata never corrupt HTML.
   out = out.replace(
     /(<a\b[^>]*data-release-version[^>]*\bhref=")[^"]*("[^>]*>)[^<]*(<\/a>)/g,
-    `$1${release.releaseUrl}$2${release.tag}$3`,
+    (_, pre, mid, end) => `${pre}${safeReleaseUrl}${mid}${safeTag}${end}`,
   );
 
-  // 2. Update inline version spans (<span data-release-version>vX.Y.Z</span>)
   out = out.replace(
     /(<span\b[^>]*data-release-version[^>]*>)[^<]*(<\/span>)/g,
-    `$1${release.tag}$2`,
+    (_, pre, end) => `${pre}${safeTag}${end}`,
   );
 
-  // 3. Update release status text & release notes link
-  const statusLabel = locale === "it" ? `Ultima release: ${release.tag}` : `Latest release: ${release.tag}`;
+  const statusLabel = escapeHtml(
+    locale === "it" ? `Ultima release: ${release.tag}` : `Latest release: ${release.tag}`,
+  );
   out = out.replace(
     /(<span\b[^>]*id="release-status-text"[^>]*>)[^<]*(<\/span>)/g,
-    `$1${statusLabel}$2`,
+    (_, pre, end) => `${pre}${statusLabel}${end}`,
   );
   out = out.replace(
     /(<a\b[^>]*id="release-notes-link"[^>]*\bhref=")[^"]*(")/g,
-    `$1${release.releaseUrl}$2`,
+    (_, pre, end) => `${pre}${safeReleaseUrl}${end}`,
   );
 
-  // 4. Update hero Mac arch fallback links
   if (release.assets.macosArm64) {
+    const url = escapeHtml(sanitizeGitHubUrl(release.assets.macosArm64.url, release.releaseUrl));
     out = out.replace(
       /(<a\b[^>]*data-mac-arch="arm64"[^>]*\bhref=")[^"]*(")/g,
-      `$1${release.assets.macosArm64.url}$2`,
+      (_, pre, end) => `${pre}${url}${end}`,
     );
   }
   if (release.assets.macosX64) {
+    const url = escapeHtml(sanitizeGitHubUrl(release.assets.macosX64.url, release.releaseUrl));
     out = out.replace(
       /(<a\b[^>]*data-mac-arch="x64"[^>]*\bhref=")[^"]*(")/g,
-      `$1${release.assets.macosX64.url}$2`,
+      (_, pre, end) => `${pre}${url}${end}`,
     );
   }
 
-  // 5. Update each asset card (size, filename, download href & label)
   for (const [key, asset] of Object.entries(release.assets)) {
-    const cardRe = new RegExp(
-      `(<div\\b[^>]*data-asset-key="${key}"[^>]*>[\\s\\S]*?<\\/div>\\s*<p class="asset-desc">[\\s\\S]*?<\\/a>\\s*<\\/div>)`,
+    const sizeStr = escapeHtml(asset.size ? formatBytes(asset.size, locale) : "");
+    const fileStr = escapeHtml(asset.name);
+    const assetUrl = escapeHtml(sanitizeGitHubUrl(asset.url, release.releaseUrl));
+    const label = escapeHtml(
+      asset.available === false
+        ? locale === "it"
+          ? "Apri su GitHub Releases"
+          : "View on GitHub Releases"
+        : locale === "it"
+          ? "Scarica"
+          : "Download",
     );
-    out = out.replace(cardRe, (block) => {
+
+    out = replaceAssetCardBlock(out, key, (block) => {
       let updated = block;
-      const sizeStr = asset.size ? formatBytes(asset.size, locale) : "";
       updated = updated.replace(
         /(<span\b[^>]*data-asset-size[^>]*>)[^<]*(<\/span>)/,
-        `$1${sizeStr}$2`,
+        (_, pre, end) => `${pre}${sizeStr}${end}`,
       );
       updated = updated.replace(
         /(<p\b[^>]*data-asset-file[^>]*>)[^<]*(<\/p>)/,
-        `$1${asset.name}$2`,
+        (_, pre, end) => `${pre}${fileStr}${end}`,
       );
-      const label =
-        asset.available === false
-          ? locale === "it"
-            ? "Apri su GitHub Releases"
-            : "View on GitHub Releases"
-          : locale === "it"
-            ? "Scarica"
-            : "Download";
       updated = updated.replace(
         /(<a\b[^>]*data-asset-link[^>]*\bhref=")[^"]*("[^>]*>)[^<]*(<\/a>)/,
-        `$1${asset.url}$2${label}$3`,
+        (_, pre, mid, end) => `${pre}${assetUrl}${mid}${label}${end}`,
       );
       return updated;
     });
   }
 
-  // 6. Inject rendered recent releases between markers if present
-  if (recentReleasesHtml && out.includes(RELEASES_START) && out.includes(RELEASES_END)) {
-    const startIdx = out.indexOf(RELEASES_START) + RELEASES_START.length;
-    const endIdx = out.indexOf(RELEASES_END);
-    out = `${out.slice(0, startIdx)}\n${recentReleasesHtml}\n            ${out.slice(endIdx)}`;
+  // Distinguish omitted `recentReleasesHtml` (undefined) from an intentionally empty string ("").
+  if (recentReleasesHtml !== undefined) {
+    const startPos = out.indexOf(RELEASES_START);
+    const endPos = out.indexOf(RELEASES_END);
+    if (startPos === -1 || endPos === -1 || endPos < startPos) {
+      throw new Error("Missing or reversed AUTO:RECENT_RELEASES markers in HTML template");
+    }
+    const startIdx = startPos + RELEASES_START.length;
+    const body = recentReleasesHtml ? `\n${recentReleasesHtml}\n            ` : "\n            ";
+    out = `${out.slice(0, startIdx)}${body}${out.slice(endPos)}`;
   }
 
   return out;
@@ -175,7 +244,8 @@ export function syncWebsite({ rootDir, releasePayload = null, baseUrl = null } =
   }
 
   const changelogMd = readFileSync(changelogPath, "utf8");
-  const parsedChangelog = parseChangelog(changelogMd);
+  const allParsed = parseChangelog(changelogMd);
+  const publishedChangelog = filterPublishedReleases(allParsed, release.version);
 
   const pages = [
     { relPath: join("website", "index.html"), locale: "en" },
@@ -187,7 +257,10 @@ export function syncWebsite({ rootDir, releasePayload = null, baseUrl = null } =
   for (const page of pages) {
     const fullPath = join(root, page.relPath);
     const html = readFileSync(fullPath, "utf8");
-    const recentHtml = renderRecentReleasesHtml(parsedChangelog, { locale: page.locale, limit: 4 });
+    const recentHtml = renderRecentReleasesHtml(publishedChangelog, {
+      locale: page.locale,
+      limit: 4,
+    });
     let next = updateHtmlWithRelease(html, release, {
       locale: page.locale,
       recentReleasesHtml: recentHtml,
@@ -206,13 +279,24 @@ export function syncWebsite({ rootDir, releasePayload = null, baseUrl = null } =
     }
   }
 
-  return { release, recentCount: Math.min(parsedChangelog.length, 4) };
+  return {
+    release,
+    recentCount: Math.min(
+      publishedChangelog.filter((r) => r.sections.some((s) => s.items.length > 0)).length,
+      4,
+    ),
+  };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { releaseJson, baseUrl } = parseArgs(process.argv.slice(2));
   const payload = releaseJson ? JSON.parse(readFileSync(releaseJson, "utf8")) : null;
   const result = syncWebsite({ releasePayload: payload, baseUrl });
+  if (result.release.missingKeys.length > 0) {
+    console.warn(
+      `Warning: release ${result.release.tag} is missing ${result.release.missingKeys.length} installer(s): ${result.release.missingKeys.join(", ")}`,
+    );
+  }
   console.log(
     `Synced website for ${result.release.tag} (${result.release.matched}/7 assets, ${result.recentCount} recent releases).`,
   );

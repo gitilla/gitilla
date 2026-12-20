@@ -1044,6 +1044,20 @@ html.js-tabs .panel-heading {
   color: var(--muted);
 }
 
+.release-items li > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.release-items a {
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+
+.release-items a:hover {
+  border-color: var(--accent);
+}
+
 .release-items strong {
   color: var(--text);
   font-weight: 600;

@@ -16,6 +16,7 @@ jobs:
     outputs:
       release_id: ${{ steps.create.outputs.release_id }}
       tag: ${{ steps.create.outputs.tag }}
+      prerelease: ${{ steps.create.outputs.prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,16 +29,21 @@ jobs:
             const fs = require('fs');
             const path = require('path');
             const { pathToFileURL } = require('url');
-            const { buildReleaseBody } = await import(pathToFileURL(path.resolve('scripts/changelog.mjs')).href);
+            const { buildReleaseBody, isPrereleaseVersion } = await import(pathToFileURL(path.resolve('scripts/changelog.mjs')).href);
             const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
             const version = pkg.version;
             const tag = `v${version}`;
+            if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== tag) {
+              core.setFailed(`Pushed tag "${process.env.GITHUB_REF_NAME}" does not match package.json version "${tag}".`);
+              return;
+            }
+            const prerelease = isPrereleaseVersion(version);
             const changelogMd = fs.existsSync('CHANGELOG.md') ? fs.readFileSync('CHANGELOG.md', 'utf8') : '';
             const body = buildReleaseBody(changelogMd, version);
             const { data: releases } = await github.rest.repos.listReleases({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              per_page: 20,
+              per_page: 50,
             });
             const existing = releases.find((r) => r.draft && r.tag_name === tag);
             if (existing) {
@@ -46,9 +52,11 @@ jobs:
                 repo: context.repo.repo,
                 release_id: existing.id,
                 body,
+                prerelease,
               });
               core.setOutput('release_id', String(existing.id));
               core.setOutput('tag', tag);
+              core.setOutput('prerelease', String(prerelease));
               return;
             }
             const { data: created } = await github.rest.repos.createRelease({
@@ -58,10 +66,11 @@ jobs:
               name: `Gitilla ${tag}`,
               body,
               draft: true,
-              prerelease: false,
+              prerelease,
             });
             core.setOutput('release_id', String(created.id));
             core.setOutput('tag', tag);
+            core.setOutput('prerelease', String(prerelease));
 
   publish-tauri:
     name: Build (${{ matrix.label }})
@@ -142,7 +151,7 @@ jobs:
           tagName: ${{ needs.create-release.outputs.tag }}
           releaseName: "Gitilla ${{ needs.create-release.outputs.tag }}"
           releaseDraft: true
-          prerelease: false
+          prerelease: ${{ needs.create-release.outputs.prerelease == 'true' }}
           args: ${{ matrix.args }}
 
       - name: Verify macOS notification identity

@@ -3,6 +3,8 @@
 
 const HEADING_RE = /^##\s+\[([^\]]+)\](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?\s*$/;
 const SECTION_RE = /^###\s+(.+?)\s*$/;
+const FENCE_RE = /^\s*(```|~~~)/;
+const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export function escapeHtml(text) {
   return String(text)
@@ -13,45 +15,123 @@ export function escapeHtml(text) {
 }
 
 /**
- * Safely renders limited inline Markdown (**bold**, *italic*, `code`) into HTML.
- * Input is HTML-escaped first so raw markup can never pass through.
+ * Compares two SemVer strings (optional leading `v`).
+ * Returns -1 if a < b, 0 if equal, 1 if a > b, or null if either is not SemVer.
+ */
+export function compareSemver(a, b) {
+  const ma = SEMVER_RE.exec(String(a ?? "").trim().replace(/^v/i, ""));
+  const mb = SEMVER_RE.exec(String(b ?? "").trim().replace(/^v/i, ""));
+  if (!ma || !mb) return null;
+
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(ma[i]) - Number(mb[i]);
+    if (diff !== 0) return diff < 0 ? -1 : 1;
+  }
+
+  const preA = ma[4] ?? "";
+  const preB = mb[4] ?? "";
+  if (!preA && !preB) return 0;
+  if (!preA) return 1; // Stable release > prerelease of same core version
+  if (!preB) return -1;
+
+  const partsA = preA.split(".");
+  const partsB = preB.split(".");
+  const len = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < len; i++) {
+    if (i >= partsA.length) return -1;
+    if (i >= partsB.length) return 1;
+    const numA = /^\d+$/.test(partsA[i]);
+    const numB = /^\d+$/.test(partsB[i]);
+    if (numA && numB) {
+      const diff = Number(partsA[i]) - Number(partsB[i]);
+      if (diff !== 0) return diff < 0 ? -1 : 1;
+    } else if (numA !== numB) {
+      return numA ? -1 : 1;
+    } else if (partsA[i] !== partsB[i]) {
+      return partsA[i] < partsB[i] ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function isPrereleaseVersion(version) {
+  const m = SEMVER_RE.exec(String(version ?? "").trim().replace(/^v/i, ""));
+  return Boolean(m?.[4]);
+}
+
+/**
+ * Filters parsed changelog entries so entries newer than the latest published release
+ * are never advertised on the website before their GitHub Release is published.
+ */
+export function filterPublishedReleases(releases, latestPublishedVersion) {
+  if (!latestPublishedVersion) return releases;
+  const maxClean = String(latestPublishedVersion).trim().replace(/^v/i, "");
+  return releases.filter((entry) => {
+    const cmp = compareSemver(entry.version, maxClean);
+    // Keep entries <= latestPublishedVersion; if non-SemVer, only keep exact match.
+    return cmp !== null ? cmp <= 0 : entry.version === maxClean;
+  });
+}
+
+/**
+ * Safely renders limited inline Markdown (**bold**, *italic*, `code`, and https links)
+ * into HTML. Input is HTML-escaped first so raw markup can never pass through.
  */
 export function renderInlineMarkdown(text) {
-  const codeTokens = [];
-  let out = escapeHtml(text).replace(/`([^`]+)`/g, (_, code) => {
-    const idx = codeTokens.length;
-    codeTokens.push(`<code>${code}</code>`);
-    return `\u0000CODE${idx}\u0000`;
-  });
+  const tokens = [];
+  const stash = (html) => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return `\u0000TOK${idx}\u0000`;
+  };
+
+  let out = escapeHtml(text);
+
+  // Protect inline code spans first so link/bold syntax inside code stays literal.
+  out = out.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${code}</code>`));
+
+  // Convert safe HTTPS markdown links: [label](https://...)
+  out = out.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, (_, label, url) =>
+    stash(`<a href="${url}" rel="noopener">${label}</a>`),
+  );
+
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)]);
+  out = out.replace(/\u0000TOK(\d+)\u0000/g, (_, idx) => tokens[Number(idx)]);
   return out;
 }
 
 /**
  * Parses Keep a Changelog entries (`## [x.y.z] - YYYY-MM-DD`).
- * Skips `[Unreleased]` and releases without any body lines.
+ * Ignores headings inside fenced code blocks, skips `[Unreleased]`, and skips empty bodies.
  */
 export function parseChangelog(markdown) {
   const lines = String(markdown).replace(/\r\n/g, "\n").split("\n");
   const releases = [];
   let current = null;
+  let inFence = false;
 
   for (const line of lines) {
-    const match = HEADING_RE.exec(line);
-    if (match) {
-      if (current) releases.push(current);
-      const rawVersion = match[1].trim();
-      const version = rawVersion.replace(/^v/i, "");
-      current = {
-        rawVersion,
-        version,
-        tag: `v${version}`,
-        date: match[2] ?? null,
-        lines: [],
-      };
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      if (current) current.lines.push(line);
       continue;
+    }
+    if (!inFence) {
+      const match = HEADING_RE.exec(line);
+      if (match) {
+        if (current) releases.push(current);
+        const rawVersion = match[1].trim();
+        const version = rawVersion.replace(/^v/i, "");
+        current = {
+          rawVersion,
+          version,
+          tag: `v${version}`,
+          date: match[2] ?? null,
+          lines: [],
+        };
+        continue;
+      }
     }
     if (current) current.lines.push(line);
   }
@@ -65,7 +145,14 @@ export function parseChangelog(markdown) {
 
     const sections = [];
     let currentSection = null;
+    let bodyFence = false;
     for (const line of entry.lines) {
+      if (FENCE_RE.test(line)) {
+        bodyFence = !bodyFence;
+        continue;
+      }
+      if (bodyFence) continue;
+
       const secMatch = SECTION_RE.exec(line);
       if (secMatch) {
         currentSection = { heading: secMatch[1].trim(), items: [] };
@@ -160,10 +247,13 @@ const SECTION_LABELS_IT = {
 };
 
 /**
- * Renders the latest `limit` changelog releases as clean HTML cards for the showcase site.
+ * Renders up to `limit` changelog releases that have bullet items as clean HTML cards.
  */
 export function renderRecentReleasesHtml(releases, { locale = "en", limit = 4 } = {}) {
-  const subset = releases.slice(0, limit);
+  const withItems = releases.filter((rel) => rel.sections.some((s) => s.items.length > 0));
+  const subset = withItems.slice(0, limit);
+  const descSpanOpen = locale === "it" ? '<span lang="en">' : "<span>";
+
   const cards = subset.map((rel) => {
     const tagUrl = `https://github.com/gitilla/gitilla/releases/tag/${encodeURIComponent(rel.tag)}`;
     const dateLabel = formatReleaseDate(rel.date, locale);
@@ -171,10 +261,10 @@ export function renderRecentReleasesHtml(releases, { locale = "en", limit = 4 } 
       .flatMap((section) => {
         const badgeLabel =
           locale === "it" ? SECTION_LABELS_IT[section.heading] ?? section.heading : section.heading;
-        const badgeKind = section.heading.toLowerCase();
+        const badgeKind = section.heading.toLowerCase().replace(/[^a-z0-9-]/g, "");
         return section.items.slice(0, 3).map(
           (item) =>
-            `                <li><span class="release-kind release-kind-${escapeHtml(badgeKind)}">${escapeHtml(badgeLabel)}</span><span>${renderInlineMarkdown(item)}</span></li>`,
+            `                <li><span class="release-kind release-kind-${escapeHtml(badgeKind)}">${escapeHtml(badgeLabel)}</span>${descSpanOpen}${renderInlineMarkdown(item)}</span></li>`,
         );
       })
       .join("\n");
@@ -182,7 +272,7 @@ export function renderRecentReleasesHtml(releases, { locale = "en", limit = 4 } 
     return [
       `            <article class="release-card">`,
       `              <header class="release-card-head">`,
-      `                <a class="release-tag" href="${tagUrl}" rel="noopener">${escapeHtml(rel.tag)}</a>`,
+      `                <a class="release-tag" href="${escapeHtml(tagUrl)}" rel="noopener">${escapeHtml(rel.tag)}</a>`,
       dateLabel
         ? `                <time class="release-date" datetime="${escapeHtml(rel.date)}">${escapeHtml(dateLabel)}</time>`
         : "",

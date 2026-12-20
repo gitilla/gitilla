@@ -1,53 +1,87 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   buildReleaseBody,
+  compareSemver,
   extractReleaseNotes,
+  filterPublishedReleases,
+  isPrereleaseVersion,
   parseChangelog,
   renderInlineMarkdown,
   renderRecentReleasesHtml,
 } from "./changelog.mjs";
 import {
   normalizeGitHubReleasePayload,
+  sanitizeGitHubUrl,
+  syncWebsite,
   updateHtmlWithRelease,
 } from "./sync-website-release.mjs";
 
-const SAMPLE_CHANGELOG = `# Changelog
+const SAMPLE_CHANGELOG = `# Changelog\r\n\r\n## [Unreleased]\r\n\r\n## [0.8.0] - 2026-12-25\r\n\r\n### Added\r\n- **New feature**: supports \`foo <script>alert(1)</script>\`, [docs](https://gitilla.github.io/gitilla/) and *emphasis*.\r\n  - Nested sub-bullet kept in raw release notes.\r\n\r\n### Fixed\r\n- Resolve edge case on Windows paths.\r\n\r\n\`\`\`md\r\n## [9.9.9] - 2099-01-01\r\n- Example heading inside a fenced code block.\r\n\`\`\`\r\n\r\n## [0.8.0-rc.1] - 2026-12-22\r\n\r\n### Added\r\n- Release candidate preview.\r\n\r\n## [0.7.8] - 2026-12-20\r\n\r\n### Changed\r\n\r\n## [0.7.7] - 2026-12-18\r\n\r\n### Fixed\r\n- Sign the macOS app bundle with its bundle identifier.\r\n`;
 
-## [Unreleased]
+function makeFullAssets(version) {
+  const base = `https://github.com/gitilla/gitilla/releases/download/v${version}`;
+  return [
+    { name: `Gitilla_${version}_aarch64.dmg`, browser_download_url: `${base}/Gitilla_${version}_aarch64.dmg`, size: 5120000 },
+    { name: `Gitilla_${version}_x64.dmg`, browser_download_url: `${base}/Gitilla_${version}_x64.dmg`, size: 5510000 },
+    { name: `Gitilla_${version}_x64-setup.exe`, browser_download_url: `${base}/Gitilla_${version}_x64-setup.exe`, size: 4050000 },
+    { name: `Gitilla_${version}_x64_en-US.msi`, browser_download_url: `${base}/Gitilla_${version}_x64_en-US.msi`, size: 5410000 },
+    { name: `Gitilla_${version}_amd64.deb`, browser_download_url: `${base}/Gitilla_${version}_amd64.deb`, size: 6120000 },
+    { name: `Gitilla-${version}-1.x86_64.rpm`, browser_download_url: `${base}/Gitilla-${version}-1.x86_64.rpm`, size: 6150000 },
+    { name: `Gitilla_${version}_amd64.AppImage`, browser_download_url: `${base}/Gitilla_${version}_amd64.AppImage`, size: 84500000 },
+  ];
+}
 
-## [0.8.0] - 2026-12-25
-
-### Added
-- **New feature**: supports \`foo <script>alert(1)</script>\` and *emphasis*.
-
-### Fixed
-- Resolve edge case on Windows paths.
-
-## [0.7.7] - 2026-12-18
-
-### Fixed
-- Sign the macOS app bundle with its bundle identifier.
-`;
-
-test("parseChangelog skips Unreleased and parses structured sections", () => {
+test("parseChangelog handles CRLF, skips Unreleased, ignores fenced headings, and parses prereleases", () => {
   const releases = parseChangelog(SAMPLE_CHANGELOG);
-  assert.equal(releases.length, 2);
-  assert.equal(releases[0].version, "0.8.0");
-  assert.equal(releases[0].tag, "v0.8.0");
+  assert.deepEqual(
+    releases.map((r) => r.version),
+    ["0.8.0", "0.8.0-rc.1", "0.7.8", "0.7.7"],
+  );
   assert.equal(releases[0].date, "2026-12-25");
-  assert.equal(releases[0].sections.length, 2);
-  assert.equal(releases[0].sections[0].heading, "Added");
-  assert.equal(releases[0].sections[1].heading, "Fixed");
+  assert.ok(releases[0].rawBody.includes("Nested sub-bullet kept in raw release notes."));
+  // Top-level bullets only in card sections
+  assert.equal(releases[0].sections[0].items.length, 1);
+  // Heading-only release (0.7.8) has 0 populated sections and is skipped by card renderer
+  assert.equal(releases[2].sections.length, 0);
+  const cardsHtml = renderRecentReleasesHtml(releases, { locale: "en", limit: 4 });
+  assert.ok(!cardsHtml.includes(">v0.7.8<"));
 });
 
-test("renderInlineMarkdown escapes HTML before applying bold, italic, and code", () => {
-  const html = renderInlineMarkdown("**Bold** and `<b>code</b>` with *italic* & <script>x</script>");
-  assert.equal(
-    html,
-    "<strong>Bold</strong> and <code>&lt;b&gt;code&lt;/b&gt;</code> with <em>italic</em> &amp; &lt;script&gt;x&lt;/script&gt;",
+test("compareSemver, isPrereleaseVersion, and filterPublishedReleases exclude unpublished entries", () => {
+  assert.equal(compareSemver("0.8.0-rc.1", "0.8.0"), -1);
+  assert.equal(compareSemver("0.8.0", "0.8.0-rc.1"), 1);
+  assert.equal(compareSemver("0.7.7", "0.7.7"), 0);
+  assert.equal(isPrereleaseVersion("0.8.0-rc.1"), true);
+  assert.equal(isPrereleaseVersion("0.8.0"), false);
+
+  const releases = parseChangelog(SAMPLE_CHANGELOG);
+  const publishedAt077 = filterPublishedReleases(releases, "0.7.7");
+  assert.deepEqual(
+    publishedAt077.map((r) => r.version),
+    ["0.7.7"],
   );
+
+  const publishedAtRc = filterPublishedReleases(releases, "0.8.0-rc.1");
+  assert.deepEqual(
+    publishedAtRc.map((r) => r.version),
+    ["0.8.0-rc.1", "0.7.8", "0.7.7"],
+  );
+});
+
+test("renderInlineMarkdown escapes HTML and renders safe HTTPS links, code, bold, and italic", () => {
+  const html = renderInlineMarkdown(
+    '**Bold** and `<b>code</b>` with [site](https://gitilla.github.io/gitilla/) and [bad](javascript:alert(1)) & *italic* <script>x</script>',
+  );
+  assert.ok(html.includes("<strong>Bold</strong>"));
+  assert.ok(html.includes("<code>&lt;b&gt;code&lt;/b&gt;</code>"));
+  assert.ok(html.includes('<a href="https://gitilla.github.io/gitilla/" rel="noopener">site</a>'));
+  assert.ok(!html.includes("javascript:alert(1)\""));
+  assert.ok(html.includes("<em>italic</em>"));
+  assert.ok(html.includes("&lt;script&gt;x&lt;/script&gt;"));
 });
 
 test("extractReleaseNotes and buildReleaseBody embed matching changelog entries and fall back cleanly", () => {
@@ -57,56 +91,141 @@ test("extractReleaseNotes and buildReleaseBody embed matching changelog entries 
 
   const bodyFound = buildReleaseBody(SAMPLE_CHANGELOG, "0.8.0");
   assert.ok(bodyFound.includes("Resolve edge case on Windows paths."));
-  assert.ok(bodyFound.includes("curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh"));
+  assert.ok(bodyFound.includes("Nested sub-bullet kept in raw release notes."));
   assert.ok(bodyFound.includes("Open Anyway"));
 
   const bodyMissing = buildReleaseBody(SAMPLE_CHANGELOG, "9.9.9");
   assert.ok(bodyMissing.includes("See [CHANGELOG.md]"));
 });
 
-test("updateHtmlWithRelease updates static version, localized asset sizes, missing asset fallback, and recent releases", () => {
+test("updateHtmlWithRelease resists $& / $1 / HTML metacharacters and rejects non-GitHub URLs", () => {
+  const enHtml = readFileSync("website/index.html", "utf8");
+  const tricky = normalizeGitHubReleasePayload({
+    tag_name: 'v1.0.0-$&-$1-<img src=x>',
+    html_url: "javascript:alert(1)",
+    assets: [],
+  });
+  assert.equal(sanitizeGitHubUrl("https://evil.example/a.dmg"), "https://github.com/gitilla/gitilla/releases/latest");
+
+  const once = updateHtmlWithRelease(enHtml, tricky, { locale: "en", recentReleasesHtml: "" });
+  const twice = updateHtmlWithRelease(once, tricky, { locale: "en", recentReleasesHtml: "" });
+  assert.equal(once, twice);
+  assert.ok(!once.includes("<img src=x>"));
+  assert.ok(!once.includes("javascript:alert(1)"));
+  assert.ok(once.includes("v1.0.0-$&amp;-$1-&lt;img src=x&gt;"));
+  // Intentionally empty recentReleasesHtml clears stale cards
+  assert.ok(!once.includes('class="release-card"'));
+});
+
+test("updateHtmlWithRelease updates all 7 installers, localized labels/sizes, and is byte-identical across repeated syncs", () => {
   const enHtml = readFileSync("website/index.html", "utf8");
   const itHtml = readFileSync("website/it/index.html", "utf8");
-
   const payload = normalizeGitHubReleasePayload({
     tag_name: "v0.9.0",
     published_at: "2027-01-05T10:00:00Z",
     html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.9.0",
-    assets: [
-      {
-        name: "Gitilla_0.9.0_aarch64.dmg",
-        browser_download_url: "https://github.com/gitilla/gitilla/releases/download/v0.9.0/Gitilla_0.9.0_aarch64.dmg",
-        size: 5120000,
+    assets: makeFullAssets("0.9.0"),
+  });
+  assert.equal(payload.matched, 7);
+
+  const releases = filterPublishedReleases(parseChangelog(SAMPLE_CHANGELOG), "0.9.0");
+  const enCards = renderRecentReleasesHtml(releases, { locale: "en", limit: 4 });
+  const itCards = renderRecentReleasesHtml(releases, { locale: "it", limit: 4 });
+
+  const en1 = updateHtmlWithRelease(enHtml, payload, { locale: "en", recentReleasesHtml: enCards });
+  const en2 = updateHtmlWithRelease(en1, payload, { locale: "en", recentReleasesHtml: enCards });
+  assert.equal(en1, en2);
+  // Everything outside the changelog history section should reference v0.9.0, with zero stale v0.7.7 strings
+  assert.ok(!en1.split('id="changelog"')[0].includes("0.7.7"));
+  assert.ok(en1.includes("Gitilla_0.9.0_aarch64.dmg"));
+  assert.ok(en1.includes("Gitilla_0.9.0_x64.dmg"));
+  assert.ok(en1.includes("Gitilla_0.9.0_x64-setup.exe"));
+  assert.ok(en1.includes("Gitilla_0.9.0_x64_en-US.msi"));
+  assert.ok(en1.includes("Gitilla_0.9.0_amd64.deb"));
+  assert.ok(en1.includes("Gitilla-0.9.0-1.x86_64.rpm"));
+  assert.ok(en1.includes("Gitilla_0.9.0_amd64.AppImage"));
+  assert.ok(en1.includes(">84.5 MB<"));
+
+  const it1 = updateHtmlWithRelease(itHtml, payload, { locale: "it", recentReleasesHtml: itCards });
+  const it2 = updateHtmlWithRelease(it1, payload, { locale: "it", recentReleasesHtml: itCards });
+  assert.equal(it1, it2);
+  assert.ok(it1.includes(">84,5 MB<"));
+  assert.ok(it1.includes('<span lang="en">'));
+});
+
+test("updateHtmlWithRelease throws on missing or reversed recent-release markers", () => {
+  const payload = normalizeGitHubReleasePayload({
+    tag_name: "v0.9.0",
+    html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.9.0",
+    assets: [],
+  });
+  assert.throws(() => updateHtmlWithRelease("<div>no markers</div>", payload, { locale: "en", recentReleasesHtml: "" }));
+  assert.throws(() =>
+    updateHtmlWithRelease(
+      "<!-- AUTO:RECENT_RELEASES:END --><!-- AUTO:RECENT_RELEASES:START -->",
+      payload,
+      { locale: "en", recentReleasesHtml: "" },
+    ),
+  );
+});
+
+test("syncWebsite handles 0, 1, and 7 assets, filters unpublished changelog entries, and rewrites custom base URLs", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "gitilla-sync-test-"));
+  try {
+    cpSync("website", join(tmp, "website"), { recursive: true });
+    writeFileSync(join(tmp, "CHANGELOG.md"), SAMPLE_CHANGELOG, "utf8");
+
+    // 1. Zero matching assets keeps existing v0.7.7 fallback and filters out unpublished 0.8.0 from cards
+    const r0 = syncWebsite({
+      rootDir: tmp,
+      releasePayload: {
+        tag_name: "v0.9.0",
+        html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.9.0",
+        assets: [],
       },
-      {
-        name: "Gitilla_0.9.0_x64-setup.exe",
-        browser_download_url: "https://github.com/gitilla/gitilla/releases/download/v0.9.0/Gitilla_0.9.0_x64-setup.exe",
-        size: 4050000,
+    });
+    assert.equal(r0.release.tag, "v0.7.7");
+    const htmlAfter0 = readFileSync(join(tmp, "website", "index.html"), "utf8");
+    assert.ok(!htmlAfter0.includes(">v0.8.0<"));
+    assert.ok(htmlAfter0.includes(">v0.7.7<"));
+
+    // 2. One matching asset updates fallback, directs the other 6 to release page, and rewrites custom base URL
+    const r1 = syncWebsite({
+      rootDir: tmp,
+      releasePayload: {
+        tag_name: "v0.8.0",
+        html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.8.0",
+        assets: [makeFullAssets("0.8.0")[0]],
       },
-    ],
-  });
+      baseUrl: "https://gitilla.app/",
+    });
+    assert.equal(r1.release.matched, 1);
+    assert.equal(r1.release.missingKeys.length, 6);
+    const enCustom = readFileSync(join(tmp, "website", "index.html"), "utf8");
+    const itCustom = readFileSync(join(tmp, "website", "it", "index.html"), "utf8");
+    const robots = readFileSync(join(tmp, "website", "robots.txt"), "utf8");
+    const sitemap = readFileSync(join(tmp, "website", "sitemap.xml"), "utf8");
+    assert.ok(enCustom.includes('href="https://gitilla.app/"'));
+    assert.ok(itCustom.includes('href="https://gitilla.app/it/"'));
+    assert.ok(robots.includes("https://gitilla.app/sitemap.xml"));
+    assert.ok(sitemap.includes("https://gitilla.app/it/"));
+    assert.ok(enCustom.includes("View on GitHub Releases"));
+    assert.ok(enCustom.includes(">v0.8.0<"));
 
-  const releases = parseChangelog(SAMPLE_CHANGELOG);
-  const updatedEn = updateHtmlWithRelease(enHtml, payload, {
-    locale: "en",
-    recentReleasesHtml: renderRecentReleasesHtml(releases, { locale: "en", limit: 2 }),
-  });
-  const updatedIt = updateHtmlWithRelease(itHtml, payload, {
-    locale: "it",
-    recentReleasesHtml: renderRecentReleasesHtml(releases, { locale: "it", limit: 2 }),
-  });
-
-  assert.ok(updatedEn.includes(">v0.9.0<"));
-  assert.ok(updatedEn.includes("Latest release: v0.9.0"));
-  assert.ok(updatedEn.includes("Gitilla_0.9.0_aarch64.dmg"));
-  assert.ok(updatedEn.includes(">5.1 MB<"));
-  // Missing Intel macOS asset must point to the v0.9.0 release page, never stale v0.7.7 URL
-  assert.ok(!updatedEn.includes("Gitilla_0.7.7_x64.dmg"));
-  assert.ok(updatedEn.includes("View on GitHub Releases"));
-  assert.ok(updatedEn.includes("Resolve edge case on Windows paths."));
-
-  assert.ok(updatedIt.includes("Ultima release: v0.9.0"));
-  assert.ok(updatedIt.includes(">5,1 MB<"));
-  assert.ok(updatedIt.includes("Apri su GitHub Releases"));
-  assert.ok(updatedIt.includes("Novità"));
+    // 3. Full 7 assets marks every card as available
+    const r7 = syncWebsite({
+      rootDir: tmp,
+      releasePayload: {
+        tag_name: "v0.8.0",
+        html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.8.0",
+        assets: makeFullAssets("0.8.0"),
+      },
+    });
+    assert.equal(r7.release.matched, 7);
+    assert.equal(r7.release.missingKeys.length, 0);
+    const enFull = readFileSync(join(tmp, "website", "index.html"), "utf8");
+    assert.ok(!enFull.includes("View on GitHub Releases"));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
