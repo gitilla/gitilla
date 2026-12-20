@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Syncs website/release-fallback.json, static fallback download metadata in website/index.html
-// and website/it/index.html, and the "Recent releases" section from CHANGELOG.md.
+// Syncs website/release-fallback.json, static fallback download metadata in website HTML pages,
+// JSON-LD metadata, website/llms.txt, website/sitemap.xml, and the "Recent releases" section from CHANGELOG.md.
+// Optionally emits legacy /gitilla/ redirect stubs when deploying to the organization root (https://gitilla.github.io).
 //
 // Usage:
 //   node scripts/sync-website-release.mjs
-//   node scripts/sync-website-release.mjs --release-json /tmp/latest-release.json --base-url https://gitilla.github.io/gitilla
+//   node scripts/sync-website-release.mjs --release-json /tmp/latest-release.json --base-url https://gitilla.github.io --emit-legacy-redirects
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   escapeHtml,
@@ -21,6 +22,25 @@ const DEFAULT_BASE_URL = "https://gitilla.github.io/gitilla";
 const RELEASES_LATEST_URL = "https://github.com/gitilla/gitilla/releases/latest";
 const RELEASES_START = "<!-- AUTO:RECENT_RELEASES:START -->";
 const RELEASES_END = "<!-- AUTO:RECENT_RELEASES:END -->";
+const LLMS_DOWNLOADS_START = "<!-- AUTO:LLMS_DOWNLOADS:START -->";
+const LLMS_DOWNLOADS_END = "<!-- AUTO:LLMS_DOWNLOADS:END -->";
+
+const LLMS_ASSET_LABELS = [
+  ["macosArm64", "macOS (Apple Silicon arm64 .dmg)"],
+  ["macosX64", "macOS (Intel x64 .dmg)"],
+  ["windowsExe", "Windows (x64 NSIS .exe)"],
+  ["windowsMsi", "Windows (x64 .msi)"],
+  ["linuxDeb", "Linux (Debian/Ubuntu .deb)"],
+  ["linuxRpm", "Linux (Fedora/RHEL .rpm)"],
+  ["linuxAppImage", "Linux (Portable .AppImage)"],
+];
+
+const LEGACY_REDIRECT_ROUTES = [
+  { fromRel: join("gitilla", "index.html"), toPath: "/", lang: "en" },
+  { fromRel: join("gitilla", "it", "index.html"), toPath: "/it/", lang: "it" },
+  { fromRel: join("gitilla", "compare", "index.html"), toPath: "/compare/", lang: "en" },
+  { fromRel: join("gitilla", "it", "compare", "index.html"), toPath: "/it/compare/", lang: "it" },
+];
 
 export function sanitizeGitHubUrl(rawUrl, fallback = RELEASES_LATEST_URL) {
   if (typeof rawUrl !== "string") return fallback;
@@ -33,6 +53,19 @@ export function sanitizeGitHubUrl(rawUrl, fallback = RELEASES_LATEST_URL) {
     // Fall back safely.
   }
   return fallback;
+}
+
+function safeJsonString(value) {
+  return JSON.stringify(String(value ?? ""))
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+}
+
+function formatIsoDate(rawDate) {
+  if (typeof rawDate !== "string") return null;
+  const match = rawDate.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
 }
 
 export function normalizeGitHubReleasePayload(rel) {
@@ -118,8 +151,36 @@ function replaceAssetCardBlock(html, key, transform) {
   return `${html.slice(0, startIdx)}${updated}${html.slice(endIdx)}`;
 }
 
+function updateJsonLdMetadata(html, release) {
+  const safeVersionJson = safeJsonString(release.version);
+  const safeReleaseUrlJson = safeJsonString(sanitizeGitHubUrl(release.releaseUrl));
+  const isoDate = formatIsoDate(release.publishedAt);
+
+  return html.replace(
+    /(<script\b[^>]*type="application\/ld\+json"[^>]*>)([\s\S]*?)(<\/script>)/gi,
+    (_, open, body, close) => {
+      let nextBody = body.replace(
+        /("softwareVersion"\s*:\s*)"(?:[^"\\]|\\.)*"/g,
+        (__, prefix) => `${prefix}${safeVersionJson}`,
+      );
+      nextBody = nextBody.replace(
+        /("releaseNotes"\s*:\s*)"(?:[^"\\]|\\.)*"/g,
+        (__, prefix) => `${prefix}${safeReleaseUrlJson}`,
+      );
+      if (isoDate) {
+        const safeDateJson = safeJsonString(isoDate);
+        nextBody = nextBody.replace(
+          /("dateModified"\s*:\s*)"(?:[^"\\]|\\.)*"/g,
+          (__, prefix) => `${prefix}${safeDateJson}`,
+        );
+      }
+      return `${open}${nextBody}${close}`;
+    },
+  );
+}
+
 export function updateHtmlWithRelease(html, release, { locale, recentReleasesHtml } = {}) {
-  let out = html;
+  let out = updateJsonLdMetadata(html, release);
   const safeTag = escapeHtml(release.tag);
   const safeReleaseUrl = escapeHtml(sanitizeGitHubUrl(release.releaseUrl));
 
@@ -208,16 +269,86 @@ export function updateHtmlWithRelease(html, release, { locale, recentReleasesHtm
   return out;
 }
 
+export function updateLlmsTxtWithRelease(content, release) {
+  const isoDate = formatIsoDate(release.publishedAt);
+  const versionLabel = isoDate ? `${release.tag} (${isoDate})` : release.tag;
+  const safeReleaseUrl = sanitizeGitHubUrl(release.releaseUrl);
+
+  let out = content.replace(
+    /(<!-- AUTO:LLMS_VERSION -->)[\s\S]*?(<!-- \/AUTO:LLMS_VERSION -->)/,
+    (_, start, end) => `${start}${versionLabel}${end}`,
+  );
+  out = out.replace(
+    /(<!-- AUTO:LLMS_RELEASE_URL -->)[\s\S]*?(<!-- \/AUTO:LLMS_RELEASE_URL -->)/,
+    (_, start, end) => `${start}${safeReleaseUrl}${end}`,
+  );
+
+  const startPos = out.indexOf(LLMS_DOWNLOADS_START);
+  const endPos = out.indexOf(LLMS_DOWNLOADS_END);
+  if (startPos !== -1 && endPos !== -1 && endPos > startPos) {
+    const lines = [];
+    for (const [key, label] of LLMS_ASSET_LABELS) {
+      const asset = release.assets[key];
+      if (!asset) continue;
+      const url = sanitizeGitHubUrl(asset.url, safeReleaseUrl);
+      const sizeSuffix = asset.size ? ` (${formatBytes(asset.size, "en")})` : "";
+      lines.push(`- **${label}:** ${url}${sizeSuffix}`);
+    }
+    const startIdx = startPos + LLMS_DOWNLOADS_START.length;
+    out = `${out.slice(0, startIdx)}\n${lines.join("\n")}\n${out.slice(endPos)}`;
+  }
+
+  return out;
+}
+
+export function renderLegacyRedirectHtml({ targetUrl, lang = "en" }) {
+  const safeTarget = escapeHtml(targetUrl);
+  const jsonTarget = safeJsonString(targetUrl);
+  const isIt = lang === "it";
+  const title = isIt ? "Reindirizzamento a Gitilla…" : "Redirecting to Gitilla…";
+  const bodyText = isIt
+    ? `Questa pagina è stata spostata su <a href="${safeTarget}">${safeTarget}</a>.`
+    : `This page has moved to <a href="${safeTarget}">${safeTarget}</a>.`;
+
+  return `<!doctype html>
+<html lang="${isIt ? "it" : "en"}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${title}</title>
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href="${safeTarget}" />
+    <meta http-equiv="refresh" content="0; url=${safeTarget}" />
+    <script>
+      (function () {
+        var target = ${jsonTarget};
+        window.location.replace(target + window.location.search + window.location.hash);
+      })();
+    </script>
+  </head>
+  <body>
+    <p>${bodyText}</p>
+  </body>
+</html>
+`;
+}
+
 function parseArgs(argv) {
-  const args = { releaseJson: null, baseUrl: null };
+  const args = { releaseJson: null, baseUrl: null, emitLegacyRedirects: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--release-json" && argv[i + 1]) args.releaseJson = argv[++i];
     else if (argv[i] === "--base-url" && argv[i + 1]) args.baseUrl = argv[++i];
+    else if (argv[i] === "--emit-legacy-redirects") args.emitLegacyRedirects = true;
   }
   return args;
 }
 
-export function syncWebsite({ rootDir, releasePayload = null, baseUrl = null } = {}) {
+export function syncWebsite({
+  rootDir,
+  releasePayload = null,
+  baseUrl = null,
+  emitLegacyRedirects = false,
+} = {}) {
   const root = rootDir ?? resolve(fileURLToPath(new URL("..", import.meta.url)));
   const fallbackPath = join(root, "website", "release-fallback.json");
   const changelogPath = join(root, "CHANGELOG.md");
@@ -247,35 +378,80 @@ export function syncWebsite({ rootDir, releasePayload = null, baseUrl = null } =
   const allParsed = parseChangelog(changelogMd);
   const publishedChangelog = filterPublishedReleases(allParsed, release.version);
 
-  const pages = [
+  const normalizedBase = baseUrl ? baseUrl.replace(/\/+$/, "") : "";
+  const rewriteBase = (text) =>
+    normalizedBase && normalizedBase !== DEFAULT_BASE_URL
+      ? text.replaceAll(DEFAULT_BASE_URL, normalizedBase)
+      : text;
+
+  const homePages = [
     { relPath: join("website", "index.html"), locale: "en" },
     { relPath: join("website", "it", "index.html"), locale: "it" },
   ];
 
-  const normalizedBase = baseUrl ? baseUrl.replace(/\/+$/, "") : "";
-
-  for (const page of pages) {
+  for (const page of homePages) {
     const fullPath = join(root, page.relPath);
     const html = readFileSync(fullPath, "utf8");
     const recentHtml = renderRecentReleasesHtml(publishedChangelog, {
       locale: page.locale,
       limit: 4,
     });
-    let next = updateHtmlWithRelease(html, release, {
-      locale: page.locale,
-      recentReleasesHtml: recentHtml,
-    });
-    if (normalizedBase && normalizedBase !== DEFAULT_BASE_URL) {
-      next = next.replaceAll(DEFAULT_BASE_URL, normalizedBase);
-    }
+    const next = rewriteBase(
+      updateHtmlWithRelease(html, release, {
+        locale: page.locale,
+        recentReleasesHtml: recentHtml,
+      }),
+    );
     writeFileSync(fullPath, next, "utf8");
   }
 
-  if (normalizedBase && normalizedBase !== DEFAULT_BASE_URL) {
-    for (const relPath of [join("website", "robots.txt"), join("website", "sitemap.xml")]) {
-      const fullPath = join(root, relPath);
-      const content = readFileSync(fullPath, "utf8");
-      writeFileSync(fullPath, content.replaceAll(DEFAULT_BASE_URL, normalizedBase), "utf8");
+  const secondaryPages = [
+    { relPath: join("website", "compare", "index.html"), locale: "en" },
+    { relPath: join("website", "it", "compare", "index.html"), locale: "it" },
+  ];
+
+  for (const page of secondaryPages) {
+    const fullPath = join(root, page.relPath);
+    if (!existsSync(fullPath)) continue;
+    const html = readFileSync(fullPath, "utf8");
+    const next = rewriteBase(updateHtmlWithRelease(html, release, { locale: page.locale }));
+    writeFileSync(fullPath, next, "utf8");
+  }
+
+  const llmsPath = join(root, "website", "llms.txt");
+  if (existsSync(llmsPath)) {
+    const llmsContent = readFileSync(llmsPath, "utf8");
+    writeFileSync(llmsPath, rewriteBase(updateLlmsTxtWithRelease(llmsContent, release)), "utf8");
+  }
+
+  const sitemapPath = join(root, "website", "sitemap.xml");
+  if (existsSync(sitemapPath)) {
+    let sitemapContent = readFileSync(sitemapPath, "utf8");
+    const isoDate = formatIsoDate(release.publishedAt);
+    if (isoDate) {
+      sitemapContent = sitemapContent.replace(
+        /<lastmod>[^<]*<\/lastmod>/g,
+        () => `<lastmod>${isoDate}</lastmod>`,
+      );
+    }
+    writeFileSync(sitemapPath, rewriteBase(sitemapContent), "utf8");
+  }
+
+  const robotsPath = join(root, "website", "robots.txt");
+  if (existsSync(robotsPath)) {
+    const robotsContent = readFileSync(robotsPath, "utf8");
+    writeFileSync(robotsPath, rewriteBase(robotsContent), "utf8");
+  }
+
+  let legacyRedirectsEmitted = 0;
+  if (emitLegacyRedirects) {
+    const targetBase = normalizedBase || "https://gitilla.github.io";
+    for (const route of LEGACY_REDIRECT_ROUTES) {
+      const targetUrl = `${targetBase}${route.toPath}`;
+      const destPath = join(root, "website", route.fromRel);
+      mkdirSync(dirname(destPath), { recursive: true });
+      writeFileSync(destPath, renderLegacyRedirectHtml({ targetUrl, lang: route.lang }), "utf8");
+      legacyRedirectsEmitted += 1;
     }
   }
 
@@ -285,19 +461,24 @@ export function syncWebsite({ rootDir, releasePayload = null, baseUrl = null } =
       publishedChangelog.filter((r) => r.sections.some((s) => s.items.length > 0)).length,
       4,
     ),
+    legacyRedirectsEmitted,
   };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { releaseJson, baseUrl } = parseArgs(process.argv.slice(2));
+  const { releaseJson, baseUrl, emitLegacyRedirects } = parseArgs(process.argv.slice(2));
   const payload = releaseJson ? JSON.parse(readFileSync(releaseJson, "utf8")) : null;
-  const result = syncWebsite({ releasePayload: payload, baseUrl });
+  const result = syncWebsite({ releasePayload: payload, baseUrl, emitLegacyRedirects });
   if (result.release.missingKeys.length > 0) {
     console.warn(
       `Warning: release ${result.release.tag} is missing ${result.release.missingKeys.length} installer(s): ${result.release.missingKeys.join(", ")}`,
     );
   }
+  const redirectNote =
+    result.legacyRedirectsEmitted > 0
+      ? `, ${result.legacyRedirectsEmitted} legacy /gitilla/ redirects`
+      : "";
   console.log(
-    `Synced website for ${result.release.tag} (${result.release.matched}/7 assets, ${result.recentCount} recent releases).`,
+    `Synced website for ${result.release.tag} (${result.release.matched}/7 assets, ${result.recentCount} recent releases${redirectNote}).`,
   );
 }

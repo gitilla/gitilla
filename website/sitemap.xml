@@ -3,14 +3,30 @@
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://gitilla.github.io/gitilla/</loc>
+    <lastmod>2026-12-18</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/" />
     <xhtml:link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/" />
   </url>
   <url>
     <loc>https://gitilla.github.io/gitilla/it/</loc>
+    <lastmod>2026-12-18</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/" />
     <xhtml:link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/" />
+  </url>
+  <url>
+    <loc>https://gitilla.github.io/gitilla/compare/</loc>
+    <lastmod>2026-12-18</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/compare/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/compare/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/compare/" />
+  </url>
+  <url>
+    <loc>https://gitilla.github.io/gitilla/it/compare/</loc>
+    <lastmod>2026-12-18</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/compare/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/compare/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/compare/" />
   </url>
 </urlset>

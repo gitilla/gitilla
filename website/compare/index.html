@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gitilla vs GitKraken, Fork, Sourcetree, GitHub Desktop &amp; Sublime Merge</title>
+    <meta
+      name="description"
+      content="Factual comparison of Gitilla against GitKraken, Fork, Sourcetree, GitHub Desktop, and Sublime Merge: license, native Tauri 2 + Rust size, Linux support, line-level staging, conflict resolver, workflows, and GitLab pipelines."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="icon" type="image/svg+xml" href="../assets/gitilla.svg" />
+    <link rel="canonical" href="https://gitilla.github.io/gitilla/compare/" />
+    <link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/compare/" />
+    <link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/compare/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/compare/" />
+    <link rel="alternate" type="text/markdown" title="Gitilla summary for LLMs and AI agents" href="../llms.txt" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Gitilla" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="it_IT" />
+    <meta property="og:title" content="Gitilla vs GitKraken, Fork, Sourcetree, GitHub Desktop &amp; Sublime Merge" />
+    <meta
+      property="og:description"
+      content="An honest, factual feature and architecture comparison of desktop Git GUI clients for macOS, Windows, and Linux."
+    />
+    <meta property="og:url" content="https://gitilla.github.io/gitilla/compare/" />
+    <meta property="og:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Gitilla vs GitKraken, Fork, Sourcetree &amp; Sublime Merge" />
+    <meta
+      name="twitter:description"
+      content="Factual comparison of open-source and commercial desktop Git GUI clients across price, architecture, Linux support, workflows, and GitLab pipelines."
+    />
+    <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://gitilla.github.io/gitilla/compare/#page",
+            "name": "Gitilla vs GitKraken, Fork, Sourcetree, GitHub Desktop & Sublime Merge",
+            "url": "https://gitilla.github.io/gitilla/compare/",
+            "description": "Factual feature and architecture comparison of Gitilla (free, GPL-3.0 Tauri 2 + Rust desktop Git client) against GitKraken, Fork, Sourcetree, GitHub Desktop, and Sublime Merge.",
+            "dateModified": "2026-12-18",
+            "isPartOf": {
+              "@id": "https://gitilla.github.io/gitilla/#software"
+            }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Gitilla",
+                "item": "https://gitilla.github.io/gitilla/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Compare",
+                "item": "https://gitilla.github.io/gitilla/compare/"
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="../">
+          <img src="../assets/gitilla.svg" alt="" width="26" height="26" />
+          <span>Gitilla</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Primary">
+          <a href="../#features">Features</a>
+          <a href="../#workflows">Workflows</a>
+          <a href="./" aria-current="page">Compare</a>
+          <a href="../#download">Download</a>
+          <a href="../#changelog">What’s new</a>
+          <a href="../#faq">FAQ</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            class="version-pill"
+            data-release-version
+            href="https://github.com/gitilla/gitilla/releases/tag/v0.7.7"
+            rel="noopener"
+          >v0.7.7</a>
+          <div class="lang-switch" aria-label="Language">
+            <span aria-current="page">EN</span>
+            <a href="../it/compare/" hreflang="it">IT</a>
+          </div>
+          <a class="btn btn-ghost btn-sm header-github" href="https://github.com/gitilla/gitilla" rel="noopener">GitHub</a>
+          <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="compare-hero">
+        <div class="container">
+          <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="../">Gitilla</a>
+            <span aria-hidden="true">/</span>
+            <span>Compare</span>
+          </nav>
+          <h1>How Gitilla compares to other desktop Git GUI clients</h1>
+          <p>
+            A factual overview comparing <strong>Gitilla</strong> (free, open-source GPL-3.0, Tauri 2 + Rust)
+            with GitKraken, Fork, Sourcetree, GitHub Desktop, and Sublime Merge across licensing,
+            architecture, platform coverage, and daily Git workflows.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th scope="col">Criteria</th>
+                  <th scope="col" class="col-gitilla">Gitilla</th>
+                  <th scope="col">GitKraken</th>
+                  <th scope="col">Fork</th>
+                  <th scope="col">Sourcetree</th>
+                  <th scope="col">GitHub Desktop</th>
+                  <th scope="col">Sublime Merge</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Price &amp; License</th>
+                  <td class="col-gitilla"><span class="compare-yes">Free &amp; open source</span> (GPL-3.0)</td>
+                  <td>Freemium / subscription (proprietary)</td>
+                  <td>Paid one-time license (proprietary)</td>
+                  <td>Free (proprietary)</td>
+                  <td>Free &amp; open source (MIT)</td>
+                  <td>Paid / unlimited eval (proprietary)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Runtime / Engine</th>
+                  <td class="col-gitilla">Tauri 2 + Rust (native OS webview)</td>
+                  <td>Electron</td>
+                  <td>Native (Swift/Obj-C &amp; C#)</td>
+                  <td>Native (macOS / .NET)</td>
+                  <td>Electron</td>
+                  <td>Native C++</td>
+                </tr>
+                <tr>
+                  <th scope="row">Typical installer size</th>
+                  <td class="col-gitilla"><strong>3.9–6.0 MB</strong> (.dmg/.exe/.deb/.rpm)</td>
+                  <td>~120–180 MB</td>
+                  <td>~40–65 MB</td>
+                  <td>~30–60 MB</td>
+                  <td>~80–130 MB</td>
+                  <td>~15–25 MB</td>
+                </tr>
+                <tr>
+                  <th scope="row">Platforms</th>
+                  <td class="col-gitilla"><span class="compare-yes">macOS, Windows, Linux</span></td>
+                  <td>macOS, Windows, Linux</td>
+                  <td>macOS, Windows (no Linux)</td>
+                  <td>macOS, Windows (no Linux)</td>
+                  <td>macOS, Windows (community Linux fork)</td>
+                  <td>macOS, Windows, Linux</td>
+                </tr>
+                <tr>
+                  <th scope="row">Account / Telemetry</th>
+                  <td class="col-gitilla"><span class="compare-yes">No account, zero telemetry</span></td>
+                  <td>Account required for most features</td>
+                  <td>No account</td>
+                  <td>Atlassian account prompt</td>
+                  <td>Optional (GitHub-centric)</td>
+                  <td>No account</td>
+                </tr>
+                <tr>
+                  <th scope="row">Multi-lane commit graph</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (deterministic lane colors)</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Basic history list</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Line-level staging &amp; discard</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (inline, split, hunk)</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Line staging (no split view)</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Built-in merge conflict resolver</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (A/B + live editable output)</td>
+                  <td>Yes (advanced features paid)</td>
+                  <td>Yes</td>
+                  <td>External merge tool</td>
+                  <td>External editor</td>
+                  <td>Yes (3-way)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Reusable multi-step Git workflows</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (dry-run + <code>.gitilla/workflows.json</code>)</td>
+                  <td>No</td>
+                  <td>Custom commands</td>
+                  <td>Custom actions</td>
+                  <td>No</td>
+                  <td>Custom commands</td>
+                </tr>
+                <tr>
+                  <th scope="row">GitLab CI pipelines &amp; desktop alerts</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (stage graph, ANSI logs, OS alerts)</td>
+                  <td>Partial (via integrations)</td>
+                  <td>No</td>
+                  <td>No</td>
+                  <td>No</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <th scope="row">Session Undo / Redo</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (with pushed-history guard)</td>
+                  <td>Yes</td>
+                  <td>Partial</td>
+                  <td>No</td>
+                  <td>Undo last commit</td>
+                  <td>Limited</td>
+                </tr>
+                <tr>
+                  <th scope="row">OS code signing (Apple / Windows)</th>
+                  <td class="col-gitilla"><span class="compare-partial">Not yet configured</span> (signed in-app updates, public CI builds)</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="compare-note">
+            Information reflects publicly documented characteristics of each client and is kept factual.
+            Spotted an inaccuracy? Open an issue or PR on
+            <a href="https://github.com/gitilla/gitilla" rel="noopener">github.com/gitilla/gitilla</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="section section-border">
+        <div class="container">
+          <div class="section-header">
+            <h2>When to choose Gitilla — and when another tool fits better</h2>
+            <p>Every Git workflow has different priorities. Here is our honest take.</p>
+          </div>
+
+          <div class="fit-grid">
+            <div class="fit-card">
+              <h3>Gitilla is a strong fit if you want…</h3>
+              <ul>
+                <li><strong>A free, GPL-3.0 Git GUI</strong> across macOS, Windows, and Linux with no subscription, no account, and zero telemetry.</li>
+                <li><strong>Native footprint without Electron:</strong> ~4–6 MB installers built with Tauri 2 and Rust.</li>
+                <li><strong>Commit-graph-first ergonomics:</strong> line-level staging/discard, built-in side-by-side conflict resolver, Session Undo/Redo, linked worktrees, and a fuzzy command palette.</li>
+                <li><strong>Repeatable release workflows:</strong> dry-run branch promotions (<code>dev → staging → main + Tag</code>) shared via <code>.gitilla/workflows.json</code>.</li>
+                <li><strong>GitLab CI visibility:</strong> stage flow graph, live ANSI job logs, merge request checkout, and native desktop build alerts.</li>
+              </ul>
+            </div>
+
+            <div class="fit-card">
+              <h3>Another client may fit better right now if you need…</h3>
+              <ul>
+                <li><strong>Enterprise-notarized installers immediately:</strong> Gitilla does not yet have paid Apple Developer ID / Windows Authenticode certificates (though in-app updates are cryptographically signed and builds run transparently in GitHub Actions).</li>
+                <li><strong>In-app GitHub Pull Request review UI:</strong> GitHub remotes work cleanly over Git/SSH/HTTPS, but dedicated PR review screens are not built in yet — GitHub Desktop or GitKraken cover that today.</li>
+                <li><strong>Pure terminal TUI workflow:</strong> if you never leave the terminal, tools like <code>lazygit</code> or <code>tig</code> are purpose-built for SSH/tmux environments.</li>
+                <li><strong>Commercial SLA / vendor support:</strong> paid clients such as Fork, Sublime Merge, or GitKraken offer commercial licensing and dedicated support contracts.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="compare-cta">
+            <a class="btn btn-primary" href="../#download">Download Gitilla</a>
+            <a class="btn btn-ghost" href="../">Explore all features</a>
+            <a class="btn btn-ghost" href="https://github.com/gitilla/gitilla" rel="noopener">Inspect source on GitHub</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Gitilla — Open-source desktop Git client (GPL-3.0)</span>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../">Home</a>
+          <a href="https://github.com/gitilla/gitilla" rel="noopener">GitHub</a>
+          <a href="https://github.com/gitilla/gitilla/releases" rel="noopener">Releases</a>
+          <a href="https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+          <a href="../llms.txt">llms.txt</a>
+          <a href="../it/compare/" hreflang="it">Italiano</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

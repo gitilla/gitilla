@@ -13,7 +13,24 @@ A practical checklist to publish the showcase website, polish the GitHub reposit
    - Italian: `https://gitilla.github.io/gitilla/it/`
    - Check download buttons, OS tabs, `Copy` button, light/dark screenshot toggle, and graceful fallback with JavaScript disabled.
 
-> **Custom domain or `gitilla.github.io` root later?** `website/` uses relative asset URLs everywhere, and `.github/workflows/pages.yml` automatically rewrites canonical/OG/sitemap URLs from `steps.pages.outputs.base_url`.
+> **Recommended — serve from the organization root `https://gitilla.github.io/` (without breaking `/gitilla/`):**
+>
+> Serving from the root ensures `/robots.txt`, `/llms.txt`, and `/sitemap.xml` live at the host root where search engines and AI agents actually look for them.
+>
+> 1. Create a public repository `gitilla/gitilla.github.io` and enable **Settings → Pages → Source: GitHub Actions**.
+> 2. Add `.github/workflows/deploy.yml` in `gitilla/gitilla.github.io` that checks out `gitilla/gitilla@main`, fetches the latest release, and runs:
+>    ```sh
+>    node scripts/sync-website-release.mjs \
+>      --release-json /tmp/latest-release.json \
+>      --base-url https://gitilla.github.io \
+>      --emit-legacy-redirects
+>    ```
+>    then uploads `website` with `actions/upload-pages-artifact@v3` and deploys with `actions/deploy-pages@v4`.
+> 3. Verify `https://gitilla.github.io/`, `https://gitilla.github.io/robots.txt`, `https://gitilla.github.io/llms.txt`, `https://gitilla.github.io/sitemap.xml`, and `https://gitilla.github.io/compare/`.
+> 4. In `gitilla/gitilla`, unpublish **Settings → Pages** (and update the repo homepage to `https://gitilla.github.io/`). Immediately, `https://gitilla.github.io/gitilla/` and `https://gitilla.github.io/gitilla/it/` will be served by the generated `/gitilla/` redirect stubs in `gitilla.github.io`, preserving `#hash` anchors (like `#download-macos`) and signaling canonicals to search engines with zero broken links.
+> 5. Submit `https://gitilla.github.io/sitemap.xml` to **Google Search Console** and **Bing Webmaster Tools**.
+>
+> **Custom domain later?** `website/` uses relative asset URLs everywhere, and `scripts/sync-website-release.mjs --base-url <url>` automatically rewrites canonical, OG, JSON-LD, `llms.txt`, `robots.txt`, and `sitemap.xml` URLs.
 
 ## 2. Polish GitHub repository metadata
 

@@ -15,9 +15,11 @@ import {
 } from "./changelog.mjs";
 import {
   normalizeGitHubReleasePayload,
+  renderLegacyRedirectHtml,
   sanitizeGitHubUrl,
   syncWebsite,
   updateHtmlWithRelease,
+  updateLlmsTxtWithRelease,
 } from "./sync-website-release.mjs";
 
 const SAMPLE_CHANGELOG = `# Changelog\r\n\r\n## [Unreleased]\r\n\r\n## [0.8.0] - 2026-12-25\r\n\r\n### Added\r\n- **New feature**: supports \`foo <script>alert(1)</script>\`, [docs](https://gitilla.github.io/gitilla/) and *emphasis*.\r\n  - Nested sub-bullet kept in raw release notes.\r\n\r\n### Fixed\r\n- Resolve edge case on Windows paths.\r\n\r\n\`\`\`md\r\n## [9.9.9] - 2099-01-01\r\n- Example heading inside a fenced code block.\r\n\`\`\`\r\n\r\n## [0.8.0-rc.1] - 2026-12-22\r\n\r\n### Added\r\n- Release candidate preview.\r\n\r\n## [0.7.8] - 2026-12-20\r\n\r\n### Changed\r\n\r\n## [0.7.7] - 2026-12-18\r\n\r\n### Fixed\r\n- Sign the macOS app bundle with its bundle identifier.\r\n`;
@@ -217,15 +219,111 @@ test("syncWebsite handles 0, 1, and 7 assets, filters unpublished changelog entr
       rootDir: tmp,
       releasePayload: {
         tag_name: "v0.8.0",
+        published_at: "2027-02-01T12:00:00Z",
         html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.8.0",
         assets: makeFullAssets("0.8.0"),
       },
     });
     assert.equal(r7.release.matched, 7);
     assert.equal(r7.release.missingKeys.length, 0);
+    assert.equal(r7.legacyRedirectsEmitted, 0);
     const enFull = readFileSync(join(tmp, "website", "index.html"), "utf8");
     assert.ok(!enFull.includes("View on GitHub Releases"));
+    assert.ok(enFull.includes('"softwareVersion": "0.8.0"'));
+    assert.ok(enFull.includes('"dateModified": "2027-02-01"'));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("syncWebsite deploys cleanly to org root https://gitilla.github.io with legacy /gitilla/ redirects", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "gitilla-root-sync-test-"));
+  try {
+    cpSync("website", join(tmp, "website"), { recursive: true });
+    writeFileSync(join(tmp, "CHANGELOG.md"), SAMPLE_CHANGELOG, "utf8");
+
+    const result = syncWebsite({
+      rootDir: tmp,
+      releasePayload: {
+        tag_name: "v0.8.0",
+        published_at: "2027-02-01T12:00:00Z",
+        html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.8.0",
+        assets: makeFullAssets("0.8.0"),
+      },
+      baseUrl: "https://gitilla.github.io/",
+      emitLegacyRedirects: true,
+    });
+
+    assert.equal(result.release.matched, 7);
+    assert.equal(result.legacyRedirectsEmitted, 4);
+
+    const enFull = readFileSync(join(tmp, "website", "index.html"), "utf8");
+    const compareEn = readFileSync(join(tmp, "website", "compare", "index.html"), "utf8");
+    const compareIt = readFileSync(join(tmp, "website", "it", "compare", "index.html"), "utf8");
+    const llms = readFileSync(join(tmp, "website", "llms.txt"), "utf8");
+    const robots = readFileSync(join(tmp, "website", "robots.txt"), "utf8");
+    const sitemapRoot = readFileSync(join(tmp, "website", "sitemap.xml"), "utf8");
+    const legacyEn = readFileSync(join(tmp, "website", "gitilla", "index.html"), "utf8");
+    const legacyIt = readFileSync(join(tmp, "website", "gitilla", "it", "index.html"), "utf8");
+    const legacyCompare = readFileSync(join(tmp, "website", "gitilla", "compare", "index.html"), "utf8");
+
+    assert.ok(enFull.includes('<link rel="canonical" href="https://gitilla.github.io/" />'));
+    assert.ok(!enFull.includes("https://gitilla.github.io/gitilla"));
+    assert.ok(enFull.includes('"softwareVersion": "0.8.0"'));
+    assert.ok(enFull.includes('"dateModified": "2027-02-01"'));
+    assert.ok(compareEn.includes('<link rel="canonical" href="https://gitilla.github.io/compare/" />'));
+    assert.ok(compareEn.includes(">v0.8.0<"));
+    assert.ok(compareIt.includes('<link rel="canonical" href="https://gitilla.github.io/it/compare/" />'));
+    assert.ok(llms.includes("v0.8.0 (2027-02-01)"));
+    assert.ok(llms.includes("Gitilla_0.8.0_aarch64.dmg"));
+    assert.ok(llms.includes("https://gitilla.github.io/compare/"));
+    assert.ok(!llms.includes("https://gitilla.github.io/gitilla"));
+    assert.ok(robots.includes("Sitemap: https://gitilla.github.io/sitemap.xml"));
+    assert.ok(sitemapRoot.includes("<lastmod>2027-02-01</lastmod>"));
+    assert.ok(sitemapRoot.includes("<loc>https://gitilla.github.io/compare/</loc>"));
+    assert.ok(legacyEn.includes('<meta name="robots" content="noindex, follow" />'));
+    assert.ok(legacyEn.includes('<link rel="canonical" href="https://gitilla.github.io/" />'));
+    assert.ok(legacyEn.includes("window.location.search + window.location.hash"));
+    assert.ok(legacyIt.includes('<link rel="canonical" href="https://gitilla.github.io/it/" />'));
+    assert.ok(legacyCompare.includes('<link rel="canonical" href="https://gitilla.github.io/compare/" />'));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("website HTML pages contain valid JSON-LD and no duplicate hero-showcase-panel IDs", () => {
+  for (const path of [
+    "website/index.html",
+    "website/it/index.html",
+    "website/compare/index.html",
+    "website/it/compare/index.html",
+  ]) {
+    const html = readFileSync(path, "utf8");
+    const heroPanelMatches = html.match(/id="hero-showcase-panel"/g) ?? [];
+    assert.ok(heroPanelMatches.length <= 1, `${path} has duplicate id="hero-showcase-panel"`);
+
+    const ldMatches = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.equal(ldMatches.length, 1, `${path} should include one JSON-LD block`);
+    const parsed = JSON.parse(ldMatches[0][1]);
+    assert.equal(parsed["@context"], "https://schema.org");
+    assert.ok(Array.isArray(parsed["@graph"]) && parsed["@graph"].length >= 2);
+  }
+});
+
+test("updateLlmsTxtWithRelease and renderLegacyRedirectHtml are idempotent and escape safely", () => {
+  const llms = readFileSync("website/llms.txt", "utf8");
+  const payload = normalizeGitHubReleasePayload({
+    tag_name: "v0.9.1",
+    published_at: "2027-03-10T09:00:00Z",
+    html_url: "https://github.com/gitilla/gitilla/releases/tag/v0.9.1",
+    assets: makeFullAssets("0.9.1"),
+  });
+  const once = updateLlmsTxtWithRelease(llms, payload);
+  const twice = updateLlmsTxtWithRelease(once, payload);
+  assert.equal(once, twice);
+  assert.ok(once.includes("v0.9.1 (2027-03-10)"));
+  assert.ok(once.includes("Gitilla_0.9.1_amd64.AppImage (84.5 MB)"));
+
+  const redirect = renderLegacyRedirectHtml({ targetUrl: "https://gitilla.github.io/", lang: "en" });
+  assert.ok(redirect.includes('http-equiv="refresh" content="0; url=https://gitilla.github.io/"'));
 });

@@ -3,35 +3,146 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Gitilla — Open-source desktop Git client</title>
+    <title>Gitilla — Free Open-Source Git GUI Client (macOS, Windows, Linux)</title>
     <meta
       name="description"
-      content="A desktop Git client for people who live in the commit graph. Stage individual lines, resolve merge conflicts side by side, automate Git workflows, and monitor GitLab pipelines. Free and open source (GPL-3.0) for macOS, Windows, and Linux."
+      content="Gitilla is a free, open-source (GPL-3.0) native desktop Git GUI client built with Tauri 2 and Rust for macOS, Windows, and Linux. Multi-lane commit graph, line-level staging, side-by-side merge conflict resolver, reusable Git workflows, and GitLab pipelines."
     />
+    <meta name="robots" content="index, follow" />
     <link rel="icon" type="image/svg+xml" href="./assets/gitilla.svg" />
     <link rel="canonical" href="https://gitilla.github.io/gitilla/" />
     <link rel="alternate" hreflang="en" href="https://gitilla.github.io/gitilla/" />
     <link rel="alternate" hreflang="it" href="https://gitilla.github.io/gitilla/it/" />
     <link rel="alternate" hreflang="x-default" href="https://gitilla.github.io/gitilla/" />
+    <link rel="alternate" type="text/markdown" title="Gitilla summary for LLMs and AI agents" href="./llms.txt" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Gitilla" />
-    <meta property="og:title" content="Gitilla — A desktop Git client for people who live in the commit graph" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="it_IT" />
+    <meta property="og:title" content="Gitilla — Free Open-Source Git GUI Client (macOS, Windows, Linux)" />
     <meta
       property="og:description"
-      content="Stage individual lines, resolve merge conflicts side by side, automate branch promotions, and watch GitLab pipelines. Native Tauri 2 + Rust app for macOS, Windows, and Linux."
+      content="Stage individual lines, resolve merge conflicts side by side, automate branch promotions, and watch GitLab pipelines. Native Tauri 2 + Rust Git client (GPL-3.0)."
     />
     <meta property="og:url" content="https://gitilla.github.io/gitilla/" />
     <meta property="og:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="640" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Gitilla — Open-source desktop Git client" />
+    <meta name="twitter:title" content="Gitilla — Free Open-Source Git GUI Client" />
     <meta
       name="twitter:description"
-      content="Commit graph, line-level staging, side-by-side merge conflicts, reusable Git workflows, and GitLab pipelines. GPL-3.0."
+      content="Native Tauri 2 + Rust desktop Git client with commit graph, line-level staging, A/B conflict resolver, reusable Git workflows, and GitLab pipelines. GPL-3.0."
     />
     <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://gitilla.github.io/gitilla/#software",
+            "name": "Gitilla",
+            "alternateName": "Gitilla Git Client",
+            "description": "Free, open-source (GPL-3.0) native desktop Git GUI client built with Tauri 2 and Rust for macOS, Windows, and Linux. Features a multi-lane commit graph, line-level staging, side-by-side merge conflict resolver, reusable Git workflows with dry-run preview, Session Undo/Redo, and GitLab CI pipeline monitoring.",
+            "url": "https://gitilla.github.io/gitilla/",
+            "applicationCategory": "DeveloperApplication",
+            "applicationSubCategory": "Git GUI Client",
+            "operatingSystem": ["macOS", "Windows", "Linux"],
+            "softwareVersion": "0.7.7",
+            "dateModified": "2026-12-18",
+            "releaseNotes": "https://github.com/gitilla/gitilla/releases/tag/v0.7.7",
+            "downloadUrl": "https://gitilla.github.io/gitilla/#download",
+            "installUrl": "https://gitilla.github.io/gitilla/#download",
+            "codeRepository": "https://github.com/gitilla/gitilla",
+            "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "softwareRequirements": "git CLI available in PATH",
+            "screenshot": [
+              "https://gitilla.github.io/gitilla/assets/screenshots/graph-dark.png",
+              "https://gitilla.github.io/gitilla/assets/screenshots/staging-dark.png",
+              "https://gitilla.github.io/gitilla/assets/screenshots/workflows-dark.png",
+              "https://gitilla.github.io/gitilla/assets/screenshots/conflict-dark.png",
+              "https://gitilla.github.io/gitilla/assets/screenshots/gitlab-dark.png"
+            ],
+            "featureList": [
+              "Multi-lane commit graph with deterministic branch colors",
+              "Line-level staging, unstaging, and discard in inline, split, and hunk diffs",
+              "Built-in side-by-side A/B merge conflict resolver with live editable output",
+              "Reusable multi-step Git Workflows with pre-flight dry-run preview and conflict pause/resume",
+              "GitLab CI pipeline stage graph, live ANSI job logs, and native desktop notifications",
+              "Session Undo and Redo for local Git operations",
+              "Multi-repository groups, linked Git worktrees, and integrated PTY terminal tabs",
+              "Optional BYOK/local AI commit assistance (off by default)"
+            ],
+            "sameAs": [
+              "https://github.com/gitilla/gitilla"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://gitilla.github.io/gitilla/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does Gitilla use Electron?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Gitilla is built with Tauri 2 and Rust using the operating system's native webview instead of bundling Chromium. Desktop installers are 3.9–6.0 MB on macOS, Windows, and Linux (.deb/.rpm)."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does Gitilla compare to GitKraken, Fork, Sourcetree, or GitHub Desktop?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Gitilla is 100% free and open source (GPL-3.0) with no account, subscription, or telemetry. Unlike Electron-based clients, it ships as a lightweight Tauri 2 + Rust app for macOS, Windows, and Linux, and works with GitHub, GitLab, Bitbucket, and self-hosted Git remotes while adding reusable multi-step Git Workflows, line-level staging, a built-in A/B conflict resolver, and GitLab pipeline notifications."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Why is Gitilla free and open source?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Gitilla is licensed under GPL-3.0. You can inspect the full Rust and TypeScript source code, build it yourself, and contribute improvements on GitHub."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Gitilla collect telemetry or require an account?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Gitilla works completely locally with your existing git CLI and OS credential store. Optional integrations (GitLab via glab, or AI providers) only run when you explicitly configure them."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Why do macOS or Windows show a warning on first launch?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Official Apple Developer ID notarization and Windows Authenticode certificates carry annual signing fees not yet configured for this open-source project. All releases are built transparently in GitHub Actions directly from tagged source commits."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do updates work after installation?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Gitilla checks GitHub Releases on your chosen interval (or manually in Settings → About), verifies the cryptographic signature of each update package before installation, and updates in-app with progress feedback."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
 
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -48,6 +159,7 @@
         <nav class="header-nav" aria-label="Primary">
           <a href="#features">Features</a>
           <a href="#workflows">Workflows</a>
+          <a href="./compare/">Compare</a>
           <a href="#download">Download</a>
           <a href="#changelog">What’s new</a>
           <a href="#faq">FAQ</a>
@@ -225,7 +337,7 @@
                 </ul>
               </div>
               <div class="feature-media">
-                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                <div class="window-frame">
                   <picture data-scene="staging">
                     <source type="image/webp" srcset="./assets/screenshots/staging-dark.webp" />
                     <img
@@ -265,7 +377,7 @@
                 </ul>
               </div>
               <div class="feature-media">
-                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                <div class="window-frame">
                   <picture data-scene="workflows">
                     <source type="image/webp" srcset="./assets/screenshots/workflows-dark.webp" />
                     <img
@@ -296,7 +408,7 @@
                 </ul>
               </div>
               <div class="feature-media">
-                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                <div class="window-frame">
                   <picture data-scene="conflict">
                     <source type="image/webp" srcset="./assets/screenshots/conflict-dark.webp" />
                     <img
@@ -327,7 +439,7 @@
                 </ul>
               </div>
               <div class="feature-media">
-                <div id="hero-showcase-panel" class="window-frame" role="tabpanel" aria-labelledby="scene-tab-graph">
+                <div class="window-frame">
                   <picture data-scene="gitlab">
                     <source type="image/webp" srcset="./assets/screenshots/gitlab-dark.webp" />
                     <img
@@ -725,6 +837,23 @@
 
           <div class="faq-list">
             <div class="faq-item">
+              <h3>Does Gitilla use Electron?</h3>
+              <p>
+                No. Gitilla is built with Tauri 2 and Rust using the operating system’s native
+                webview instead of bundling Chromium. Desktop installers are 3.9–6.0 MB on macOS,
+                Windows, and Linux (<code>.deb</code>/<code>.rpm</code>).
+              </p>
+            </div>
+            <div class="faq-item">
+              <h3>How does Gitilla compare to GitKraken, Fork, Sourcetree, or GitHub Desktop?</h3>
+              <p>
+                Gitilla is 100% free and open source (GPL-3.0) with no account, subscription, or
+                telemetry. It works with GitHub, GitLab, Bitbucket, and self-hosted Git remotes
+                while adding reusable Workflows, line-level staging, a built-in A/B conflict
+                resolver, and GitLab pipelines. See the <a href="./compare/">full comparison</a>.
+              </p>
+            </div>
+            <div class="faq-item">
               <h3>Why is Gitilla free and open source?</h3>
               <p>
                 Gitilla is licensed under <a href="https://github.com/gitilla/gitilla/blob/main/LICENSE" rel="noopener">GPL-3.0</a>.
@@ -767,11 +896,13 @@
       <div class="container footer-inner">
         <span>Gitilla — Open-source desktop Git client (GPL-3.0)</span>
         <nav class="footer-links" aria-label="Footer">
+          <a href="./compare/">Compare</a>
           <a href="https://github.com/gitilla/gitilla" rel="noopener">GitHub</a>
           <a href="https://github.com/gitilla/gitilla/releases" rel="noopener">Releases</a>
           <a href="https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
           <a href="https://github.com/gitilla/gitilla/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a>
           <a href="https://github.com/gitilla/gitilla/blob/main/SECURITY.md" rel="noopener">Security</a>
+          <a href="./llms.txt">llms.txt</a>
           <a href="./it/" hreflang="it">Italiano</a>
         </nav>
       </div>
