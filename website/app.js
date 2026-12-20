@@ -24,6 +24,7 @@ const COPY = {
     liveNote: (tag) => `Latest release: ${tag}`,
     assetMissing: "View on GitHub Releases",
     downloadAction: "Download",
+    tourError: "This video couldn’t be played.",
     scenes: {
       graph: {
         caption: "Multi-lane commit graph with branch colors, WIP summary, and staged/unstaged changes.",
@@ -61,6 +62,7 @@ const COPY = {
     liveNote: (tag) => `Ultima release: ${tag}`,
     assetMissing: "Apri su GitHub Releases",
     downloadAction: "Scarica",
+    tourError: "Impossibile riprodurre il video.",
     scenes: {
       graph: {
         caption: "Commit graph multi-lane con colori per branch, riepilogo WIP e modifiche locali.",
@@ -164,6 +166,153 @@ function initShowcaseControls() {
 
   updateVisuals();
   stopIntro = initMotion();
+
+  return {
+    stopIntro() {
+      stopIntro?.();
+    },
+  };
+}
+
+function initTour(onOpen) {
+  const trigger = document.getElementById("hero-tour-trigger");
+  const dialog = document.getElementById("tour-dialog");
+  const video = document.getElementById("tour-video");
+  const closeBtn = document.getElementById("tour-close");
+  const errorBox = document.getElementById("tour-error");
+  const errorText = document.getElementById("tour-error-text");
+
+  if (!trigger || !dialog || !video || typeof dialog.showModal !== "function") {
+    return;
+  }
+
+  // Progressive enhancement: only advertise dialog semantics when showModal() is supported.
+  trigger.setAttribute("aria-haspopup", "dialog");
+  trigger.setAttribute("aria-controls", "tour-dialog");
+
+  const videoSrc = `${assetBase}/video/gitilla-tour.mp4`;
+  const posterSrc = `${assetBase}/video/gitilla-tour.webp`;
+  let savedScrollY = 0;
+  let savedPaddingRight = "";
+  let scrollLocked = false;
+  let backdropDown = false;
+  let activeSession = false;
+
+  function lockScroll() {
+    if (scrollLocked) return;
+    savedScrollY = window.scrollY;
+    savedPaddingRight = document.body.style.paddingRight;
+    const sbWidth = window.innerWidth - document.documentElement.clientWidth;
+    if (sbWidth > 0) {
+      document.body.style.paddingRight = `${sbWidth}px`;
+    }
+    document.body.classList.add("tour-scroll-locked");
+    scrollLocked = true;
+  }
+
+  function unlockScroll() {
+    if (!scrollLocked) return;
+    document.body.classList.remove("tour-scroll-locked");
+    document.body.style.paddingRight = savedPaddingRight;
+    window.scrollTo(0, savedScrollY);
+    scrollLocked = false;
+  }
+
+  function showMediaError() {
+    if (!activeSession) return;
+    if (errorText) errorText.textContent = t.tourError;
+    if (errorBox) errorBox.hidden = false;
+    video.hidden = true;
+  }
+
+  function resetMediaError() {
+    if (errorBox) errorBox.hidden = true;
+    video.hidden = false;
+  }
+
+  function openTour(event) {
+    event.preventDefault();
+    onOpen?.();
+    activeSession = true;
+    resetMediaError();
+    lockScroll();
+
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    closeBtn?.focus();
+
+    // Zero pre-activation media requests: assign poster and src only when activated.
+    if (video.poster !== posterSrc) {
+      video.poster = posterSrc;
+    }
+    video.preload = "auto";
+    video.src = videoSrc;
+    video.load();
+
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        // Autoplay/playback permission denied: keep poster and native controls available.
+      });
+    }
+  }
+
+  trigger.addEventListener("click", openTour);
+  closeBtn?.addEventListener("click", () => dialog.close());
+
+  // Genuine backdrop click outside the dialog's rendered bounds (never dismiss on controls click).
+  dialog.addEventListener("pointerdown", (event) => {
+    if (event.target !== dialog) {
+      backdropDown = false;
+      return;
+    }
+    const rect = dialog.getBoundingClientRect();
+    const outside =
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom;
+    backdropDown = outside;
+  });
+
+  dialog.addEventListener("click", (event) => {
+    if (!backdropDown || event.target !== dialog) {
+      backdropDown = false;
+      return;
+    }
+    backdropDown = false;
+    const rect = dialog.getBoundingClientRect();
+    const outside =
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom;
+    if (outside) {
+      dialog.close();
+    }
+  });
+
+  video.addEventListener("error", () => {
+    if (!dialog.open || !video.getAttribute("src")) return;
+    showMediaError();
+  });
+
+  dialog.addEventListener("close", () => {
+    activeSession = false;
+    video.pause();
+    try {
+      video.currentTime = 0;
+    } catch {
+      // Ignore if metadata was not yet loaded.
+    }
+    video.removeAttribute("src");
+    video.preload = "none";
+    video.load();
+    resetMediaError();
+    unlockScroll();
+    trigger.focus({ preventScroll: true });
+  });
 }
 
 function parseDownloadHash(hash) {
@@ -335,7 +484,8 @@ function applyReleaseData(release, visitor) {
 
 async function main() {
   // Initialize all interactive UI immediately without waiting on network requests.
-  initShowcaseControls();
+  const showcase = initShowcaseControls();
+  initTour(() => showcase?.stopIntro());
   initCopyButtons();
   const osTabs = initOsTabs();
 

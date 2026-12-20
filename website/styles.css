@@ -384,9 +384,204 @@ kbd {
   color: #55555c;
 }
 
+.hero-meta-link {
+  color: inherit;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1px;
+  transition: color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.hero-meta-link:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.hero-tour-card {
+  margin: 20px auto 0;
+  width: 358px;
+  max-width: 100%;
+  height: 80px;
+  padding: 8px 14px 8px 8px;
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+.hero-tour-card:hover {
+  background: var(--raised);
+  border-color: #525258;
+  color: #ffffff;
+}
+
+.hero-tour-thumb {
+  position: relative;
+  width: 112px;
+  height: 63px;
+  flex-shrink: 0;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--divider);
+}
+
+.hero-tour-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  transform: scale(1.82) translateY(-9%);
+  transform-origin: 50% 100%;
+}
+
+.hero-tour-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 2px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.hero-tour-label {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.hero-tour-duration {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 4px 7px;
+  flex-shrink: 0;
+}
+
+.hero-tour-card:hover .hero-tour-duration {
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Native accessible 24s launch film dialog */
+.tour-dialog {
+  width: min(1080px, calc(100vw - 48px), calc((100dvh - 96px) * 16 / 9));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  margin: auto;
+}
+
+.tour-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.tour-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding-left: 16px;
+  padding-right: 4px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--panel);
+}
+
+.tour-dialog-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.tour-dialog-close {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
+}
+
+.tour-dialog-close:hover {
+  color: #ffffff;
+  background: var(--raised);
+}
+
+.tour-dialog-body {
+  position: relative;
+  background: var(--bg);
+}
+
+.tour-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: var(--bg);
+}
+
+.tour-error {
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  aspect-ratio: 16 / 9;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tour-error p {
+  margin: 0;
+  color: var(--text);
+}
+
+body.tour-scroll-locked {
+  overflow: hidden;
+}
+
 /* Interactive Screenshot Showcase */
 .hero-showcase {
-  margin-top: 40px;
+  margin-top: 28px;
 }
 
 .showcase-bar {
@@ -1348,6 +1543,16 @@ html.js-tabs .panel-heading {
   .hero-cta-row {
     flex-direction: column;
     align-items: stretch;
+  }
+  .hero-cta-row .btn {
+    min-height: 44px;
+  }
+  .hero-tour-card {
+    display: flex;
+    width: 100%;
+  }
+  .tour-dialog {
+    width: min(1080px, calc(100vw - 32px), calc((100dvh - 96px) * 16 / 9));
   }
   .pillars-grid,
   .extras-grid {

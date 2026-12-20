@@ -201,7 +201,6 @@
                 href="#download"
               >Download Gitilla</a>
               <a class="btn btn-ghost" href="#download">All platforms</a>
-              <a class="btn btn-ghost" href="https://github.com/gitilla/gitilla" rel="noopener">View source</a>
             </div>
 
             <div id="hero-arch-choice" class="hero-arch-choice" hidden>
@@ -222,8 +221,33 @@
               <span class="dot" aria-hidden="true">·</span>
               <span id="hero-meta-size">macOS · Windows · Linux</span>
               <span class="dot" aria-hidden="true">·</span>
-              <span>Free &amp; open source (GPL-3.0)</span>
+              <a class="hero-meta-link" href="https://github.com/gitilla/gitilla" rel="noopener">Free &amp; open source (GPL-3.0)</a>
             </p>
+
+            <a
+              id="hero-tour-trigger"
+              class="hero-tour-card"
+              href="./assets/video/gitilla-tour.mp4"
+              aria-label="Watch the Gitilla tour, 24 seconds"
+            >
+              <span class="hero-tour-thumb" aria-hidden="true">
+                <img
+                  class="hero-tour-thumb-img"
+                  src="./assets/video/gitilla-tour.webp"
+                  alt=""
+                  width="112"
+                  height="63"
+                  decoding="async"
+                />
+                <span class="hero-tour-play">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                    <path d="M2.8 1.9v8.2L10 6 2.8 1.9Z" />
+                  </svg>
+                </span>
+              </span>
+              <span class="hero-tour-label">Watch the tour</span>
+              <span class="hero-tour-duration">0:24</span>
+            </a>
           </div>
 
           <div class="hero-showcase">
@@ -907,6 +931,37 @@
         </nav>
       </div>
     </footer>
+
+    <dialog id="tour-dialog" class="tour-dialog" aria-labelledby="tour-title">
+      <div class="tour-dialog-header">
+        <h2 id="tour-title" class="tour-dialog-title">Gitilla in 24 seconds</h2>
+        <button id="tour-close" type="button" class="tour-dialog-close" aria-label="Close video">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 4.5 13.5 13.5M13.5 4.5 4.5 13.5" />
+          </svg>
+        </button>
+      </div>
+      <div class="tour-dialog-body">
+        <video
+          id="tour-video"
+          class="tour-video"
+          width="1920"
+          height="1080"
+          preload="none"
+          playsinline
+          controls
+          aria-labelledby="tour-title"
+          aria-describedby="tour-description"
+        ></video>
+        <div id="tour-error" class="tour-error" role="alert" hidden>
+          <p id="tour-error-text"></p>
+          <a id="tour-fallback-link" class="btn" href="./assets/video/gitilla-tour.mp4">Open video (MP4)</a>
+        </div>
+        <p id="tour-description" class="sr-only">
+          Gitilla stages a single fix and leaves a debug log unstaged, resolves a merge conflict side by side, previews a release from dev through staging to main, and sends a notification when the GitLab pipeline passes. Music and interface sounds, no narration.
+        </p>
+      </div>
+    </dialog>
 
     <script type="module" src="./app.js"></script>
   </body>
