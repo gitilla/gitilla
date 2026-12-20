@@ -13,6 +13,8 @@
 <p align="center">
   <a href="https://gitilla.github.io/"><strong>Website &amp; Downloads</strong></a>
   &nbsp;·&nbsp;
+  <a href="https://gitilla.github.io/assets/video/gitilla-tour.mp4"><strong>▶ 24s Tour</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://gitilla.github.io/compare/">Compare</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/gitilla/gitilla/releases/latest">Latest Release</a>
