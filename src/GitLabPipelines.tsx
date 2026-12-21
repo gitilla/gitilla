@@ -3,10 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
+import CopyButton from "./CopyButton";
 import Skeleton from "./Skeleton";
 import ResizeHandle from "./ResizeHandle";
 import { useLayoutValue } from "./LayoutPreferences";
 import GitLabJobLog from "./GitLabJobLog";
+import GitHubPipelines from "./GitHubPipelines";
 import ConfirmDialog from "./ConfirmDialog";
 import { showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
@@ -15,12 +17,35 @@ import { branchColorIndex } from "./graph";
 import { nextItemIndex } from "./keyboard";
 import type { GitRef } from "./HistoryGraph";
 import type { PullInfo } from "./PullButton";
-import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, formatPipelineDuration, jobAction, gitLabError, gitlabNotificationPreferences, newPipelinePageUrl, pipelineStatuses, pipelineStatusKey, pollDelay, safeGitLabUrl, selectGitLabRemote, uncertainWrite, validVariables, type GitLabError, type GitLabNotificationPreferences, type JobAction, type JobLog, type PipelineJob, type GitLabProject, type GitLabRemote, type GitLabTarget, type Pipeline, type PipelineDetail, type PipelinePage, type PipelineVariable } from "./gitlab";
+import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, formatPipelineDuration, jobAction, gitLabError, gitlabNotificationPreferences, newPipelinePageUrl, normalizeInstance, pipelineStatuses, pipelineStatusKey, pollDelay, safeGitLabUrl, uncertainWrite, validVariables, type GitLabError, type GitLabNotificationPreferences, type JobAction, type JobLog, type PipelineJob, type GitLabProject, type GitLabRemote, type GitLabTarget, type Pipeline, type PipelineDetail, type PipelinePage, type PipelineVariable } from "./gitlab";
 import { updateGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
+import { gitHubError, type GitHubRemote, type GitHubUser } from "./github";
+import { updateGitHubPreferences, useGitHubPreferences } from "./githubPreferences";
+import { setPreferredPipelineSettingsProvider } from "./PipelineSettings";
+import { ProviderBadge, type PipelineProvider, type UnifiedRemote } from "./PipelineShared";
 import { isPipelineWatched, requestNotificationPermission, syncObservedPipelineDetail, syncObservedPipelineList, toggleWatchPipeline, unwatchPipeline, usePipelineWatches, watchPipeline, type WatchedPipeline } from "./gitlabNotifications";
 import { sortTagNames } from "./tagOrder";
 import "./RepositoryDialogs.css";
 import "./GitLab.css";
+
+const selectionStorageKey = "gitilla.pipelineSelection";
+function readSavedSelection(repositoryPath: string): { provider: PipelineProvider; remote: string } | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "null");
+    const entry = parsed?.[repositoryPath];
+    if (entry && (entry.provider === "github" || entry.provider === "gitlab") && typeof entry.remote === "string") {
+      return entry;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+function saveSelection(repositoryPath: string, provider: PipelineProvider, remote: string) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "{}");
+    const next = parsed && typeof parsed === "object" ? { ...parsed, [repositoryPath]: { provider, remote } } : { [repositoryPath]: { provider, remote } };
+    localStorage.setItem(selectionStorageKey, JSON.stringify(next));
+  } catch { /* ignore */ }
+}
 
 function StatusGlyph({ status, size = 14 }: { status: string; size?: number }) {
   if (status === "running") {
@@ -267,11 +292,15 @@ export type PipelineJumpTarget = { id: number; pipelineId: number; job?: Pipelin
 export default function GitLabPipelines({ repositoryPath, branch, refs, visible, refreshRevision, jumpTarget = null, onJumpHandled, onSettings, onClose }: { repositoryPath: string; branch: string | null; refs: GitRef[]; visible: boolean; refreshRevision: number; jumpTarget?: PipelineJumpTarget | null; onJumpHandled?: () => void; onSettings: () => void; onClose: () => void }) {
   const { t, locale } = useI18n();
   const preferences = useGitLabPreferences();
+  const ghPreferences = useGitHubPreferences();
   const notifyPrefs = gitlabNotificationPreferences(preferences);
   const watches = usePipelineWatches();
   const [listSize, setListSize] = useLayoutValue("pipelineListSize");
   const saved = preferences.repositories[repositoryPath];
+  const savedGh = ghPreferences.repositories[repositoryPath];
+  const [pickedRemote, setPickedRemote] = useState<{ provider: PipelineProvider; remote: string } | null>(() => readSavedSelection(repositoryPath));
   const [remotes, setRemotes] = useState<GitLabRemote[] | null>(null);
+  const [ghRemotes, setGhRemotes] = useState<GitHubRemote[] | null>(null);
   const [error, setError] = useState<GitLabError | null>(null);
   const [actionError, setActionError] = useState<GitLabError | null>(null);
   const [discoveryError, setDiscoveryError] = useState<GitLabError | null>(null);
@@ -291,7 +320,15 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const [play, setPlay] = useState<PipelineJob | null>(null);
   const [mappingOpen, setMappingOpen] = useState(false);
   const [mappingRemote, setMappingRemote] = useState("");
-  const [mappingInstance, setMappingInstance] = useState("");
+  const [mappingTarget, setMappingTarget] = useState("");
+  const [connectProvider, setConnectProvider] = useState<PipelineProvider>("github");
+  const [connectProviderTouched, setConnectProviderTouched] = useState(false);
+  const [connectUrl, setConnectUrl] = useState("https://github.com");
+  const [connectUrlTouched, setConnectUrlTouched] = useState(false);
+  const [connectBusy, setConnectBusy] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const autoCheckedKey = useRef("");
+  const prevFocused = useRef(true);
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
   const focused = useWindowFocus();
@@ -320,19 +357,94 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   }, [bellOpen]);
   useEffect(() => { if (!branch && filter === "branch") setFilter("all"); }, [branch, filter]);
   const instancesKey = JSON.stringify(preferences.connections.map((c) => c.instance));
+  const ghInstancesKey = JSON.stringify(ghPreferences.connections.map((c) => c.instance));
   useEffect(() => {
     if (!visible) return;
     let current = true;
-    invoke<GitLabRemote[]>("gitlab_remotes", { path: repositoryPath, instances: JSON.parse(instancesKey) })
-      .then((value) => { if (current) { setRemotes(value); setDiscoveryError(null); } })
-      .catch((cause) => { if (current) setDiscoveryError(gitLabError(cause)); });
+    Promise.allSettled([
+      invoke<GitLabRemote[]>("gitlab_remotes", { path: repositoryPath, instances: JSON.parse(instancesKey) }),
+      invoke<GitHubRemote[]>("github_remotes", { path: repositoryPath, instances: JSON.parse(ghInstancesKey) }),
+    ]).then(([glRes, ghRes]) => {
+      if (!current) return;
+      if (glRes.status === "fulfilled") setRemotes(glRes.value);
+      if (ghRes.status === "fulfilled") setGhRemotes(ghRes.value);
+      if (glRes.status === "rejected" && ghRes.status === "rejected") {
+        setDiscoveryError(gitLabError(glRes.reason));
+      } else {
+        setDiscoveryError(null);
+        if (glRes.status === "rejected") setRemotes([]);
+        if (ghRes.status === "rejected") setGhRemotes([]);
+      }
+    });
     return () => { current = false; };
-  }, [repositoryPath, visible, instancesKey, refreshRevision]);
-  const remote = selectGitLabRemote(remotes ?? [], saved?.remote, saved?.bindings ?? {});
-  const instance = remote ? saved?.bindings[remote.name] ?? remote.instance : null;
-  const connected = !!instance && preferences.connections.some((c) => c.instance === instance);
+  }, [repositoryPath, visible, instancesKey, ghInstancesKey, refreshRevision]);
+
+  const remotesLoaded = remotes !== null && ghRemotes !== null;
+  const unifiedRemotes: UnifiedRemote[] = [];
+  for (const r of ghRemotes ?? []) {
+    const inst = savedGh?.bindings[r.name] ?? r.instance;
+    if (inst) unifiedRemotes.push({ provider: "github", name: r.name, host: r.host, project: r.project, instance: inst });
+  }
+  for (const r of remotes ?? []) {
+    const inst = saved?.bindings[r.name] ?? r.instance;
+    if (inst && !unifiedRemotes.some((u) => u.name === r.name && u.provider === "gitlab")) {
+      unifiedRemotes.push({ provider: "gitlab", name: r.name, host: r.host, project: r.project, instance: inst });
+    }
+  }
+  const allRawRemotes = (() => {
+    const map = new Map<string, { name: string; host: string; project: string }>();
+    for (const r of remotes ?? []) map.set(r.name, { name: r.name, host: r.host, project: r.project });
+    for (const r of ghRemotes ?? []) if (!map.has(r.name)) map.set(r.name, { name: r.name, host: r.host, project: r.project });
+    return [...map.values()];
+  })();
+
+  const activeRemote: UnifiedRemote | undefined = (() => {
+    if (jumpTarget) {
+      const glOrigin = unifiedRemotes.find((u) => u.provider === "gitlab" && u.name === (saved?.remote ?? "origin"))
+        ?? unifiedRemotes.find((u) => u.provider === "gitlab");
+      if (glOrigin) return glOrigin;
+    }
+    if (pickedRemote) {
+      const exact = unifiedRemotes.find((u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote);
+      if (exact) return exact;
+    }
+    if (savedGh?.remote) {
+      const match = unifiedRemotes.find((u) => u.provider === "github" && u.name === savedGh.remote);
+      if (match) return match;
+    }
+    if (saved?.remote) {
+      const match = unifiedRemotes.find((u) => u.provider === "gitlab" && u.name === saved.remote);
+      if (match) return match;
+    }
+    const origin = unifiedRemotes.find((u) => u.name === "origin");
+    if (origin) return origin;
+    return unifiedRemotes.length === 1 ? unifiedRemotes[0] : undefined;
+  })();
+
+  const isGitHubActive = activeRemote?.provider === "github";
+  const isGitLabActive = activeRemote?.provider === "gitlab";
+  const remote = isGitLabActive ? activeRemote : undefined;
+  const instance = activeRemote?.instance ?? null;
+  const connected = isGitLabActive && !!instance && preferences.connections.some((c) => c.instance === instance);
+  const ghConnected = isGitHubActive && !!instance && ghPreferences.connections.some((c) => c.instance === instance);
   const targetKey = remote && instance ? JSON.stringify({ path: repositoryPath, remote: remote.name, instance }) : "";
   const projectLabel = (project?.key === targetKey ? project.value.path_with_namespace : remote?.project) ?? "";
+
+  const primaryRawRemote = allRawRemotes.find((r) => r.name === "origin") ?? allRawRemotes[0] ?? null;
+  const detectedProvider = activeRemote?.provider ?? null;
+  useEffect(() => {
+    if (!connectProviderTouched && detectedProvider) setConnectProvider(detectedProvider);
+  }, [detectedProvider, connectProviderTouched]);
+  useEffect(() => {
+    if (connectUrlTouched) return;
+    if (activeRemote && activeRemote.provider === connectProvider) {
+      setConnectUrl(activeRemote.instance.replace(/\/+$/, ""));
+    } else if (!activeRemote && primaryRawRemote?.host) {
+      setConnectUrl(`https://${primaryRawRemote.host}`);
+    } else {
+      setConnectUrl(connectProvider === "github" ? "https://github.com" : "https://gitlab.com");
+    }
+  }, [activeRemote?.instance, activeRemote?.provider, connectProvider, connectUrlTouched, primaryRawRemote?.host]);
   useEffect(() => {
     if (!jumpTarget || !targetKey) return;
     setFilter("all");
@@ -444,6 +556,18 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   }, [enabled, connected, targetKey, listKey, chosen, logKey, tick]);
   const anyActive = !!list?.page.items.some((p) => activeStatus(p.status)) || (!!detail && activeStatus(detail.pipeline.status));
   useEffect(() => {
+    const regained = focused && !prevFocused.current;
+    prevFocused.current = focused;
+    if (!regained || !visible) return;
+    if (connected && !writing.current && !readBusy && Date.now() >= retryAt.current) {
+      const age = lastList.current ? Date.now() - lastList.current.updated.getTime() : Infinity;
+      if (age >= 5000) {
+        force.current = true;
+        setTick((value) => value + 1);
+      }
+    }
+  }, [focused, visible, connected, readBusy]);
+  useEffect(() => {
     if (!enabled || !connected || newPipeline || cancel || play || readBusy) return;
     const timer = window.setTimeout(() => { if (!writing.current && Date.now() >= retryAt.current) setTick((value) => value + 1); }, pollDelay(anyActive));
     return () => window.clearTimeout(timer);
@@ -453,8 +577,14 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   function refreshNow() { if (!busy && Date.now() >= retryAt.current) { force.current = true; setTick((value) => value + 1); } }
   function choose(next: Filter) { setFilter(next); setPageNumber(1); setChosen(null); setLogSelection(null); }
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || ghConnected) return;
     const keys = (event: KeyboardEvent) => {
+      if (!connected) {
+        if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+        event.preventDefault();
+        onClose();
+        return;
+      }
       // Arrow keys move the pipeline selection instead of scrolling the list. WebKit does not focus a
       // clicked button, so they are taken while nothing else has focus as well as from the list itself.
       const focus = document.activeElement;
@@ -475,10 +605,21 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [visible, bellOpen, newPipeline, cancel, play, logJob, onClose, visibleItems, selected, writeBusy]);
-  function rememberRemote(name: string) {
-    setPageNumber(1); setChosen(null); setError(null); setActionError(null); retryAt.current = 0;
-    try { updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } })); } catch { setError({ code: "storage" }); }
+  }, [visible, connected, ghConnected, bellOpen, newPipeline, cancel, play, logJob, onClose, visibleItems, selected, writeBusy]);
+  function rememberUnifiedRemote(encoded: string) {
+    const [provider, ...rest] = encoded.split(":");
+    const name = rest.join(":");
+    if (provider !== "github" && provider !== "gitlab") return;
+    setPickedRemote({ provider, remote: name });
+    saveSelection(repositoryPath, provider, name);
+    setPageNumber(1); setChosen(null); setLogSelection(null); setError(null); setActionError(null); retryAt.current = 0;
+    try {
+      if (provider === "github") {
+        updateGitHubPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } }));
+      } else {
+        updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } }));
+      }
+    } catch { setError({ code: "storage" }); }
   }
   async function act(action: "create" | "cancel" | "retry", pipelineId: number | null = null, ref: string | null = null, variables: PipelineVariable[] = []) {
     if (writing.current || readBusy || !targetKey || (action === "create" && uncertain)) return;
@@ -541,7 +682,6 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const pipeline = detail?.pipeline ?? list?.page.items.find((p) => p.id === selected);
   const pipelineTitle = list?.page.items.find((p) => p.id === selected)?.title;
   const displayedError = actionError ?? error;
-  const supported = (remotes ?? []).filter((r) => r.instance || saved?.bindings[r.name]);
   const stages = new Map<string, StageEntry[]>();
   for (const stage of detail?.stages ?? []) stages.set(stage, []);
   const pipelineJobs: StageEntry[] = [...(detail?.jobs ?? []).map((job) => ({ job, trigger: false })), ...(detail?.triggers ?? []).map((job) => ({ job, trigger: true }))].sort((a, b) => a.job.id - b.job.id);
@@ -613,33 +753,191 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     setLogSelection(null);
   }
 
-  const mappingForm = remotes && remotes.length > 0 && <form className="pipeline-mapping-form" onSubmit={(event) => {
-    event.preventDefault(); if (!mappingRemote || !mappingInstance) return;
+  const allConnections: { provider: PipelineProvider; instance: string }[] = [
+    ...ghPreferences.connections.map((c) => ({ provider: "github" as const, instance: c.instance })),
+    ...preferences.connections.map((c) => ({ provider: "gitlab" as const, instance: c.instance })),
+  ];
+  const hasCurrentBinding = Boolean(
+    activeRemote
+      && (activeRemote.provider === "github"
+        ? savedGh?.bindings[activeRemote.name]
+        : saved?.bindings[activeRemote.name]),
+  );
+  const openSettingsFor = (provider?: PipelineProvider) => {
+    if (provider) setPreferredPipelineSettingsProvider(provider);
+    onSettings();
+  };
+
+  const mappingForm = allRawRemotes.length > 0 && <form className="pipeline-mapping-form" onSubmit={(event) => {
+    event.preventDefault(); if (!mappingRemote || !mappingTarget) return;
+    const [prov, ...instParts] = mappingTarget.split("|");
+    const inst = instParts.join("|");
+    if (prov !== "github" && prov !== "gitlab") return;
     try {
-      updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: mappingInstance } } } }));
+      if (prov === "github") {
+        updateGitHubPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: inst } } } }));
+      } else {
+        updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: inst } } } }));
+      }
+      setPickedRemote({ provider: prov, remote: mappingRemote });
+      saveSelection(repositoryPath, prov, mappingRemote);
       setPageNumber(1); setChosen(null); setError(null); setActionError(null); setMappingOpen(false); retryAt.current = 0;
     } catch { setError({ code: "storage" }); }
   }}>
-    <label>{t("pipelines.remote")}<select aria-label={t("pipelines.chooseRemote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("pipelines.chooseRemote")}</option>{remotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
-    <label>{t("gitlabSettings.instance")}<select aria-label={t("gitlabSettings.instance")} required disabled={busy} value={mappingInstance} onChange={(event) => setMappingInstance(event.target.value)}><option value="">{t("pipelines.chooseInstance")}</option>{preferences.connections.map((c) => <option key={c.instance}>{c.instance}</option>)}</select></label>
+    <label>{t("pipelines.remote")}<select aria-label={t("pipelines.chooseRemote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("pipelines.chooseRemote")}</option>{allRawRemotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
+    <label>{t("pipelines.instanceLabel")}<select aria-label={t("pipelines.instanceLabel")} required disabled={busy} value={mappingTarget} onChange={(event) => setMappingTarget(event.target.value)}><option value="">{t("pipelines.chooseInstance")}</option>{allConnections.map((c) => <option key={`${c.provider}|${c.instance}`} value={`${c.provider}|${c.instance}`}>{c.provider === "github" ? "GitHub" : "GitLab"} · {c.instance}</option>)}</select></label>
     <div className="pipeline-mapping-actions">
-      <button type="submit" disabled={busy || !mappingRemote || !mappingInstance}>{t("pipelines.mapRemote")}</button>
-      {!!remote && !!saved?.bindings[remote.name] && <button type="button" disabled={busy} onClick={() => { try { updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; const bindings = { ...entry.bindings }; delete bindings[remote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; }); setMappingOpen(false); } catch { setError({ code: "storage" }); } }}>{t("pipelines.removeMapping")}</button>}
+      <button type="submit" disabled={busy || !mappingRemote || !mappingTarget}>{t("pipelines.mapRemote")}</button>
+      {hasCurrentBinding && activeRemote && <button type="button" disabled={busy} onClick={() => {
+        try {
+          if (activeRemote.provider === "github") {
+            updateGitHubPreferences((value) => { const entry = value.repositories[repositoryPath]; if (!entry) return value; const bindings = { ...entry.bindings }; delete bindings[activeRemote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; });
+          } else {
+            updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; if (!entry) return value; const bindings = { ...entry.bindings }; delete bindings[activeRemote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; });
+          }
+          setMappingOpen(false);
+        } catch { setError({ code: "storage" }); }
+      }}>{t("pipelines.removeMapping")}</button>}
     </div>
   </form>;
 
-  const mappingDetails = remotes && remotes.length > 0 && <details className="pipeline-mapping"><summary>{t("pipelines.mapRemoteTitle")}</summary>{mappingForm}</details>;
+  const mappingDetails = allRawRemotes.length > 0 && allConnections.length > 0 && <details className="pipeline-mapping"><summary>{t("pipelines.mapRemoteTitle")}</summary>{mappingForm}</details>;
 
-  return <section className="gitlab-pipelines" aria-label={t("pipelines.gitlabPipelines")} hidden={!visible}>
+  const remoteFooter = activeRemote && <>
+    <div className="pipelines-remote-pill" title={`${activeRemote.name} · ${activeRemote.instance}`}>
+      <ProviderBadge provider={activeRemote.provider} />
+      {unifiedRemotes.length > 1
+        ? <select aria-label={t("pipelines.remote")} disabled={busy} value={`${activeRemote.provider}:${activeRemote.name}`} onChange={(event) => rememberUnifiedRemote(event.target.value)}>{unifiedRemotes.map((r) => <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>{r.name} · {r.host} ({r.provider === "github" ? "GH" : "GL"})</option>)}</select>
+        : <span className="pipelines-remote-label">{activeRemote.name} · {hostDisplay}</span>}
+      {allRawRemotes.length > 0 && <button type="button" className="icon-button pipelines-remote-gear" aria-expanded={mappingOpen} aria-label={t("pipelines.mapRemoteTitle")} title={t("pipelines.mapRemoteTitle")} onClick={() => setMappingOpen((open) => !open)}><Icon name="settings" size={12} /></button>}
+    </div>
+    {mappingOpen && <div className="pipelines-remote-drawer">{mappingForm}</div>}
+  </>;
+
+  const connectLoginCommand = (() => {
+    try {
+      const url = new URL(normalizeInstance(connectUrl));
+      if (connectProvider === "github") return `gh auth login --hostname '${url.hostname}' --web`;
+      return `glab auth login --hostname '${url.hostname}' --web${url.port ? ` --api-host '${url.host}' --api-protocol https` : ""}`;
+    } catch { return ""; }
+  })();
+
+  function switchConnectProvider(next: PipelineProvider) {
+    setConnectProviderTouched(true);
+    setConnectProvider(next);
+    setConnectError(null);
+    if (activeRemote && activeRemote.provider === next) {
+      setConnectUrl(activeRemote.instance.replace(/\/+$/, ""));
+      setConnectUrlTouched(false);
+    } else if (!activeRemote && primaryRawRemote?.host && !connectUrlTouched) {
+      setConnectUrl(`https://${primaryRawRemote.host}`);
+    } else if (!connectUrlTouched) {
+      setConnectUrl(next === "github" ? "https://github.com" : "https://gitlab.com");
+    }
+  }
+
+  async function quickConnect(silent = false) {
+    if (connectBusy) return;
+    let normalized: string;
+    try { normalized = normalizeInstance(connectUrl); }
+    catch { if (!silent) setConnectError(`${connectProvider}.error.invalid_instance`); return; }
+    setConnectBusy(true);
+    if (!silent) setConnectError(null);
+    try {
+      const remoteToBind = (!activeRemote && primaryRawRemote)
+        ? primaryRawRemote.name
+        : (activeRemote && activeRemote.provider === connectProvider ? activeRemote.name : null);
+      if (connectProvider === "github") {
+        const user = await invoke<GitHubUser>("github_connection", { instance: normalized });
+        updateGitHubPreferences((value) => {
+          const prevRepo = value.repositories[repositoryPath];
+          const shouldBind = Boolean(remoteToBind && (!activeRemote || activeRemote.instance !== normalized));
+          const nextRepo = shouldBind && remoteToBind
+            ? { remote: remoteToBind, bindings: { ...prevRepo?.bindings, [remoteToBind]: normalized } }
+            : prevRepo;
+          return {
+            ...value,
+            connections: [...value.connections.filter((c) => c.instance !== normalized), { instance: normalized, ...user }],
+            repositories: nextRepo ? { ...value.repositories, [repositoryPath]: nextRepo } : value.repositories,
+          };
+        });
+      } else {
+        const user = await invoke<{ name: string; username: string }>("gitlab_connection", { instance: normalized });
+        updateGitLabPreferences((value) => {
+          const prevRepo = value.repositories[repositoryPath];
+          const shouldBind = Boolean(remoteToBind && (!activeRemote || activeRemote.instance !== normalized));
+          const nextRepo = shouldBind && remoteToBind
+            ? { remote: remoteToBind, bindings: { ...prevRepo?.bindings, [remoteToBind]: normalized } }
+            : prevRepo;
+          return {
+            ...value,
+            connections: [...value.connections.filter((c) => c.instance !== normalized), { instance: normalized, ...user }],
+            repositories: nextRepo ? { ...value.repositories, [repositoryPath]: nextRepo } : value.repositories,
+          };
+        });
+      }
+      if (remoteToBind) {
+        setPickedRemote({ provider: connectProvider, remote: remoteToBind });
+        saveSelection(repositoryPath, connectProvider, remoteToBind);
+      }
+    } catch (cause) {
+      if (!mounted.current || silent) return;
+      const code = connectProvider === "github" ? gitHubError(cause).code : gitLabError(cause).code;
+      setConnectError(`${connectProvider}.error.${code}`);
+    } finally {
+      if (mounted.current) setConnectBusy(false);
+    }
+  }
+
+  // Silently re-check CLI auth once on first open for a recognized remote, and whenever the window regains focus.
+  const onboardingVisible = visible && remotesLoaded && (!activeRemote || (!connected && !ghConnected));
+  useEffect(() => {
+    if (!onboardingVisible || !focused || connectBusy) return;
+    if (!activeRemote) return;
+    const key = `${repositoryPath}|${connectProvider}|${connectUrl}`;
+    if (autoCheckedKey.current === key) return;
+    autoCheckedKey.current = key;
+    void quickConnect(true);
+  }, [onboardingVisible, focused, activeRemote?.instance, connectProvider, connectUrl, repositoryPath]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!onboardingVisible) return;
+    const onFocus = () => {
+      autoCheckedKey.current = "";
+      void quickConnect(true);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [onboardingVisible, connectProvider, connectUrl, repositoryPath, activeRemote?.name, activeRemote?.instance]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (isGitHubActive && ghConnected && activeRemote && instance) {
+    return (
+      <GitHubPipelines
+        repositoryPath={repositoryPath}
+        remoteName={activeRemote.name}
+        remoteProject={activeRemote.project}
+        instance={instance}
+        branch={branch}
+        refs={refs}
+        visible={visible}
+        refreshRevision={refreshRevision}
+        remoteFooter={remoteFooter}
+        onClose={onClose}
+      />
+    );
+  }
+
+  return <section className="gitlab-pipelines" aria-label={t("pipelines.title")} hidden={!visible}>
     <header className="pipelines-bar">
       <div className="pipelines-bar-left">
         <button type="button" className="pipelines-back" onClick={onClose} title={t("pipelines.returnToGraph")}><Icon name="arrow-left" size={14} />{t("common.graph")}<kbd>Esc</kbd></button>
         <span className="pipelines-divider" aria-hidden="true" />
         <div className="pipelines-breadcrumb">
           <h2>{t("pipelines.title")}</h2>
-          {(project?.key === targetKey ? project.value.path_with_namespace : remote?.project) && <>
+          {activeRemote && <ProviderBadge provider={activeRemote.provider} />}
+          {(project?.key === targetKey ? project.value.path_with_namespace : activeRemote?.project) && <>
             <span className="pipelines-slash" aria-hidden="true">/</span>
-            <span className="pipelines-project" title={project?.key === targetKey ? project.value.path_with_namespace : remote?.project ?? ""}>{project?.key === targetKey ? project.value.path_with_namespace : remote?.project ?? ""}</span>
+            <span className="pipelines-project" title={project?.key === targetKey ? project.value.path_with_namespace : activeRemote?.project ?? ""}>{project?.key === targetKey ? project.value.path_with_namespace : activeRemote?.project ?? ""}</span>
           </>}
         </div>
       </div>
@@ -724,15 +1022,65 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
           </div>}
         </div>
         <button type="button" className="icon-button pipelines-bar-icon" disabled={busy || !connected || rateLimited} onClick={refreshNow} aria-label={t("common.refresh")} title={t("common.refresh")}><Icon name="refresh-cw" size={14} /></button>
-        <button type="button" className="primary pipelines-new-btn" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("pipelines.refreshBeforeStarting") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={13} />{t("pipelines.new")}</button>
+        <button type="button" className="primary pipelines-new-btn" disabled={busy || !connected || !remote || uncertain || rateLimited} title={uncertain ? t("pipelines.refreshBeforeStarting") : undefined} onClick={() => { setActionError(null); setNewPipeline(true); }}><Icon name="plus" size={13} />{t(isGitHubActive ? "github.runWorkflow" : "pipelines.new")}</button>
       </div>
     </header>
     {discoveryError && <p className="gitlab-error" role="alert">{t(`gitlab.error.${discoveryError.code}`)}</p>}
     {displayedError && <div className="gitlab-error" role="alert">{t(`gitlab.error.${displayedError.code}`)}{displayedError.retryAfter ? ` ${t("pipelines.retryInSeconds", { seconds: displayedError.retryAfter })}` : ""}{displayedError.reason && <pre>{displayedError.reason}</pre>}<button type="button" className="icon-button" aria-label={t("common.dismissError")} onClick={() => { setError(null); setActionError(null); }}><Icon name="x" size={12} /></button></div>}
     {uncertain && <p className="gitlab-error" role="alert">{t("pipelines.startUncertain")}</p>}
-    {!remotes && !discoveryError && <Skeleton rows={4} label={t("pipelines.readingRemotes")} />}
-    {remotes && !remote && <div className="pipelines-empty"><Icon name="workflow" size={24} /><h3>{t(supported.length ? "pipelines.chooseGitlabRemote" : "pipelines.noRemoteRecognized")}</h3><p>{t("pipelines.connectInstanceHint")}</p>{supported.length > 0 && <select aria-label={t("pipelines.remote")} value="" onChange={(event) => rememberRemote(event.target.value)}><option value="" disabled>{t("pipelines.chooseGitlabRemote")}</option>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>}<button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mappingDetails}</div>}
-    {remote && !connected && <div className="pipelines-empty"><h3>{t("pipelines.connectInstance")}</h3><p>{instance}</p><button type="button" onClick={onSettings}>{t("gitlabSettings.title")}</button>{mappingDetails}</div>}
+    {!remotesLoaded && !discoveryError && <Skeleton rows={4} label={t("pipelines.readingRemotes")} />}
+    {remotesLoaded && (!activeRemote || (!connected && !ghConnected)) && <div className="pipelines-empty-stage"><form className="pipelines-connect-card" onSubmit={(event) => { event.preventDefault(); void quickConnect(); }}>
+      <div className="pipelines-connect-head">
+        <span className="dialog-glyph"><Icon name="workflow" size={16} /></span>
+        <div>
+          <h3>{t("pipelines.connectProviderTitle")}</h3>
+          {activeRemote
+            ? <p className="pipelines-connect-meta"><code>{activeRemote.name}</code><span>·</span><code>{activeRemote.host}/{activeRemote.project}</code></p>
+            : primaryRawRemote
+              ? <p className="pipelines-connect-meta"><code>{primaryRawRemote.name}</code><span>·</span><code>{primaryRawRemote.host}/{primaryRawRemote.project}</code></p>
+              : <p>{t("pipelines.connectProviderHint")}</p>}
+        </div>
+      </div>
+      <div className="dialog-segments pipelines-connect-segments" role="group" aria-label={t("settings.pipelines.provider")}>
+        <button type="button" aria-pressed={connectProvider === "github"} disabled={connectBusy} onClick={() => switchConnectProvider("github")}>
+          <span>GitHub</span>
+          {detectedProvider === "github" && <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>}
+        </button>
+        <button type="button" aria-pressed={connectProvider === "gitlab"} disabled={connectBusy} onClick={() => switchConnectProvider("gitlab")}>
+          <span>GitLab</span>
+          {detectedProvider === "gitlab" && <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>}
+        </button>
+      </div>
+      <label className="pipelines-connect-field">
+        <span>{t(connectProvider === "github" ? "githubSettings.instanceUrl" : "gitlabSettings.instanceUrl")}</span>
+        <input
+          type="url"
+          required
+          disabled={connectBusy}
+          value={connectUrl}
+          placeholder={connectProvider === "github" ? "https://github.com" : "https://gitlab.com"}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => { setConnectUrlTouched(true); setConnectUrl(event.target.value); setConnectError(null); }}
+        />
+        <small>{t(connectProvider === "github" ? "pipelines.enterpriseHintGithub" : "pipelines.enterpriseHintGitlab")}</small>
+      </label>
+      <p className="pipelines-connect-hint">{t(connectProvider === "github" ? "pipelines.connectHintGithub" : "pipelines.connectHintGitlab")}</p>
+      {connectLoginCommand && <div className="gitlab-login-command"><code>{connectLoginCommand}</code><CopyButton value={connectLoginCommand} label={t(connectProvider === "github" ? "githubSettings.copyLoginCommand" : "gitlabSettings.copyLoginCommand")} /></div>}
+      {connectError && <p className="gitlab-error pipelines-connect-error" role="alert">{t(connectError)}</p>}
+      <div className="pipelines-connect-actions">
+        <button type="submit" className="primary" disabled={connectBusy}>{t(connectBusy ? (connectProvider === "github" ? "githubSettings.connecting" : "gitlabSettings.connecting") : (connectProvider === "github" ? "githubSettings.verifyAndConnect" : "gitlabSettings.verifyAndConnect"))}</button>
+        <button type="button" disabled={connectBusy} onClick={() => openSettingsFor(connectProvider)}>{t("settings.pipelines.manage")}</button>
+      </div>
+      {unifiedRemotes.length > 1 && <label className="pipelines-connect-switch">
+        <span>{t("pipelines.remote")}</span>
+        <select aria-label={t("pipelines.remote")} value={activeRemote ? `${activeRemote.provider}:${activeRemote.name}` : ""} onChange={(event) => { setConnectError(null); setConnectProviderTouched(false); setConnectUrlTouched(false); rememberUnifiedRemote(event.target.value); }}>
+          {!activeRemote && <option value="" disabled>{t("pipelines.chooseRemote")}</option>}
+          {unifiedRemotes.map((r) => <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>{r.name} · {r.host}/{r.project} ({r.provider === "github" ? "GitHub" : "GitLab"})</option>)}
+        </select>
+      </label>}
+      {mappingDetails}
+    </form></div>}
     {remote && connected && <div className="pipelines-body" aria-busy={readBusy} style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}>
       <nav className="pipelines-list" aria-label={t("pipelines.list")}>
         <div className="pipelines-sidebar-controls">
@@ -788,14 +1136,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
             <span>{t("pipelines.page", { number: pageNumber })}</span>
             <button type="button" disabled={busy || !list?.page.nextPage} onClick={() => { setPageNumber(list!.page.nextPage!); setChosen(null); setLogSelection(null); }}>{t("common.next")}</button>
           </div>}
-          <div className="pipelines-remote-pill" title={`${remote.name} · ${instance}`}>
-            <Icon name="cloud" size={12} />
-            {supported.length > 1
-              ? <select aria-label={t("pipelines.remote")} disabled={busy} value={remote.name} onChange={(event) => rememberRemote(event.target.value)}>{supported.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select>
-              : <span className="pipelines-remote-label">{remote.name} · {hostDisplay}</span>}
-            {remotes && remotes.length > 0 && <button type="button" className="icon-button pipelines-remote-gear" aria-expanded={mappingOpen} aria-label={t("pipelines.mapRemoteTitle")} title={t("pipelines.mapRemoteTitle")} onClick={() => setMappingOpen((open) => !open)}><Icon name="settings" size={12} /></button>}
-          </div>
-          {mappingOpen && <div className="pipelines-remote-drawer">{mappingForm}</div>}
+          {remoteFooter}
         </footer>
       </nav>
       <ResizeHandle className="pipelines-resizer" label={t("layout.pipelineListWidth")} orientation="vertical" value={listSize} min={15} max={50} onChange={setListSize} />

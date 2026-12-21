@@ -19,6 +19,7 @@ mod file_history;
 mod file_view;
 mod files;
 mod git_identity;
+mod github;
 mod gitlab;
 mod groups;
 mod history;
@@ -1989,6 +1990,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(terminal::Terminals::default())
+        .manage(github::GitHub::new())
         .manage(gitlab::GitLab::new())
         .manage(undo::Journal::default())
         .manage(std::sync::Arc::new(workflows::WorkflowRunner::default()))
@@ -2013,6 +2015,15 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            github::github_connection,
+            github::github_remotes,
+            github::github_project,
+            github::github_workflows,
+            github::github_runs,
+            github::github_run_detail,
+            github::github_job_log,
+            github::github_run_action,
+            github::github_job_action,
             gitlab::gitlab_connection,
             gitlab::gitlab_remotes,
             gitlab::gitlab_project,

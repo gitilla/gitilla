@@ -7,7 +7,7 @@ import CopyButton from "./CopyButton";
 import { Icon } from "./WorkspaceControls";
 import "./GitLab.css";
 
-export default function GitLabSettings() {
+export default function GitLabSettings({ embedded = false }: { embedded?: boolean }) {
   const { t } = useI18n();
   const { connections } = useGitLabPreferences();
   const [instance, setInstance] = useState("https://gitlab.com");
@@ -35,12 +35,12 @@ export default function GitLabSettings() {
       setFeedback({ error: false, text: "gitlabSettings.disconnected" });
     } catch { setFeedback({ error: true, text: "gitlab.error.storage" }); }
   }
-  return <div className="gitlab-settings">
-    <div className="settings-page-heading"><h3>GitLab</h3><p>{t("gitlabSettings.description")}</p></div>
+  return <div className={embedded ? "gitlab-settings-embedded" : "gitlab-settings"}>
+    {!embedded && <div className="settings-page-heading"><h3>GitLab</h3><p>{t("gitlabSettings.description")}</p></div>}
     <p>{t("gitlabSettings.glabLoginExplanation")}</p>
     <form onSubmit={(event) => { event.preventDefault(); void verify(instance); }}>
       <fieldset disabled={busy}>
-        <label>{t("gitlabSettings.instanceUrl")}<input type="url" required value={instance} onChange={(event) => setInstance(event.target.value)} placeholder="https://gitlab.example.com" autoComplete="off" /></label>
+        <label>{t("gitlabSettings.instanceUrl")}<input type="url" required value={instance} onChange={(event) => setInstance(event.target.value)} placeholder="https://gitlab.example.com" autoComplete="off" /><small>{t("pipelines.enterpriseHintGitlab")}</small></label>
         {login && <div className="gitlab-login-command"><code>{login}</code><CopyButton value={login} label={t("gitlabSettings.copyLoginCommand")} /></div>}
         <p>{t("gitlabSettings.loginInstructions")}</p>
         <button type="submit" className="primary">{t(busy ? "gitlabSettings.connecting" : "gitlabSettings.verifyAndConnect")}</button>

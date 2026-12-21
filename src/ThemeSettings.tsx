@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type 
 import { nextItemIndex } from "./keyboard";
 import type { GitAccount, RepositoryGitAccount } from "./gitAccounts";
 import GitAccountSettings from "./GitAccountSettings";
-import GitLabSettings from "./GitLabSettings";
+import PipelineSettings from "./PipelineSettings";
 import GitCredentialSettings from "./GitCredentialSettings";
 import AboutSettings from "./AboutSettings";
 import { useI18n, type Language } from "./i18n";
@@ -41,7 +41,7 @@ const settingsSections: { id: SettingsSection; group: string; label: string; des
   { id: "graph", group: "common.repository", label: "common.graph", description: "settings.graph.description", icon: "git-fork" },
   { id: "editor", group: "common.repository", label: "settings.editor.label", description: "settings.editor.description", icon: "square-pen" },
   { id: "git", group: "settings.group.git", label: "settings.git.label", description: "settings.git.description", icon: "git-commit-horizontal" },
-  { id: "gitlab", group: "settings.group.git", label: "settings.gitlab.label", description: "settings.gitlab.description", icon: "workflow" },
+  { id: "gitlab", group: "settings.group.git", label: "settings.pipelines.label", description: "settings.pipelines.description", icon: "workflow" },
   { id: "accounts", group: "settings.group.git", label: "accounts.title", description: "settings.accounts.description", icon: "user-round" },
   { id: "credentials", group: "settings.group.git", label: "settings.credentials.label", description: "settings.credentials.description", icon: "lock" },
 ];
@@ -235,7 +235,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const tools = useExternalTools();
   const toolRow = (key: keyof ExternalTools, title: string): SettingRow => ({ id: `external-${key}`, section: "general", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: tools[key] !== defaultExternalTools[key], onReset: () => setExternalTools({ [key]: defaultExternalTools[key] }), control: <input type="text" className="settings-command-input" aria-label={t(title)} value={tools[key]} placeholder={defaultExternalTools[key]} autoComplete="off" spellCheck={false} onChange={(event) => setExternalTools({ [key]: event.target.value })} /> });
   const rows: SettingRow[] = [
-    { id: "gitlab", section: "gitlab", title: "settings.gitlab.label", description: "settings.gitlab.description", keywords: "settings.gitlab.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("gitlabSettings.title")}</button> },
+    { id: "gitlab", section: "gitlab", title: "settings.pipelines.label", description: "settings.pipelines.description", keywords: "settings.pipelines.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("settings.pipelines.manage")}</button> },
     { id: "language", section: "general", title: "settings.language.label", description: "settings.language.description", keywords: "settings.language.keywords", control: <div className="dialog-segments settings-segments" role="group" aria-label={t("settings.language.label")}>{([["it", "Italiano"], ["en", "English"]] as [Language, string][]).map(([value, label]) => <button type="button" key={value} lang={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{label}</button>)}</div> },
     { id: "theme", section: "general", title: "settings.theme.label", description: "settings.theme.description", keywords: `${t("settings.theme.keywords")} ${themes.map((theme) => theme.name).join(" ")}`, control: <ThemeChoices selected={selected} onChange={onChange} /> },
     { id: "zoom", section: "general", title: "settings.zoom.label", description: t("settings.zoom.description", { modifier: modifierKey }), keywords: "settings.zoom.keywords", modified: zoom !== defaultZoom, onReset: () => onZoomChange(defaultZoom), control: <div className="zoom-control" role="group" aria-label={t("settings.zoom.label")}><button type="button" className="icon-button" disabled={zoom <= zoomLevels[0]} onClick={() => onZoomChange(stepZoom(zoom, -1))} aria-label={t("zoom.out")} title={t("zoom.out")}><Icon name="minus" size={14} /></button><output aria-live="polite">{Math.round(zoom * 100)}%</output><button type="button" className="icon-button" disabled={zoom >= zoomLevels[zoomLevels.length - 1]} onClick={() => onZoomChange(stepZoom(zoom, 1))} aria-label={t("zoom.in")} title={t("zoom.in")}><Icon name="plus" size={14} /></button></div> },
@@ -346,7 +346,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
           <div className="settings-group">{matches.filter((row) => row.section === item.id).map(renderRow)}</div>
         </Fragment>) : <p className="settings-empty" role="status">{t("settings.noMatches", { query: query.trim() })}</p>
         : section === "about" ? <AboutSettings />
-        : section === "gitlab" ? open ? <GitLabSettings /> : null
+        : section === "gitlab" ? open ? <PipelineSettings /> : null
         : section === "credentials" ? open ? <GitCredentialSettings repositoryPaths={repositoryPaths} /> : null
         : section === "accounts" ? <GitAccountSettings accounts={gitAccounts} onChange={onGitAccountsChange} current={currentGitAccount} />
         : <><div className="settings-page-heading"><h3>{t(current.label)}</h3><p>{t(current.description)}</p></div><div className="settings-group">{rows.filter((row) => row.section === section).map(renderRow)}</div></>}

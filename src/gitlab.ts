@@ -184,6 +184,10 @@ const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 const CSI = /\x1b\[([0-?]*)([ -/]*)([@-~])/g;
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
 const SECTION = /section_(start|end):(\d+):([^\r\n[]+?)(?:\[([^\]\r\n]*)\])?\r(?:\x1b\[0K)?/g;
+const GH_TIMESTAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) (.*)$/;
+const GH_GROUP = /^##\[group\](.*)$/;
+const GH_ENDGROUP = /^##\[endgroup\]\s*$/;
+const GH_ANNOTATION = /^##\[(error|warning|notice|command)\](.*)$/;
 
 function colorFrom256(index: number): LogColor {
   if (index < 16) return index;
@@ -222,8 +226,9 @@ function applySgr(style: LogStyle, params: string): LogStyle {
 
 const hasStyle = (style: LogStyle) => Object.keys(style).length > 0;
 
-// Turns a raw GitLab trace into styled lines: ANSI colors become spans, collapsible
-// section markers become headers. Text is never interpreted as markup.
+// Turns a raw GitLab or GitHub Actions trace into styled lines: ANSI colors become spans,
+// collapsible section markers (`section_start`/`section_end` and `##[group]`/`##[endgroup]`)
+// become headers. Text is never interpreted as markup.
 export function parseJobLog(raw: string): LogLine[] {
   const lines: LogLine[] = [];
   const sections: LogSection[] = [];
@@ -246,7 +251,36 @@ export function parseJobLog(raw: string): LogLine[] {
       header = undefined;
     }
   };
-  for (const line of raw.replace(OSC, "").split(/\r?\n/)) {
+  for (const rawLine of raw.replace(OSC, "").split(/\r?\n/)) {
+    let line = rawLine;
+    let ghEpoch: number | null = null;
+    const tsMatch = GH_TIMESTAMP.exec(line);
+    if (tsMatch) {
+      const parsed = Date.parse(tsMatch[1]);
+      if (Number.isFinite(parsed)) ghEpoch = Math.floor(parsed / 1000);
+      line = tsMatch[2];
+    }
+    const groupMatch = GH_GROUP.exec(line);
+    if (groupMatch) {
+      if (header) emit("");
+      const name = groupMatch[1].trim() || "Group";
+      const section: LogSection = { id: sections.length, name, start: ghEpoch ?? 0, end: null, collapsed: false };
+      sections.push(section); open.push(section); header = section;
+      emit(name);
+      continue;
+    }
+    if (GH_ENDGROUP.test(line)) {
+      const closed = open.pop();
+      if (closed && ghEpoch !== null && closed.start > 0) closed.end = ghEpoch;
+      continue;
+    }
+    const annMatch = GH_ANNOTATION.exec(line);
+    if (annMatch) {
+      const [, kind, rest] = annMatch;
+      const sgr = kind === "error" ? "1;31" : kind === "warning" ? "33" : kind === "command" ? "1;36" : "34";
+      emit(`\x1b[${sgr}m${rest}\x1b[0m`);
+      continue;
+    }
     let last = 0, pending = "", markers = false;
     for (const match of line.matchAll(SECTION)) {
       pending += line.slice(last, match.index);
