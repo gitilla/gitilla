@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A desktop Git client for people who live in the commit graph.</strong><br />
-  Stage individual lines, resolve conflicts side by side, automate repeatable Git workflows, and monitor GitLab pipelines.<br />
+  Stage individual lines, resolve conflicts side by side, automate repeatable Git workflows, and monitor GitHub Actions &amp; GitLab pipelines.<br />
   Native Tauri 2 + Rust desktop app — free and open source for macOS, Windows, and Linux.
 </p>
 
@@ -106,9 +106,9 @@ Compare current and incoming changes in an A/B conflict workspace with per-block
   </picture>
 </p>
 
-### Inspect GitLab pipelines with desktop notifications
+### Inspect GitHub Actions & GitLab pipelines
 
-View GitLab CI pipelines as a stage flow graph, stream ANSI-colored live job logs, trigger/retry/cancel jobs, fork projects, and check out merge requests. Arm the **notification bell** (or enable auto-watch on push) to monitor pipelines in the background and receive native macOS, Windows, and Linux alerts when a build finishes or fails.
+Monitor **GitHub Actions** workflow runs (job graphs with `needs:` dependency levels, live step checklists, collapsible logs with step jump, `workflow_dispatch`, cancel, and rerun failed jobs) and **GitLab CI** pipelines (stage flow graph, live ANSI-colored job logs, trigger/retry/cancel jobs, fork projects, and merge request checkout) in one workspace. For GitLab pipelines, arm the **notification bell** (or enable auto-watch on push) to monitor builds in the background and receive native macOS, Windows, and Linux alerts when a pipeline finishes or fails.
 
 <p align="center">
   <picture>
@@ -145,7 +145,9 @@ Turn multi-branch release trains (such as `dev → staging → main + Tag`) into
 
 ## Optional integrations
 
-- **GitLab pipelines & merge requests:** install [GitLab CLI (`glab`)](https://docs.gitlab.com/cli/), authenticate with `glab auth login`, and link your instance in **Settings → GitLab**.
+- **GitHub Actions & GitLab pipelines:**
+  - **GitHub Actions:** install [GitHub CLI (`gh`)](https://cli.github.com/), authenticate with `gh auth login`, and link your host (`github.com` or GitHub Enterprise Server) in **Settings → Pipeline**.
+  - **GitLab CI & merge requests:** install [GitLab CLI (`glab`)](https://docs.gitlab.com/cli/), authenticate with `glab auth login`, and link your instance in **Settings → Pipeline**.
 - **AI commit tools:** configure your preferred provider in **Settings → Commit and push**:
   - **OpenRouter:** paste an API key (saved in your OS keychain) or set `OPENROUTER_API_KEY`.
   - **Codex:** install the Codex CLI and run `codex login`.

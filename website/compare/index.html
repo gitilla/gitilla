@@ -6,7 +6,7 @@
     <title>Gitilla vs GitKraken, Fork, Sourcetree, GitHub Desktop &amp; Sublime Merge</title>
     <meta
       name="description"
-      content="Factual comparison of Gitilla against GitKraken, Fork, Sourcetree, GitHub Desktop, and Sublime Merge: license, native Tauri 2 + Rust size, Linux support, line-level staging, conflict resolver, workflows, and GitLab pipelines."
+      content="Factual comparison of Gitilla against GitKraken, Fork, Sourcetree, GitHub Desktop, and Sublime Merge: license, native Tauri 2 + Rust size, Linux support, line-level staging, conflict resolver, workflows, and GitHub Actions &amp; GitLab pipelines."
     />
     <meta name="robots" content="index, follow" />
     <link rel="icon" type="image/svg+xml" href="../assets/gitilla.svg" />
@@ -33,7 +33,7 @@
     <meta name="twitter:title" content="Gitilla vs GitKraken, Fork, Sourcetree &amp; Sublime Merge" />
     <meta
       name="twitter:description"
-      content="Factual comparison of open-source and commercial desktop Git GUI clients across price, architecture, Linux support, workflows, and GitLab pipelines."
+      content="Factual comparison of open-source and commercial desktop Git GUI clients across price, architecture, Linux support, workflows, and GitHub Actions &amp; GitLab pipelines."
     />
     <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
 
@@ -226,8 +226,8 @@
                   <td>Custom commands</td>
                 </tr>
                 <tr>
-                  <th scope="row">GitLab CI pipelines &amp; desktop alerts</th>
-                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (stage graph, ANSI logs, OS alerts)</td>
+                  <th scope="row">GitHub Actions &amp; GitLab CI pipelines</th>
+                  <td class="col-gitilla"><span class="compare-yes">Yes</span> (job graphs, live logs, GitLab OS alerts)</td>
                   <td>Partial (via integrations)</td>
                   <td>No</td>
                   <td>No</td>
@@ -278,7 +278,7 @@
                 <li><strong>Native footprint without Electron:</strong> ~4–6 MB installers built with Tauri 2 and Rust.</li>
                 <li><strong>Commit-graph-first ergonomics:</strong> line-level staging/discard, built-in side-by-side conflict resolver, Session Undo/Redo, linked worktrees, and a fuzzy command palette.</li>
                 <li><strong>Repeatable release workflows:</strong> dry-run branch promotions (<code>dev → staging → main + Tag</code>) shared via <code>.gitilla/workflows.json</code>.</li>
-                <li><strong>GitLab CI visibility:</strong> stage flow graph, live ANSI job logs, merge request checkout, and native desktop build alerts.</li>
+                <li><strong>GitHub Actions &amp; GitLab CI visibility:</strong> job and stage flow graphs, live steps and ANSI logs, workflow triggers/reruns, GitLab merge request checkout, and desktop build alerts.</li>
               </ul>
             </div>
 
@@ -286,7 +286,7 @@
               <h3>Another client may fit better right now if you need…</h3>
               <ul>
                 <li><strong>Enterprise-notarized installers immediately:</strong> Gitilla does not yet have paid Apple Developer ID / Windows Authenticode certificates (though in-app updates are cryptographically signed and builds run transparently in GitHub Actions).</li>
-                <li><strong>In-app GitHub Pull Request review UI:</strong> GitHub remotes work cleanly over Git/SSH/HTTPS, but dedicated PR review screens are not built in yet — GitHub Desktop or GitKraken cover that today.</li>
+                <li><strong>In-app GitHub Pull Request review UI:</strong> GitHub remotes and GitHub Actions workflow runs work out of the box, while dedicated PR review screens are not built in yet — GitHub Desktop or GitKraken cover that today.</li>
                 <li><strong>Pure terminal TUI workflow:</strong> if you never leave the terminal, tools like <code>lazygit</code> or <code>tig</code> are purpose-built for SSH/tmux environments.</li>
                 <li><strong>Commercial SLA / vendor support:</strong> paid clients such as Fork, Sublime Merge, or GitKraken offer commercial licensing and dedicated support contracts.</li>
               </ul>

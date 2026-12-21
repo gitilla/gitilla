@@ -43,8 +43,8 @@ const COPY = {
         alt: "Gitilla built-in side-by-side A/B merge conflict resolver with live editable output",
       },
       gitlab: {
-        caption: "GitLab pipeline stage flow graph, live job log console, and desktop notification bell.",
-        alt: "Gitilla GitLab pipelines stage flow graph with ANSI job log console and notification bell",
+        caption: "GitHub Actions & GitLab CI pipelines with job graphs, live logs, and desktop alerts.",
+        alt: "Gitilla pipelines view showing a stage flow graph, ANSI job log console, and notification bell",
       },
     },
   },
@@ -81,8 +81,8 @@ const COPY = {
         alt: "Risolutore di conflitti affiancato A/B di Gitilla con output modificabile in tempo reale",
       },
       gitlab: {
-        caption: "Grafo degli stage GitLab, console log live e campanella notifiche desktop.",
-        alt: "Vista pipeline GitLab di Gitilla con grafo degli stage, log ANSI e campanella notifiche",
+        caption: "Pipeline GitHub Actions e GitLab CI con grafi dei job, log live e notifiche desktop.",
+        alt: "Vista pipeline di Gitilla con grafo degli stage, log ANSI e campanella notifiche",
       },
     },
   },

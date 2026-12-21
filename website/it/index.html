@@ -6,7 +6,7 @@
     <title>Gitilla — Client Git GUI Desktop Gratuito e Open Source (macOS, Windows, Linux)</title>
     <meta
       name="description"
-      content="Gitilla è un client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, risolutore di conflitti affiancato, workflow Git riutilizzabili e pipeline GitLab."
+      content="Gitilla è un client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, risolutore di conflitti affiancato, workflow Git riutilizzabili e pipeline GitHub Actions e GitLab."
     />
     <meta name="robots" content="index, follow" />
     <link rel="icon" type="image/svg+xml" href="../assets/gitilla.svg" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="Gitilla — Client Git GUI Desktop Gratuito e Open Source (macOS, Windows, Linux)" />
     <meta
       property="og:description"
-      content="Stage per singola riga, risoluzione conflitti affiancata, workflow di promozione branch e pipeline GitLab. App nativa Tauri 2 + Rust (GPL-3.0)."
+      content="Stage per singola riga, risoluzione conflitti affiancata, workflow di promozione branch e pipeline GitHub Actions e GitLab. App nativa Tauri 2 + Rust (GPL-3.0)."
     />
     <meta property="og:url" content="https://gitilla.github.io/gitilla/it/" />
     <meta property="og:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
@@ -33,7 +33,7 @@
     <meta name="twitter:title" content="Gitilla — Client Git GUI Desktop Open Source" />
     <meta
       name="twitter:description"
-      content="Client Git desktop nativo Tauri 2 + Rust con commit graph, stage per riga, conflitti affiancati, workflow Git riutilizzabili e pipeline GitLab. GPL-3.0."
+      content="Client Git desktop nativo Tauri 2 + Rust con commit graph, stage per riga, conflitti affiancati, workflow Git riutilizzabili e pipeline GitHub Actions e GitLab. GPL-3.0."
     />
     <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
 
@@ -47,7 +47,7 @@
             "name": "Gitilla",
             "alternateName": "Gitilla Client Git",
             "inLanguage": "it",
-            "description": "Client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, risolutore di conflitti affiancato A/B, workflow Git riutilizzabili con anteprima dry-run, Undo/Redo di sessione e monitoraggio pipeline GitLab.",
+            "description": "Client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, risolutore di conflitti affiancato A/B, workflow Git riutilizzabili con anteprima dry-run, Undo/Redo di sessione e monitoraggio pipeline GitHub Actions e GitLab CI.",
             "url": "https://gitilla.github.io/gitilla/it/",
             "applicationCategory": "DeveloperApplication",
             "applicationSubCategory": "Git GUI Client",
@@ -78,7 +78,7 @@
               "Stage, unstage e scarto per singola riga nei diff inline, affiancati e per hunk",
               "Risolutore di conflitti A/B affiancato integrato con output modificabile in tempo reale",
               "Gitilla Workflows multi-step riutilizzabili con anteprima dry-run e pausa/ripresa sui conflitti",
-              "Pipeline GitLab CI con grafo degli stage, log ANSI live e notifiche desktop native",
+              "Pipeline GitHub Actions e GitLab CI con grafo dei job, log live e notifiche desktop native",
               "Undo e Redo di sessione per le operazioni Git locali",
               "Gruppi multi-repository, Git worktree collegati e terminale PTY integrato",
               "Assistenza AI locale/BYOK opzionale (disattivata di default)"
@@ -105,7 +105,7 @@
                 "name": "Come si confronta Gitilla con GitKraken, Fork, Sourcetree o GitHub Desktop?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Gitilla è 100% gratuito e open source (GPL-3.0), senza account, abbonamenti o telemetria. È un'app nativa Tauri 2 + Rust per macOS, Windows e Linux, funziona con GitHub, GitLab, Bitbucket e server Git self-hosted e include workflow Git riutilizzabili, stage per singola riga, risolutore conflitti A/B e notifiche pipeline GitLab."
+                  "text": "Gitilla è 100% gratuito e open source (GPL-3.0), senza account, abbonamenti o telemetria. È un'app nativa Tauri 2 + Rust per macOS, Windows e Linux, funziona con GitHub, GitLab, Bitbucket e server Git self-hosted e include workflow Git riutilizzabili, stage per singola riga, risolutore conflitti A/B e pipeline GitHub Actions e GitLab CI."
                 }
               },
               {
@@ -121,7 +121,7 @@
                 "name": "Raccoglie telemetria o richiede un account?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Gitilla funziona interamente in locale usando il tuo git e il gestore credenziali di sistema. Le integrazioni opzionali (GitLab via glab o provider AI) si attivano solo se le configuri tu."
+                  "text": "No. Gitilla funziona interamente in locale usando il tuo git e il gestore credenziali di sistema. Le integrazioni opzionali (GitHub Actions via gh, GitLab via glab o provider AI) si attivano solo se le configuri tu."
                 }
               },
               {
@@ -192,8 +192,8 @@
             <h1>Il client Git desktop per chi vive nel commit graph.</h1>
             <p class="hero-lead">
               Fai lo stage di singole righe, risolvi i conflitti di merge fianco a fianco,
-              automatizza le promozioni tra branch e monitora le pipeline GitLab — in un’app nativa
-              e veloce scritta con Tauri 2 e Rust.
+              automatizza le promozioni tra branch e monitora le pipeline GitHub Actions e GitLab —
+              in un’app nativa e veloce scritta con Tauri 2 e Rust.
             </p>
 
             <div class="hero-cta-row">
@@ -268,7 +268,7 @@
                   Conflitti
                 </button>
                 <button id="scene-tab-gitlab" type="button" class="scene-tab" role="tab" aria-selected="false" aria-controls="hero-showcase-panel" tabindex="-1" data-scene-tab="gitlab">
-                  Pipeline GitLab
+                  Pipeline
                 </button>
               </div>
 
@@ -449,19 +449,20 @@
               </div>
             </article>
 
-            <!-- 4. Pipeline GitLab -->
+            <!-- 4. Pipeline GitHub Actions e GitLab -->
             <article class="feature-row reverse">
               <div class="feature-text">
-                <h3>Monitora le pipeline GitLab con notifiche desktop</h3>
+                <h3>Monitora pipeline GitHub Actions e GitLab senza uscire da Git</h3>
                 <p>
-                  Visualizza gli stage come grafo di flusso, segui i log live con colori ANSI, avvia
-                  o riesegui pipeline, fai checkout di merge request e attiva la campanella per
-                  ricevere notifiche native al termine della build.
+                  Segui le run di GitHub Actions e le pipeline GitLab CI nello stesso workspace.
+                  Ispeziona i grafi di stage e job, segui gli step live e i log ANSI, avvia,
+                  annulla o riesegui job, fai checkout di merge request GitLab e attiva la
+                  campanella per le notifiche desktop native.
                 </p>
                 <ul class="feature-list">
-                  <li style="--lane-dot: var(--lane-5)">Watcher in background attivo anche mentre torni sul commit graph</li>
-                  <li style="--lane-dot: var(--lane-5)">Auto-watch sui push di branch e tag effettuati da Gitilla o da terminale</li>
-                  <li style="--lane-dot: var(--lane-5)">Basato sull’autenticazione locale di GitLab CLI (<code>glab</code>)</li>
+                  <li style="--lane-dot: var(--lane-5)">GitHub Actions con grafo delle dipendenze <code>needs:</code>, step live, <code>workflow_dispatch</code> e rilancio dei job falliti</li>
+                  <li style="--lane-dot: var(--lane-5)">GitLab CI con grafo degli stage, log ANSI live, merge request e campanella notifiche in background</li>
+                  <li style="--lane-dot: var(--lane-5)">Usa l’autenticazione locale di GitHub CLI (<code>gh</code>) e GitLab CLI (<code>glab</code>) — nessun token salvato da Gitilla</li>
                 </ul>
               </div>
               <div class="feature-media">
@@ -877,7 +878,7 @@
                 Gitilla è 100% gratuito e open source (GPL-3.0), senza account, abbonamenti o
                 telemetria. Funziona con GitHub, GitLab, Bitbucket e server Git self-hosted e
                 include workflow riutilizzabili, stage per singola riga, risolutore conflitti A/B e
-                pipeline GitLab. Leggi il <a href="./compare/">confronto completo</a>.
+                pipeline GitHub Actions e GitLab. Leggi il <a href="./compare/">confronto completo</a>.
               </p>
             </div>
             <div class="faq-item">
@@ -892,8 +893,9 @@
               <h3>Raccoglie telemetria o richiede un account?</h3>
               <p>
                 No. Gitilla funziona interamente in locale usando il tuo <code>git</code> e il
-                gestore credenziali di sistema. Le integrazioni opzionali (GitLab via <code>glab</code>
-                o provider AI) si attivano solo se le configuri tu.
+                gestore credenziali di sistema. Le integrazioni opzionali (GitHub Actions via
+                <code>gh</code>, GitLab via <code>glab</code> o provider AI) si attivano solo se le
+                configuri tu.
               </p>
             </div>
             <div class="faq-item">
