@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+### Added
+- **GitHub Actions pipelines alongside GitLab CI**: view and manage GitHub Actions workflow runs directly from the Pipelines workspace using your local `gh` CLI authentication (no tokens stored by Gitilla), supporting both `github.com` and GitHub Enterprise Server.
+  - Browse workflow runs with status, workflow, and search filters, inspect job graphs (with automatic `needs:` dependency levels and responsive job cards), follow live step checklists for running jobs, read collapsible job logs with step jump controls, and trigger (`workflow_dispatch`), cancel, or rerun workflows and failed jobs.
+  - Unified **Pipeline** settings section under Settings › Git with a `GitHub | GitLab` switcher, plus an onboarding card with one-click verification and automatic auth detection on focus.
+
+### Fixed
+- **Split diff wrapping**: removed vertical gaps between consecutive lines when one side wraps across multiple lines in Split view, and added hanging indentation so wrapped continuations align with the code column instead of sitting under the `+`/`−` gutter.
+
 ## [0.7.9] - 2026-12-20
 
 ### Fixed
