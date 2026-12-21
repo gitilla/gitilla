@@ -41,8 +41,19 @@
 .diff-table.split { table-layout: fixed; min-width: 560px; }.diff-table.split .diff-code { overflow: hidden; }
 /* Wrapped lines grow their own table row, so both sides and the line numbers stay on the same row. */
 .diff-table.wrap .diff-code, .diff-table.wrap .diff-hunk td { white-space: pre-wrap; }
+/* Hanging indent: wrapped continuations align with the code column, never under the +/- sign. */
+.diff-table.wrap .diff-code { padding-left: 20px; text-indent: -20px; }
+.diff-table.wrap .diff-sign { text-indent: 0; }
 .diff-table.split td:nth-child(3) { border-left: 1px solid var(--muted); }
 .diff-table.split:not(.has-line-numbers) td:nth-child(2) { border-left: 1px solid var(--muted); }
+/* Change blocks in split view stack each side's consecutive lines independently; leftover height at the bottom of the shorter side shows the gap hatch. */
+.diff-table.split .diff-split-pane { padding: 0; vertical-align: top; background: repeating-linear-gradient(135deg,var(--panel),var(--panel) 3px,var(--raised) 3px,var(--raised) 6px); }
+.diff-table.split.has-line-numbers .diff-split-pane { background: linear-gradient(to right, var(--chrome) 47px, var(--border) 47px, var(--border) 48px, transparent 48px), repeating-linear-gradient(135deg,var(--panel),var(--panel) 3px,var(--raised) 3px,var(--raised) 6px); }
+.diff-table.split .diff-split-pane-right { border-left: 1px solid var(--muted); }
+.diff-split-line { display: grid; grid-template-columns: minmax(0, 1fr); }
+.diff-table.split.has-line-numbers .diff-split-line { grid-template-columns: 48px minmax(0, 1fr); }
+.diff-split-line > .diff-number { min-height: 24px; box-sizing: border-box; }
+.diff-split-line > .diff-code { min-width: 0; min-height: 24px; }
 .diff-hunk td { padding: 7px 12px !important; color: var(--muted); background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; white-space: pre; }
 .diff-message { padding: 20px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .diff-error { margin: 15px; padding: 12px; font-size: 12px; }

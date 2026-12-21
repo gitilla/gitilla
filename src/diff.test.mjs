@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch, splitRows, splitColumns, lineColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, toggleSelectedLine, selectableLineIndices } from './diff.ts';
+import { parsePatch, splitBlocks, splitRows, splitColumns, lineColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, toggleSelectedLine, selectableLineIndices } from './diff.ts';
 
 test('parses multiple hunks, ranges, literal signs and missing final newline', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,3 @@ fn\n keep\n--old\n++new\n+è nuovo\n\\ No newline at end of file\n@@ -10 +11 @@\n-x\n+y\n';
@@ -16,6 +16,20 @@ test('split aligns replacement blocks and pads asymmetric insertions/deletions',
   const [hunk] = parsePatch('@@ -1,4 +1,4 @@\n same\n-old1\n-old2\n+new1\n tail\n+extra\n');
   const rows = splitRows(hunk.lines);
   assert.deepEqual(rows.map(row=>[row.left?.text ?? null,row.right?.text ?? null]), [['same','same'],['old1','new1'],['old2',null],['tail','tail'],[null,'extra']]);
+});
+
+test('split blocks group consecutive changes per side while keeping context aligned', () => {
+  const [hunk] = parsePatch('@@ -1,4 +1,6 @@\n keep\n-old1\n-old2\n+new1\n+new2\n+new3\n+new4\n\\ No newline at end of file\n tail');
+  const blocks = splitBlocks(hunk.lines);
+  assert.equal(blocks.length, 3);
+  assert.equal(blocks[0].kind, 'context');
+  assert.equal(blocks[0].line.text, 'keep');
+  assert.equal(blocks[1].kind, 'change');
+  assert.deepEqual(blocks[1].left.map((l) => l.text), ['old1', 'old2']);
+  assert.deepEqual(blocks[1].right.map((l) => l.text), ['new1', 'new2', 'new3', 'new4']);
+  assert.equal(blocks[1].right[3].noNewline, true);
+  assert.equal(blocks[2].kind, 'context');
+  assert.equal(blocks[2].line.text, 'tail');
 });
 
 test('zero ranges, empty diffs and metadata do not invent source lines', () => {

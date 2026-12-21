@@ -97,6 +97,42 @@ export function splitRows(lines: DiffLine[]): SplitRow[] {
   return rows;
 }
 
+export type SplitBlock =
+  | { kind: "context"; line: DiffLine }
+  | { kind: "change"; left: DiffLine[]; right: DiffLine[] };
+
+// Groups consecutive removed/added lines into independent left/right panes so wrapped lines
+// on one side never insert empty vertical gaps between consecutive lines on the other side,
+// while unchanged context lines before and after each block stay aligned row-for-row.
+export function splitBlocks(lines: DiffLine[]): SplitBlock[] {
+  const blocks: SplitBlock[] = [];
+  let removed: DiffLine[] = [];
+  let added: DiffLine[] = [];
+  const flush = () => {
+    if (!removed.length && !added.length) return;
+    blocks.push({ kind: "change", left: removed, right: added });
+    removed = [];
+    added = [];
+  };
+  for (const line of lines) {
+    if (line.kind === "removed") {
+      if (added.length) flush();
+      removed.push(line);
+    } else if (line.kind === "added") {
+      added.push(line);
+    } else if (line.kind === "note") {
+      if (added.length) added[added.length - 1] = { ...added[added.length - 1], noNewline: true };
+      else if (removed.length) removed[removed.length - 1] = { ...removed[removed.length - 1], noNewline: true };
+      else blocks.push({ kind: "context", line });
+    } else {
+      flush();
+      blocks.push({ kind: "context", line });
+    }
+  }
+  flush();
+  return blocks;
+}
+
 export type ExpandedHunk = DiffHunk & { before: DiffLine[]; after: DiffLine[] };
 // Fills the unchanged lines around the hunks from the new side of the file, so the unified view shows the whole file.
 // Returns null when the content does not match the patch (the file changed between the two reads).

@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { toWindowPoint } from "./zoom";
-import { parsePatch, splitRows, splitColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, isSelectableDiffLine, selectableLineIndices, toggleSelectedLine, type DiffMode, type FileDiff, type DiffLine, type LineSelection } from "./diff";
+import { parsePatch, splitBlocks, splitColumns, expandHunks, nextHunkIndex, hunkAtScroll, diffScrollPosition, isSelectableDiffLine, selectableLineIndices, toggleSelectedLine, type DiffMode, type FileDiff, type DiffLine, type LineSelection } from "./diff";
 import { ignoresShortcuts } from "./keyboard";
 import type { FileSelection } from "./worktree";
 import { highlightDiff, type HighlightedDiff } from "./syntax";
@@ -68,6 +68,15 @@ function CodeCell({ line, side, syntax, lineNumbers, selectable, selected, onTog
   const active = !!selectable && isSelectableDiffLine(line);
   const selectedClass = selected ? " is-selected" : "";
   return <>{lineNumbers && <td className={`diff-number${active ? " is-selectable" : ""}${selectedClass}`} data-selected={selected ? "true" : undefined} onMouseDown={active ? (event) => { if (event.shiftKey) event.preventDefault(); } : undefined} onClick={active && onToggle ? (event) => onToggle(event.shiftKey) : undefined} onContextMenu={active ? onContextMenu : undefined}>{side === "old" ? line?.oldLine : line?.newLine}</td>}<td className={`diff-code ${line?.kind ?? "gap"}${selectedClass}`} data-selected={selected ? "true" : undefined} onContextMenu={active ? onContextMenu : undefined}><LineSign line={line} selectable={active} selected={!!selected} onToggle={onToggle} />{line && <CodeText line={line} side={side} syntax={syntax} />}</td></>;
+}
+
+function SplitBlockLine({ line, side, syntax, lineNumbers, selectable, selected, onToggle, onContextMenu }: { line: DiffLine; side: "old" | "new"; syntax: HighlightedDiff; lineNumbers: boolean; selectable?: boolean; selected?: boolean; onToggle?: (shiftKey: boolean) => void; onContextMenu?: (event: ReactMouseEvent) => void }) {
+  const active = !!selectable && isSelectableDiffLine(line);
+  const selectedClass = selected ? " is-selected" : "";
+  return <div className={`diff-split-line${selectedClass}`} data-selected={selected ? "true" : undefined}>
+    {lineNumbers && <div className={`diff-number${active ? " is-selectable" : ""}${selectedClass}`} data-selected={selected ? "true" : undefined} onMouseDown={active ? (event) => { if (event.shiftKey) event.preventDefault(); } : undefined} onClick={active && onToggle ? (event) => onToggle(event.shiftKey) : undefined} onContextMenu={active ? onContextMenu : undefined}>{side === "old" ? line.oldLine : line.newLine}</div>}
+    <div className={`diff-code ${line.kind}${selectedClass}`} data-selected={selected ? "true" : undefined} onContextMenu={active ? onContextMenu : undefined}><LineSign line={line} selectable={active} selected={!!selected} onToggle={onToggle} /><CodeText line={line} side={side} syntax={syntax} /></div>
+  </div>;
 }
 
 export default function DiffPanel({ active = true, repositoryPath, selection, commitId, refreshRevision, mode, onModeChange, onClose, maximized, onToggleMaximize, operation, externalBusy, onBusyChange, onRefresh, historyRequest, onHistoryRequestHandled, onSelectCommit, historyEnabled = true, initialView = "diff", head, embedded = false, ignoreWhitespace = false, onIgnoreWhitespaceChange, editorPreferences = defaultEditorPreferences, onWordWrapChange, onConflictResolved, diffEnabled = true }: {
@@ -366,10 +375,25 @@ export default function DiffPanel({ active = true, repositoryPath, selection, co
           if (action === "discard") requestDiscard(index, diff!.patch, lines);
           else void actHunk(action, index, diff!.patch, lines);
         }} />}</span></td></tr>
-        {mode === "split" ? splitRows(hunk.lines).map((row, rowIndex) => {
-          const leftIndex = isSelectableDiffLine(row.left) ? row.left.index : null;
-          const rightIndex = isSelectableDiffLine(row.right) ? row.right.index : null;
-          return <tr key={rowIndex}><CodeCell line={row.left} side="old" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} selectable={canSelectLines} selected={leftIndex !== null && selectedForHunk.includes(leftIndex)} onToggle={leftIndex !== null ? (shiftKey) => toggleLine(index, leftIndex, shiftKey) : undefined} onContextMenu={leftIndex !== null ? (event) => showLineMenu(event, index, leftIndex) : undefined} /><CodeCell line={row.right} side="new" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} selectable={canSelectLines} selected={rightIndex !== null && selectedForHunk.includes(rightIndex)} onToggle={rightIndex !== null ? (shiftKey) => toggleLine(index, rightIndex, shiftKey) : undefined} onContextMenu={rightIndex !== null ? (event) => showLineMenu(event, index, rightIndex) : undefined} /></tr>;
+        {mode === "split" ? splitBlocks(hunk.lines).map((block, blockIndex) => {
+          if (block.kind === "context") {
+            return <tr key={blockIndex}><CodeCell line={block.line} side="old" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} /><CodeCell line={block.line} side="new" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} /></tr>;
+          }
+          const sideSpan = editorPreferences.lineNumbers ? 2 : 1;
+          return <tr key={blockIndex} className="diff-split-change-row">
+            <td colSpan={sideSpan} className="diff-split-pane diff-split-pane-left">
+              {block.left.map((line, i) => {
+                const lineIndex = isSelectableDiffLine(line) ? line.index : null;
+                return <SplitBlockLine key={i} line={line} side="old" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} selectable={canSelectLines} selected={lineIndex !== null && selectedForHunk.includes(lineIndex)} onToggle={lineIndex !== null ? (shiftKey) => toggleLine(index, lineIndex, shiftKey) : undefined} onContextMenu={lineIndex !== null ? (event) => showLineMenu(event, index, lineIndex) : undefined} />;
+              })}
+            </td>
+            <td colSpan={sideSpan} className="diff-split-pane diff-split-pane-right">
+              {block.right.map((line, i) => {
+                const lineIndex = isSelectableDiffLine(line) ? line.index : null;
+                return <SplitBlockLine key={i} line={line} side="new" syntax={syntax} lineNumbers={editorPreferences.lineNumbers} selectable={canSelectLines} selected={lineIndex !== null && selectedForHunk.includes(lineIndex)} onToggle={lineIndex !== null ? (shiftKey) => toggleLine(index, lineIndex, shiftKey) : undefined} onContextMenu={lineIndex !== null ? (event) => showLineMenu(event, index, lineIndex) : undefined} />;
+              })}
+            </td>
+          </tr>;
         }) : hunk.lines.map((line, lineIndex) => lineRow(line, lineIndex, index))}{hunk.after.map((line, lineIndex) => lineRow(line, `after-${lineIndex}`))}
       </tbody>;
       })}</table>}
