@@ -1992,6 +1992,7 @@
   "settings.theme.description": "Si applica subito e viene ricordato su questo dispositivo.",
   "settings.theme.empty": "Nessun tema trovato",
   "settings.theme.followsSystem": "Segue il sistema",
+  "settings.theme.keywords": "chiaro scuro automatico aspetto colori",
   "settings.theme.label": "Tema",
   "settings.theme.lightThemes": "Chiari",
   "settings.theme.search": "Cerca un tema…",

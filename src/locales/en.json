@@ -1992,6 +1992,7 @@
   "settings.theme.description": "Applies immediately and is remembered on this device.",
   "settings.theme.empty": "No themes found",
   "settings.theme.followsSystem": "Follows the system",
+  "settings.theme.keywords": "light dark automatic appearance color scheme",
   "settings.theme.label": "Theme",
   "settings.theme.lightThemes": "Light",
   "settings.theme.search": "Search themes…",

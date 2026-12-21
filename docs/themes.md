@@ -1,22 +1,22 @@
-# Temi dell’app
+# App Themes
 
-Impostazioni → Tema dell’app, accessibili dall’ingranaggio nella barra superiore o dalla barra laterale del repository. La selezione si applica immediatamente a tutta l’app ed è memorizzata in `gitilla.theme`. Se la preferenza è assente/non valida o lo storage è bloccato, il tema iniziale è Gitilla. Il tema salvato viene applicato prima del rendering iniziale dell’entrypoint desktop.
+Open **Settings → Theme** from the gear button in the top bar or the repository sidebar. The selected theme applies immediately across the entire app and is persisted in `gitilla.theme`. If the saved preference is missing, invalid, or storage is unavailable, Gitilla falls back to the **Gitilla** theme. The saved theme is applied before the initial render of the desktop entrypoint.
 
-Palette disponibili: Gitilla, GitHub Dark, GitHub Light, Dracula, Nord, Catppuccin (Latte, Frappé, Macchiato, Mocha), Tokyo Night, Gruvbox (Dark, Light). La selezione non pretende una classifica misurata di popolarità: sono schemi noti, adattati ai ruoli visivi di Gitilla.
+Available palettes: **Gitilla**, **GitHub Dark**, **GitHub Light**, **Dracula**, **Nord**, **Catppuccin** (Latte, Frappé, Macchiato, Mocha), **Tokyo Night**, and **Gruvbox** (Dark, Light). The list is not meant to be a popularity ranking—it includes well-known schemes adapted to Gitilla's visual roles.
 
-Riferimenti primari consultati il 17 ottobre 2026 e ricontrollati il 23 ottobre 2026 (GitHub segue i token funzionali di Primer Primitives v10):
+Primary references consulted on October 17, 2026 and re-checked on October 23, 2026 (GitHub follows Primer Primitives v10 functional tokens):
 
-- [GitHub Primer, temi e token](https://primer.style/product/getting-started/react/theme-reference/).
-- [Dracula, specifica](https://draculatheme.com/spec).
-- [Nord, colori e palette](https://www.nordtheme.com/docs/colors-and-palettes/).
-- [Catppuccin, palette Latte, Frappé, Macchiato e Mocha](https://catppuccin.com/palette/).
-- [Tokyo Night, palette Night](https://github.com/folke/tokyonight.nvim/blob/main/lua/tokyonight/colors/night.lua).
-- [Gruvbox, palette](https://github.com/morhetz/gruvbox#palette).
+- [GitHub Primer — themes and tokens](https://primer.style/product/getting-started/react/theme-reference/)
+- [Dracula — specification](https://draculatheme.com/spec)
+- [Nord — colors and palettes](https://www.nordtheme.com/docs/colors-and-palettes/)
+- [Catppuccin — Latte, Frappé, Macchiato, and Mocha palettes](https://catppuccin.com/palette/)
+- [Tokyo Night — Night palette](https://github.com/folke/tokyonight.nvim/blob/main/lua/tokyonight/colors/night.lua)
+- [Gruvbox — palette](https://github.com/morhetz/gruvbox#palette)
 
-Ogni colore viene dalla palette ufficiale (verificate il 24 ottobre 2026 su Primer Primitives v10, specifica Dracula, nordtheme.com, catppuccin.com, tokyonight.nvim e gruvbox.vim), con una sola eccezione dichiarata nel codice: il testo secondario di Dracula. La specifica ha solo Comment `#6272a4`, troppo tenue per le etichette (3:1), quindi si usa la metà fra Comment e Foreground, `#adb5cb`. In Nord il testo è nord6 e il testo secondario nord4; in Catppuccin Latte il testo secondario è subtext1 invece di subtext0 per restare sopra 4.5:1. Gitilla è la palette propria dell’app.
+Every color comes from its official palette (verified on October 24, 2026 against Primer Primitives v10, the Dracula spec, nordtheme.com, catppuccin.com, tokyonight.nvim, and gruvbox.vim), with a single documented exception in code: Dracula's secondary text color. The Dracula spec only defines Comment (`#6272a4`), which is too faint for UI labels (3:1), so Gitilla uses `#adb5cb` (halfway between Comment and Foreground). In Nord, primary text is `nord6` and secondary text is `nord4`; in Catppuccin Latte, secondary text uses `subtext1` instead of `subtext0` to stay above 4.5:1 contrast. **Gitilla** is the app's own palette.
 
-Le sette corsie del grafo seguono il tema. Dove accento e viola coincidono (Dracula, Catppuccin) o accento e blu (Tokyo Night), le corsie usano un altro colore della stessa palette (Pink, Orange) così nessuna corsia ripete un colore. Le superfici selezionate, i diff aggiunti/rimossi, errori e bordi derivano dai colori semantici tramite CSS. Anche evidenziazione sintassi e corsie del grafo seguono il tema. Il sistema color-scheme segnala chiaro/scuro al browser per i controlli nativi.
+The seven commit graph lanes follow the active theme. Where accent and purple coincide (Dracula, Catppuccin) or accent and blue coincide (Tokyo Night), the lanes pull another color from the same palette (such as Pink or Orange) so no lane repeats a color. Selected surfaces, diff additions/removals, errors, and borders are derived from semantic colors in CSS. Syntax highlighting and graph lanes also follow the theme, and `color-scheme` informs the webview of light/dark mode for native controls.
 
-Nelle Impostazioni il tema è un selettore a tendina: il pulsante mostra il tema salvato, la lista (Automatico, poi Scuri e Chiari) ha per ogni tema una tessera nel fondo e nell’accento e i sette colori delle corsie. Il tema evidenziato con ↑↓ o col mouse si applica subito a tutta l’app; clic o Invio lo salva, Esc o un clic fuori ripristina quello salvato. Dalla palette dei comandi, “Cambia tema…” apre la stessa lista: il tema evidenziato con ↑↓ o col mouse si applica subito a tutta l’app, Invio o clic lo salva, Esc o indietro ripristina quello salvato. Il dialogo ha focus visibile ed Esc per chiudere; ripristina il focus al controllo che l’ha aperto. Nessuna nuova dipendenza, chiamata di rete per caricare temi, mutazione Git o rimontaggio del workspace.
+In Settings, the theme control is a dropdown selector: the trigger displays the saved theme, and the list (**Automatic**, then **Dark** and **Light** groups) shows a preview tile with each theme's background, accent, and seven lane swatches. Highlighting a theme with `↑`/`↓` or the mouse previews it immediately across the whole app; clicking or pressing `Enter` saves it, while `Esc` or clicking outside restores the saved theme. In the command palette, **Change theme…** opens the same live-preview list (`Enter` or click saves, `Esc` or Back restores). The dialog maintains visible focus, closes with `Esc`, and restores focus to the triggering control. Switching themes adds no extra dependencies, network calls, Git mutations, or workspace remounts.
 
-Verifiche: 45 test frontend e build TypeScript/Vite. Test specifici su scelta valida/fallback, tutte le variabili applicate, modalità chiara/scura, storage non accessibile, un solo radio selezionato e contrasto >= 4.5:1 di testo principale/secondario su fondo/pannello e testo dei pulsanti principali sull’accento. Non è un audit completo del contrasto di ogni stato o token sintattico. Nessuna nuova prova visiva end-to-end Tauri dichiarata; nessun bundle desktop generato.
+Verification: frontend unit tests and TypeScript/Vite builds cover valid selection/fallback, CSS variable application, light/dark mode, inaccessible storage, single active selection, and WCAG contrast >= 4.5:1 for primary/secondary text on background/panel surfaces and primary button text on accent. This is not an exhaustive contrast audit of every interactive state or syntax token.
