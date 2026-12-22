@@ -263,7 +263,6 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const sidebarFloats = narrow && !commitPanelInMenu;
   const setSidebarRequested = (open: boolean) => sidebarFloats ? setFloatingOpen(open) : setSidebarOpen(open);
   const sidebarOpen = ((sidebarFloats ? floatingOpen : sidebarPreference) || showGroup) && !(commitPanelInMenu && commitPanelOpen);
-  const [pushSetupOpen, setPushSetupOpen] = useState(false);
   const [pullSetupOpen, setPullSetupOpen] = useState(false);
   const operation = useRef(false);
   const [mutating, setMutating] = useState(false);
@@ -635,13 +634,13 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   useEffect(() => { if (active) setSlots({ branch: document.getElementById("workspace-branch-slot"), toolbar: headerToolbar ? document.getElementById("workspace-toolbar-slot") : null }); }, [active, headerToolbar]);
   const branchSwitch = <button className="branch-switch" hidden={!!slots.branch && !active} style={{ "--lane": laneOf(branch) } as CSSProperties} aria-label={t("repository.currentBranch", { name: branch })} title={t("repository.currentBranch", { name: branch })} disabled={mutating || bare || !history?.refs.length} onClick={() => { const ref = history?.refs.find((r) => r.kind === "local" && r.current) ?? history?.refs.find((r) => ["local", "tag", "remote"].includes(r.kind)); if (ref) setBranchRequest({ action: "checkout", kind: ref.kind, name: ref.name }); }}><Icon name="git-branch" size={14} /><span>{branch}</span><Icon name="chevron-down" size={12} /></button>;
   const syncState = !sync ? " sync-none" : sync.ahead && sync.behind ? " sync-diverged" : sync.ahead ? " sync-ahead" : sync.behind ? " sync-behind" : " sync-even";
-  const toolbar = <div hidden={!!slots.toolbar && !active} className={`git-actions-toolbar${pushSetupOpen ? " push-configuring" : pullSetupOpen ? " pull-configuring" : ""}`} aria-label={t("repository.actions")} data-tauri-drag-region>
+  const toolbar = <div hidden={!!slots.toolbar && !active} className={`git-actions-toolbar${pullSetupOpen ? " pull-configuring" : ""}`} aria-label={t("repository.actions")} data-tauri-drag-region>
       {!slots.branch && branchSwitch}
       <button type="button" className="palette-trigger" onClick={() => window.dispatchEvent(new CustomEvent(paletteEvent))} title={t("repository.searchPlaceholder")}><Icon name="search" size={14} /><span>{t("repository.searchPlaceholder")}</span><kbd>{modifierKey === "⌘" ? "⌘P" : "Ctrl P"}</kbd></button>
       <div className="git-actions">
         {undo.toolbar}
         <div className={`sync-group${syncState}`} title={sync ? t("repository.aheadBehind", sync) : t("repository.noUpstream")}>
-          <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} onFetch={() => fetchRemotes(null)} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} published={sync?.published} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onConflicts={showWorktree} setupOpen={pushSetupOpen} onSetupChange={setPushSetupOpen} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
+          <PullButton count={sync?.behind} repositoryPath={repositoryPath} refreshRevision={refreshRevision} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} onConflicts={showWorktree} onFetch={() => fetchRemotes(null)} setupOpen={pullSetupOpen} onSetupChange={setPullSetupOpen} /><PushButton count={sync?.ahead} published={sync?.published} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onConflicts={showWorktree} operation={operation} busy={mutating} onBusyChange={setOperationBusy} />
         </div>
         {stash.toolbar}
         {!bare && (workflowList.some((wf) => wf.favorite) || activeWorkflowRun?.status === "pausedConflict") && (

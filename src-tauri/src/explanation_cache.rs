@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    fmt::Write as _,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -48,7 +49,13 @@ pub fn key(provider: &str, model: &str, reasoning: &str, prompt: &str) -> String
         // A separator keeps "ab" + "c" apart from "a" + "bc".
         hash.update([0]);
     }
-    format!("{:x}", hash.finalize())
+    let digest = hash.finalize();
+    let bytes: &[u8] = digest.as_ref();
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
 }
 
 /// A missing, unreadable or outdated file is a miss: the caller then asks the provider.

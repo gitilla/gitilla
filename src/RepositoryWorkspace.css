@@ -154,7 +154,7 @@
 .repository-menu-info p { margin: 6px 0; }
 @media(max-width:760px) { .repo-metadata .control-label { display: inline; } }
 
-.git-actions-toolbar.push-configuring, .git-actions-toolbar.pull-configuring { height: auto; min-height: 40px; padding: 4px 12px; }
+.git-actions-toolbar.pull-configuring { height: auto; min-height: 40px; padding: 4px 12px; }
 
 .reference-row .graph-visibility-toggle { flex-shrink: 0; margin-left: 0; min-width: 24px; min-height: 28px; }
 .reference-row[data-graph-hidden] > .sidebar-row { opacity: .55; }
@@ -244,13 +244,13 @@ button.status-path { font: inherit; }
 .git-actions-toolbar .git-account-selector > summary { padding: 2px; border-radius: 50%; }
 .git-actions-toolbar .account-selector-identity, .git-actions-toolbar .git-account-selector > summary > .icon { display: none; }
 .git-actions-toolbar .git-account-menu { left: auto; right: 0; }
-.git-actions-toolbar.push-configuring .palette-trigger, .git-actions-toolbar.pull-configuring .palette-trigger { display: none; }
-.git-actions-toolbar.push-configuring .git-actions > .sync-group, .git-actions-toolbar.pull-configuring .git-actions > .sync-group { display: flex; width: 100%; height: auto; border: 0; }
-.push-configuring .sync-group > :not(.push-control), .pull-configuring .sync-group > :not(.pull-control) { display: none; }
+.git-actions-toolbar.pull-configuring .palette-trigger { display: none; }
+.git-actions-toolbar.pull-configuring .git-actions > .sync-group { display: flex; width: 100%; height: auto; border: 0; }
+.pull-configuring .sync-group > :not(.pull-control) { display: none; }
 @media (max-width: 1000px) { .palette-trigger > span { display: none; } .palette-trigger { flex: 0 0 auto; min-width: 0; margin: 0 0 0 auto; } }
 .workspace-root > .git-actions-toolbar { padding: 0 12px; }
 /* The actions column never goes below its content, so it cannot slide under the search; the search shrinks first. */
-.workspace-root > .git-actions-toolbar:not(.push-configuring):not(.pull-configuring) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(max-content, 1fr); }
+.workspace-root > .git-actions-toolbar:not(.pull-configuring) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(max-content, 1fr); }
 .workspace-root > .git-actions-toolbar > .palette-trigger { grid-column: 2; width: 100%; margin: 0; }
 .workspace-root > .git-actions-toolbar > .git-actions { grid-column: 3; justify-self: end; }
 .reference-row.branch-picked { background: var(--selected); }
@@ -263,7 +263,7 @@ button.status-path { font: inherit; }
 /* In the single header row the actions share the width with the tabs: they compact by the room they get, not by the window,
    and never drop below their compact size, so the tabs give way and the account + update pill never overlap. */
 .header-toolbar-slot { container: header-toolbar / inline-size; }
-.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.push-configuring):not(.pull-configuring)) { min-width: 376px; }
+.header-toolbar-slot:has(> .git-actions-toolbar:not([hidden]):not(.pull-configuring)) { min-width: 376px; }
 /* Stash and Pop share a box icon, so their short labels stay until the toolbar is truly cramped. */
 @container header-toolbar (max-width: 920px) {
   .git-actions-toolbar .stash-trigger { padding-left: 6px; padding-right: 6px; }

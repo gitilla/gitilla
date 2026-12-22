@@ -1,6 +1,6 @@
 import { usePull } from "./usePull";
 import { useI18n } from "./i18n";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type SyntheticEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./WorkspaceControls";
 import { showToast } from "./Toasts";
@@ -89,13 +89,21 @@ function ForcePushDialog({ request, busy, onConfirm, onClose }: { request: Force
   </dialog>;
 }
 
-export default function PushButton({ count, published, repositoryPath, refreshRevision, onRefresh, onConflicts, setupOpen, onSetupChange, operation, busy, onBusyChange }: { count?: number; published?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onConflicts?: () => void; setupOpen: boolean; onSetupChange: (open: boolean) => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
+function PushSetupDialog({ id, onClose, children }: { id: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useI18n();
+  const modal = useModal(onClose);
+  return <dialog {...modal} id={id} className="git-dialog push-setup" aria-labelledby={`${id}-title`}>
+    <h2 id={`${id}-title`}>{t("push.destination")}</h2>
+    {children}
+  </dialog>;
+}
+
+export default function PushButton({ count, published, repositoryPath, refreshRevision, onRefresh, onConflicts, operation, busy, onBusyChange }: { count?: number; published?: number; repositoryPath: string; refreshRevision: number; onRefresh: () => void; onConflicts?: () => void; operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useI18n();
   const { runPull, pullDialog } = usePull(repositoryPath);
   const pushId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const remoteSelect = useRef<HTMLSelectElement>(null);
-  const setup = useRef<HTMLFormElement>(null);
+  const [setupInfo, setSetupInfo] = useState<PushInfo | null>(null);
   const request = useRef(0);
   const [info, setInfo] = useState<PushInfo | null>(null);
   const [remote, setRemote] = useState("");
@@ -128,10 +136,9 @@ export default function PushButton({ count, published, repositoryPath, refreshRe
     const timeout = window.setTimeout(() => setMessage(""), 6000);
     return () => window.clearTimeout(timeout);
   }, [message]);
-  useEffect(() => { if (setupOpen) (remoteSelect.current ?? setup.current)?.focus(); }, [setupOpen]);
 
   function closeSetup() {
-    onSetupChange(false);
+    setSetupInfo(null);
     requestAnimationFrame(() => trigger.current?.focus());
   }
 
@@ -200,39 +207,43 @@ export default function PushButton({ count, published, repositoryPath, refreshRe
       } else {
         const selected = result.defaultRemote ?? "";
         setRemote(selected); setTargetBranch(targetFor(result, selected)); setSetUpstream(!result.upstreamRemote);
-        onSetupChange(true);
+        setSetupInfo(result);
       }
     } catch (cause) { if (id === request.current) setError(String(cause)); }
     finally { operation.current = false; onBusyChange(false); if (id === request.current) { setLoading(false); onRefresh(); } }
   }
 
   return <div className={`push-control${info && !info.upstreamRemote ? " push-publish" : ""}`}>
-    {!setupOpen && <>
       <button ref={trigger} type="button" className={`push-trigger${pending ? " push-pending" : ""}`} aria-label={count ? `${t("push.title")} · ${t("push.commitsToPush", { count })}` : t("push.title")} aria-busy={pending} title={pushTitle} disabled={loading || pending || busy} onClick={() => void start(false)}><span className="sync-glyph"><Icon name={pending ? "refresh-cw" : "arrow-up-from-line"} />{!pending && !!count && <span className="sync-count">{count > 99 ? "99+" : count}</span>}</span><span className="control-label">{pending ? "Push…" : info && !info.upstreamRemote ? t("push.publishBranch") : "Push"}</span></button>
-      <button type="button" className="icon-button push-options" aria-label={t("push.destination")} title={t("push.chooseRemoteAndBranch")} disabled={loading || pending || busy} aria-expanded={setupOpen} aria-controls={`${pushId}-setup`} onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
-    </>}
+      <button type="button" className="icon-button push-options" aria-label={t("push.destination")} title={t("push.chooseRemoteAndBranch")} disabled={loading || pending || busy} aria-haspopup="dialog" aria-expanded={!!setupInfo} aria-controls={`${pushId}-setup`} onClick={() => void start(true)}><Icon name="chevron-down" size={12} /></button>
     {pending && <span className="sr-only" role="status">{t("push.pushing")}</span>}
-    {setupOpen && info && <form ref={setup} id={`${pushId}-setup`} className="push-setup" aria-label={t("push.destination")} aria-busy={pending} tabIndex={-1} onKeyDown={(event) => {
-      event.stopPropagation();
-      if (event.key === "Escape" && !operation.current) { event.preventDefault(); closeSetup(); }
-    }} onSubmit={async (event) => {
-      event.preventDefault();
-      if (!remote || !targetBranch.trim() || loading || operation.current) return;
-      operation.current = true;
-      onBusyChange(true);
-      try { await send(info, remote, targetBranch.trim(), setUpstream); }
-      finally { operation.current = false; onBusyChange(false); onRefresh(); }
-    }}>
-      <span className="push-question">{t("push.whereTo")}{" "}<code>{info.branch}</code>?</span>
-      {!info.remotes.length ? <span className="push-empty">{t("push.error.noRemotes")}</span> : <fieldset disabled={pending || busy}>
-        <select ref={remoteSelect} id={`${pushId}-remote`} aria-label="Remote" value={remote} onChange={(event) => { setRemote(event.target.value); setTargetBranch(targetFor(info, event.target.value)); }}>{info.remotes.map((name) => <option key={name} value={name}>{name}</option>)}</select>
-        <span aria-hidden="true">/</span>
-        <input id={`${pushId}-branch`} aria-label={t("push.targetBranch")} value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} />
-        <label className="push-upstream" title={t("push.rememberDestination")}><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />{t("push.setUpstream")}</label>
-      </fieldset>}
-      <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? t("push.pushing") : t("push.pushCommits")}</button>
-      <button type="button" disabled={pending} onClick={closeSetup}>{t("common.cancel")}</button>
-    </form>}
+    {setupInfo && <PushSetupDialog id={`${pushId}-setup`} onClose={() => { if (!operation.current) closeSetup(); }}>
+      <form aria-busy={pending} onSubmit={async (event) => {
+        event.preventDefault();
+        if (!remote || !targetBranch.trim() || loading || busy || operation.current) return;
+        operation.current = true;
+        onBusyChange(true);
+        try { await send(setupInfo, remote, targetBranch.trim(), setUpstream); }
+        finally { operation.current = false; onBusyChange(false); onRefresh(); }
+      }}>
+        <p>{t("push.source")} <code>{setupInfo.branch}</code></p>
+        {!setupInfo.remotes.length ? <p>{t("push.error.noRemotes")}</p> : <fieldset disabled={pending || busy}>
+          <label>Remote
+            <select data-autofocus value={remote} onChange={(event) => { setRemote(event.target.value); setTargetBranch(targetFor(setupInfo, event.target.value)); }}>
+              {setupInfo.remotes.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <label>{t("push.targetBranch")}
+            <input value={targetBranch} autoComplete="off" spellCheck={false} onChange={(event) => setTargetBranch(event.target.value)} />
+          </label>
+          <label className="push-upstream"><input type="checkbox" checked={setUpstream} onChange={(event) => setSetUpstream(event.target.checked)} />{t("push.setUpstream")}</label>
+        </fieldset>}
+        <footer>
+          <button type="button" disabled={pending} onClick={closeSetup}>{t("common.cancel")}</button>
+          <button className="primary" type="submit" disabled={pending || loading || busy || !remote || !targetBranch.trim()}>{pending ? t("push.pushing") : t("push.pushCommits")}</button>
+        </footer>
+      </form>
+    </PushSetupDialog>}
     {pullDialog}
     {rejected && <PushRejectedDialog request={rejected} busy={pending} onClose={() => setRejected(null)} onIntegrate={() => void integrateAndPush(rejected)} onForce={() => { setRejected(null); setForcePush({ source: rejected.source, remote: rejected.remote, target: rejected.target, upstream: rejected.upstream, expected: rejected.expected, lost: rejected.incoming, commits: rejected.commits }); }} />}
     {forcePush && <ForcePushDialog request={forcePush} busy={pending} onClose={() => setForcePush(null)} onConfirm={() => void confirmForcePush(forcePush)} />}

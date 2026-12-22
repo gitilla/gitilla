@@ -12,7 +12,7 @@ fn run(path: &Path, args: &[&str]) -> Result<(), String> {
 
 /// Git words its errors in the user's locale, so checkout runs in the C locale to recognise
 /// local changes that block it and let the UI offer to stash them.
-fn checkout(path: &Path, args: &[&str]) -> Result<(), String> {
+pub(crate) fn checkout(path: &Path, args: &[&str]) -> Result<(), String> {
     let output = crate::activity::output(path, git_command(path).env("LC_ALL", "C").args(args))
         .map_err(|e| app_error!("stash.error.gitRunFailed", error = e))?;
     if output.status.success() {

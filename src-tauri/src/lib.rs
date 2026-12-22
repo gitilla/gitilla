@@ -924,6 +924,15 @@ async fn repository_last_fetch(path: String) -> Result<Option<u64>, String> {
 }
 
 #[tauri::command]
+async fn github_checkout_pull(path: String, remote: String, number: u64, sha: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pull::checkout_pull(std::path::Path::new(&path), &remote, number, &sha)
+    })
+    .await
+    .map_err(|error| app_error!("fetch.error.completeFailed", error = error))?
+}
+
+#[tauri::command]
 async fn repository_fetch(
     path: String,
     remote: Option<String>,
@@ -2021,6 +2030,8 @@ pub fn run() {
             github::github_connection,
             github::github_remotes,
             github::github_project,
+            github::github_pull_requests,
+            github_checkout_pull,
             github::github_workflows,
             github::github_runs,
             github::github_run_detail,

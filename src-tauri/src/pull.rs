@@ -448,7 +448,7 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>, prune: bool) -> Result<P
         .collect();
     let mut failures: Vec<(String, String)> = Vec::new();
     for name in &selected {
-        if let Err(detail) = fetch_one(root, name, prune) {
+        if let Err(detail) = fetch_one(root, name, prune, None) {
             failures.push(((*name).clone(), detail));
         }
     }
@@ -477,14 +477,48 @@ pub fn fetch_remotes(path: &Path, remote: Option<&str>, prune: bool) -> Result<P
 }
 
 /// One remote's fetch; the error is Git's message with the remote's URLs replaced by its name.
-fn fetch_one(root: &Path, name: &str, prune: bool) -> Result<(), String> {
+pub fn checkout_pull(path: &Path, remote: &str, number: u64, sha: &str) -> Result<String, String> {
+    let repository = inspect_repository(path)?;
+    let root = Path::new(&repository.path);
+    crate::repository::ensure_idle(root)?;
+    if !read(root, &["remote"])?.lines().any(|name| name == remote) || remote.starts_with('-') {
+        return Err(app_error!("pull.error.unknownRemote"));
+    }
+    // GitHub publishes fork heads on the base remote. Never trust a fork URL or branch name.
+    fetch_one(root, remote, false, Some(&format!("refs/pull/{number}/head")))?;
+    let head = read(root, &["rev-parse", "--verify", "FETCH_HEAD^{commit}"])?;
+    if head != sha {
+        return Err(app_error!("github.pullChanged"));
+    }
+    let mut branch = format!("pr-{number}");
+    for _ in 0..2 {
+        let reference = format!("refs/heads/{branch}");
+        let existing = git(root, &["show-ref", "--verify", "--quiet", &reference])?;
+        if !existing.status.success() {
+            crate::branches::checkout(root, &["checkout", "--no-track", "-b", &branch, &head, "--"])?;
+            return Ok(branch);
+        }
+        if read(root, &["rev-parse", "--verify", &reference])? == head {
+            crate::branches::checkout(root, &["checkout", &branch, "--"])?;
+            return Ok(branch);
+        }
+        branch = format!("pr-{number}-{}", &head[..10]);
+    }
+    Err(app_error!("github.pullBranchExists"))
+}
+
+fn fetch_one(root: &Path, name: &str, prune: bool, reference: Option<&str>) -> Result<(), String> {
     let urls = read(root, &["remote", "get-url", "--all", name])?;
     let mut command = git_command(root);
     command.args(["fetch", "--recurse-submodules=no"]);
     if prune {
         command.arg("--prune");
     }
-    command.args(["--", name]);
+    if let Some(reference) = reference {
+        command.args(["--no-tags", "--refmap=", "--", name, reference]);
+    } else {
+        command.args(["--", name]);
+    }
     prepare_network_command(root, &mut command)?;
     let output = crate::credentials::output(root, &mut command)
         .map_err(|e| app_error!("fetch.error.runFailed", error = e))?;
@@ -909,6 +943,35 @@ mod tests {
         assert_eq!(f.run(&["rev-parse", "HEAD"]), local);
         assert!(f.local.join(".git/MERGE_HEAD").exists());
         assert!(f.pull("merge").unwrap_err().contains("pull.error.operationInProgress"));
+    }
+
+    #[test]
+    fn pull_checkout_leaves_conflicting_edits_intact() {
+        let f = Fixture::new();
+        f.commit_at(&f.source, "file.txt", "change", "PR");
+        f.run_at(&f.source, &["update-ref", "refs/pull/18/head", "HEAD"]);
+        let sha = f.run_at(&f.source, &["rev-parse", "HEAD"]);
+        let file = f.local.join("file.txt");
+        fs::write(&file, "local edit").unwrap();
+        assert!(checkout_pull(&f.local, "origin", 18, &sha).is_err());
+        assert_eq!(fs::read_to_string(file).unwrap(), "local edit");
+        assert_eq!(f.run(&["branch", "--show-current"]), "main");
+    }
+
+    #[test]
+    fn checks_out_pull_without_overwriting_local_branches() {
+        let f = Fixture::new();
+        f.run(&["branch", "pr-18"]);
+        f.commit_at(&f.source, "file.txt", "change", "PR");
+        f.run_at(&f.source, &["update-ref", "refs/pull/18/head", "HEAD"]);
+        let sha = f.run_at(&f.source, &["rev-parse", "HEAD"]);
+        assert!(checkout_pull(&f.local, "origin", 18, "stale").is_err());
+        assert_eq!(f.run(&["branch", "--show-current"]), "main");
+        let branch = checkout_pull(&f.local, "origin", 18, &sha).unwrap();
+        assert_eq!(branch, format!("pr-18-{}", &sha[..10]));
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), sha);
+        assert_eq!(f.run(&["rev-parse", "pr-18"]), f.run(&["rev-parse", "main"]));
+        assert_eq!(checkout_pull(&f.local, "origin", 18, &sha).unwrap(), branch);
     }
 
     #[test]

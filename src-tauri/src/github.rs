@@ -1699,6 +1699,68 @@ pub async fn github_remotes(path: String, instances: Vec<String>) -> Result<Vec<
     .map_err(|_| ApiError::new("internal"))?
 }
 
+#[derive(Deserialize, Serialize)]
+pub struct PullRequest {
+    number: u64,
+    title: String,
+    draft: Option<bool>,
+    user: Option<PullAuthor>,
+    head: PullRef,
+    base: PullRef,
+}
+
+#[derive(Deserialize, Serialize)]
+struct PullAuthor {
+    login: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct PullRef {
+    r#ref: String,
+    sha: String,
+    repo: Option<PullRepo>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct PullRepo {
+    id: u64,
+}
+
+fn open_pulls(api: &RepoApi) -> Result<Vec<PullRequest>> {
+    let anonymous = api.instance.as_str() == "https://github.com/"
+        && token(api.state, &api.instance)?.is_none();
+    let mut pulls = Vec::new();
+    let mut page = 1;
+    loop {
+        let query = [("state", "open".to_owned()), ("per_page", "30".to_owned()), ("page", page.to_string())];
+        let response = if anonymous {
+            let mut url = endpoint(&api.instance, &["repos", &api.owner, &api.repo, "pulls"]);
+            url.query_pairs_mut().extend_pairs(query);
+            let response = fetch_unauthenticated(api.state, url.as_str())?;
+            check_response(response, api.state, &api.instance)?
+        } else {
+            api.request("GET", &["pulls"], &query, None)?
+        };
+        let next = next_page_from_link(response.headers.get("link").map(String::as_str));
+        pulls.extend(decode::<Vec<PullRequest>>(response)?);
+        match next {
+            Some(n) if n > page => page = n,
+            _ => return Ok(pulls),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn github_pull_requests(app: tauri::AppHandle, target: Target) -> Result<Vec<PullRequest>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitHub>();
+        open_pulls(&RepoApi::new(&state, &target)?)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
 #[tauri::command]
 pub async fn github_project(app: tauri::AppHandle, target: Target) -> Result<Project> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -2011,6 +2073,18 @@ mod tests {
             parse_remote("https://gitlab.com/group/subgroup/project.git"),
             None
         );
+    }
+
+    #[test]
+    fn pull_request_keeps_branch_names_when_fork_is_deleted() {
+        let pull: PullRequest = serde_json::from_value(serde_json::json!({
+            "number": 18, "title": "Bisect", "user": null,
+            "head": { "ref": "feat/bisect", "sha": "abc", "repo": null },
+            "base": { "ref": "main", "sha": "def", "repo": { "id": 1 } }
+        })).unwrap();
+        let row = serde_json::to_value(pull).unwrap();
+        assert_eq!(row["head"]["ref"], "feat/bisect");
+        assert_eq!(row["base"]["repo"]["id"], 1);
     }
 
     #[test]
