@@ -7,7 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Start Git bisect from the graph or repository menu, mark or skip revisions, inspect candidates and results, copy and replay logs, and prepare automated tests in the terminal. Stop returns to the starting point without forcing a checkout.
+- **Interactive Git bisect** ([#18](https://github.com/gitilla/gitilla/pull/18)) lets you find the commit that introduced a regression.
+  - Start from the commit graph, repository menu or command palette, or continue a session started in the terminal.
+  - Mark revisions as good or bad, skip commits and inspect the first bad commit or the remaining candidates.
+  - Run the search in a separate worktree to keep local edits untouched. You can also limit the search to specific paths, follow first parents or use `--no-checkout`.
+  - Copy and replay the bisect log, or prepare a `git bisect run` command for review in a new terminal.
+  - Stop without forcing a checkout. Gitilla warns about commits left outside branches and tags.
 - List and check out open GitHub pull requests, including contributions from forks.
 
 ## [0.8.0] - 2026-12-22
