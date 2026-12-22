@@ -2085,6 +2085,8 @@ pub fn run() {
             repository_reset_preview,
             repository_branch_deletion_preview,
             repository_delete_branches,
+            sequencer::bisect::repository_bisect,
+            sequencer::bisect::bisect_visualize,
             repository_commit_operation,
             repository_undo_state,
             repository_undo,

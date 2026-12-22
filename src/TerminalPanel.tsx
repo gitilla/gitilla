@@ -15,10 +15,10 @@ import { useI18n } from "./i18n";
 import "@xterm/xterm/css/xterm.css";
 import "./TerminalPanel.css";
 
-type Session = { key: number; id?: number; state: "starting" | "running" | "exited" | "error"; name?: string };
+type Session = { key: number; draft?: string; id?: number; state: "starting" | "running" | "exited" | "error"; name?: string };
 type Output = { kind: "data"; data: number[] } | { kind: "exit" } | { kind: "error"; data: string };
 
-function TerminalSession({ path, selected, onState }: { path: string; selected: boolean; onState: (state: Session["state"], id?: number) => void }) {
+function TerminalSession({ onSettled, draft, path, selected, onState }: { onSettled: () => void; draft?: string; path: string; selected: boolean; onState: (state: Session["state"], id?: number) => void }) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
@@ -66,10 +66,22 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
     const themeObserver = new MutationObserver(applyTheme);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     void document.fonts.ready.then(() => { if (!disposed) resize(); });
+    let refreshTimer: number | undefined;
+    let submitted = false;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        if (!disposed) onSettled();
+        submitted = false;
+      }, 500);
+    };
     const output = new Channel<Output>();
     output.onmessage = (event) => {
       if (disposed) return;
-      if (event.kind === "data") term.write(new Uint8Array(event.data));
+      if (event.kind === "data") {
+        term.write(new Uint8Array(event.data));
+        if (submitted || draft) scheduleRefresh();
+      }
       if (event.kind === "error") report(event.data);
       if (event.kind === "exit") { exited = true; term.options.disableStdin = true; notify.current("exited", id); }
     };
@@ -93,15 +105,19 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
       term.options.disableStdin = exited;
       notify.current(exited ? "exited" : "running", id);
       resize();
+      // A prepared command goes only to a new shell. The user presses Enter to run it.
+      if (draft && !pending && !exited && !/[\x00-\x1f\x7f]/.test(draft)) term.paste(draft);
       if (pending) { const queued = pending; pending = ""; send(queued); }
       if (container.current?.clientWidth) term.focus();
     }).catch((reason) => { if (!disposed) { setStarting(false); report(reason); notify.current("error"); } });
     const input = term.onData((data) => {
       if (exited) return;
+      if (data.includes("\r")) { submitted = true; scheduleRefresh(); }
       if (id === undefined) { pending += data; return; }
       send(data);
     });
     const close = () => {
+      window.clearTimeout(refreshTimer);
       disposed = true;
       if (id !== undefined) void invoke("terminal_close", { id, confirmed: true }).catch(() => {});
     };
@@ -120,7 +136,7 @@ function TerminalSession({ path, selected, onState }: { path: string; selected: 
   </div>;
 }
 
-export default function TerminalPanel({ path, visible, active, view, onViewChange, onHide, onRefresh, refreshRevision, busy, onCommandsChange, onLiveCount }: { path: string; visible: boolean; active: boolean; view: "terminal" | "activity"; onViewChange: (view: "terminal" | "activity") => void; onHide: () => void; onRefresh: () => void; refreshRevision: number; busy: boolean; onCommandsChange: (commands: Command[]) => void; onLiveCount: (count: number) => void }) {
+export default function TerminalPanel({ draft, onDraftUsed, path, visible, active, view, onViewChange, onHide, onRefresh, refreshRevision, busy, onCommandsChange, onLiveCount }: { draft?: string | null; onDraftUsed?: () => void; path: string; visible: boolean; active: boolean; view: "terminal" | "activity"; onViewChange: (view: "terminal" | "activity") => void; onHide: () => void; onRefresh: () => void; refreshRevision: number; busy: boolean; onCommandsChange: (commands: Command[]) => void; onLiveCount: (count: number) => void }) {
   const { t } = useI18n();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
@@ -135,10 +151,10 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
   useEffect(() => { onLiveCount(liveCount); }, [liveCount, onLiveCount]);
   const liveReporter = useRef(onLiveCount); liveReporter.current = onLiveCount;
   useEffect(() => () => liveReporter.current(0), []);
-  function add() {
+  function add(initial?: string) {
     initialized.current = true;
     const key = next.current++;
-    setSessions((value) => [...value, { key, state: "starting" }]); setSelected(key); onViewChange("terminal");
+    setSessions((value) => [...value, { key, state: "starting", draft: initial }]); setSelected(key); onViewChange("terminal");
   }
   async function close(targets: Session[]) {
     setClosing(true);
@@ -155,8 +171,13 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
     if (selected !== null && !sessions.some((session) => session.key === selected)) setSelected(sessions[sessions.length - 1]?.key ?? null);
   }, [sessions, selected]);
   useEffect(() => {
-    if (visible && view === "terminal" && !initialized.current) { add(); }
-  }, [visible, view]);
+    if (draft) {
+      if (sessions.length >= 32) showToast({ error: true, text: t("terminal.limitReached") });
+      else add(draft);
+      onDraftUsed?.();
+    }
+    else if (visible && view === "terminal" && !initialized.current) { add(); }
+  }, [visible, view, draft]);
   const current = sessions.find((session) => session.key === selected);
   const closeReason = busy ? t("terminal.finishOperationBeforeTerminate") : closing ? t("terminal.closing") : !sessions.length ? t("terminal.noneOpen") : sessions.some((session) => session.state === "starting") ? t("terminal.waitForOpen") : undefined;
   const sessionCloseReason = (session: Session) => busy ? t("terminal.finishOperationBeforeTerminate") : closing ? t("terminal.closing") : session.state === "starting" ? t("terminal.waitForOpen") : undefined;
@@ -177,7 +198,7 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
   useEffect(() => {
     const reason = closeReason;
     onCommandsChange([
-      { id: "terminal:new", label: t("terminal.new"), icon: "plus", disabled: closing || sessions.length >= 32, disabledReason: t(closing ? "terminal.closing" : "terminal.limitReached"), run: add },
+      { id: "terminal:new", label: t("terminal.new"), icon: "plus", disabled: closing || sessions.length >= 32, disabledReason: t(closing ? "terminal.closing" : "terminal.limitReached"), run: () => add() },
       { id: "terminal:close", label: t("terminal.terminateOne"), icon: "trash-2", danger: true, disabled: !!reason || !current, disabledReason: reason ?? t("terminal.noneOpen"), run: () => current && requestClose(current) },
       { id: "terminal:close-all", label: t("terminal.terminateAll"), icon: "trash-2", danger: true, disabled: !!reason, disabledReason: reason, run: () => setPendingClose(sessions) },
       { id: "terminal:expand", label: t(expanded ? "toolsPanel.minimize" : "toolsPanel.expand"), icon: expanded ? "minimize-2" : "maximize-2", run: () => setExpanded((value) => !value) },
@@ -197,9 +218,9 @@ export default function TerminalPanel({ path, visible, active, view, onViewChang
       <button className="icon-button" title={t("toolsPanel.hide")} aria-label={t("toolsPanel.hide")} onClick={onHide}><Icon name="minus" /></button>
     </header>
     <div className="terminal-panel-body" id={`${panelId}-terminal`} role="tabpanel" aria-labelledby={`${panelId}-terminal-tab`} hidden={view !== "terminal"}>
-      <TerminalTabs sessions={sessions} selected={selected} closing={closing} onSelect={setSelected} onClose={requestClose} onCloseOthers={requestCloseOthers} onAdd={add} onRename={(key, name) => setSessions((value) => value.map((entry) => entry.key === key ? { ...entry, name: name || undefined } : entry))} />
-      {!sessions.length && <div className="terminal-empty"><button type="button" onClick={add}>{t("terminal.new")}</button></div>}
-      {sessions.map((session) => <TerminalSession key={session.key} path={path} selected={visible && active && view === "terminal" && selected === session.key} onState={(state, id) => {
+      <TerminalTabs sessions={sessions} selected={selected} closing={closing} onSelect={setSelected} onClose={requestClose} onCloseOthers={requestCloseOthers} onAdd={() => add()} onRename={(key, name) => setSessions((value) => value.map((entry) => entry.key === key ? { ...entry, name: name || undefined } : entry))} />
+      {!sessions.length && <div className="terminal-empty"><button type="button" onClick={() => add()}>{t("terminal.new")}</button></div>}
+      {sessions.map((session) => <TerminalSession onSettled={() => refresh.current()} draft={session.draft} key={session.key} path={path} selected={visible && active && view === "terminal" && selected === session.key} onState={(state, id) => {
         setSessions((value) => value.map((entry) => entry.key === session.key ? { ...entry, state, id } : entry));
         if (state === "exited") refresh.current();
       }} />)}

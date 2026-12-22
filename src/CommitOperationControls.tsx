@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { requestUndo } from "./UndoControls";
 import { invoke } from "@tauri-apps/api/core";
-import type { Commit } from "./HistoryGraph";
+import { BisectBar, BisectDialog, type BisectSession, type BisectView, type BisectSubmit } from "./BisectControls";
+import type { Commit, History } from "./HistoryGraph";
 import { fuzzyMatch } from "./fuzzy";
 import { branchColorIndex, remoteBranchName } from "./graph";
 import { nextItemIndex } from "./keyboard";
@@ -14,7 +15,7 @@ import "./RepositoryDialogs.css";
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
 /** A state can also be a bisect. Start dialogs stay on CommitOperationKind, so a bisect cannot be opened from them. */
 export type OperationStateKind = CommitOperationKind | "bisect";
-export type CommitOperationState = { kind: OperationStateKind | null; active: boolean; conflicts: number; detail: string; source?: string | null; target?: string | null; leftover?: string[] };
+export type CommitOperationState = { kind: OperationStateKind | null; active: boolean; conflicts: number; detail: string; source?: string | null; target?: string | null; leftover?: string[]; bisect?: BisectSession | null };
 
 /** True when an in-progress operation should disable terminal, stash, tags and worktrees. A bisect does not. */
 export function operationBlocksTools(state: { kind: OperationStateKind | null; active: boolean } | null): boolean {
@@ -155,20 +156,23 @@ function PublishedMark({ remote }: { remote?: string | null }) {
   return <span className="rebase-published" title={label} aria-label={label}><Icon name="cloud" size={12} /></span>;
 }
 
-export function CommitOperationProgress({ state, busy, changesShown, onAction, onWorktree, onStop }: { state: CommitOperationState; busy: boolean; changesShown: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void; onStop?: () => void }) {
+export function CommitOperationProgress({ state, busy, changesShown, onAction, onWorktree, onStop, bisectControls }: { state: CommitOperationState; busy: boolean; changesShown: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void; onStop?: () => void; bisectControls?: Parameters<typeof BisectBar>[0]["controls"] }) {
   const { t, message } = useI18n();
   const [confirmAbort, setConfirmAbort] = useState(false);
   const reverting = state.kind === "revert";
   const rebasing = state.kind === "rebase";
   const merging = state.kind === "merge";
   const bisecting = state.kind === "bisect";
+  if (bisecting && state.bisect && bisectControls) {
+    return <BisectBar session={state.bisect} controls={bisectControls} busy={busy} onStop={onStop} onWorktree={onWorktree} changesShown={changesShown} />;
+  }
   if (bisecting) {
     const title = t("bisect.inProgress");
     return <section className="operation-bar" aria-label={title}>
       <span className="dialog-glyph"><Icon name="git-branch" size={14} /></span>
       <div className="operation-bar-text">
         <strong>{title}</strong>
-        <p>{t("bisect.markHint")}</p>
+        <p>{t("bisect.terminalHint")}</p>
         {state.detail && <p className="operation-bar-detail" role="alert">{message(state.detail)}</p>}
       </div>
       <div className="operation-bar-actions">{!changesShown && <button disabled={busy} onClick={onWorktree}>{t("operation.showChanges")}</button>}<button className="primary" disabled={busy} onClick={onStop}>{t("bisect.stop")}</button></div>
@@ -197,7 +201,9 @@ export function CommitOperationProgress({ state, busy, changesShown, onAction, o
   </section>;
 }
 
-export default function useCommitOperation({ repositoryPath, refreshRevision, bare, operation, busy, changesShown, onBusyChange, onRefresh, onWorktree }: {
+export default function useCommitOperation({ history, localChanges, openWorktree, reveal, runTest, repositoryPath, refreshRevision, bare, operation, busy, changesShown, onBusyChange, onRefresh, onWorktree }: {
+  localChanges: number | null; openWorktree?: (path: string) => void;
+  history: History | null; reveal: (id: string) => void; runTest: (command: string) => void;
   repositoryPath: string; refreshRevision: number; bare: boolean; operation: { current: boolean }; busy: boolean; changesShown: boolean;
   onBusyChange: (value: boolean) => void; onRefresh: () => void; onWorktree: () => void;
 }) {
@@ -239,6 +245,45 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     }
     finally { operation.current = false; onBusyChange(false); onRefresh(); }
   }
+  const [bisectView, setBisectView] = useState<BisectView | null>(null);
+  const [bisectError, setBisectError] = useState("");
+  const openBisectView = (view: BisectView) => { setBisectError(""); setBisectView(view); };
+  const submitBisect: BisectSubmit = async (action, options = {}) => {
+    if (operation.current || busy || checking) return;
+    operation.current = true; onBusyChange(true); setBisectError("");
+    let created: string | undefined;
+    try {
+      const token = state?.bisect?.token ?? history?.refs.find((r) => r.kind === "head")?.target ?? "";
+      const { worktree, ...params } = options;
+      if (typeof worktree === "string" && worktree && openWorktree && (action === "start" || action === "replay")) {
+        created = await invoke<string>("repository_add_worktree", {
+          path: repositoryPath, target: worktree, mode: "detach", kind: "commit", reference: token, newBranch: "",
+        });
+      }
+      const result = await invoke<CommitOperationState>("repository_bisect", { path: created ?? repositoryPath, action, options: { ...params, token } });
+      // The new tab reads its own operation state. Never show its bisect on the source tab.
+      if (!created) setState(result);
+      setBisectView(null);
+      if (action === "finish") showToast(bisectStopToast(result.leftover ?? [], t));
+    } catch (cause) {
+      if (created) {
+        setBisectView(null);
+        showToast({ error: true, title: t("bisect.created", { path: created }), text: String(cause) });
+      } else if (bisectView) setBisectError(String(cause));
+      else showToast({ error: true, text: String(cause) });
+    } finally {
+      operation.current = false; onBusyChange(false); onRefresh();
+      if (created) openWorktree?.(created);
+    }
+  };
+  useEffect(() => {
+    if (!bisectView || !state) return;
+    const starting = bisectView.page === "start" || bisectView.page === "replay";
+    if (starting ? state.active : !state.bisect) {
+      if (bisectError) showToast({ error: true, text: bisectError });
+      setBisectView(null);
+    }
+  }, [state, bisectView, bisectError]);
   async function stopBisect() {
     if (operation.current || busy) return;
     operation.current = true; onBusyChange(true);
@@ -309,8 +354,15 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       } catch (cause) { fail("rebase", String(cause)); }
       finally { onBusyChange(false); }
     },
+    openBisect(ids: string[] = []) {
+      if (!operation.current && !busy && !checking && state && (!state.active || state.bisect)) {
+        openBisectView({ page: !state.bisect ? "start" : ids.length && !state.bisect.result.length ? "mark" : "log", ids });
+      }
+    },
     progress: <>
-      {state?.active && <CommitOperationProgress state={state} busy={busy || checking} changesShown={changesShown} onAction={(action) => void run(action)} onWorktree={onWorktree} onStop={() => void stopBisect()} />}
+      {bisectView && <BisectDialog localChanges={localChanges} canIsolate={!!openWorktree} showChanges={() => { setBisectView(null); onWorktree(); }} view={bisectView} session={state?.bisect} path={repositoryPath} history={history} busy={busy || checking}
+        error={bisectError} close={() => setBisectView(null)} reveal={reveal} run={runTest} submit={submitBisect} />}
+      {state?.active && <CommitOperationProgress bisectControls={{ submit: submitBisect, open: openBisectView, reveal }} state={state} busy={busy || checking} changesShown={changesShown} onAction={(action) => void run(action)} onWorktree={onWorktree} onStop={() => void stopBisect()} />}
     </>,
     dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => { if (blocked) void stashAndMerge(blocked.request, blocked.mode); }} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} onStashAndSubmit={(source) => void stashAndMerge({ ...request, onto: source }, "start")} onShowChanges={() => { if (!operation.current) { setRequest(null); setError(""); onWorktree(); } }} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits, actions) => void run("start", mainline, commits, undefined, undefined, actions)} onStashAndSubmit={(commits, actions) => void stashAndRebase(commits, actions)} />,
   };

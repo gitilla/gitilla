@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Bisect in progress**: when a `git bisect` started from a terminal is running, the operation bar says so and offers **Stop bisect**, which returns to where the bisect started. If local changes would be overwritten, Git's error is shown and nothing changes. Stash, tags, worktrees and the terminal stay available during a bisect.
+- Start Git bisect from the graph or repository menu, mark or skip revisions, inspect candidates and results, copy and replay logs, and prepare automated tests in the terminal. Stop returns to the starting point without forcing a checkout.
 - List and check out open GitHub pull requests, including contributions from forks.
 
 ## [0.8.0] - 2026-12-22

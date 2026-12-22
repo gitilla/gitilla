@@ -1,3 +1,4 @@
+pub mod bisect;
 use crate::{
     repository::{ensure_idle, git, git_command, inspect_repository},
     worktree::read_worktree_changes,
@@ -16,6 +17,7 @@ pub struct CommitOperationState {
     pub target: Option<String>,
     /// Unreferenced commits from the bisect session.
     pub leftover: Vec<String>,
+    pub bisect: Option<bisect::Session>,
 }
 
 /// A readable name for a commit: the branch or tag pointing at it, else its short id.
@@ -125,6 +127,7 @@ fn read_state(root: &Path) -> Result<CommitOperationState, String> {
         source,
         target,
         leftover: Vec::new(),
+        bisect: if kind == Some("bisect") { Some(bisect::session(root)?) } else { None },
         active: kind.is_some(),
         kind: kind.map(str::to_owned),
         conflicts: read_worktree_changes(root)?.conflicts.len(),
@@ -208,11 +211,16 @@ pub fn run_bisect(path: &Path, action: &str) -> Result<CommitOperationState, Str
         }
         None => return Err(app_error!("bisect.error.noneInProgress")),
     }
+    reset_bisect(root, None)
+}
+
+fn reset_bisect(root: &Path, destination: Option<&str>) -> Result<CommitOperationState, String> {
     let candidates = bisect_candidates(root)?;
     let output = crate::activity::output(
         root,
         git_command(root)
             .args(["bisect", "reset"])
+            .args(destination)
             .env("GIT_EDITOR", ":")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GCM_INTERACTIVE", "Never"),
@@ -1688,6 +1696,111 @@ mod tests {
             .unwrap()
             .status
             .success()
+    }
+
+    #[test]
+    fn bisect_restart_with_conflicting_edits_can_use_a_detached_worktree() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("bisect-dirty-restart");
+        let start = || Options { token: bad.clone(), bad: "HEAD".into(), good: vec![good.clone()], ..Default::default() };
+        execute(&f.0, "start", start()).unwrap();
+        run_bisect(&f.0, "reset").unwrap();
+        f.write("file", "local edits\n");
+        assert_eq!(execute(&f.0, "start", start()).unwrap_err(), app_error!("bisect.checkoutBlocked"));
+        assert!(!read_state(&f.0).unwrap().active);
+        let linked = f.0.join("linked");
+        crate::worktrees::add_worktree(&f.0, linked.to_str().unwrap(), "detach", "commit", &bad, "").unwrap();
+        for _ in 0..2 {
+            assert!(execute(&linked, "start", start()).unwrap().active);
+            assert!(!run_bisect(&linked, "reset").unwrap().active);
+        }
+        assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "local edits\n");
+        assert_eq!(head_id(&f.0).unwrap(), bad);
+        assert!(!read_state(&f.0).unwrap().active);
+    }
+
+    #[test]
+    fn bisect_gui_manual_marks_paths_next_and_skip_range() {
+        use bisect::{Options, execute};
+        let (f, good, _) = bisect_history("gui-bisect-manual");
+        for n in 4..=9 {
+            f.write("file", &format!("{n}\n"));
+            f.commit(&format!("c{n}"));
+        }
+        let start = Options { first_parent: true, paths: vec!["file".into()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        let mark = Options { token: session.token, ..Default::default() };
+        let session = execute(&f.0, "bad", mark).unwrap().bisect.unwrap();
+        let mark = Options { token: session.token, revisions: vec![good], ..Default::default() };
+        let session = execute(&f.0, "good", mark).unwrap().bisect.unwrap();
+        assert_eq!(session.current, f.run(&["rev-parse", "main~4"]));
+        let next = Options { token: session.token, ..Default::default() };
+        let session = execute(&f.0, "next", next).unwrap().bisect.unwrap();
+        let mark = Options { token: session.token, revisions: vec!["main~6..main~4".into()], ..Default::default() };
+        let session = execute(&f.0, "skip", mark).unwrap().bisect.unwrap();
+        assert_eq!(session.log.matches("git bisect skip ").count(), 2);
+        run_bisect(&f.0, "reset").unwrap();
+    }
+
+    #[test]
+    fn bisect_gui_can_finish_on_a_specific_revision() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-bisect-finish");
+        let start = Options { bad, good: vec![good.clone()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        let finish = Options { token: session.token, revisions: vec![good.clone()], ..Default::default() };
+        assert!(!execute(&f.0, "finish", finish).unwrap().active);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), good);
+    }
+
+    #[test]
+    fn bisect_gui_start_classify_replay_and_reset() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-bisect");
+        let start = Options { bad: "HEAD".into(), good: vec![good], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        assert_ne!(session.current, bad);
+        let mark = Options { token: session.token.clone(), ..Default::default() };
+        let found = execute(&f.0, "good", mark).unwrap().bisect.unwrap();
+        assert_eq!(found.result, [bad.clone()]);
+        assert!(execute(&f.0, "bad", Options { token: session.token, ..Default::default() }).is_err());
+        run_bisect(&f.0, "reset").unwrap();
+        let replay = Options { log: found.log, ..Default::default() };
+        let replayed = execute(&f.0, "replay", replay).unwrap().bisect.unwrap();
+        assert_eq!(replayed.result, [bad]);
+        run_bisect(&f.0, "reset").unwrap();
+    }
+
+    #[test]
+    fn bisect_gui_skip_reports_candidates_and_custom_terms_work_without_checkout() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-bisect-skip");
+        let start = Options { bad: bad.clone(), good: vec![good.clone()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        let skipped = execute(&f.0, "skip", Options { token: session.token, ..Default::default() }).unwrap();
+        assert_eq!(skipped.bisect.unwrap().result.len(), 2);
+        run_bisect(&f.0, "reset").unwrap();
+        let start = Options { bad: bad.clone(), good: vec![good], no_checkout: true,
+            terms: vec!["old".into(), "new".into()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), bad);
+        assert_ne!(session.current, bad);
+        let found = execute(&f.0, "bad", Options { token: session.token, ..Default::default() }).unwrap();
+        assert_eq!(found.bisect.unwrap().result, [session.current]);
+    }
+
+    #[test]
+    fn bisect_gui_rejects_reversed_range_and_invalid_input_before_start() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-invalid");
+        for options in [
+            Options { bad: good, good: vec![bad], ..Default::default() },
+            Options { bad: "--help".into(), ..Default::default() },
+            Options { terms: vec!["good".into(), "--help".into()], ..Default::default() },
+        ] {
+            assert!(execute(&f.0, "start", options).is_err());
+            assert!(!read_state(&f.0).unwrap().active);
+        }
     }
 
     #[test]
