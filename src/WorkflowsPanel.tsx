@@ -53,7 +53,7 @@ export default function WorkflowsPanel({
   onRunStateChange?: (snapshot: WorkflowRunSnapshot | null) => void;
   onClose: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t, locale, message } = useI18n();
   const branchListId = useId();
 
   const [mode, setMode] = useState<PanelMode>("list");
@@ -486,11 +486,12 @@ export default function WorkflowsPanel({
                           ? t("workflows.conflictHint", {
                               count: runSnapshot.conflictFiles.length,
                             })
-                          : runSnapshot.error ??
-                            t("workflows.stepProgress", {
-                              current: runSnapshot.currentStep + 1,
-                              total: runSnapshot.steps.length,
-                            })}
+                          : runSnapshot.error
+                            ? message(runSnapshot.error)
+                            : t("workflows.stepProgress", {
+                                current: runSnapshot.currentStep + 1,
+                                total: runSnapshot.steps.length,
+                              })}
                       </span>
                     </div>
                     <div className="workflows-active-actions">
@@ -719,7 +720,7 @@ export default function WorkflowsPanel({
           {/* BUILDER MODE */}
           {mode === "builder" && draft && (
             <div className="workflow-builder">
-              {draftError && <div className="workflow-error-inline">{draftError}</div>}
+              {draftError && <div className="workflow-error-inline">{message(draftError)}</div>}
 
               <div className="workflow-form-row">
                 <div className="workflow-field">
@@ -1166,7 +1167,7 @@ export default function WorkflowsPanel({
           {mode === "runner" && !showingLiveRun && (
             <>
               {preflightLoading && <p className="workflow-hint">{t("common.loading")}</p>}
-              {preflightError && <div className="workflow-error-inline">{preflightError}</div>}
+              {preflightError && <div className="workflow-error-inline">{message(preflightError)}</div>}
 
               {preflight && (
                 <>
@@ -1289,10 +1290,10 @@ export default function WorkflowsPanel({
                                 </div>
                               )}
                               {step.detail && !step.commandPreview && step.commitsCount === null && (
-                                <div className="runner-step-detail">{step.detail}</div>
+                                <div className="runner-step-detail">{message(step.detail)}</div>
                               )}
                               {step.warning && (
-                                <div className="runner-step-warning">⚠ {step.warning}</div>
+                                <div className="runner-step-warning">⚠ {message(step.warning)}</div>
                               )}
                             </div>
                           </div>
@@ -1349,7 +1350,7 @@ export default function WorkflowsPanel({
                           <div className="runner-step-title">
                             {step.index + 1}. {step.title}
                           </div>
-                          {step.detail && <div className="runner-step-detail">{step.detail}</div>}
+                          {step.detail && <div className="runner-step-detail">{message(step.detail)}</div>}
                         </div>
                       </div>
                       {step.durationMs !== null && (
@@ -1401,7 +1402,7 @@ export default function WorkflowsPanel({
               {runSnapshot.status === "failed" && (
                 <div className="runner-footer">
                   <span className="workflow-error-inline" style={{ flex: 1 }}>
-                    {runSnapshot.error}
+                    {runSnapshot.error ? message(runSnapshot.error) : ""}
                   </span>
                   <div className="workflows-active-actions">
                     <button

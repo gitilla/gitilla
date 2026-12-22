@@ -1098,6 +1098,42 @@ fn finalize_guardrails(root: &Path, run: &mut ActiveRun) -> Result<(), String> {
     Ok(())
 }
 
+fn annotate_dirty_worktree_error(root: &Path, err: String) -> String {
+    if !err.contains("dirtyWorkingTree") {
+        return err;
+    }
+    let Ok(changes) = read_worktree_changes(root) else {
+        return err;
+    };
+    let mut seen = HashSet::new();
+    let mut files = Vec::new();
+    for entry in changes
+        .conflicts
+        .iter()
+        .chain(changes.staged.iter())
+        .chain(changes.unstaged.iter())
+    {
+        if seen.insert(entry.path.clone()) {
+            files.push(entry.path.clone());
+        }
+    }
+    if files.is_empty() {
+        return err;
+    }
+    const MAX_SHOWN: usize = 5;
+    let shown = files
+        .iter()
+        .take(MAX_SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if files.len() > MAX_SHOWN {
+        format!("{err}\n{shown} (+{})", files.len() - MAX_SHOWN)
+    } else {
+        format!("{err}\n{shown}")
+    }
+}
+
 enum StepOutcome {
     Done {
         detail: Option<String>,
@@ -1153,7 +1189,8 @@ fn execute_single_step(
                 &source_ref,
                 &head,
                 &current,
-            )?;
+            )
+            .map_err(|err| annotate_dirty_worktree_error(root, err))?;
             if state.active && state.conflicts > 0 {
                 let files = read_worktree_changes(root)?
                     .conflicts
@@ -1207,7 +1244,8 @@ fn execute_single_step(
                 &source_ref,
                 &head,
                 target,
-            )?;
+            )
+            .map_err(|err| annotate_dirty_worktree_error(root, err))?;
             if merge_state.active && merge_state.conflicts > 0 {
                 let files = read_worktree_changes(root)?
                     .conflicts
@@ -1986,5 +2024,47 @@ mod tests {
 
         let pf2 = preflight(&config_dir, &repo_dir, "shared-cmd", None).unwrap();
         assert!(pf2.untrusted_commands.is_empty());
+    }
+
+    #[test]
+    fn dirty_working_tree_error_lists_offending_files() {
+        let (_tmp, config_dir, repo_dir, _remote_dir) = setup_env_repo();
+
+        // Add .gitignore on dev (ignoring local.tmp) while int does not ignore it yet.
+        fs::write(repo_dir.join(".gitignore"), "local.tmp\n").unwrap();
+        run_git(&repo_dir, &["add", ".gitignore"]);
+        run_git(&repo_dir, &["commit", "-m", "ignore local.tmp"]);
+        run_git(&repo_dir, &["push"]);
+
+        // local.tmp is ignored on dev, so the repo looks clean before switching to int.
+        fs::write(repo_dir.join("local.tmp"), "scratch\n").unwrap();
+
+        let wf = WorkflowDefinition {
+            id: "dirty-after-checkout".into(),
+            name: "Promote dev -> int".into(),
+            description: None,
+            scope: WorkflowScope::Repo,
+            repo_path: None,
+            favorite: false,
+            steps: vec![WorkflowStep::Promote {
+                source: "dev".into(),
+                target: "int".into(),
+                strategy: MergeStrategy::Auto,
+                pull_before: false,
+                push_after: false,
+                remote: Some("origin".into()),
+            }],
+            guardrails: WorkflowGuardrails::default(),
+            last_run_at: None,
+            last_run_status: None,
+        };
+        save_workflow(&config_dir, &repo_dir, wf).unwrap();
+
+        let runner = WorkflowRunner::default();
+        let snap = run_workflow(&config_dir, &repo_dir, &runner, "dirty-after-checkout", None, false);
+        assert_eq!(snap.status, RunStatus::Failed);
+        let err = snap.error.as_deref().unwrap_or_default();
+        assert!(err.contains("merge.error.dirtyWorkingTree"), "unexpected error: {err}");
+        assert!(err.contains("local.tmp"), "expected offending file in error: {err}");
     }
 }

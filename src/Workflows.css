@@ -516,6 +516,8 @@
   background: var(--red-bg);
   color: var(--red);
   font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .workflow-hint {
   font-size: 11px;

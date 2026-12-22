@@ -26,6 +26,7 @@ test('nested, wrapped and parameterized messages are translated and keep Git out
   const failed = coded('pull.error.failedFrom', { remote: 'origin', target_branch: 'feature/è', detail: diagnostic });
   assert.equal(localizeMessage('en', failed), `Pull failed from origin/feature/è.\n${diagnostic}`);
   assert.equal(localizeMessage('en', `Error: ${coded('tag.error.exists', { name: 'v1' })}`), 'Error: A tag named v1 already exists.');
+  assert.equal(localizeMessage('it', `${coded('merge.error.dirtyWorkingTree')}\n.env.local, dist/app.js`), 'Salva o metti in stash le modifiche locali prima del merge.\n.env.local, dist/app.js');
   assert.equal(localizeMessage('en', `Terminal error: ${coded('terminal.limitReached')}`), 'Terminal error: Limit of 32 terminals reached.');
   assert.deepEqual(decodeMessage(coded('branch.error.unmerged', { names: 'a, b' })), { key: 'branch.error.unmerged', params: { names: 'a, b' } });
   assert.equal(decodeMessage('plain text'), null);
