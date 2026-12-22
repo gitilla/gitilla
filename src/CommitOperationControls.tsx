@@ -21,10 +21,10 @@ export function operationBlocksTools(state: { kind: OperationStateKind | null; a
   return !!state?.active && state.kind !== "bisect";
 }
 
-/** Success toast after Stop bisect. Leftover ids are newest first, as `git rev-list` returns them. */
+/** Success toast after Stop bisect. Show several IDs since detached commits may be on separate lines of history. */
 export function bisectStopToast(leftover: string[], t: (key: string, parameters?: Record<string, string | number>) => string): { text: string; keepOpen?: boolean } {
   if (!leftover.length) return { text: t("bisect.stopped") };
-  return { text: t("bisect.stoppedLeftover", { count: leftover.length, commit: leftover[0].slice(0, 7) }), keepOpen: true };
+  return { text: t("bisect.stoppedLeftover", { count: leftover.length, commit: leftover.slice(0, 3).map((id) => id.slice(0, 7)).join(", ") + (leftover.length > 3 ? "…" : "") }), keepOpen: true };
 }
 export type MergeSource = { ref: string; name: string; remote: boolean };
 /** What the interactive rebase does with each commit. */

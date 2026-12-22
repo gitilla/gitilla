@@ -82,7 +82,7 @@ test('stopping a bisect builds a toast with and without leftover commits', async
   assert.deepEqual(bisectStopToast([], t), { text: 'Bisect stopped' });
   assert.equal(bisectStopToast([], t).keepOpen, undefined);
   assert.deepEqual(bisectStopToast(['abcdef1234567890', '1234567abcdef000'], t), {
-    text: 'Bisect stopped. 2 commits left behind, newest abcdef1',
+    text: 'Bisect stopped. 2 commits left behind: abcdef1, 1234567',
     keepOpen: true,
   });
   assert.equal(bisectStopToast(['abcdef1234567890'], t).text, 'Bisect stopped. 1 commit left behind: abcdef1');
