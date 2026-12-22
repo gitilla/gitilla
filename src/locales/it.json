@@ -1657,7 +1657,7 @@
   "push.targetBranch": "Branch di destinazione",
   "push.title": "Push",
   "push.toRemoteBranch": "Push verso {remote}/{branch}",
-  "push.whereTo": "Dove vuoi inviare",
+  "push.source": "Da",
   "rebase.abort": "Annulla rebase",
   "rebase.abortSkipHint": "Annulla riporta il branch allo stato precedente al rebase. Salta esclude il commit corrente.",
   "rebase.action.drop": "Elimina",

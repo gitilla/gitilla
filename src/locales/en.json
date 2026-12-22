@@ -1657,7 +1657,7 @@
   "push.targetBranch": "Target branch",
   "push.title": "Push",
   "push.toRemoteBranch": "Push to {remote}/{branch}",
-  "push.whereTo": "Where do you want to push",
+  "push.source": "From",
   "rebase.abort": "Abort rebase",
   "rebase.abortSkipHint": "Abort restores the branch to its pre-rebase state. Skip excludes the current commit.",
   "rebase.action.drop": "Drop",
