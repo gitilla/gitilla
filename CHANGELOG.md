@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
 ### Added
 
 - **Interactive Git bisect** ([#18](https://github.com/gitilla/gitilla/pull/18)) lets you find the commit that introduced a regression.
