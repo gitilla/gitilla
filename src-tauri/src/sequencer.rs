@@ -1,3 +1,4 @@
+pub mod bisect;
 use crate::{
     repository::{ensure_idle, git, git_command, inspect_repository},
     worktree::read_worktree_changes,
@@ -14,6 +15,9 @@ pub struct CommitOperationState {
     /// What is being merged or rebased onto, and the branch receiving it, named for the banner.
     pub source: Option<String>,
     pub target: Option<String>,
+    /// Unreferenced commits from the bisect session.
+    pub leftover: Vec<String>,
+    pub bisect: Option<bisect::Session>,
 }
 
 /// A readable name for a commit: the branch or tag pointing at it, else its short id.
@@ -111,15 +115,131 @@ fn read_state(root: &Path) -> Result<CommitOperationState, String> {
             None
         }
     };
+    let kind = if kind.is_some() {
+        kind
+    } else if state_path(root, "BISECT_LOG")?.exists() {
+        Some("bisect")
+    } else {
+        None
+    };
     let (source, target) = operation_names(root, kind);
     Ok(CommitOperationState {
         source,
         target,
+        leftover: Vec::new(),
+        bisect: if kind == Some("bisect") { Some(bisect::session(root)?) } else { None },
         active: kind.is_some(),
         kind: kind.map(str::to_owned),
         conflicts: read_worktree_changes(root)?.conflicts.len(),
         detail: String::new(),
     })
+}
+
+/// A later mark can replace refs/bisect/bad. Save the replay records before reset
+/// removes them, accepting only full object IDs, never options or revision syntax.
+fn bisect_candidates(root: &Path) -> Result<Vec<String>, String> {
+    let head = head_id(root)?;
+    let mut ids = vec![head.clone()];
+    let log = fs::read(state_path(root, "BISECT_LOG")?).map_err(|e| e.to_string())?;
+    for line in String::from_utf8_lossy(&log).lines() {
+        let Some(record) = line.strip_prefix("git bisect ") else {
+            continue;
+        };
+        let mut fields = record.split_ascii_whitespace();
+        if fields.next() == Some("start") {
+            continue;
+        }
+        for id in fields {
+            if id.len() == head.len() && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                ids.push(id.to_owned());
+            }
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(ids)
+}
+
+fn leftover_commits(root: &Path, candidates: &[String]) -> Result<Vec<String>, String> {
+    // Bound the command line even for long automated bisects.
+    let mut seen = std::collections::HashSet::new();
+    let mut commits = Vec::new();
+    for batch in candidates.chunks(256) {
+        let mut args = vec!["rev-list"];
+        args.extend(batch.iter().map(String::as_str));
+        args.extend(["--not", "HEAD", "--branches", "--tags", "--remotes"]);
+        let output = git(root, &args)?;
+        if !output.status.success() {
+            return Err(app_error!("sequence.error.operationCheckFailed"));
+        }
+        for id in String::from_utf8_lossy(&output.stdout).lines() {
+            if seen.insert(id.to_owned()) {
+                commits.push(id.to_owned());
+            }
+        }
+    }
+    Ok(commits)
+}
+
+fn head_id(root: &Path) -> Result<String, String> {
+    let output = git(root, &["rev-parse", "HEAD"])?;
+    if !output.status.success() {
+        return Err(app_error!("sequence.error.operationCheckFailed"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// Stops a bisect with plain `git bisect reset`. Never forces, and never runs while
+/// a merge, rebase, cherry-pick or revert is the operation `read_state` reports.
+pub fn run_bisect(path: &Path, action: &str) -> Result<CommitOperationState, String> {
+    let repository = inspect_repository(path)?;
+    if repository.bare {
+        return Err(app_error!("files.disabled.bareRepository"));
+    }
+    let root = Path::new(&repository.path);
+    if action == "status" {
+        return read_state(root);
+    }
+    if action != "reset" {
+        return Err(app_error!("sequence.error.invalidOperation"));
+    }
+    let current = read_state(root)?;
+    match current.kind.as_deref() {
+        Some("bisect") => {}
+        Some(operation) => {
+            return Err(app_error!("bisect.error.blockedByOperation", operation = operation));
+        }
+        None => return Err(app_error!("bisect.error.noneInProgress")),
+    }
+    reset_bisect(root, None)
+}
+
+fn reset_bisect(root: &Path, destination: Option<&str>) -> Result<CommitOperationState, String> {
+    let candidates = bisect_candidates(root)?;
+    let output = crate::activity::output(
+        root,
+        git_command(root)
+            .args(["bisect", "reset"])
+            .args(destination)
+            .env("GIT_EDITOR", ":")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GCM_INTERACTIVE", "Never"),
+    )
+    .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let detail = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout).trim(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .trim()
+        .to_owned();
+        return Err(app_error!("bisect.error.resetFailed", detail = detail));
+    }
+    let mut state = read_state(root)?;
+    // The bisect is already stopped. A listing failure must not turn that into an error.
+    state.leftover = leftover_commits(root, &candidates).unwrap_or_default();
+    Ok(state)
 }
 
 pub fn preview_rebase(path: &Path, onto: &str) -> Result<RebasePreview, String> {
@@ -1558,5 +1678,339 @@ mod tests {
         let head = f.commit("main");
         assert!(run_merge(&f.0, "fast-forward", "refs/heads/feature", &head, "main").is_err());
         assert_eq!(f.run(&["rev-parse", "HEAD"]), head);
+    }
+
+    fn bisect_history(label: &str) -> (Fixture, String, String) {
+        let f = Fixture::new(label);
+        f.write("file", "one\n");
+        let good = f.commit("c1");
+        f.write("file", "two\n");
+        f.commit("c2");
+        f.write("file", "three\n");
+        let bad = f.commit("c3");
+        (f, good, bad)
+    }
+
+    fn detached(path: &Path) -> bool {
+        !git(path, &["symbolic-ref", "--short", "-q", "HEAD"])
+            .unwrap()
+            .status
+            .success()
+    }
+
+    #[test]
+    fn bisect_restart_with_conflicting_edits_can_use_a_detached_worktree() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("bisect-dirty-restart");
+        let start = || Options { token: bad.clone(), bad: "HEAD".into(), good: vec![good.clone()], ..Default::default() };
+        execute(&f.0, "start", start()).unwrap();
+        run_bisect(&f.0, "reset").unwrap();
+        f.write("file", "local edits\n");
+        assert_eq!(execute(&f.0, "start", start()).unwrap_err(), app_error!("bisect.checkoutBlocked"));
+        assert!(!read_state(&f.0).unwrap().active);
+        let linked = f.0.join("linked");
+        crate::worktrees::add_worktree(&f.0, linked.to_str().unwrap(), "detach", "commit", &bad, "").unwrap();
+        for _ in 0..2 {
+            assert!(execute(&linked, "start", start()).unwrap().active);
+            assert!(!run_bisect(&linked, "reset").unwrap().active);
+        }
+        assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "local edits\n");
+        assert_eq!(head_id(&f.0).unwrap(), bad);
+        assert!(!read_state(&f.0).unwrap().active);
+    }
+
+    #[test]
+    fn bisect_gui_manual_marks_paths_next_and_skip_range() {
+        use bisect::{Options, execute};
+        let (f, good, _) = bisect_history("gui-bisect-manual");
+        for n in 4..=9 {
+            f.write("file", &format!("{n}\n"));
+            f.commit(&format!("c{n}"));
+        }
+        let start = Options { first_parent: true, paths: vec!["file".into()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        let mark = Options { token: session.token, ..Default::default() };
+        let session = execute(&f.0, "bad", mark).unwrap().bisect.unwrap();
+        let mark = Options { token: session.token, revisions: vec![good], ..Default::default() };
+        let session = execute(&f.0, "good", mark).unwrap().bisect.unwrap();
+        assert_eq!(session.current, f.run(&["rev-parse", "main~4"]));
+        let next = Options { token: session.token, ..Default::default() };
+        let session = execute(&f.0, "next", next).unwrap().bisect.unwrap();
+        let mark = Options { token: session.token, revisions: vec!["main~6..main~4".into()], ..Default::default() };
+        let session = execute(&f.0, "skip", mark).unwrap().bisect.unwrap();
+        assert_eq!(session.log.matches("git bisect skip ").count(), 2);
+        run_bisect(&f.0, "reset").unwrap();
+    }
+
+    #[test]
+    fn bisect_gui_can_finish_on_a_specific_revision() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-bisect-finish");
+        let start = Options { bad, good: vec![good.clone()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        let finish = Options { token: session.token, revisions: vec![good.clone()], ..Default::default() };
+        assert!(!execute(&f.0, "finish", finish).unwrap().active);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), good);
+    }
+
+    #[test]
+    fn bisect_gui_start_classify_replay_and_reset() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-bisect");
+        let start = Options { bad: "HEAD".into(), good: vec![good], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        assert_ne!(session.current, bad);
+        let mark = Options { token: session.token.clone(), ..Default::default() };
+        let found = execute(&f.0, "good", mark).unwrap().bisect.unwrap();
+        assert_eq!(found.result, [bad.clone()]);
+        assert!(execute(&f.0, "bad", Options { token: session.token, ..Default::default() }).is_err());
+        run_bisect(&f.0, "reset").unwrap();
+        let replay = Options { log: found.log, ..Default::default() };
+        let replayed = execute(&f.0, "replay", replay).unwrap().bisect.unwrap();
+        assert_eq!(replayed.result, [bad]);
+        run_bisect(&f.0, "reset").unwrap();
+    }
+
+    #[test]
+    fn bisect_gui_skip_reports_candidates_and_custom_terms_work_without_checkout() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-bisect-skip");
+        let start = Options { bad: bad.clone(), good: vec![good.clone()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        let skipped = execute(&f.0, "skip", Options { token: session.token, ..Default::default() }).unwrap();
+        assert_eq!(skipped.bisect.unwrap().result.len(), 2);
+        run_bisect(&f.0, "reset").unwrap();
+        let start = Options { bad: bad.clone(), good: vec![good], no_checkout: true,
+            terms: vec!["old".into(), "new".into()], ..Default::default() };
+        let session = execute(&f.0, "start", start).unwrap().bisect.unwrap();
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), bad);
+        assert_ne!(session.current, bad);
+        let found = execute(&f.0, "bad", Options { token: session.token, ..Default::default() }).unwrap();
+        assert_eq!(found.bisect.unwrap().result, [session.current]);
+    }
+
+    #[test]
+    fn bisect_gui_rejects_reversed_range_and_invalid_input_before_start() {
+        use bisect::{Options, execute};
+        let (f, good, bad) = bisect_history("gui-invalid");
+        for options in [
+            Options { bad: good, good: vec![bad], ..Default::default() },
+            Options { bad: "--help".into(), ..Default::default() },
+            Options { terms: vec!["good".into(), "--help".into()], ..Default::default() },
+        ] {
+            assert!(execute(&f.0, "start", options).is_err());
+            assert!(!read_state(&f.0).unwrap().active);
+        }
+    }
+
+    #[test]
+    fn start_only_bisect_is_detected() {
+        let (f, _, _) = bisect_history("bisect-start-only");
+        f.run(&["bisect", "start"]);
+        let state = read_state(&f.0).unwrap();
+        assert_eq!(state.kind.as_deref(), Some("bisect"));
+        assert!(state.active);
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+    }
+
+    #[test]
+    fn active_bisect_with_detached_head_is_detected() {
+        let (f, good, bad) = bisect_history("bisect-active");
+        f.run(&["bisect", "start"]);
+        f.run(&["bisect", "good", &good]);
+        f.run(&["bisect", "bad", &bad]);
+        assert!(detached(&f.0));
+        let state = read_state(&f.0).unwrap();
+        assert_eq!(state.kind.as_deref(), Some("bisect"));
+        assert!(state.active);
+    }
+
+    #[test]
+    fn operation_in_progress_during_a_bisect_takes_priority() {
+        let (f, _, _) = bisect_history("bisect-priority");
+        f.run(&["bisect", "start"]);
+        let middle = f.run(&["rev-parse", "HEAD~1"]);
+        let _ = git(&f.0, &["cherry-pick", &middle]);
+        assert!(f.0.join(".git/BISECT_LOG").exists());
+        assert!(f.0.join(".git/CHERRY_PICK_HEAD").exists());
+        let state = read_state(&f.0).unwrap();
+        assert_eq!(state.kind.as_deref(), Some("cherry-pick"));
+        assert!(state.active);
+        let stop = run_bisect(&f.0, "reset");
+        assert!(
+            stop.as_ref()
+                .err()
+                .is_some_and(|error| error.contains("bisect.error.blockedByOperation")),
+            "{stop:?}"
+        );
+        assert!(f.0.join(".git/BISECT_LOG").exists());
+        assert!(f.0.join(".git/CHERRY_PICK_HEAD").exists());
+        assert_eq!(read_state(&f.0).unwrap().kind.as_deref(), Some("cherry-pick"));
+    }
+
+    #[test]
+    fn stop_bisect_returns_to_the_original_branch_and_idle_state() {
+        let (f, good, bad) = bisect_history("bisect-stop");
+        f.run(&["bisect", "start"]);
+        f.run(&["bisect", "good", &good]);
+        f.run(&["bisect", "bad", &bad]);
+        let state = run_bisect(&f.0, "reset").unwrap();
+        assert!(!state.active);
+        assert_eq!(state.kind, None);
+        assert!(state.leftover.is_empty());
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+        assert!(!f.0.join(".git/BISECT_LOG").exists());
+        let idle = read_state(&f.0).unwrap();
+        assert!(!idle.active);
+        assert_eq!(idle.kind, None);
+    }
+
+    #[test]
+    fn stop_bisect_with_conflicting_local_changes_keeps_files_and_the_bisect() {
+        let (f, good, bad) = bisect_history("bisect-stop-dirty");
+        f.run(&["bisect", "start"]);
+        f.run(&["bisect", "good", &good]);
+        f.run(&["bisect", "bad", &bad]);
+        f.write("file", "local-change\n");
+        let stop = run_bisect(&f.0, "reset");
+        let error = stop.expect_err("reset must refuse when Git would overwrite local changes");
+        assert!(
+            error.contains("bisect.error.resetFailed"),
+            "{error}"
+        );
+        assert!(
+            error.contains("would be overwritten"),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(f.0.join("file")).unwrap(), "local-change\n");
+        assert!(f.0.join(".git/BISECT_LOG").exists());
+        assert!(detached(&f.0));
+        assert_eq!(read_state(&f.0).unwrap().kind.as_deref(), Some("bisect"));
+    }
+
+    #[test]
+    fn stop_bisect_when_none_is_running_changes_nothing() {
+        let (f, _, bad) = bisect_history("bisect-stop-idle");
+        let stop = run_bisect(&f.0, "reset");
+        assert!(
+            stop.as_ref()
+                .err()
+                .is_some_and(|error| error.contains("bisect.error.noneInProgress")),
+            "{stop:?}"
+        );
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), bad);
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+        assert!(!read_state(&f.0).unwrap().active);
+    }
+
+    #[test]
+    fn bisect_started_twice_in_one_worktree_needs_only_one_stop() {
+        let (f, good, bad) = bisect_history("bisect-restart");
+        f.run(&["bisect", "start", &bad, &good]);
+        assert!(detached(&f.0));
+        f.run(&["bisect", "start"]);
+        f.run(&["bisect", "good", &good]);
+        f.run(&["bisect", "good", &good]);
+        assert!(!run_bisect(&f.0, "reset").unwrap().active);
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+        assert!(f.run(&["for-each-ref", "refs/bisect"]).is_empty());
+        assert!(!git(&f.0, &["bisect", "log"]).unwrap().status.success());
+    }
+
+    #[test]
+    fn stopping_one_of_two_simultaneous_bisects_preserves_the_other_worktree() {
+        let (f, good, bad) = bisect_history("bisect-parallel");
+        f.run(&["worktree", "add", "-b", "linked", "linked", "main"]);
+        let linked = f.0.join("linked");
+        f.run(&["bisect", "start", &bad, &good]);
+        f.run(&["-C", "linked", "bisect", "start", &bad, &good]);
+        assert!(!run_bisect(&f.0, "reset").unwrap().active);
+        assert_eq!(read_state(&linked).unwrap().kind.as_deref(), Some("bisect"));
+        assert!(!run_bisect(&linked, "reset").unwrap().active);
+        assert!(!read_state(&f.0).unwrap().active);
+    }
+
+    #[test]
+    fn bisect_in_a_linked_worktree_does_not_affect_the_main_worktree() {
+        let (f, good, bad) = bisect_history("bisect-linked");
+        f.run(&["worktree", "add", "-b", "linked", "linked", "main"]);
+        let linked = f.0.join("linked");
+        crate::repository::git(&linked, &["bisect", "start"]).unwrap();
+        crate::repository::git(&linked, &["bisect", "good", &good]).unwrap();
+        crate::repository::git(&linked, &["bisect", "bad", &bad]).unwrap();
+        let main = read_state(&f.0).unwrap();
+        assert!(!main.active);
+        assert_eq!(main.kind, None);
+        let linked_state = read_state(&linked).unwrap();
+        assert_eq!(linked_state.kind.as_deref(), Some("bisect"));
+        assert!(linked_state.active);
+        let stopped = run_bisect(&linked, "reset").unwrap();
+        assert!(!stopped.active);
+        assert_eq!(
+            String::from_utf8_lossy(
+                &crate::repository::git(&linked, &["symbolic-ref", "--short", "HEAD"])
+                    .unwrap()
+                    .stdout
+            )
+            .trim(),
+            "linked"
+        );
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+        assert!(!read_state(&f.0).unwrap().active);
+    }
+
+    #[test]
+    fn bisect_reports_a_detached_commit_even_after_bad_moves_head_again() {
+        let (f, good, _) = bisect_history("bisect-moved");
+        for n in 4..=9 {
+            f.write("file", &format!("{n}\n"));
+            f.commit(&format!("c{n}"));
+        }
+        f.run(&["bisect", "start", "HEAD", &good]);
+        f.write("extra", "temporary\n");
+        let temporary = f.commit("temporary");
+        f.run(&["bisect", "bad"]);
+        assert_ne!(f.run(&["rev-parse", "HEAD"]), temporary);
+        // Replace the bad ref as well. Only the session log still records this test.
+        f.run(&["bisect", "bad"]);
+        let state = run_bisect(&f.0, "reset").unwrap();
+        assert_eq!(state.leftover, vec![temporary]);
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+    }
+
+    #[test]
+    fn stop_after_a_commit_during_an_active_bisect_reports_that_commit() {
+        let (f, good, bad) = bisect_history("bisect-leftover");
+        f.run(&["bisect", "start"]);
+        f.run(&["bisect", "good", &good]);
+        f.run(&["bisect", "bad", &bad]);
+        f.write("extra", "during bisect\n");
+        let leftover = f.commit("during bisect");
+        let state = run_bisect(&f.0, "reset").unwrap();
+        assert!(!state.active);
+        assert_eq!(f.run(&["symbolic-ref", "--short", "HEAD"]), "main");
+        assert!(
+            state.leftover.iter().any(|id| id == &leftover),
+            "{:?}",
+            state.leftover
+        );
+        assert_eq!(f.run(&["cat-file", "-t", &leftover]), "commit");
+    }
+
+    #[test]
+    fn stop_after_a_start_only_bisect_on_a_detached_unreferenced_commit_reports_no_leftover() {
+        let (f, _, _) = bisect_history("bisect-detached-start");
+        f.run(&["checkout", "--detach", "HEAD"]);
+        f.write("extra", "unreferenced\n");
+        let loose = f.commit("unreferenced");
+        f.run(&["bisect", "start"]);
+        let state = run_bisect(&f.0, "reset").unwrap();
+        assert!(!state.active);
+        assert_eq!(f.run(&["rev-parse", "HEAD"]), loose);
+        assert!(
+            state.leftover.is_empty(),
+            "reset returned to {loose}, leftover was {:?}",
+            state.leftover
+        );
     }
 }
