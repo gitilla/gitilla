@@ -1,0 +1,3 @@
+html:has(#root:empty) {
+  background: #141518;
+}
