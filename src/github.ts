@@ -215,3 +215,18 @@ export function selectGitHubRemote(
     ?? supported.find((r) => r.name === "origin")
     ?? (supported.length === 1 ? supported[0] : undefined);
 }
+
+type PullRef = { ref: string; sha: string; repo: { id: number } | null };
+export type GitHubPull = {
+  number: number; title: string; draft: boolean | null; user: { login: string } | null;
+  head: PullRef; base: PullRef;
+};
+
+export function githubPullRow(pull: GitHubPull) {
+  return {
+    iid: pull.number, title: pull.title, draft: !!pull.draft, sha: pull.head.sha,
+    source_branch: pull.head.ref, target_branch: pull.base.ref,
+    source_project_id: pull.head.repo?.id ?? null, target_project_id: pull.base.repo?.id ?? null,
+    author: pull.user ? { name: pull.user.login } : null,
+  };
+}

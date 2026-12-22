@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- List and check out open GitHub pull requests, including contributions from forks.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

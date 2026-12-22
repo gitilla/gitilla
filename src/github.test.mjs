@@ -6,6 +6,7 @@ import {
   canRerunGitHubJob,
   canRerunGitHubRun,
   durationSeconds,
+  githubPullRow,
   isGitHubActiveStatus,
   normalizeGitHubStatus,
   readGitHubPreferences,
@@ -85,4 +86,13 @@ test('parseJobLog parses GitHub Actions timestamps, collapsible groups, and anno
   assert.equal(lines[1].spans[0].style?.bold, true);
   assert.equal(lines[2].spans[0].style?.fg, 3);
   assert.equal(lines[3].spans[0].style?.fg, 1);
+});
+
+test('GitHub pull rows preserve fork identity, commit and deleted authors', () => {
+  const pull = { number: 18, title: 'Bisect', user: { login: 'author' }, draft: true,
+    head: { ref: 'feat/bisect', sha: 'abc', repo: { id: 2 } },
+    base: { ref: 'main', sha: 'def', repo: { id: 1 } } };
+  assert.deepEqual(githubPullRow(pull), { iid: 18, title: 'Bisect', draft: true, author: { name: 'author' },
+    source_branch: 'feat/bisect', target_branch: 'main', source_project_id: 2, target_project_id: 1, sha: 'abc' });
+  assert.equal(githubPullRow({ ...pull, user: null }).author, null);
 });
