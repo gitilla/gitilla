@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Bisect in progress**: when a `git bisect` started from a terminal is running, the operation bar says so and offers **Stop bisect**, which returns to where the bisect started. If local changes would be overwritten, Git's error is shown and nothing changes. Stash, tags, worktrees and the terminal stay available during a bisect.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

@@ -12,7 +12,20 @@ import ConfirmDialog from "./ConfirmDialog";
 import "./RepositoryDialogs.css";
 
 export type CommitOperationKind = "cherry-pick" | "revert" | "rebase" | "merge";
-export type CommitOperationState = { kind: CommitOperationKind | null; active: boolean; conflicts: number; detail: string; source?: string | null; target?: string | null };
+/** A state can also be a bisect. Start dialogs stay on CommitOperationKind, so a bisect cannot be opened from them. */
+export type OperationStateKind = CommitOperationKind | "bisect";
+export type CommitOperationState = { kind: OperationStateKind | null; active: boolean; conflicts: number; detail: string; source?: string | null; target?: string | null; leftover?: string[] };
+
+/** True when an in-progress operation should disable terminal, stash, tags and worktrees. A bisect does not. */
+export function operationBlocksTools(state: { kind: OperationStateKind | null; active: boolean } | null): boolean {
+  return !!state?.active && state.kind !== "bisect";
+}
+
+/** Success toast after Stop bisect. Leftover ids are newest first, as `git rev-list` returns them. */
+export function bisectStopToast(leftover: string[], t: (key: string, parameters?: Record<string, string | number>) => string): { text: string; keepOpen?: boolean } {
+  if (!leftover.length) return { text: t("bisect.stopped") };
+  return { text: t("bisect.stoppedLeftover", { count: leftover.length, commit: leftover[0].slice(0, 7) }), keepOpen: true };
+}
 export type MergeSource = { ref: string; name: string; remote: boolean };
 /** What the interactive rebase does with each commit. */
 export type RebaseAction = "pick" | "squash" | "drop";
@@ -142,12 +155,25 @@ function PublishedMark({ remote }: { remote?: string | null }) {
   return <span className="rebase-published" title={label} aria-label={label}><Icon name="cloud" size={12} /></span>;
 }
 
-export function CommitOperationProgress({ state, busy, changesShown, onAction, onWorktree }: { state: CommitOperationState; busy: boolean; changesShown: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void }) {
+export function CommitOperationProgress({ state, busy, changesShown, onAction, onWorktree, onStop }: { state: CommitOperationState; busy: boolean; changesShown: boolean; onAction: (action: "continue" | "skip" | "abort") => void; onWorktree: () => void; onStop?: () => void }) {
   const { t, message } = useI18n();
   const [confirmAbort, setConfirmAbort] = useState(false);
   const reverting = state.kind === "revert";
   const rebasing = state.kind === "rebase";
   const merging = state.kind === "merge";
+  const bisecting = state.kind === "bisect";
+  if (bisecting) {
+    const title = t("bisect.inProgress");
+    return <section className="operation-bar" aria-label={title}>
+      <span className="dialog-glyph"><Icon name="git-branch" size={14} /></span>
+      <div className="operation-bar-text">
+        <strong>{title}</strong>
+        <p>{t("bisect.markHint")}</p>
+        {state.detail && <p className="operation-bar-detail" role="alert">{message(state.detail)}</p>}
+      </div>
+      <div className="operation-bar-actions">{!changesShown && <button disabled={busy} onClick={onWorktree}>{t("operation.showChanges")}</button>}<button className="primary" disabled={busy} onClick={onStop}>{t("bisect.stop")}</button></div>
+    </section>;
+  }
   const named = !!state.source && !!state.target;
   const title = merging ? named ? t("merge.mergingInto", { source: state.source!, target: state.target! }) : t("merge.inProgress")
     : rebasing ? named ? t("rebase.rebasingOnto", { branch: state.target!, onto: state.source! }) : t("rebase.inProgress")
@@ -194,7 +220,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
     const req = direct ?? request;
     const starting = action === "start" || action === "fast-forward" || action === "no-ff";
     if (operation.current || busy || (starting && !req)) return;
-    const kind = req?.kind ?? state?.kind ?? "cherry-pick";
+    const kind = req?.kind ?? (state?.kind && state.kind !== "bisect" ? state.kind : "cherry-pick");
     operation.current = true; onBusyChange(true); setError("");
     try {
       const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action, kind, mainline, ids: (commits ?? req?.commits)?.map((commit) => commit.id) ?? [], expectedHead: req?.head ?? "", expectedBranch: req?.branch ?? "", onto: onto ?? req?.onto ?? null, interactive: req?.interactive ?? false, actions: actions ?? null });
@@ -212,6 +238,17 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       else fail(kind, String(cause));
     }
     finally { operation.current = false; onBusyChange(false); onRefresh(); }
+  }
+  async function stopBisect() {
+    if (operation.current || busy) return;
+    operation.current = true; onBusyChange(true);
+    try {
+      const result = await invoke<CommitOperationState>("repository_commit_operation", { path: repositoryPath, action: "reset", kind: "bisect", mainline: null, ids: [], expectedHead: "", expectedBranch: "", onto: null, interactive: false });
+      setState(result);
+      showToast(bisectStopToast(result.leftover ?? [], t));
+    } catch (cause) {
+      showToast({ error: true, title: t("bisect.notStopped"), text: String(cause) });
+    } finally { operation.current = false; onBusyChange(false); onRefresh(); }
   }
   // Failures outside a dialog become a titled error toast that stays until closed.
   function fail(kind: CommitOperationKind, cause: string) {
@@ -242,6 +279,8 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
   }
   return {
     active: !!state?.active,
+    /** True for merge, rebase, cherry-pick and revert. A bisect leaves terminal, stash, tags and worktrees usable. */
+    blocksTools: operationBlocksTools(state),
     /** The operation in progress and its open conflicts, for the repository tab. */
     kind: state?.active ? state.kind : null,
     conflicts: state?.active ? state.conflicts : 0,
@@ -271,7 +310,7 @@ export default function useCommitOperation({ repositoryPath, refreshRevision, ba
       finally { onBusyChange(false); }
     },
     progress: <>
-      {state?.active && <CommitOperationProgress state={state} busy={busy || checking} changesShown={changesShown} onAction={(action) => void run(action)} onWorktree={onWorktree} />}
+      {state?.active && <CommitOperationProgress state={state} busy={busy || checking} changesShown={changesShown} onAction={(action) => void run(action)} onWorktree={onWorktree} onStop={() => void stopBisect()} />}
     </>,
     dialog: blocked ? <MergeBlockedDialog blocked={blocked} busy={busy} error={error} onClose={() => { if (!operation.current) { setBlocked(null); setError(""); } }} onShowChanges={() => { if (!operation.current) { setBlocked(null); setError(""); onWorktree(); } }} onStashAndMerge={() => { if (blocked) void stashAndMerge(blocked.request, blocked.mode); }} /> : request?.kind === "merge" ? <MergeDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(source) => void run("start", null, [], source)} onStashAndSubmit={(source) => void stashAndMerge({ ...request, onto: source }, "start")} onShowChanges={() => { if (!operation.current) { setRequest(null); setError(""); onWorktree(); } }} /> : request && <CommitOperationDialog request={request} busy={busy} error={error} onClose={() => { if (!operation.current) { setRequest(null); setError(""); } }} onSubmit={(mainline, commits, actions) => void run("start", mainline, commits, undefined, undefined, actions)} onStashAndSubmit={(commits, actions) => void stashAndRebase(commits, actions)} />,
   };

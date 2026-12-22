@@ -164,8 +164,8 @@ export function DeleteTagDialog({ name, target, ...props }: DialogProps & { name
   </dialog>;
 }
 
-export default function useTags({ repositoryPath, history, disabled, operation, busy, onBusyChange, onRefresh, onReveal, onCheckout }: {
-  repositoryPath: string; history: History | null; disabled: boolean;
+export default function useTags({ repositoryPath, history, disabled, checkoutDisabled = disabled, operation, busy, onBusyChange, onRefresh, onReveal, onCheckout }: {
+  repositoryPath: string; history: History | null; disabled: boolean; checkoutDisabled?: boolean;
   operation: { current: boolean }; busy: boolean; onBusyChange: (busy: boolean) => void; onRefresh: () => void;
   onReveal: (commit: string) => void; onCheckout: (name: string) => void;
 }) {
@@ -183,7 +183,7 @@ export default function useTags({ repositoryPath, history, disabled, operation, 
     const annotated = tags.find((reference) => reference.name === name)?.annotated;
     return [
       { id: "reveal-tag", text: t("tag.menu.reveal"), action: () => reveal(name) },
-      { id: "checkout-tag", text: t("tag.menu.checkout"), enabled: !disabled, action: () => onCheckout(name) },
+      { id: "checkout-tag", text: t("tag.menu.checkout"), enabled: !checkoutDisabled, action: () => onCheckout(name) },
       { item: "Separator" },
       { id: "edit-tag", text: t(annotated ? "tag.menu.editMessage" : "tag.menu.annotate"), enabled: !disabled, action: () => setRequest({ action: "edit", name }) },
       { id: "push-tag", text: t("tag.menu.push"), enabled: !disabled, action: () => setRequest({ action: "push", name }) },

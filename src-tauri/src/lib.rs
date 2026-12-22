@@ -233,6 +233,9 @@ async fn repository_commit_operation(
     tauri::async_runtime::spawn_blocking(move || {
         let path = std::path::Path::new(&path);
         let run = || {
+            if kind == "bisect" {
+                return sequencer::run_bisect(path, &action);
+            }
             if kind == "merge" {
                 return sequencer::run_merge(
                     path,
