@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - List and check out open GitHub pull requests, including contributions from forks.
 
+### Changed
+
+- Choose the remote, destination branch and upstream setting in a dedicated Push dialog.
+
+### Fixed
+
+- Restored ANSI colors in the integrated terminal when the desktop app blocked dynamic terminal styles.
+- Workflow errors now use the selected language and list local files that block a merge.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
