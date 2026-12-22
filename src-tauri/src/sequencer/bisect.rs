@@ -50,23 +50,7 @@ pub(super) fn session(root: &Path) -> Result<Session, String> {
     hash.update(&head);
     hash.update(&current);
     let token = format!("{:x}", hash.finalize());
-    // Git appends the answer to the log, including each possible answer after skips.
-    let mut result = Vec::new();
-    for line in log.lines().rev() {
-        let Some((label, rest)) = line.split_once(": [") else {
-            break;
-        };
-        if label != format!("# first {bad} commit")
-            && label != format!("# possible first {bad} commit")
-        {
-            break;
-        }
-        if let Some((id, _)) = rest.split_once(']') {
-            if valid_oid(id) {
-                result.push(id.to_owned());
-            }
-        }
-    }
+    let result = parse_result(&log, &bad);
     Ok(Session {
         log,
         current,
@@ -78,6 +62,36 @@ pub(super) fn session(root: &Path) -> Result<Session, String> {
         result,
         token,
     })
+}
+
+/// Git appends the answer to `BISECT_LOG`, including each possible answer after skips.
+/// Git >= 2.56 wraps the bad term in single quotes (`# first 'bad' commit: [...]`),
+/// while older Git leaves it unquoted (`# first bad commit: [...]`).
+fn parse_result(log: &str, bad: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    for line in log.lines().rev() {
+        let Some((label, rest)) = line.split_once(": [") else {
+            break;
+        };
+        let term = label
+            .strip_prefix("# first ")
+            .or_else(|| label.strip_prefix("# possible first "))
+            .and_then(|s| s.strip_suffix(" commit"))
+            .map(|s| {
+                s.strip_prefix('\'')
+                    .and_then(|s| s.strip_suffix('\''))
+                    .unwrap_or(s)
+            });
+        if term != Some(bad) {
+            break;
+        }
+        if let Some((id, _)) = rest.split_once(']') {
+            if valid_oid(id) {
+                result.push(id.to_owned());
+            }
+        }
+    }
+    result
 }
 
 #[derive(Default, Deserialize)]
@@ -289,4 +303,41 @@ pub async fn bisect_visualize(path: String) -> Result<String, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_result;
+
+    #[test]
+    fn parse_result_accepts_unquoted_and_single_quoted_git_log_formats() {
+        let a = "0123456789abcdef0123456789abcdef01234567";
+        let b = "fedcba9876543210fedcba9876543210fedcba98";
+
+        assert_eq!(
+            parse_result(&format!("git bisect good {a}\n# first bad commit: [{b}] c3\n"), "bad"),
+            vec![b]
+        );
+        assert_eq!(
+            parse_result(&format!("git bisect good {a}\n# first 'bad' commit: [{b}] c3\n"), "bad"),
+            vec![b]
+        );
+        assert_eq!(
+            parse_result(
+                &format!(
+                    "# only skipped commits left to test\n\
+                     # possible first 'bad' commit: [{a}] c2\n\
+                     # possible first 'bad' commit: [{b}] c3\n"
+                ),
+                "bad"
+            ),
+            vec![b, a]
+        );
+        assert_eq!(
+            parse_result(&format!("# first 'new' commit: [{b}] custom\n"), "new"),
+            vec![b]
+        );
+        assert!(parse_result(&format!("# first 'bad commit: [{b}] malformed\n"), "bad").is_empty());
+        assert!(parse_result(&format!("# first 'other' commit: [{b}] wrong term\n"), "bad").is_empty());
+    }
 }
