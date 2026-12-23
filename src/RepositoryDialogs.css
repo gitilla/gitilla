@@ -114,3 +114,4 @@ button.branch-switch { display: flex; align-items: center; gap: 6px; padding: 6p
 .merge-request-text strong, .merge-request-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merge-request-text small { color: var(--muted); }
 .merge-request-draft { margin-right: 6px; padding: 0 5px; border-radius: 4px; background: var(--yellow-bg); color: var(--yellow); font-size: 11px; }
+.merge-request-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
