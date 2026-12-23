@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Self-hosted Forgejo & Gitea support** ([#19](https://github.com/gitilla/gitilla/issues/19)) via direct REST API with personal access tokens stored in the OS keychain (no external CLI required).
+  - Configure Forgejo or Gitea instances (including custom ports, sub-paths, HTTPS, and local HTTP) under **Settings → Pipelines → Forgejo / Gitea** with automatic HTTPS and SSH remote detection.
+  - List, open in browser, and check out open pull requests (including from forks via `refs/pull/<number>/head`).
+  - Monitor Forgejo / Gitea Actions workflow runs per branch, inspect job status and inline job logs, cancel active runs, and receive desktop notifications on completion or failure.
+
 ## [0.9.0] - 2026-12-22
 
 ### Added
