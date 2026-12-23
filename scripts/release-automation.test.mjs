@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import {
   buildReleaseBody,
@@ -13,6 +15,19 @@ import {
   renderInlineMarkdown,
   renderRecentReleasesHtml,
 } from "./changelog.mjs";
+import {
+  CHECKSUM_FILENAME,
+  COSIGN_BUNDLE_FILENAME,
+  generateChecksums,
+  generateChecksumsFromPaths,
+  mergeChecksums,
+  normalizeReleaseAssetName,
+  parseChecksums,
+  sha256File,
+  shouldIncludeInChecksums,
+  validateLatestJson,
+  verifyChecksums,
+} from "./release-checksums.mjs";
 import {
   normalizeGitHubReleasePayload,
   renderLegacyRedirectHtml,
@@ -94,6 +109,13 @@ test("extractReleaseNotes and buildReleaseBody embed matching changelog entries 
   const bodyFound = buildReleaseBody(SAMPLE_CHANGELOG, "0.8.0");
   assert.ok(bodyFound.includes("Resolve edge case on Windows paths."));
   assert.ok(bodyFound.includes("Nested sub-bullet kept in raw release notes."));
+  assert.ok(bodyFound.includes("SHA256SUMS.txt"));
+  assert.ok(bodyFound.includes("SHA256SUMS.txt.sigstore.json"));
+  assert.ok(bodyFound.includes("gh attestation verify"));
+  assert.ok(bodyFound.includes("--signer-workflow gitilla/gitilla/.github/workflows/release.yml"));
+  assert.ok(bodyFound.includes("--ignore-missing -c SHA256SUMS.txt"));
+  assert.ok(bodyFound.includes("release.yml@refs/tags/v0.8.0"));
+  assert.ok(bodyFound.indexOf("cosign verify-blob") < bodyFound.indexOf("shasum -a 256"));
   assert.ok(bodyFound.includes("Open Anyway"));
 
   const bodyMissing = buildReleaseBody(SAMPLE_CHANGELOG, "9.9.9");
@@ -326,4 +348,581 @@ test("updateLlmsTxtWithRelease and renderLegacyRedirectHtml are idempotent and e
 
   const redirect = renderLegacyRedirectHtml({ targetUrl: "https://gitilla.github.io/", lang: "en" });
   assert.ok(redirect.includes('http-equiv="refresh" content="0; url=https://gitilla.github.io/"'));
+});
+
+test("shouldIncludeInChecksums keeps release artifacts and excludes checksum/attestation manifests", () => {
+  assert.equal(shouldIncludeInChecksums("Gitilla_0.9.0_aarch64.dmg"), true);
+  assert.equal(shouldIncludeInChecksums("Gitilla_aarch64.app.tar.gz"), true);
+  assert.equal(shouldIncludeInChecksums("Gitilla_aarch64.app.tar.gz.sig"), true);
+  assert.equal(shouldIncludeInChecksums("Gitilla_0.9.0_amd64.AppImage"), true);
+  assert.equal(shouldIncludeInChecksums("latest.json"), true);
+
+  assert.equal(shouldIncludeInChecksums(CHECKSUM_FILENAME), false);
+  assert.equal(shouldIncludeInChecksums(COSIGN_BUNDLE_FILENAME), false);
+  assert.equal(shouldIncludeInChecksums("SHA256SUMS.txt.sig"), false);
+  assert.equal(shouldIncludeInChecksums("SHA256SUMS.txt.pem"), false);
+  assert.equal(shouldIncludeInChecksums("provenance.intoto.jsonl"), false);
+  assert.equal(shouldIncludeInChecksums("artifact.sigstore.json"), false);
+  assert.equal(shouldIncludeInChecksums(".DS_Store"), false);
+  assert.equal(shouldIncludeInChecksums("../escape.dmg"), false);
+  assert.equal(shouldIncludeInChecksums("dir/nested.dmg"), false);
+  assert.equal(shouldIncludeInChecksums("evil:stream.dmg"), false);
+  assert.equal(shouldIncludeInChecksums("ansi\x1b[31m.dmg"), false);
+  assert.equal(shouldIncludeInChecksums(" leading-space.dmg"), false);
+});
+
+test("generateChecksums, parseChecksums, and verifyChecksums detect valid, missing, tampered, symlink, directory, and 0-byte files", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "gitilla-checksums-test-"));
+  try {
+    writeFileSync(join(tmp, "Gitilla_0.10.0_x64.dmg"), "dmg-x64-bytes", "utf8");
+    writeFileSync(join(tmp, "Gitilla_0.10.0_aarch64.dmg"), "dmg-arm64-bytes", "utf8");
+    writeFileSync(join(tmp, "latest.json"), '{"version":"0.10.0"}', "utf8");
+    // Pre-existing manifest/bundle files must be ignored so re-runs are idempotent
+    writeFileSync(join(tmp, CHECKSUM_FILENAME), "stale", "utf8");
+    writeFileSync(join(tmp, COSIGN_BUNDLE_FILENAME), "{}", "utf8");
+
+    const { content, entries } = await generateChecksums(tmp);
+    assert.deepEqual(
+      entries.map((e) => e.filename),
+      ["Gitilla_0.10.0_aarch64.dmg", "Gitilla_0.10.0_x64.dmg", "latest.json"],
+    );
+    assert.ok(content.endsWith("\n"));
+    for (const entry of entries) {
+      assert.match(entry.sha256, /^[0-9a-f]{64}$/);
+      assert.ok(content.includes(`${entry.sha256}  ${entry.filename}\n`));
+    }
+
+    const sumsPath = join(tmp, CHECKSUM_FILENAME);
+    writeFileSync(sumsPath, content, "utf8");
+
+    const parsed = parseChecksums(content);
+    assert.equal(parsed.size, 3);
+    assert.equal(parsed.get("latest.json"), await sha256File(join(tmp, "latest.json")));
+
+    const valid = await verifyChecksums(tmp, sumsPath);
+    assert.equal(valid.ok, true);
+    assert.equal(valid.verified.length, 3);
+    assert.deepEqual(valid.missing, []);
+    assert.deepEqual(valid.mismatched, []);
+    assert.deepEqual(valid.invalid, []);
+
+    // Tamper with one file
+    writeFileSync(join(tmp, "latest.json"), '{"version":"0.10.0","tampered":true}', "utf8");
+    const tampered = await verifyChecksums(tmp, sumsPath);
+    assert.equal(tampered.ok, false);
+    assert.equal(tampered.mismatched.length, 1);
+    assert.equal(tampered.mismatched[0].filename, "latest.json");
+
+    // Replace entry with a directory (must report invalid, never throw EISDIR)
+    rmSync(join(tmp, "latest.json"));
+    mkdirSync(join(tmp, "latest.json"));
+    const dirCheck = await verifyChecksums(tmp, sumsPath);
+    assert.equal(dirCheck.ok, false);
+    assert.equal(dirCheck.invalid.length, 1);
+    assert.equal(dirCheck.invalid[0].filename, "latest.json");
+    rmSync(join(tmp, "latest.json"), { recursive: true });
+
+    // Replace entry with a symlink (must reject symlinks even if target matches digest)
+    if (process.platform !== "win32") {
+      const outside = join(tmp, "outside-target.json");
+      writeFileSync(outside, '{"version":"0.10.0"}', "utf8");
+      symlinkSync(outside, join(tmp, "latest.json"));
+      const symCheck = await verifyChecksums(tmp, sumsPath);
+      assert.equal(symCheck.ok, false);
+      assert.equal(symCheck.invalid.length, 1);
+      assert.equal(symCheck.invalid[0].reason, "symlink");
+      rmSync(join(tmp, "latest.json"));
+      rmSync(outside);
+    }
+
+    // Missing file: strict fails, ignore-missing passes
+    const missingStrict = await verifyChecksums(tmp, sumsPath, { requireAllPresent: true });
+    assert.equal(missingStrict.ok, false);
+    assert.deepEqual(missingStrict.missing, ["latest.json"]);
+
+    const missingIgnored = await verifyChecksums(tmp, sumsPath, { requireAllPresent: false });
+    assert.equal(missingIgnored.ok, true);
+    assert.equal(missingIgnored.verified.length, 2);
+
+    // Reject 0-byte release assets by default
+    const emptyDir = join(tmp, "empty-asset-dir");
+    mkdirSync(emptyDir);
+    writeFileSync(join(emptyDir, "Gitilla_0.10.0_x64.dmg"), "", "utf8");
+    await assert.rejects(() => generateChecksums(emptyDir), /0-byte/);
+
+    // Reject malformed and duplicate entries
+    assert.throws(() => parseChecksums("not-a-valid-line\n"));
+    assert.throws(() => parseChecksums(`${entries[0].sha256}  ../evil.dmg\n`));
+    assert.throws(() =>
+      parseChecksums(`${entries[0].sha256}  a.dmg\n${entries[0].sha256}  a.dmg\n`),
+    );
+    assert.throws(() => parseChecksums("\n\n"));
+
+    // CLI generate + verify round-trip + strict CLI error handling
+    const cliOut = join(tmp, "out", CHECKSUM_FILENAME);
+    const gen = spawnSync(
+      process.execPath,
+      ["scripts/release-checksums.mjs", "generate", tmp, "--output", cliOut],
+      { encoding: "utf8" },
+    );
+    assert.equal(gen.status, 0, gen.stderr);
+    const ver = spawnSync(
+      process.execPath,
+      ["scripts/release-checksums.mjs", "verify", tmp, "--checksums", cliOut],
+      { encoding: "utf8" },
+    );
+    assert.equal(ver.status, 0, ver.stderr);
+
+    const badCliMissingVal = spawnSync(
+      process.execPath,
+      ["scripts/release-checksums.mjs", "generate", tmp, "--output"],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(badCliMissingVal.status, 0);
+    assert.ok(badCliMissingVal.stderr.includes("Missing value for --output"));
+
+    const badCliFlagAsVal = spawnSync(
+      process.execPath,
+      ["scripts/release-checksums.mjs", "generate", tmp, "--output", "--allow-empty"],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(badCliFlagAsVal.status, 0);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and validateLatestJson enforce provenance invariants", async () => {
+  assert.equal(
+    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz", "aarch64-apple-darwin"),
+    "Gitilla_aarch64.app.tar.gz",
+  );
+  assert.equal(
+    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz.sig", "x86_64-apple-darwin"),
+    "Gitilla_x64.app.tar.gz.sig",
+  );
+  assert.equal(
+    normalizeReleaseAssetName("/tmp/bundle/dmg/Gitilla_0.10.0_aarch64.dmg", "aarch64-apple-darwin"),
+    "Gitilla_0.10.0_aarch64.dmg",
+  );
+
+  const tmp = mkdtempSync(join(tmpdir(), "gitilla-from-paths-test-"));
+  try {
+    const macArmAppDir = join(tmp, "arm", "Gitilla.app");
+    const macArmTar = join(tmp, "arm", "Gitilla.app.tar.gz");
+    const macArmSig = join(tmp, "arm", "Gitilla.app.tar.gz.sig");
+    const macX64Tar = join(tmp, "x64", "Gitilla.app.tar.gz");
+    const macX64Sig = join(tmp, "x64", "Gitilla.app.tar.gz.sig");
+    const winMsi = join(tmp, "win", "Gitilla_0.10.0_x64_en-US.msi");
+    const winSig = join(tmp, "win", "Gitilla_0.10.0_x64_en-US.msi.sig");
+    const linuxApp = join(tmp, "linux", "Gitilla_0.10.0_amd64.AppImage");
+    const linuxSig = join(tmp, "linux", "Gitilla_0.10.0_amd64.AppImage.sig");
+    mkdirSync(macArmAppDir, { recursive: true });
+    mkdirSync(join(tmp, "x64"), { recursive: true });
+    mkdirSync(join(tmp, "win"), { recursive: true });
+    mkdirSync(join(tmp, "linux"), { recursive: true });
+    writeFileSync(macArmTar, "mac-arm-bytes", "utf8");
+    writeFileSync(macArmSig, "sig-arm\n", "utf8");
+    writeFileSync(macX64Tar, "mac-x64-bytes", "utf8");
+    writeFileSync(macX64Sig, "sig-x64\n", "utf8");
+    writeFileSync(winMsi, "win-msi-bytes", "utf8");
+    writeFileSync(winSig, "sig-win\n", "utf8");
+    writeFileSync(linuxApp, "linux-appimage-bytes", "utf8");
+    writeFileSync(linuxSig, "sig-linux\n", "utf8");
+
+    // macOS .app bundle directory emitted by tauri-action must be skipped cleanly
+    const armManifest = await generateChecksumsFromPaths([macArmAppDir, macArmTar, macArmSig], {
+      target: "aarch64-apple-darwin",
+    });
+    assert.deepEqual(
+      armManifest.entries.map((e) => e.filename),
+      ["Gitilla_aarch64.app.tar.gz", "Gitilla_aarch64.app.tar.gz.sig"],
+    );
+
+    // Non-.app directories must still be rejected
+    const bogusDir = join(tmp, "arm", "Gitilla_0.10.0_aarch64.dmg");
+    mkdirSync(bogusDir);
+    await assert.rejects(
+      () => generateChecksumsFromPaths([bogusDir], { target: "aarch64-apple-darwin" }),
+      /not a regular file/,
+    );
+
+    // CLI --paths-env works cleanly without command-line JSON quoting
+    const envOut = join(tmp, "env-out.txt");
+    const envCli = spawnSync(
+      process.execPath,
+      ["scripts/release-checksums.mjs", "from-paths", "--paths-env", "TEST_PATHS", "--target", "aarch64-apple-darwin", "--output", envOut],
+      {
+        encoding: "utf8",
+        env: { ...process.env, TEST_PATHS: JSON.stringify([macArmAppDir, macArmTar, macArmSig]) },
+      },
+    );
+    assert.equal(envCli.status, 0, envCli.stderr);
+    assert.equal(readFileSync(envOut, "utf8"), armManifest.content);
+
+    const x64Manifest = await generateChecksumsFromPaths([macX64Tar, macX64Sig], { target: "x86_64-apple-darwin" });
+    const winManifest = await generateChecksumsFromPaths([winMsi, winSig], { target: "x86_64-pc-windows-msvc" });
+    const linuxManifest = await generateChecksumsFromPaths([linuxApp, linuxSig], { target: "x86_64-unknown-linux-gnu" });
+
+    const merged = mergeChecksums([
+      armManifest.content,
+      x64Manifest.content,
+      winManifest.content,
+      linuxManifest.content,
+    ]);
+    assert.equal(merged.size, 8);
+
+    // Reject conflicting duplicate across targets
+    assert.throws(() => mergeChecksums([armManifest.content, armManifest.content]), /Duplicate artifact/);
+
+    // Stage verified .sig files in an assets dir to test full signature cross-verification
+    const verifiedAssetsDir = join(tmp, "verified-assets");
+    mkdirSync(verifiedAssetsDir);
+    writeFileSync(join(verifiedAssetsDir, "Gitilla_aarch64.app.tar.gz.sig"), "sig-arm\n", "utf8");
+    writeFileSync(join(verifiedAssetsDir, "Gitilla_x64.app.tar.gz.sig"), "sig-x64\n", "utf8");
+    writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_x64_en-US.msi.sig"), "sig-win\n", "utf8");
+    writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_amd64.AppImage.sig"), "sig-linux\n", "utf8");
+
+    const requiredPlatforms = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"];
+    const base = "https://github.com/gitilla/gitilla/releases/download/v0.10.0";
+    const validLatest = JSON.stringify({
+      version: "0.10.0",
+      platforms: {
+        "darwin-aarch64": { signature: "sig-arm", url: `${base}/Gitilla_aarch64.app.tar.gz` },
+        "darwin-x86_64": { signature: "sig-x64", url: `${base}/Gitilla_x64.app.tar.gz` },
+        "windows-x86_64": { signature: "sig-win", url: `${base}/Gitilla_0.10.0_x64_en-US.msi` },
+        "linux-x86_64": { signature: "sig-linux", url: `${base}/Gitilla_0.10.0_amd64.AppImage` },
+      },
+    });
+    validateLatestJson(validLatest, {
+      owner: "gitilla",
+      repo: "gitilla",
+      tag: "v0.10.0",
+      expectedAssets: new Set(merged.keys()),
+      assetsDir: verifiedAssetsDir,
+      requiredPlatforms,
+    });
+
+    // Reject missing required platform (catches tauri-action parallel merge race)
+    const droppedPlatform = JSON.stringify({
+      version: "0.10.0",
+      platforms: {
+        "darwin-aarch64": { signature: "sig-arm", url: `${base}/Gitilla_aarch64.app.tar.gz` },
+      },
+    });
+    assert.throws(
+      () =>
+        validateLatestJson(droppedPlatform, {
+          owner: "gitilla",
+          repo: "gitilla",
+          tag: "v0.10.0",
+          expectedAssets: new Set(merged.keys()),
+          assetsDir: verifiedAssetsDir,
+          requiredPlatforms,
+        }),
+      /missing required platform/,
+    );
+
+    // Reject tampered signature that doesn't match verified .sig file
+    const badSigLatest = validLatest.replace("sig-linux", "tampered-sig");
+    assert.throws(
+      () =>
+        validateLatestJson(badSigLatest, {
+          owner: "gitilla",
+          repo: "gitilla",
+          tag: "v0.10.0",
+          expectedAssets: new Set(merged.keys()),
+          assetsDir: verifiedAssetsDir,
+          requiredPlatforms,
+        }),
+      /does not match verified/,
+    );
+
+    // Reject cross-platform arch swap (darwin-aarch64 pointing to x64)
+    const swappedArch = JSON.stringify({
+      version: "0.10.0",
+      platforms: {
+        "darwin-aarch64": { signature: "sig-x64", url: `${base}/Gitilla_x64.app.tar.gz` },
+        "darwin-x86_64": { signature: "sig-x64", url: `${base}/Gitilla_x64.app.tar.gz` },
+        "windows-x86_64": { signature: "sig-win", url: `${base}/Gitilla_0.10.0_x64_en-US.msi` },
+        "linux-x86_64": { signature: "sig-linux", url: `${base}/Gitilla_0.10.0_amd64.AppImage` },
+      },
+    });
+    assert.throws(
+      () =>
+        validateLatestJson(swappedArch, {
+          owner: "gitilla",
+          repo: "gitilla",
+          tag: "v0.10.0",
+          expectedAssets: new Set(merged.keys()),
+          assetsDir: verifiedAssetsDir,
+          requiredPlatforms,
+        }),
+      /mismatched asset/,
+    );
+
+    // Reject evil host URL in latest.json
+    const evilLatest = JSON.stringify({
+      version: "0.10.0",
+      platforms: {
+        "linux-x86_64": {
+          signature: "sig-linux",
+          url: "https://evil.example/Gitilla_0.10.0_amd64.AppImage",
+        },
+      },
+    });
+    assert.throws(
+      () =>
+        validateLatestJson(evilLatest, {
+          owner: "gitilla",
+          repo: "gitilla",
+          tag: "v0.10.0",
+          expectedAssets: new Set(merged.keys()),
+        }),
+      /does not point to/,
+    );
+
+    // Reject unbuilt asset filename in latest.json
+    const unbuiltLatest = JSON.stringify({
+      version: "0.10.0",
+      platforms: {
+        "linux-x86_64": {
+          signature: "sig-linux",
+          url: `${base}/Gitilla_0.10.0_injected.AppImage`,
+        },
+      },
+    });
+    assert.throws(
+      () =>
+        validateLatestJson(unbuiltLatest, {
+          owner: "gitilla",
+          repo: "gitilla",
+          tag: "v0.10.0",
+          expectedAssets: new Set(merged.keys()),
+        }),
+      /unverified asset/,
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("release workflow pins all actions to commit SHAs, enforces tag refs, attests per build runner, and cross-verifies before Cosign signing", () => {
+  const workflow = readFileSync(".github/workflows/release.yml", "utf8");
+
+  // Every `uses:` in release.yml must be pinned to a 40-char commit SHA
+  const usesMatches = [...workflow.matchAll(/^\s*-?\s*uses:\s*([^\s#]+)/gm)];
+  assert.ok(usesMatches.length >= 10, "Expected at least 10 action uses in release.yml");
+  for (const match of usesMatches) {
+    assert.match(match[1], /^[^@]+@[0-9a-f]{40}$/, `Action is not SHA-pinned: ${match[1]}`);
+  }
+
+  // Every checkout must disable credential persistence
+  const checkoutCount = (workflow.match(/uses:\s*actions\/checkout@/g) ?? []).length;
+  const persistFalseCount = (workflow.match(/persist-credentials:\s*false/g) ?? []).length;
+  assert.equal(persistFalseCount, checkoutCount, "Every checkout must set persist-credentials: false");
+
+  assert.ok(workflow.includes("publish-checksums-and-attestations:"));
+  assert.ok(workflow.includes("needs: [create-release, publish-tauri]"));
+  assert.ok(workflow.includes("id-token: write"));
+  assert.ok(workflow.includes("attestations: write"));
+  assert.ok(workflow.includes("cosign-release: v3.1.5"));
+  assert.ok(workflow.includes("cosign sign-blob"));
+  assert.ok(workflow.includes("cosign verify-blob"));
+  assert.ok(workflow.includes("release.yml@refs/tags/${RELEASE_TAG}"));
+  assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.target }}.txt"));
+  assert.ok(workflow.includes("release-verification/SHA256SUMS.txt"));
+  assert.ok(workflow.includes("release-assets/latest.json"));
+  assert.ok(workflow.includes("validateLatestJson"));
+});
+
+test("install.sh verifies SHA-256 checksums end-to-end, fails closed, and rejects untrusted URLs and versions", { skip: process.platform === "win32" }, async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "gitilla-install-sh-test-"));
+  const fixtureDir = join(tmp, "fixtures");
+  const installDir = join(tmp, "install");
+  mkdirSync(fixtureDir, { recursive: true });
+  mkdirSync(installDir, { recursive: true });
+
+  let assetName = "";
+  let platformKey = "";
+  let assetBytes;
+
+  if (process.platform === "darwin") {
+    assetName = process.arch === "arm64" ? "Gitilla_aarch64.app.tar.gz" : "Gitilla_x64.app.tar.gz";
+    platformKey = process.arch === "arm64" ? "darwin-aarch64" : "darwin-x86_64";
+    const appDir = join(tmp, "stage", "Gitilla.app", "Contents");
+    mkdirSync(appDir, { recursive: true });
+    writeFileSync(join(appDir, "Info.plist"), "<plist/>", "utf8");
+    const archivePath = join(fixtureDir, assetName);
+    const tarRes = spawnSync("tar", ["-czf", archivePath, "-C", join(tmp, "stage"), "Gitilla.app"], {
+      encoding: "utf8",
+    });
+    assert.equal(tarRes.status, 0, tarRes.stderr);
+    assetBytes = readFileSync(archivePath);
+  } else {
+    assetName = "Gitilla_0.10.0_amd64.AppImage";
+    platformKey = "linux-x86_64";
+    assetBytes = Buffer.from("#!/bin/sh\necho gitilla\n", "utf8");
+    writeFileSync(join(fixtureDir, assetName), assetBytes);
+  }
+
+  const validSha256 = await sha256File(join(fixtureDir, assetName));
+  let sumsMode = "valid";
+  let manifestMode = "valid";
+
+  const server = createServer((req, res) => {
+    const urlPath = req.url ?? "/";
+    if (urlPath === `/${assetName}`) {
+      res.writeHead(200, { "content-type": "application/octet-stream" });
+      res.end(assetBytes);
+      return;
+    }
+    if (urlPath === "/latest.json") {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const downloadUrl =
+        manifestMode === "evil-host"
+          ? `https://evil.example/downloads/${assetName}`
+          : manifestMode === "nested-path"
+            ? `${base}/nested/${assetName}`
+            : `${base}/${assetName}`;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify(
+          {
+            version: "0.10.0",
+            notes: `Release notes mentioning "${platformKey}": {"url": "https://evil.example/${assetName}"}`,
+            platforms: {
+              "linux-aarch64": { url: `${base}/Gitilla_0.10.0_aarch64.AppImage` },
+              [platformKey]: { signature: "test-sig", url: downloadUrl },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
+    if (urlPath === "/SHA256SUMS.txt") {
+      if (sumsMode === "missing") {
+        res.writeHead(404);
+        res.end("Not Found");
+        return;
+      }
+      if (sumsMode === "duplicate") {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end(`${validSha256}  ${assetName}\n${"0".repeat(64)}  ${assetName}\n`);
+        return;
+      }
+      if (sumsMode === "crlf") {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end(`${validSha256}  ${assetName}\r\n`);
+        return;
+      }
+      const digest = sumsMode === "tampered" ? "0".repeat(64) : validSha256;
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end(`${digest}  ${assetName}\n`);
+      return;
+    }
+    res.writeHead(404);
+    res.end("Not Found");
+  });
+
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const installScript = resolve("install.sh");
+
+  const runInstall = (extraEnv = {}) =>
+    new Promise((resolveRun, rejectRun) => {
+      const child = spawn("sh", [installScript], {
+        env: { ...process.env, GITILLA_RELEASES_BASE: baseUrl, ...extraEnv },
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk.toString("utf8");
+      });
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk.toString("utf8");
+      });
+      child.on("error", rejectRun);
+      child.on("close", (status) => resolveRun({ status, stdout, stderr }));
+    });
+
+  try {
+    // 1. Valid SHA-256 passes and installs
+    sumsMode = "valid";
+    manifestMode = "valid";
+    const okRun = await runInstall({ INSTALL_DIR: installDir });
+    assert.equal(okRun.status, 0, `${okRun.stdout}\n${okRun.stderr}`);
+    assert.ok(okRun.stdout.includes(`Verified SHA-256 checksum for ${assetName}.`));
+
+    // 2. CRLF SHA256SUMS.txt passes cleanly
+    sumsMode = "crlf";
+    const crlfRun = await runInstall({ INSTALL_DIR: join(tmp, "install-crlf") });
+    assert.equal(crlfRun.status, 0, `${crlfRun.stdout}\n${crlfRun.stderr}`);
+
+    // 3. Tampered SHA-256 fails loudly and does not install
+    sumsMode = "tampered";
+    const badRun = await runInstall({ INSTALL_DIR: join(tmp, "install-bad") });
+    assert.notEqual(badRun.status, 0);
+    assert.ok(badRun.stderr.includes("SHA-256 checksum mismatch"));
+
+    // 4. Duplicate entries in SHA256SUMS.txt fail loudly
+    sumsMode = "duplicate";
+    const dupRun = await runInstall({ INSTALL_DIR: join(tmp, "install-dup") });
+    assert.notEqual(dupRun.status, 0);
+    assert.ok(dupRun.stderr.includes("Duplicate SHA-256 entries"));
+
+    // 5. Missing SHA256SUMS.txt fails closed by default
+    sumsMode = "missing";
+    const failClosedRun = await runInstall({ INSTALL_DIR: join(tmp, "install-closed") });
+    assert.notEqual(failClosedRun.status, 0);
+    assert.ok(failClosedRun.stderr.includes("Refusing unverified install"));
+
+    // 6. Missing SHA256SUMS.txt succeeds only with explicit GITILLA_ALLOW_UNVERIFIED=1
+    const legacyRun = await runInstall({
+      INSTALL_DIR: join(tmp, "install-legacy"),
+      GITILLA_ALLOW_UNVERIFIED: "1",
+    });
+    assert.equal(legacyRun.status, 0, `${legacyRun.stdout}\n${legacyRun.stderr}`);
+    assert.ok(legacyRun.stdout.includes("GITILLA_ALLOW_UNVERIFIED=1"));
+
+    // 7. Untrusted host URL and nested subpath URL in latest.json are rejected
+    sumsMode = "valid";
+    manifestMode = "evil-host";
+    const evilHostRun = await runInstall({ INSTALL_DIR: join(tmp, "install-evil") });
+    assert.notEqual(evilHostRun.status, 0);
+    assert.ok(evilHostRun.stderr.includes("does not match"));
+
+    manifestMode = "nested-path";
+    const nestedRun = await runInstall({ INSTALL_DIR: join(tmp, "install-nested") });
+    assert.notEqual(nestedRun.status, 0);
+    assert.ok(nestedRun.stderr.includes("does not match"));
+
+    // 8. Loopback spoof with @ in GITILLA_RELEASES_BASE is rejected
+    const spoofBaseRun = await runInstall({
+      INSTALL_DIR: join(tmp, "install-spoof"),
+      GITILLA_RELEASES_BASE: "http://localhost:80@evil.example",
+    });
+    assert.notEqual(spoofBaseRun.status, 0);
+    assert.ok(spoofBaseRun.stderr.includes("Refusing unsafe GITILLA_RELEASES_BASE"));
+
+    // 9. Path traversal in GITILLA_VERSION is rejected before any network call
+    const traversalRun = await new Promise((resolveRun, rejectRun) => {
+      const env = { ...process.env, INSTALL_DIR: join(tmp, "install-trav"), GITILLA_VERSION: "v0.1.0/../../../../evil/repo/releases/download/v1.0.0" };
+      delete env.GITILLA_RELEASES_BASE;
+      const child = spawn("sh", [installScript], { env });
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk.toString("utf8");
+      });
+      child.on("error", rejectRun);
+      child.on("close", (status) => resolveRun({ status, stderr }));
+    });
+    assert.notEqual(traversalRun.status, 0);
+    assert.ok(traversalRun.stderr.includes("Invalid GITILLA_VERSION"));
+  } finally {
+    await new Promise((resolveClose) => server.close(resolveClose));
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

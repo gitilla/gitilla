@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Configure Forgejo or Gitea instances (including custom ports, sub-paths, HTTPS, and local HTTP) under **Settings → Pipelines → Forgejo / Gitea** with automatic HTTPS and SSH remote detection.
   - List, open in browser, and check out open pull requests (including from forks via `refs/pull/<number>/head`).
   - Monitor Forgejo / Gitea Actions workflow runs per branch, inspect job status and inline job logs, cancel active runs, and receive desktop notifications on completion or failure.
+- **Release integrity verification**: GitHub Releases now publish canonical `SHA256SUMS.txt` checksums, keyless Sigstore/Cosign signature bundles (`SHA256SUMS.txt.sigstore.json`), and per-runner GitHub SLSA build provenance attestations (`gh attestation verify`) for all release assets.
+- **`install.sh` SHA-256 verification**: the quick-install script verifies downloaded macOS archives and Linux AppImages against `SHA256SUMS.txt` over HTTPS (fail-closed by default, with `GITILLA_VERSION` pinning and `GITILLA_ALLOW_UNVERIFIED=1` opt-in for legacy pre-checksum releases).
 
 ## [0.9.0] - 2026-12-22
 
