@@ -53,7 +53,7 @@ Visit the **[Gitilla download page](https://gitilla.github.io/#download)** for p
 
 ### Quick install (macOS & Linux)
 
-Auto-detects macOS (Apple Silicon / Intel) and Linux x64 ([view `install.sh`](install.sh)):
+Auto-detects macOS (Apple Silicon / Intel) and Linux x64 and verifies SHA-256 download integrity against the release's `SHA256SUMS.txt` over HTTPS ([view `install.sh`](install.sh)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | sh
@@ -70,7 +70,28 @@ curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | s
 
 Once installed, Gitilla checks GitHub Releases on your chosen schedule (Settings → **About**), verifies the cryptographic signature of each update package before installation, and lets you update in-app.
 
-> **Note on OS code-signing:** Gitilla verifies the cryptographic signature of each in-app update package, while macOS Developer ID notarization and Windows Authenticode publisher certificates are not yet configured. Always verify downloads come from `github.com/gitilla/gitilla` before overriding OS warnings.
+### Verify downloads
+
+Each GitHub Release includes `SHA256SUMS.txt`, a keyless Sigstore/Cosign signature bundle (`SHA256SUMS.txt.sigstore.json`), and GitHub SLSA build provenance attestations. `install.sh` verifies SHA-256 download integrity against GitHub Releases; for independent cryptographic provenance, verify with Cosign or `gh attestation verify` (see [SECURITY.md](SECURITY.md#verifying-releases)):
+
+```sh
+# 1. Verify the Cosign signature on SHA256SUMS.txt first (Cosign v3+; v2.4+ with --new-bundle-format; replace vX.Y.Z)
+cosign verify-blob SHA256SUMS.txt \
+  --bundle SHA256SUMS.txt.sigstore.json \
+  --certificate-identity "https://github.com/gitilla/gitilla/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
+# 2. Verify your downloaded file against the verified SHA256SUMS.txt
+shasum -a 256 --ignore-missing -c SHA256SUMS.txt   # macOS
+sha256sum --ignore-missing -c SHA256SUMS.txt       # Linux
+
+# Or verify any downloaded file's GitHub SLSA build provenance directly (requires gh CLI)
+gh attestation verify <downloaded-file> \
+  --repo gitilla/gitilla \
+  --signer-workflow gitilla/gitilla/.github/workflows/release.yml
+```
+
+> **Note on OS code-signing:** Gitilla verifies the cryptographic signature of each in-app update package and publishes SHA-256 checksums, Cosign signatures, and GitHub build provenance attestations, while macOS Developer ID notarization and Windows Authenticode publisher certificates are not yet configured. Always verify downloads before overriding OS warnings.
 > - **macOS:** if you download a `.dmg` from a browser and Gatekeeper warns on first launch, move `Gitilla.app` to `/Applications` and choose **Open Anyway** in **System Settings → Privacy & Security**.
 > - **Windows:** click **More info → Run anyway** on the Windows SmartScreen prompt.
 
