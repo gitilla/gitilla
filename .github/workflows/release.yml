@@ -52,12 +52,17 @@ jobs:
               repo: context.repo.repo,
               per_page: 50,
             });
-            const existing = releases.find((r) => r.draft && r.tag_name === tag);
+            const releaseName = `Gitilla ${tag}`;
+            const existing = releases.find(
+              (r) => r.draft && (r.tag_name === tag || r.name === releaseName),
+            );
             if (existing) {
               await github.rest.repos.updateRelease({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 release_id: existing.id,
+                tag_name: tag,
+                name: releaseName,
                 body,
                 prerelease,
               });
@@ -70,7 +75,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               tag_name: tag,
-              name: `Gitilla ${tag}`,
+              name: releaseName,
               body,
               draft: true,
               prerelease,
@@ -166,6 +171,7 @@ jobs:
           releaseName: "Gitilla ${{ needs.create-release.outputs.tag }}"
           releaseDraft: true
           prerelease: ${{ needs.create-release.outputs.prerelease == 'true' }}
+          uploadUpdaterJson: false
           args: ${{ matrix.args }}
 
       - name: Verify macOS notification identity
@@ -246,6 +252,8 @@ jobs:
             const { pipeline } = require('stream/promises');
             const { pathToFileURL } = require('url');
             const {
+              LATEST_JSON_FILENAME,
+              buildLatestJson,
               mergeChecksums,
               sha256File,
               shouldIncludeInChecksums,
@@ -287,7 +295,9 @@ jobs:
               per_page: 100,
             });
 
-            const eligible = allAssets.filter((asset) => shouldIncludeInChecksums(asset.name));
+            const eligible = allAssets.filter(
+              (asset) => asset.name !== LATEST_JSON_FILENAME && shouldIncludeInChecksums(asset.name),
+            );
             const incomplete = eligible.filter((asset) => asset.state !== 'uploaded');
             if (incomplete.length > 0) {
               throw new Error(
@@ -297,7 +307,7 @@ jobs:
 
             const releaseAssetNames = new Set(eligible.map((asset) => asset.name));
             for (const name of releaseAssetNames) {
-              if (name !== 'latest.json' && !expectedBuiltDigests.has(name)) {
+              if (!expectedBuiltDigests.has(name)) {
                 throw new Error(
                   `Draft release contains unexpected or stale asset not built in this run: ${name}`,
                 );
@@ -307,9 +317,6 @@ jobs:
               if (!releaseAssetNames.has(name)) {
                 throw new Error(`Expected built asset is missing from draft release: ${name}`);
               }
-            }
-            if (!releaseAssetNames.has('latest.json')) {
-              throw new Error('Expected latest.json updater manifest is missing from draft release');
             }
 
             const assetsDir = path.resolve('release-assets');
@@ -355,24 +362,30 @@ jobs:
                 );
               }
 
-              if (asset.name !== 'latest.json') {
-                const actualDigest = await sha256File(destPath);
-                const expectedDigest = expectedBuiltDigests.get(asset.name);
-                if (actualDigest !== expectedDigest) {
-                  throw new Error(
-                    `Digest mismatch between build runner and draft release for ${asset.name}: expected ${expectedDigest}, got ${actualDigest}`,
-                  );
-                }
+              const actualDigest = await sha256File(destPath);
+              const expectedDigest = expectedBuiltDigests.get(asset.name);
+              if (actualDigest !== expectedDigest) {
+                throw new Error(
+                  `Digest mismatch between build runner and draft release for ${asset.name}: expected ${expectedDigest}, got ${actualDigest}`,
+                );
               }
               core.info(`Verified ${asset.name} (${downloadedSize} bytes)`);
             }
 
-            const latestJsonRaw = fs.readFileSync(path.join(assetsDir, 'latest.json'), 'utf8');
+            const expectedAssetSet = new Set(expectedBuiltDigests.keys());
+            const latestJsonRaw = buildLatestJson({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag,
+              expectedAssets: expectedAssetSet,
+              assetsDir,
+            });
+            fs.writeFileSync(path.join(assetsDir, LATEST_JSON_FILENAME), latestJsonRaw, 'utf8');
             validateLatestJson(latestJsonRaw, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               tag,
-              expectedAssets: new Set(expectedBuiltDigests.keys()),
+              expectedAssets: expectedAssetSet,
               assetsDir,
               requiredPlatforms: [
                 'darwin-aarch64',
@@ -381,7 +394,7 @@ jobs:
                 'linux-x86_64',
               ],
             });
-            core.info('Validated latest.json URLs, required platforms, and signatures against immutable built assets.');
+            core.info('Generated and validated canonical latest.json against immutable built assets.');
 
       - name: Generate and verify SHA256SUMS.txt
         run: |
@@ -414,7 +427,7 @@ jobs:
             release-verification/SHA256SUMS.txt
             release-assets/latest.json
 
-      - name: Upload checksums and Cosign signature bundle
+      - name: Upload updater manifest, checksums, and Cosign signature bundle
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
@@ -423,7 +436,11 @@ jobs:
             const fs = require('fs');
             const path = require('path');
             const { pathToFileURL } = require('url');
-            const { CHECKSUM_FILENAME, COSIGN_BUNDLE_FILENAME } = await import(
+            const {
+              CHECKSUM_FILENAME,
+              COSIGN_BUNDLE_FILENAME,
+              LATEST_JSON_FILENAME,
+            } = await import(
               pathToFileURL(path.resolve('scripts/release-checksums.mjs')).href
             );
 
@@ -433,6 +450,11 @@ jobs:
             }
 
             const uploads = [
+              {
+                name: LATEST_JSON_FILENAME,
+                filePath: path.resolve('release-assets', LATEST_JSON_FILENAME),
+                contentType: 'application/json',
+              },
               {
                 name: CHECKSUM_FILENAME,
                 filePath: path.resolve('release-verification', CHECKSUM_FILENAME),

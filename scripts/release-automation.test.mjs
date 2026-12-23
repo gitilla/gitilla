@@ -18,6 +18,8 @@ import {
 import {
   CHECKSUM_FILENAME,
   COSIGN_BUNDLE_FILENAME,
+  LATEST_JSON_FILENAME,
+  buildLatestJson,
   generateChecksums,
   generateChecksumsFromPaths,
   mergeChecksums,
@@ -618,6 +620,29 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
 
     const requiredPlatforms = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"];
     const base = "https://github.com/gitilla/gitilla/releases/download/v0.10.0";
+
+    // buildLatestJson produces canonical GitHub download URLs for all platforms and validates them
+    const builtLatest = buildLatestJson({
+      owner: "gitilla",
+      repo: "gitilla",
+      tag: "v0.10.0",
+      expectedAssets: new Set(merged.keys()),
+      assetsDir: verifiedAssetsDir,
+      pubDate: "2026-12-23T15:00:00.000Z",
+    });
+    const builtLatestParsed = JSON.parse(builtLatest);
+    assert.equal(builtLatestParsed.version, "0.10.0");
+    assert.equal(builtLatestParsed.pub_date, "2026-12-23T15:00:00.000Z");
+    assert.equal(builtLatestParsed.platforms["darwin-aarch64"].url, `${base}/Gitilla_0.10.0_aarch64.app.tar.gz`);
+    assert.equal(builtLatestParsed.platforms["darwin-aarch64-app"].url, `${base}/Gitilla_0.10.0_aarch64.app.tar.gz`);
+    assert.equal(builtLatestParsed.platforms["darwin-x86_64"].url, `${base}/Gitilla_0.10.0_x64.app.tar.gz`);
+    assert.equal(builtLatestParsed.platforms["darwin-x86_64-app"].url, `${base}/Gitilla_0.10.0_x64.app.tar.gz`);
+    assert.equal(builtLatestParsed.platforms["windows-x86_64"].url, `${base}/Gitilla_0.10.0_x64_en-US.msi`);
+    assert.equal(builtLatestParsed.platforms["windows-x86_64-msi"].url, `${base}/Gitilla_0.10.0_x64_en-US.msi`);
+    assert.equal(builtLatestParsed.platforms["linux-x86_64"].url, `${base}/Gitilla_0.10.0_amd64.AppImage`);
+    assert.equal(builtLatestParsed.platforms["linux-x86_64-appimage"].url, `${base}/Gitilla_0.10.0_amd64.AppImage`);
+    assert.equal(LATEST_JSON_FILENAME, "latest.json");
+
     const validLatest = JSON.stringify({
       version: "0.10.0",
       platforms: {
@@ -767,6 +792,8 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
   assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.target }}.txt"));
   assert.ok(workflow.includes("release-verification/SHA256SUMS.txt"));
   assert.ok(workflow.includes("release-assets/latest.json"));
+  assert.ok(workflow.includes("uploadUpdaterJson: false"));
+  assert.ok(workflow.includes("buildLatestJson"));
   assert.ok(workflow.includes("validateLatestJson"));
 });
 

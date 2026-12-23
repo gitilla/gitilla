@@ -21,6 +21,46 @@ import { fileURLToPath } from "node:url";
 
 export const CHECKSUM_FILENAME = "SHA256SUMS.txt";
 export const COSIGN_BUNDLE_FILENAME = "SHA256SUMS.txt.sigstore.json";
+export const LATEST_JSON_FILENAME = "latest.json";
+
+const UPDATER_PLATFORM_RULES = [
+  {
+    keys: ["darwin-aarch64", "darwin-aarch64-app"],
+    required: true,
+    match: (name) => name.endsWith("_aarch64.app.tar.gz"),
+  },
+  {
+    keys: ["darwin-x86_64", "darwin-x86_64-app"],
+    required: true,
+    match: (name) => name.endsWith("_x64.app.tar.gz"),
+  },
+  {
+    keys: ["linux-x86_64", "linux-x86_64-appimage"],
+    required: true,
+    match: (name) => name.endsWith("_amd64.AppImage"),
+  },
+  {
+    keys: ["linux-x86_64-deb"],
+    required: false,
+    match: (name) => name.endsWith("_amd64.deb"),
+  },
+  {
+    keys: ["linux-x86_64-rpm"],
+    required: false,
+    match: (name) => name.endsWith(".x86_64.rpm"),
+  },
+  {
+    keys: ["windows-x86_64", "windows-x86_64-msi"],
+    required: true,
+    match: (name) => name.endsWith("_en-US.msi"),
+    fallbackMatch: (name) => name.endsWith(".msi"),
+  },
+  {
+    keys: ["windows-x86_64-nsis"],
+    required: false,
+    match: (name) => name.endsWith("-setup.exe"),
+  },
+];
 
 const CHECKSUM_LINE_RE = /^([0-9a-fA-F]{64}) [ *](.+)$/;
 
@@ -279,6 +319,87 @@ function matchesPlatformAsset(platformKey, filename) {
     return filename.endsWith(".AppImage") || filename.endsWith(".deb") || filename.endsWith(".rpm");
   }
   return true;
+}
+
+/**
+ * Builds a deterministic Tauri updater latest.json manifest from verified release assets
+ * and .sig files on disk using canonical public GitHub Release download URLs
+ * (avoiding tauri-action@v1 API asset URLs and parallel matrix upload races).
+ */
+export function buildLatestJson({
+  owner,
+  repo,
+  tag,
+  expectedAssets,
+  assetsDir,
+  notes = "",
+  pubDate = new Date().toISOString(),
+}) {
+  const version = String(tag ?? "").trim().replace(/^v/i, "");
+  if (!version) {
+    throw new Error(`Invalid release tag for latest.json: "${tag}"`);
+  }
+  if (!assetsDir) {
+    throw new Error("buildLatestJson requires assetsDir");
+  }
+
+  const assetNames = [
+    ...(expectedAssets instanceof Set ? expectedAssets : new Set(expectedAssets)),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const assetSet = new Set(assetNames);
+  const baseUrl = `https://github.com/${owner}/${repo}/releases/download/${tag}`;
+  const platforms = {};
+  const requiredPlatforms = [];
+
+  for (const rule of UPDATER_PLATFORM_RULES) {
+    let matches = assetNames.filter(rule.match);
+    if (matches.length === 0 && rule.fallbackMatch) {
+      matches = assetNames.filter(rule.fallbackMatch);
+    }
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous updater assets for "${rule.keys[0]}": ${matches.join(", ")}`);
+    }
+    if (matches.length === 0) {
+      if (rule.required) {
+        throw new Error(`Missing required updater asset for "${rule.keys[0]}"`);
+      }
+      continue;
+    }
+
+    const filename = matches[0];
+    const sigName = `${filename}.sig`;
+    if (!assetSet.has(sigName)) {
+      throw new Error(`Missing verified signature asset "${sigName}" for "${filename}"`);
+    }
+    const sigPath = join(assetsDir, sigName);
+    const sigStat = lstatSync(sigPath, { throwIfNoEntry: false });
+    if (!sigStat || !sigStat.isFile()) {
+      throw new Error(`Missing verified signature file on disk: ${sigPath}`);
+    }
+    const signature = readFileSync(sigPath, "utf8").trim();
+    if (!signature) {
+      throw new Error(`Empty signature file on disk: ${sigPath}`);
+    }
+
+    const url = `${baseUrl}/${filename}`;
+    for (const key of rule.keys) {
+      platforms[key] = { signature, url };
+    }
+    if (rule.required) {
+      requiredPlatforms.push(rule.keys[0]);
+    }
+  }
+
+  const json = `${JSON.stringify({ version, notes, pub_date: pubDate, platforms }, null, 2)}\n`;
+  validateLatestJson(json, {
+    owner,
+    repo,
+    tag,
+    expectedAssets: assetSet,
+    assetsDir,
+    requiredPlatforms,
+  });
+  return json;
 }
 
 /**
