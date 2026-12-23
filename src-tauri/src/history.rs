@@ -1,6 +1,7 @@
-use crate::repository::{git, inspect_repository};
+use crate::repository::{git, git_with_stdin, inspect_repository};
 use crate::worktree::read_worktree;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::Path;
 
 #[derive(Debug, Serialize)]
@@ -79,6 +80,14 @@ fn read_wip_diffstat(path: &Path, has_head: bool) -> (usize, usize) {
 
 fn output(path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let result = git(path, args)?;
+    if !result.status.success() {
+        return Err(app_error!("history.error.readFailed", error = String::from_utf8_lossy(&result.stderr).trim()));
+    }
+    Ok(result.stdout)
+}
+
+fn output_with_stdin(path: &Path, args: &[&str], input: &str) -> Result<Vec<u8>, String> {
+    let result = git_with_stdin(path, args, input.as_bytes())?;
     if !result.status.success() {
         return Err(app_error!("history.error.readFailed", error = String::from_utf8_lossy(&result.stderr).trim()));
     }
@@ -252,6 +261,7 @@ pub fn read_history_revealing(
         annotated: false,
         upstream: None,
     }));
+    let mut seen_roots = HashSet::new();
     let roots: Vec<_> = refs
         .iter()
         .filter(|reference| match reference.kind.as_str() {
@@ -262,6 +272,7 @@ pub fn read_history_revealing(
             _ => false,
         })
         .map(|reference| reference.target.as_str())
+        .filter(|target| seen_roots.insert(*target))
         .collect();
     let show_head = repository.head.is_some()
         && repository
@@ -271,7 +282,27 @@ pub fn read_history_revealing(
     let mut commits = Vec::new();
     if show_head || !roots.is_empty() || !stashes.is_empty() {
         let count = (if reveal.is_some() { MAX_COMMITS } else { limit } + 1).to_string();
-        let mut args = vec![
+        // Pass starting revisions on stdin so repositories with many refs never hit OS
+        // command-line length limits (e.g. 32 KiB on Windows, os error 206).
+        let mut revisions = String::new();
+        for root in roots {
+            revisions.push_str(root);
+            revisions.push('\n');
+        }
+        // Walk stash bases normally, but never walk their index/untracked parents.
+        for stash in &stashes {
+            revisions.push_str(&stash.id);
+            revisions.push_str("^1\n");
+        }
+        if show_head {
+            if let Some(head) = &repository.head {
+                if seen_roots.insert(head.as_str()) {
+                    revisions.push_str(head);
+                    revisions.push('\n');
+                }
+            }
+        }
+        let args = [
             "log",
             "--date-order",
             "-z",
@@ -279,31 +310,27 @@ pub fn read_history_revealing(
             "--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%at%x00%ct",
             "-n",
             &count,
+            "--stdin",
+            "--",
         ];
-        args.extend(roots);
-        // Walk stash bases normally, but never walk their index/untracked parents.
-        let bases: Vec<_> = stashes
-            .iter()
-            .map(|stash| format!("{}^1", stash.id))
-            .collect();
-        args.extend(bases.iter().map(String::as_str));
-        if show_head {
-            args.push("HEAD");
-        }
-        args.push("--");
-        commits = parse_commits(&output(path, &args)?)?;
+        commits = parse_commits(&output_with_stdin(path, &args, &revisions)?)?;
         if !stashes.is_empty() {
-            let mut args = vec![
+            let mut stash_revisions = String::new();
+            for stash in &stashes {
+                stash_revisions.push_str(&stash.id);
+                stash_revisions.push('\n');
+            }
+            let args = [
                 "log",
                 "--no-walk",
                 "--date-order",
                 "-z",
                 "--no-show-signature",
                 "--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%at%x00%ct",
+                "--stdin",
+                "--",
             ];
-            args.extend(stashes.iter().map(|stash| stash.id.as_str()));
-            args.push("--");
-            let snapshots = parse_commits(&output(path, &args)?)?;
+            let snapshots = parse_commits(&output_with_stdin(path, &args, &stash_revisions)?)?;
             for (mut snapshot, date) in snapshots {
                 snapshot.parents.truncate(1);
                 if commits.iter().any(|(commit, _)| commit.id == snapshot.id) {
@@ -1246,5 +1273,49 @@ mod tests {
             (wip.staged, wip.unstaged, wip.untracked, wip.conflicts),
             (0, 0, 0, 1)
         );
+    }
+
+    #[test]
+    fn loads_history_with_more_refs_than_windows_command_line_limit() {
+        let repo = Fixture::new();
+        repo.init();
+        // 1,000 distinct commit SHAs (~41 KiB) exceed Windows' 32 KiB CreateProcessW limit.
+        let mut stream = String::new();
+        for index in 0..1000usize {
+            let timestamp = 1_700_000_000 + index;
+            let message = format!("commit {index}\n");
+            stream.push_str(&format!(
+                "commit refs/heads/main\nmark :{mark}\ncommitter Gitilla Test <test@example.invalid> {timestamp} +0000\ndata {len}\n{message}",
+                mark = index + 1,
+                len = message.len()
+            ));
+            if index > 0 {
+                stream.push_str(&format!("from :{index}\n"));
+            }
+            stream.push_str(&format!("reset refs/tags/t{index:04}\nfrom :{mark}\n", mark = index + 1));
+        }
+        stream.push_str("done\n");
+        let imported = git_with_stdin(&repo.0, &["fast-import", "--quiet"], stream.as_bytes()).unwrap();
+        assert!(
+            imported.status.success(),
+            "{}",
+            String::from_utf8_lossy(&imported.stderr)
+        );
+        let history = read_history(&repo.0, 20).unwrap();
+        assert_eq!(history.commits.len(), 20);
+        assert!(history.has_more);
+        assert_eq!(history.commits[0].subject, "commit 999");
+        assert_eq!(
+            history
+                .refs
+                .iter()
+                .filter(|reference| reference.kind == "tag")
+                .count(),
+            1000
+        );
+        // Also verify small limits with a large revision list on stdin don't fail or deadlock.
+        let single = read_history(&repo.0, 1).unwrap();
+        assert_eq!(single.commits.len(), 1);
+        assert!(single.has_more);
     }
 }
