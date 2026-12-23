@@ -63,3 +63,13 @@ test('Ctrl+1…9 pick groups and ignore other modifiers', () => {
   assert.equal(groupShortcut(key('Digit2', { metaKey: true })), null);
   assert.equal(groupShortcut(key('Digit2', { ctrlKey: false })), null);
 });
+
+test('switching a grouped tab to a linked worktree keeps it inside its repository group', () => {
+  const shop = { id: 'shop', name: 'Shop', paths: ['/w/catalog', '/w/cart'] };
+  const switchedTab = { ...tab('/w/catalog.worktrees/fix'), rootPath: '/w/catalog', rootName: 'catalog' };
+  const tabs = [switchedTab, tab('/w/notes')];
+  const state = { groups: [shop], activeId: 'shop' };
+  assert.deepEqual(visibleTabs(tabs, state).map((entry) => entry.repository.path), ['/w/catalog.worktrees/fix']);
+  assert.deepEqual(visibleTabs(tabs, { ...state, activeId: null }).map((entry) => entry.repository.path), ['/w/notes']);
+  assert.equal(groupTargetPath(shop, state, tabs), '/w/catalog.worktrees/fix');
+});

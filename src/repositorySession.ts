@@ -1,5 +1,7 @@
+import { worktreeFamily } from "./worktrees.ts";
+
 export type Repository = { name: string; path: string; gitDir: string; branch: string | null; head: string | null; bare: boolean };
-export type RepositoryTab = { repository: Repository; revision: number };
+export type RepositoryTab = { repository: Repository; revision: number; rootPath?: string; rootName?: string };
 export type RepositoryTabsState = { tabs: RepositoryTab[]; activePath: string | null };
 export type SavedRepositorySession = { paths: string[]; activePath: string | null };
 export type RecentRepository = { name: string; path: string; branch?: string | null; openedAt?: number };
@@ -60,6 +62,49 @@ export function closeRepositoryTab(state: RepositoryTabsState, path: string): Re
   const tabs = state.tabs.filter((tab) => tab.repository.path !== path);
   const activePath = state.activePath === path ? tabs[Math.min(index, tabs.length - 1)]?.repository.path ?? null : state.activePath;
   return { tabs, activePath };
+}
+
+/** Finds an already-open tab sharing the same common `.git` directory (worktree family). */
+export function findTabByWorktreeFamily(state: RepositoryTabsState, gitDir: string): RepositoryTab | undefined {
+  const family = worktreeFamily(gitDir);
+  return state.tabs.find((tab) => worktreeFamily(tab.repository.gitDir) === family);
+}
+
+/** Switches an open repository tab in place to another worktree of the same repository, keeping its position and repository identity. */
+export function switchTabWorktree(state: RepositoryTabsState, currentPath: string, nextRepository: Repository): RepositoryTabsState {
+  if (state.tabs.some((tab) => tab.repository.path === nextRepository.path)) {
+    return activateRepositoryTab(state, nextRepository.path);
+  }
+  if (!state.tabs.some((tab) => tab.repository.path === currentPath)) {
+    return addRepositoryTab(state, nextRepository);
+  }
+  return {
+    tabs: state.tabs.map((tab) => {
+      if (tab.repository.path !== currentPath) return tab;
+      const rootPath = tab.rootPath ?? tab.repository.path;
+      const rootName = tab.rootName ?? tab.repository.name;
+      return {
+        repository: nextRepository,
+        revision: tab.revision + 1,
+        ...(nextRepository.path === rootPath ? {} : { rootPath, rootName }),
+      };
+    }),
+    activePath: state.activePath === currentPath ? nextRepository.path : state.activePath,
+  };
+}
+
+/** Updates a tab's displayed branch name when the user checks out, creates, or detaches a branch. */
+export function updateTabBranch(state: RepositoryTabsState, path: string, branch: string | null): RepositoryTabsState {
+  const existing = state.tabs.find((tab) => tab.repository.path === path);
+  if (!existing || existing.repository.branch === branch) return state;
+  return {
+    ...state,
+    tabs: state.tabs.map((tab) =>
+      tab.repository.path === path
+        ? { ...tab, repository: { ...tab.repository, branch } }
+        : tab,
+    ),
+  };
 }
 
 export async function restoreRepositoryTabs(saved: SavedRepositorySession, open: (path: string) => Promise<Repository | null>) {

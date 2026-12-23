@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readRepositorySession, readRecentRepositories, loadRepositoryPreferences, rememberRepository, activateRepositoryTab, addRepositoryTab, closeRepositoryTab, replaceRepositoryTab, restoreRepositoryTabs } from './repositorySession.ts';
+import { readRepositorySession, readRecentRepositories, loadRepositoryPreferences, rememberRepository, activateRepositoryTab, addRepositoryTab, closeRepositoryTab, replaceRepositoryTab, restoreRepositoryTabs, findTabByWorktreeFamily, switchTabWorktree, updateTabBranch } from './repositorySession.ts';
 
 const repo = path => ({ path, name: path.split('/').pop(), gitDir: `${path}/.git`, branch: 'main', head: 'a'.repeat(40), bare: false });
 const empty = () => ({ tabs: [], activePath: null });
@@ -96,4 +96,26 @@ test('a recent repository replaces the active tab in place, or activates the tab
   assert.deepEqual(existing.tabs.map((tab) => tab.repository.path), ['/one', '/two', '/three']);
   assert.equal(existing.activePath, '/three');
   assert.deepEqual(replaceRepositoryTab(empty(), '/missing', repo('/one')), { tabs: [{ repository: repo('/one'), revision: 0 }], activePath: '/one' });
+});
+
+test('switching worktree in place preserves repository identity and updates branch labels', () => {
+  const main = { ...repo('/app'), name: 'app', gitDir: '/app/.git', branch: 'main' };
+  const linked = { ...repo('/app.worktrees/fix'), name: 'fix', gitDir: '/app/.git/worktrees/fix', branch: 'fix/bug' };
+  const other = repo('/other');
+  let state = addRepositoryTab(addRepositoryTab(empty(), main), other);
+  state = activateRepositoryTab(state, '/app');
+
+  assert.equal(findTabByWorktreeFamily(state, linked.gitDir)?.repository.path, '/app');
+  const switched = switchTabWorktree(state, '/app', linked);
+  assert.equal(switched.tabs.length, 2);
+  assert.equal(switched.activePath, '/app.worktrees/fix');
+  assert.equal(switched.tabs[0].rootPath, '/app');
+  assert.equal(switched.tabs[0].rootName, 'app');
+
+  const renamed = updateTabBranch(switched, '/app.worktrees/fix', 'fix/renamed');
+  assert.equal(renamed.tabs[0].repository.branch, 'fix/renamed');
+
+  const backToMain = switchTabWorktree(renamed, '/app.worktrees/fix', main);
+  assert.equal(backToMain.activePath, '/app');
+  assert.equal(backToMain.tabs[0].rootPath, undefined);
 });

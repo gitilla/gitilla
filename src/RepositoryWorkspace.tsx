@@ -35,6 +35,7 @@ import CommitDetailsPanel from "./CommitDetailsPanel";
 import BranchDialog, { type BranchRequest, type ResetMode } from "./BranchDialog";
 import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialog";
 import useWorktrees from "./WorktreeControls";
+import { folderName } from "./worktrees";
 import CheckoutStashDialog, { blockedByLocalChanges, type BlockedCheckout } from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import RemoteDialog, { type RemoteInfo } from "./RemoteDialog";
@@ -74,10 +75,13 @@ let backgroundFetchRunning = false;
 const staleFetchSeconds = 15 * 60;
 
 export default function RepositoryWorkspace(props: ComponentProps<typeof RepositoryWorkspaceContent>) {
-  return <RepositoryLayoutProvider key={props.repositoryPath} repositoryPath={props.repositoryPath}><RepositoryWorkspaceContent {...props} /></RepositoryLayoutProvider>;
+  const layoutKey = props.familyKey ?? props.repositoryPath;
+  return <RepositoryLayoutProvider key={layoutKey} repositoryPath={layoutKey}><RepositoryWorkspaceContent {...props} /></RepositoryLayoutProvider>;
 }
 
-function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onOpenRepository, onOpenRepositoryInPlace, onSettings, editorPreferences, onWordWrapChange, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, groupView = null, groupViewOpen = false, onGroupViewChange, onOperationChange, onStatusChange, onAccountStateChange, onTerminalStateChange, pipelineJump = null, onPipelineJumpHandled }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; groupView?: ReactNode; groupViewOpen?: boolean; onGroupViewChange?: (open: boolean) => void; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onStatusChange?: (path: string, status: TabStatus) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; onWordWrapChange?: (wordWrap: boolean) => void; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void; onOpenRepository?: (path: string) => void; onOpenRepositoryInPlace?: (path: string) => void; pipelineJump?: PipelineJumpTarget | null; onPipelineJumpHandled?: () => void }) {
+const noopCommands = () => {};
+
+function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBranch, gitDir, bare, refreshRevision, onRefresh, onOpen, onOpenRepository, onOpenRepositoryInPlace, onSwitchWorktree, onWorktreeRemoved, onBranchChange, familyKey, onSettings, editorPreferences, onWordWrapChange, commitPanelInMenu = false, compactGraph = false, headerToolbar = true, gitAccounts = [], paletteCommands = [], active = true, groupView = null, groupViewOpen = false, onGroupViewChange, onOperationChange, onStatusChange, onAccountStateChange, onTerminalStateChange, pipelineJump = null, onPipelineJumpHandled }: { onTerminalStateChange?: (path: string, count: number) => void; active?: boolean; groupView?: ReactNode; groupViewOpen?: boolean; onGroupViewChange?: (open: boolean) => void; headerToolbar?: boolean; paletteCommands?: Command[]; commitPanelInMenu?: boolean; compactGraph?: boolean; onOperationChange?: (path: string, busy: boolean) => void; onStatusChange?: (path: string, status: TabStatus) => void; onSettings?: (section?: SettingsSection) => void; editorPreferences: EditorPreferences; onWordWrapChange?: (wordWrap: boolean) => void; gitAccounts?: GitAccount[]; onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void; repositoryPath: string; repositoryName: string; initialBranch: string | null; gitDir: string; bare: boolean; refreshRevision: number; onRefresh: () => void; onOpen: () => void; onOpenRepository?: (path: string) => void; onOpenRepositoryInPlace?: (path: string) => void; onSwitchWorktree?: (targetPath: string) => void; onWorktreeRemoved?: (removedPath: string, switchToPath: string | null) => void; onBranchChange?: (path: string, branch: string | null) => void; familyKey?: string; pipelineJump?: PipelineJumpTarget | null; onPipelineJumpHandled?: () => void }) {
   const { t, message, locale } = useI18n();
   const [gitAccount, setGitAccount] = useState<RepositoryGitAccount | null>(null);
   const [accountFeedback, setAccountFeedback] = useState<{ error: boolean; text: string } | null>(null);
@@ -137,12 +141,23 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const closeWorkflows = useCallback(() => { setWorkflowsOpen(false); requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(".graph-scroll")?.focus({ preventScroll: true })); }, []);
   const [toolView, setToolView] = useState<"terminal" | "activity">("terminal");
   const [toolCommands, setToolCommands] = useState<Command[]>([]);
-  const showToolView = useCallback((view: "terminal" | "activity") => { setToolView(view); setTerminalCreated(true); setTerminalOpen(true); }, []);
-  const reportTerminals = useCallback((count: number) => onTerminalStateChange?.(repositoryPath, count), [repositoryPath, onTerminalStateChange]);
-  const terminalTrigger = useRef<HTMLButtonElement>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
-  const [terminalCreated, setTerminalCreated] = useState(false);
-  function toggleTerminal() { if (toolView !== "terminal") { showToolView("terminal"); return; } setTerminalCreated(true); setTerminalOpen((value) => !value); if (terminalOpen) { onRefresh(); terminalTrigger.current?.focus(); } }
+  const [terminalPaths, setTerminalPaths] = useState<string[]>([]);
+  const worktreeTerminalCounts = useRef(new Map<string, number>());
+  const terminalOwnerKey = familyKey ?? repositoryPath;
+  const ensureTerminalPath = useCallback((path: string) => setTerminalPaths((paths) => paths.includes(path) ? paths : [...paths, path]), []);
+  const showToolView = useCallback((view: "terminal" | "activity") => { setToolView(view); ensureTerminalPath(repositoryPath); setTerminalOpen(true); }, [ensureTerminalPath, repositoryPath]);
+  const reportWorktreeTerminals = useCallback((wtPath: string, count: number) => {
+    if (count) worktreeTerminalCounts.current.set(wtPath, count);
+    else worktreeTerminalCounts.current.delete(wtPath);
+    let total = 0;
+    for (const value of worktreeTerminalCounts.current.values()) total += value;
+    onTerminalStateChange?.(terminalOwnerKey, total);
+  }, [terminalOwnerKey, onTerminalStateChange]);
+  useEffect(() => { if (terminalOpen) ensureTerminalPath(repositoryPath); }, [terminalOpen, repositoryPath, ensureTerminalPath]);
+  useEffect(() => () => { worktreeTerminalCounts.current.clear(); onTerminalStateChange?.(terminalOwnerKey, 0); }, [terminalOwnerKey, onTerminalStateChange]);
+  const terminalTrigger = useRef<HTMLButtonElement>(null);
+  function toggleTerminal() { if (toolView !== "terminal") { showToolView("terminal"); return; } ensureTerminalPath(repositoryPath); setTerminalOpen((value) => !value); if (terminalOpen) { onRefresh(); terminalTrigger.current?.focus(); } }
   useEffect(() => {
     const toggle = (event: KeyboardEvent) => {
       if (!active || event.defaultPrevented || event.repeat || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !(event.code === "Backquote" || event.key === "`") || document.querySelector("dialog[open]")) return;
@@ -313,7 +328,31 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   const commitMessage = useRef("");
   const setCommitMessage = useCallback((summary: string) => { commitMessage.current = summary; }, []);
   const stash = useStashes({ commitMessage, repositoryPath, refreshRevision, changes, bare, showStashes: visibility.stashes, onToggleStashes: () => setVisibility((value) => ({ ...value, stashes: !value.stashes })), selected: selectedCommit, onReveal: revealStash, operation, busy: mutating || commitOperation.blocksTools, onBusyChange: setOperationBusy, onRefresh, onWorktree: showWorktree });
-  const worktrees = useWorktrees({ repositoryPath, refreshRevision, refs: history?.refs ?? [], bare, operation, busy: mutating || commitOperation.blocksTools, onBusyChange: setOperationBusy, onRefresh, onOpen: (path, newTab) => newTab || !onOpenRepositoryInPlace ? onOpenRepository?.(path) : onOpenRepositoryInPlace(path) });
+  const switchWorktree = useCallback((targetPath: string) => {
+    if (onSwitchWorktree) onSwitchWorktree(targetPath);
+    else if (onOpenRepositoryInPlace) onOpenRepositoryInPlace(targetPath);
+    else onOpenRepository?.(targetPath);
+  }, [onSwitchWorktree, onOpenRepositoryInPlace, onOpenRepository]);
+  const closeWorktreeTerminals = useCallback(async (wtPath: string) => {
+    const hadLive = (worktreeTerminalCounts.current.get(wtPath) ?? 0) > 0;
+    setTerminalPaths((paths) => paths.filter((entry) => entry !== wtPath));
+    reportWorktreeTerminals(wtPath, 0);
+    if (hadLive) await new Promise((resolve) => window.setTimeout(resolve, 100));
+  }, [reportWorktreeTerminals]);
+  const worktrees = useWorktrees({
+    repositoryPath,
+    refreshRevision,
+    refs: history?.refs ?? [],
+    bare,
+    operation,
+    busy: mutating || commitOperation.blocksTools,
+    onBusyChange: setOperationBusy,
+    onRefresh,
+    onOpen: (path, newTab) => newTab ? onOpenRepository?.(path) : switchWorktree(path),
+    onBeforeRemove: closeWorktreeTerminals,
+    onRemoved: (removedPath, switchToPath) => onWorktreeRemoved?.(removedPath, switchToPath),
+    hasWorktreeTerminals: (path) => (worktreeTerminalCounts.current.get(path) ?? 0) > 0,
+  });
   const tags = useTags({ repositoryPath, history, disabled: mutating, checkoutDisabled: mutating || commitOperation.disabled, operation, busy: mutating || commitOperation.blocksTools, onBusyChange: setOperationBusy, onRefresh, onReveal: (id) => openCommit.current(id), onCheckout: (name) => { if (!bare && !commitOperation.disabled) setBranchRequest({ action: "checkout", kind: "tag", name }); } });
   const [heldBranch, setHeldBranch] = useState<{ name: string; worktree: BranchWorktree } | null>(null);
   // Git refuses a branch that another worktree has checked out; finding which one turns its error into a choice.
@@ -579,6 +618,38 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     event.preventDefault();
     void Menu.new({ items: branchMenuItems(kind, name) }).then((menu) => menu.popup(new LogicalPosition(...toWindowPoint(event.clientX, event.clientY)))).catch((cause) => showToast({ text: String(cause), error: true }));
   };
+  const previousRepoPath = useRef(repositoryPath);
+  useEffect(() => {
+    if (previousRepoPath.current === repositoryPath) return;
+    previousRepoPath.current = repositoryPath;
+    setSelection(null);
+    setChanges(null);
+    setFileDraft(null);
+    setCommitFile(null);
+    setRevisionFile(null);
+    setHistoryRequest(undefined);
+    setDiffMaximized(false);
+    setPickedBranches([]);
+    setWorktreeSelected(false);
+    setHeldBranch(null);
+    setBlockedCheckout(null);
+  }, [repositoryPath]);
+  useEffect(() => {
+    if (!history) return;
+    const activeBranch = history.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null;
+    onBranchChange?.(repositoryPath, activeBranch);
+  }, [history, repositoryPath, onBranchChange]);
+  useEffect(() => {
+    const cycle = (event: KeyboardEvent) => {
+      const mac = modifierKey === "⌘";
+      if (!active || overlayOpen || event.defaultPrevented || event.repeat || !event.shiftKey || event.altKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "w" || document.querySelector("dialog[open]")) return;
+      if (worktrees.usableWorktrees.length < 2) return;
+      event.preventDefault(); event.stopPropagation();
+      worktrees.cycleWorktree(1);
+    };
+    window.addEventListener("keydown", cycle, true);
+    return () => window.removeEventListener("keydown", cycle, true);
+  }, [active, overlayOpen, worktrees]);
   const openExternally = (open: () => Promise<unknown>) => void open().catch((cause) => showToast({ text: String(cause), error: true }));
   const buildCommands = (): Command[] => [
     { id: "pipelines", label: t("pipelines.title"), group: go, icon: "workflow", run: showPipelines },
@@ -592,6 +663,40 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     { id: "push", label: t("push.title"), disabled: mutating || bare, group: branchGroup, icon: "arrow-up-from-line", detail: sync?.ahead ? t("repository.aheadCount", { count: sync.ahead }) : undefined, run: click(".push-trigger") },
     { id: "branch", label: t("branch.create"), group: branchGroup, icon: "git-branch", disabled: mutating || bare, run: () => setBranchRequest({ action: "create", kind: selectedCommit ? "commit" : "head", name: selectedCommit ?? "HEAD" }) },
     { id: "create-worktree", label: t("worktrees.create.titleEllipsis"), group: branchGroup, icon: "folder-git-2", disabled: worktrees.disabled, run: () => worktrees.create(selectedCommit && history?.commits.some((commit) => commit.id === selectedCommit) ? { kind: "commit", name: selectedCommit } : null) },
+    ...(worktrees.usableWorktrees.length > 1 ? [
+      {
+        id: "switch-worktree",
+        label: t("worktrees.palette.switch"),
+        group: go,
+        icon: "folder-git-2",
+        shortcut: [modifierKey, "Shift", "W"],
+        placeholder: t("worktrees.palette.searchPlaceholder"),
+        empty: t("worktrees.palette.noneOther"),
+        run: () => {},
+        items: () => worktrees.usableWorktrees.filter((wt) => !wt.current).map((wt): Command => ({
+          id: `worktree:${wt.path}`,
+          label: wt.branch ?? `HEAD ${wt.head.slice(0, 7)}`,
+          detail: [wt.main ? t("worktrees.main") : folderName(wt.path), wt.changes ? t("worktrees.state.changes", { count: wt.changes }) : ""].filter(Boolean).join(" · "),
+          search: wt.path,
+          color: wt.branch ? laneOf(wt.branch) : undefined,
+          icon: "folder-git-2",
+          run: () => switchWorktree(wt.path),
+        })),
+      },
+      ...worktrees.usableWorktrees.filter((wt) => !wt.current).map((wt): Command => ({
+        id: `worktree-jump:${wt.path}`,
+        label: t("worktrees.palette.switchTo", { name: wt.branch ?? folderName(wt.path) }),
+        detail: [wt.main ? t("worktrees.main") : folderName(wt.path), wt.changes ? t("worktrees.state.changes", { count: wt.changes }) : ""].filter(Boolean).join(" · "),
+        search: wt.path,
+        group: go,
+        color: wt.branch ? laneOf(wt.branch) : undefined,
+        icon: "folder-git-2",
+        run: () => switchWorktree(wt.path),
+      })),
+    ] : []),
+    ...(worktrees.currentWorktree && !worktrees.currentWorktree.main && worktrees.currentWorktree.locked === null ? [
+      { id: "remove-current-worktree", label: t("worktrees.removeCurrentMenu"), group: branchGroup, icon: "trash-2", danger: true, disabled: worktrees.disabled, run: worktrees.removeCurrent },
+    ] : []),
     { id: "delete-branches", label: t("sidebar.deleteSelectedBranches"), group: branchGroup, icon: "trash-2", danger: true, detail: pickedBranches.length ? String(pickedBranches.length) : undefined, disabled: !pickedBranches.length || !canDelete(pickedBranches), run: () => setDeleteBranches(pickedBranches) },
     { id: "merge", label: t("merge.branchIntoMenu", { branch }), group: branchGroup, icon: "git-merge", disabled: mergeDisabled, run: () => openMerge(null) },
     { id: "discard-all", label: t("changes.discardAll"), group: changesGroup, icon: "trash-2", danger: true, disabled: commitOperation.disabled || !!changes?.conflicts.length || !total, run: () => { showWorktree(); if (commitPanelInMenu) setCommitPanelOpen(true); requestAnimationFrame(click(".discard-all-trigger")); } },
@@ -628,7 +733,19 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     ...paletteCommands.map((command) => ({ group: appGroup, ...command })),
     { id: "settings", label: t("settings.title"), group: appGroup, icon: "settings-2", run: () => onSettings?.() },
     { id: "help", label: t("shortcuts.title"), group: appGroup, icon: "keyboard", shortcut: ["?"], run: click(".keyboard-help-trigger") },
-    ...(history?.refs ?? []).filter((ref) => ["local", "remote", "tag"].includes(ref.kind) && !ref.current && !ref.name.endsWith("/HEAD")).map((ref): Command => ({ id: `checkout:${ref.kind}:${ref.name}`, kind: "branch", label: ref.name, detail: ref.kind === "tag" ? t("tag.lower") : ref.kind === "remote" ? t("common.remoteLower") : t("branch.checkoutLower"), icon: ref.kind === "tag" ? "tag" : undefined, color: ref.kind === "tag" ? undefined : laneOf(ref.kind === "remote" ? remoteBranchName(ref.name) : ref.name), disabled: mutating || bare, run: () => setBranchRequest({ action: "checkout", kind: ref.kind, name: ref.name }) })),
+    ...(history?.refs ?? []).filter((ref) => ["local", "remote", "tag"].includes(ref.kind) && !ref.current && !ref.name.endsWith("/HEAD")).map((ref): Command => {
+      const heldBy = ref.kind === "local" ? worktrees.usableWorktrees.find((wt) => !wt.current && wt.branch === ref.name) : undefined;
+      return {
+        id: `checkout:${ref.kind}:${ref.name}`,
+        kind: "branch",
+        label: ref.name,
+        detail: heldBy ? t("worktrees.palette.openWorktreeLower") : ref.kind === "tag" ? t("tag.lower") : ref.kind === "remote" ? t("common.remoteLower") : t("branch.checkoutLower"),
+        icon: heldBy ? "folder-git-2" : ref.kind === "tag" ? "tag" : undefined,
+        color: ref.kind === "tag" ? undefined : laneOf(ref.kind === "remote" ? remoteBranchName(ref.name) : ref.name),
+        disabled: mutating || bare,
+        run: () => heldBy ? switchWorktree(heldBy.path) : setBranchRequest({ action: "checkout", kind: ref.kind, name: ref.name }),
+      };
+    }),
     ...mergeSources.map((source): Command => ({ id: `merge:${source.ref}`, kind: "branch", label: t("merge.sourceIntoBranch", { source: source.name, branch }), detail: "merge", icon: "git-merge", color: laneOf(source.remote ? remoteBranchName(source.name) : source.name), disabled: mergeDisabled, run: () => openMerge(source.ref) })),
     ...(history?.commits ?? []).map((commit): Command => ({ id: `commit:${commit.id}`, kind: "commit", label: commit.subject || t("commit.noMessage"), detail: commit.id.slice(0, 7), search: commit.id, run: () => openCommit.current(commit.id) })),
   ];
@@ -792,6 +909,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {slots.branch ? createPortal(branchSwitch, slots.branch) : null}
     {slots.toolbar ? createPortal(toolbar, slots.toolbar) : toolbar}
     {commitOperation.progress}
+    {!overlayOpen && !diffMaximized && worktrees.bar}
     <div className={`repository-content ${pipelinesOpen ? "pipelines-open " : ""}${workflowsOpen ? "workflows-open " : ""}${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}${commitPanelInMenu ? " commit-in-menu" : ""}${commitPanelInMenu && commitPanelOpen ? " commit-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
       <nav className="navigation-rail" aria-label={t("repository.mainNavigation")} onClickCapture={(event) => { if (railDragged.current) { railDragged.current = false; event.preventDefault(); event.stopPropagation(); return; } leavePipelines(event); }} onPointerDown={startRailDrag} onPointerMove={moveRailDrag} onPointerUp={endRailDrag} onPointerCancel={cancelRailDrag} onLostPointerCapture={cancelRailDrag} onKeyDown={railKeyDown}>
         {railOrder.map((item) => {
@@ -863,7 +981,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       </aside>
       <ResizeHandle className="repository-resizer" label={t("layout.repositoryPanelWidth")} orientation="vertical" {...commitPanelInMenu ? { value: detailsSize, min: 20, max: 45, onChange: setDetailsSize } : { value: repositorySize, min: 12, max: 30, onChange: setRepositorySize }} />
       <div className="workspace-center">
-        <div className="workspace-history"><ErrorBoundary><HistoryGraph onBisect={bare || mutating || commitOperation.blocksTools ? undefined : commitOperation.openBisect} branchMenuItems={branchMenuItems} onStashAction={stash.actOn} stashDisabled={stash.stashDisabled} onCheckoutRef={(reference) => void checkoutReference(reference)} onMerge={(reference, x, y) => showMergeMenu(reference.kind, reference.name, x, y)} mergeItems={(reference) => mergeItems(reference.kind, reference.name)} mergeDisabled={mergeDisabled} active={active && !overlayOpen} onOpenSearch={closeDiff} onSettings={() => onSettings?.("graph")} onCherryPick={(commits) => commitOperation.open("cherry-pick", commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRevert={(commit) => commitOperation.open("revert", [commit], history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onReword={setRewordCommit} onSquash={setSquashCommits} onExplain={setExplainCommits} onDrop={(ids, onto) => void commitOperation.openRebase(onto, true, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null, ids)} onRebase={(onto, interactive) => void commitOperation.openRebase(onto, interactive, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} commitOperationDisabled={commitOperation.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={commitOperation.disabled} tagDisabled={commitOperation.blocksTools} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={receiveHistory} compact={compactGraph} onCheckoutCommit={(id) => setBranchRequest({ action: "checkout", kind: "commit", name: id })} onTag={tags.create} onTagMenu={tags.showMenu} onReset={(id, mode) => { if (mode === "hard") setBranchRequest({ action: "reset", kind: "commit", name: id, mode }); else void resetTo(id, mode); }} selected={selectedCommit} worktreeSelected={worktreeSelected} onSelect={(id) => { setPipelinesOpen(false); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); revealChanges(); if (sidebarFloats) closeFloatingSidebar(); }} onWorktree={() => { showWorktree(); revealChanges(); }} filterRequest={graphFilter} worktrees={worktrees.wips} onOpenWorktree={(path) => onOpenRepository?.(path)} onCreateWorktree={worktrees.disabled ? undefined : worktrees.create} /></ErrorBoundary></div>
+        <div className="workspace-history"><ErrorBoundary><HistoryGraph onBisect={bare || mutating || commitOperation.blocksTools ? undefined : commitOperation.openBisect} branchMenuItems={branchMenuItems} onStashAction={stash.actOn} stashDisabled={stash.stashDisabled} onCheckoutRef={(reference) => void checkoutReference(reference)} onMerge={(reference, x, y) => showMergeMenu(reference.kind, reference.name, x, y)} mergeItems={(reference) => mergeItems(reference.kind, reference.name)} mergeDisabled={mergeDisabled} active={active && !overlayOpen} onOpenSearch={closeDiff} onSettings={() => onSettings?.("graph")} onCherryPick={(commits) => commitOperation.open("cherry-pick", commits, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onRevert={(commit) => commitOperation.open("revert", [commit], history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} onReword={setRewordCommit} onSquash={setSquashCommits} onExplain={setExplainCommits} onDrop={(ids, onto) => void commitOperation.openRebase(onto, true, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null, ids)} onRebase={(onto, interactive) => void commitOperation.openRebase(onto, interactive, history?.refs.find((ref) => ref.kind === "head")?.target ?? null, history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? null)} commitOperationDisabled={commitOperation.disabled || !history?.refs.some((ref) => ref.kind === "local" && ref.current)} onCreateBranch={(id) => { if (!operation.current && !bare) setBranchRequest({ action: "create", kind: "commit", name: id }); }} branchDisabled={commitOperation.disabled} tagDisabled={commitOperation.blocksTools} visibility={visibility} onVisibilityChange={setVisibility} repositoryPath={repositoryPath} refreshRevision={refreshRevision} onRefresh={onRefresh} onHistory={receiveHistory} compact={compactGraph} onCheckoutCommit={(id) => setBranchRequest({ action: "checkout", kind: "commit", name: id })} onTag={tags.create} onTagMenu={tags.showMenu} onReset={(id, mode) => { if (mode === "hard") setBranchRequest({ action: "reset", kind: "commit", name: id, mode }); else void resetTo(id, mode); }} selected={selectedCommit} worktreeSelected={worktreeSelected} onSelect={(id) => { setPipelinesOpen(false); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); revealChanges(); if (sidebarFloats) closeFloatingSidebar(); }} onWorktree={() => { showWorktree(); revealChanges(); }} filterRequest={graphFilter} worktrees={worktrees.wips} onOpenWorktree={switchWorktree} onCreateWorktree={worktrees.disabled ? undefined : worktrees.create} /></ErrorBoundary></div>
         {fileDraft && <FileEditor wordWrap={editorPreferences.wordWrap} draft={fileDraft} repositoryPath={repositoryPath} active={active && !overlayOpen} operation={operation} onBusyChange={setOperationBusy} onClose={() => { setFileDraft(null); closeDiff(); }} onSaved={() => { const path = fileDraft.path; setFileDraft(null); setSelectedCommit(null); setSelection({ path, group: "unstaged" }); onRefresh(); }} />}
         {!fileDraft && diffSelection && <ErrorBoundary resetKey={diffSelection}><DiffPanel head={history?.refs.find((ref) => ref.kind === "head")?.target ?? null} ignoreWhitespace={ignoreWhitespace} onIgnoreWhitespaceChange={changeIgnoreWhitespace} onHistoryRequestHandled={() => setHistoryRequest(undefined)} historyRequest={historyRequest} onSelectCommit={(id) => { setDiffMaximized(false); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(".graph-scroll")?.focus()); }} active={active && !overlayOpen} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} maximized={diffMaximized} onToggleMaximize={() => setDiffMaximized((value) => !value)} repositoryPath={repositoryPath} selection={diffSelection} commitId={selectedCommit ?? revisionFile?.revision} refreshRevision={refreshRevision} mode={mode} onModeChange={setMode} onClose={closeDiff} onConflictResolved={openNextConflict} diffEnabled={!revisionFile} editorPreferences={editorPreferences} onWordWrapChange={onWordWrapChange} /></ErrorBoundary>}
       </div>
@@ -871,13 +989,13 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       <div className="workspace-worktree" hidden={selectedCommit !== null}><ErrorBoundary><WorktreePanel onFileAction={openFileAction} filesDisabled={filesDisabled} filesDisabledReason={filesDisabledReason} onFileHistory={(file, view) => { setSelection(file); setHistoryRequest({ path: file.path, view }); }} onStash={stash.create} onCommitMessage={setCommitMessage} head={history?.refs.find((r) => r.kind === "head")?.target ?? null} repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} /></ErrorBoundary></div>
       {selectedCommit && <ErrorBoundary resetKey={selectedCommit}><CommitDetailsPanel stash={!!history?.refs.some((ref) => ref.kind === "stash" && ref.target === selectedCommit) || stash.stashes.some((item) => item.id === selectedCommit)} onStashRewritten={(id) => { setSelectedCommit(id); setCommitFile(null); }} onFileHistory={(path, view) => { setCommitFile(path); setHistoryRequest({ path, view }); }} key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} githubRepository={history?.githubRepository} onExplain={() => setExplainCommits([selectedCommit])} onCheckout={() => setBranchRequest({ action: "checkout", kind: "commit", name: selectedCommit })} changes={changes} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} /></ErrorBoundary>}</>}
     </div>
-    {terminalCreated && <Suspense fallback={<div role="status">{t("common.loading")}</div>}><TerminalPanel draft={terminalDraft} onDraftUsed={() => setTerminalDraft(null)} path={repositoryPath} view={toolView} onViewChange={showToolView} busy={mutating || commitOperation.blocksTools || !!changes?.conflicts.length} onCommandsChange={setToolCommands} onLiveCount={reportTerminals} refreshRevision={refreshRevision} visible={terminalOpen} active={active} onHide={() => { setTerminalOpen(false); onRefresh(); terminalTrigger.current?.focus(); }} onRefresh={onRefresh} /></Suspense>}
+    {terminalPaths.map((wtPath) => <Suspense key={wtPath} fallback={<div role="status">{t("common.loading")}</div>}><TerminalPanel draft={wtPath === repositoryPath ? terminalDraft : null} onDraftUsed={() => setTerminalDraft(null)} path={wtPath} view={toolView} onViewChange={showToolView} busy={mutating || commitOperation.blocksTools || !!changes?.conflicts.length} onCommandsChange={wtPath === repositoryPath ? setToolCommands : noopCommands} onLiveCount={(count) => reportWorktreeTerminals(wtPath, count)} refreshRevision={refreshRevision} visible={terminalOpen && wtPath === repositoryPath} active={active && wtPath === repositoryPath} onHide={() => { setTerminalOpen(false); onRefresh(); terminalTrigger.current?.focus(); }} onRefresh={onRefresh} /></Suspense>)}
     {fileRequest && <FileDialog request={fileRequest} repositoryPath={repositoryPath} operation={operation} onBusyChange={setOperationBusy} onClose={() => setFileRequest(null)} onDraft={(draft) => { setFileRequest(null); setFileDraft(draft); setDiffMaximized(false); }} onDeleted={() => { setFileRequest(null); setSelection(null); onRefresh(); }} />}
     {filePicker && <FilePickerDialog repositoryPath={repositoryPath} revision={selectedCommit ?? history?.refs.find((ref) => ref.kind === "head")?.target ?? null} title={t(filePicker === "blame" ? "diff.fileBlame" : "fileHistory.titleAlt")} onPick={(path) => { if (selectedCommit) setCommitFile(path); else setRevisionFile({ path, revision: history?.refs.find((ref) => ref.kind === "head")?.target ?? "HEAD" }); setHistoryRequest({ path, view: filePicker }); }} onClose={() => setFilePicker(null)} />}
     {branchRequest && <BranchDialog request={branchRequest} references={history?.refs ?? []} repositoryPath={repositoryPath} busy={mutating} operation={operation} localChanges={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} onBusyChange={setOperationBusy} onClose={() => setBranchRequest(null)} onRefresh={onRefresh} onCheckout={showWorktree} onBranchInWorktree={(name, worktree) => setHeldBranch({ name, worktree })} onLocalChanges={setBlockedCheckout} />}
     {blockedCheckout && <CheckoutStashDialog label={blockedCheckout.label} changes={changes ? new Set([...changes.staged, ...changes.unstaged].map((file) => file.path)).size : 0} busy={mutating} onClose={() => setBlockedCheckout(null)} onStash={(reapply) => void stashAndCheckout(reapply)} />}
     {worktrees.dialogs}
-    {heldBranch && <BranchWorktreeDialog name={heldBranch.name} worktree={heldBranch.worktree} busy={mutating} onClose={() => setHeldBranch(null)} onOpen={() => { const { path } = heldBranch.worktree; setHeldBranch(null); onOpenRepository?.(path); }} onDetach={() => void resolveHeldBranch("detach")} onPrune={() => void resolveHeldBranch("prune")} />}
+    {heldBranch && <BranchWorktreeDialog name={heldBranch.name} worktree={heldBranch.worktree} busy={mutating} onClose={() => setHeldBranch(null)} onOpen={() => { const { path } = heldBranch.worktree; setHeldBranch(null); switchWorktree(path); }} onDetach={() => void resolveHeldBranch("detach")} onPrune={() => void resolveHeldBranch("prune")} />}
     {rewordCommit && <RewordDialog commitId={rewordCommit} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setRewordCommit(null)} onRefresh={onRefresh} onReworded={(id) => { setRewordCommit(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {squashCommits && <SquashDialog commitIds={squashCommits} repositoryPath={repositoryPath} busy={mutating} operation={operation} onBusyChange={setOperationBusy} onClose={() => setSquashCommits(null)} onRefresh={onRefresh} onSquashed={(id) => { setSquashCommits(null); setWorktreeSelected(false); setSelectedCommit(id); setCommitFile(null); }} />}
     {explainCommits && <CommitExplanationDialog repositoryPath={repositoryPath} commitIds={explainCommits} onClose={() => setExplainCommits(null)} />}

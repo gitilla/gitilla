@@ -23,11 +23,13 @@ export const activeGroup = (state: RepoGroups) => state.groups.find((group) => g
 export const groupOfPath = (state: RepoGroups, path: string) => activeGroup(state)?.paths.includes(path) ? activeGroup(state) : state.groups.find((group) => group.paths.includes(path)) ?? null;
 export const isGrouped = (state: RepoGroups, path: string) => state.groups.some((group) => group.paths.includes(path));
 
+const tabIdentity = (tab: RepositoryTab) => tab.rootPath ?? tab.repository.path;
+
 /** Tabs shown in the bar: the active group's in its order, or the ungrouped ones in opening order. */
 export function visibleTabs(tabs: RepositoryTab[], state: RepoGroups): RepositoryTab[] {
   const group = activeGroup(state);
-  if (!group) return tabs.filter((tab) => !isGrouped(state, tab.repository.path));
-  return group.paths.flatMap((path) => tabs.filter((tab) => tab.repository.path === path));
+  if (!group) return tabs.filter((tab) => !isGrouped(state, tabIdentity(tab)));
+  return group.paths.flatMap((path) => tabs.filter((tab) => tabIdentity(tab) === path));
 }
 
 /** Keeps the bar on the active tab: switching to a repository of another group (or none) switches the group too. */
@@ -55,10 +57,11 @@ export function deleteRepoGroup(state: RepoGroups, id: string): RepoGroups {
 
 /** The tab to show after switching to a group: the last one used there, else its first open repository. */
 export function groupTargetPath(group: RepoGroup | null, state: RepoGroups, tabs: RepositoryTab[]): string | null {
-  const open = new Set(tabs.map((tab) => tab.repository.path));
-  if (!group) return [...tabs].reverse().find((tab) => !isGrouped(state, tab.repository.path))?.repository.path ?? null;
-  if (group.lastPath && open.has(group.lastPath)) return group.lastPath;
-  return group.paths.find((path) => open.has(path)) ?? null;
+  const byIdentity = new Map(tabs.map((tab) => [tabIdentity(tab), tab.repository.path]));
+  if (!group) return [...tabs].reverse().find((tab) => !isGrouped(state, tabIdentity(tab)))?.repository.path ?? null;
+  if (group.lastPath && byIdentity.has(group.lastPath)) return byIdentity.get(group.lastPath)!;
+  const matched = group.paths.find((path) => byIdentity.has(path));
+  return matched ? byIdentity.get(matched)! : null;
 }
 
 /** ⌃1…⌃9 picks a group in the switcher's order; the slot after the last group is the ungrouped one. */

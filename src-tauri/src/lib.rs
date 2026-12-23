@@ -530,10 +530,28 @@ async fn repository_worktrees(path: String) -> Result<Vec<worktrees::Worktree>, 
 }
 
 #[tauri::command]
-async fn repository_worktree_suggestion(path: String, name: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || worktrees::suggest_path(std::path::Path::new(&path), &name))
-        .await
-        .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
+async fn repository_worktree_suggestion(
+    path: String,
+    name: String,
+    preset: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worktrees::suggest_path_with_preset(std::path::Path::new(&path), &name, preset.as_deref())
+    })
+    .await
+    .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
+}
+
+#[tauri::command]
+async fn repository_worktree_copy_candidates(
+    path: String,
+    patterns: Vec<String>,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worktrees::find_copy_candidates(std::path::Path::new(&path), &patterns)
+    })
+    .await
+    .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
 }
 
 #[tauri::command]
@@ -544,9 +562,19 @@ async fn repository_add_worktree(
     kind: String,
     reference: String,
     new_branch: String,
+    copy_files: Option<Vec<String>>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        worktrees::add_worktree(std::path::Path::new(&path), &target, &mode, &kind, &reference, &new_branch)
+        let files = copy_files.unwrap_or_default();
+        worktrees::add_worktree_with_copy(
+            std::path::Path::new(&path),
+            &target,
+            &mode,
+            &kind,
+            &reference,
+            &new_branch,
+            &files,
+        )
     })
     .await
     .map_err(|e| app_error!("worktrees.error.operationFailed", error = e))?
@@ -2101,6 +2129,7 @@ pub fn run() {
             repository_prune_worktrees,
             repository_worktrees,
             repository_worktree_suggestion,
+            repository_worktree_copy_candidates,
             repository_add_worktree,
             repository_remove_worktree,
             repository_lock_worktree,
