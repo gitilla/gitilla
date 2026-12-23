@@ -290,7 +290,15 @@ function setBoundedLogs(map: Map<string, JobLog>, key: string, value: JobLog) {
   }
 }
 
-export type PipelineJumpTarget = { id: number; pipelineId: number; job?: PipelineJob | null };
+export type PipelineJumpTarget = {
+  id: number;
+  provider: "gitlab" | "forgejo";
+  pipelineId: number;
+  remote?: string;
+  instance?: string;
+  job?: PipelineJob | null;
+  jobId?: number | null;
+};
 
 export default function GitLabPipelines({ repositoryPath, branch, refs, visible, refreshRevision, jumpTarget = null, onJumpHandled, onSettings, onClose }: { repositoryPath: string; branch: string | null; refs: GitRef[]; visible: boolean; refreshRevision: number; jumpTarget?: PipelineJumpTarget | null; onJumpHandled?: () => void; onSettings: () => void; onClose: () => void }) {
   const { t, locale } = useI18n();
@@ -315,6 +323,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const [pageNumber, setPageNumber] = useState(1);
   const [chosen, setChosen] = useState<number | null>(null);
   const [logSelection, setLogSelection] = useState<{ target: string; pipeline: number; job: PipelineJob } | null>(null);
+  const [pendingJobId, setPendingJobId] = useState<{ target: string; pipeline: number; jobId: number } | null>(null);
   const [project, setProject] = useState<{ key: string; value: GitLabProject } | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [tick, setTick] = useState(0);
@@ -335,6 +344,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const autoCheckedKey = useRef("");
+  const lastHandledJumpId = useRef<number | null>(null);
   const prevFocused = useRef(true);
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
@@ -353,7 +363,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   // Only the repository tab in front, with this page open and the app focused, talks to GitLab.
   const enabled = visible && focused;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; queue.current.invalidate(); }; }, []);
-  useEffect(() => { if (!visible) { setNewPipeline(false); setCancel(null); setPlay(null); setBellOpen(false); finishedLogs.current.clear(); setLoaded((old) => old?.log ? { ...old, log: null } : old); } }, [visible]);
+  useEffect(() => { if (!visible) { setNewPipeline(false); setCancel(null); setPlay(null); setBellOpen(false); setPendingJobId(null); finishedLogs.current.clear(); setLoaded((old) => old?.log ? { ...old, log: null } : old); } }, [visible]);
   useEffect(() => {
     if (!bellOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -418,9 +428,20 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
 
   const activeRemote: UnifiedRemote | undefined = (() => {
     if (jumpTarget) {
-      const glOrigin = unifiedRemotes.find((u) => u.provider === "gitlab" && u.name === (saved?.remote ?? "origin"))
-        ?? unifiedRemotes.find((u) => u.provider === "gitlab");
-      if (glOrigin) return glOrigin;
+      const exactRemote = jumpTarget.remote
+        ? unifiedRemotes.find((u) =>
+            u.provider === jumpTarget.provider
+            && u.name === jumpTarget.remote
+            && (!jumpTarget.instance || u.instance === jumpTarget.instance))
+        : undefined;
+      const byInstance = jumpTarget.instance
+        ? unifiedRemotes.find((u) => u.provider === jumpTarget.provider && u.instance === jumpTarget.instance)
+        : undefined;
+      const preferredName = jumpTarget.provider === "gitlab" ? (saved?.remote ?? "origin") : (savedFj?.remote ?? "origin");
+      const fallback = unifiedRemotes.find((u) => u.provider === jumpTarget.provider && u.name === preferredName)
+        ?? unifiedRemotes.find((u) => u.provider === jumpTarget.provider);
+      const matched = exactRemote ?? byInstance ?? fallback;
+      if (matched) return matched;
     }
     if (pickedRemote) {
       const exact = unifiedRemotes.find((u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote);
@@ -470,16 +491,34 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     }
   }, [activeRemote?.instance, activeRemote?.provider, connectProvider, connectUrlTouched, primaryRawRemote?.host]);
   useEffect(() => {
-    if (!jumpTarget || !targetKey) return;
+    if (!jumpTarget || !activeRemote || activeRemote.provider !== jumpTarget.provider) return;
+    setPickedRemote((prev) => (
+      prev && prev.provider === activeRemote.provider && prev.remote === activeRemote.name
+        ? prev
+        : { provider: activeRemote.provider, remote: activeRemote.name }
+    ));
+    saveSelection(repositoryPath, activeRemote.provider, activeRemote.name);
+  }, [jumpTarget, activeRemote, repositoryPath]);
+  useEffect(() => {
+    if (!jumpTarget || jumpTarget.provider !== "gitlab" || !targetKey) return;
+    if (lastHandledJumpId.current === jumpTarget.id) return;
+    lastHandledJumpId.current = jumpTarget.id;
     setFilter("all");
     setSearch("");
     setPageNumber(1);
     setChosen(jumpTarget.pipelineId);
     setLogSelection(jumpTarget.job ? { target: targetKey, pipeline: jumpTarget.pipelineId, job: jumpTarget.job } : null);
+    setPendingJobId(!jumpTarget.job && jumpTarget.jobId ? { target: targetKey, pipeline: jumpTarget.pipelineId, jobId: jumpTarget.jobId } : null);
     force.current = true;
     setTick((value) => value + 1);
     onJumpHandled?.();
   }, [jumpTarget, targetKey, onJumpHandled]);
+  useEffect(() => {
+    if (!remotesLoaded || !jumpTarget) return;
+    const matched = activeRemote?.provider === jumpTarget.provider
+      && (jumpTarget.provider === "gitlab" ? connected : fjConnected);
+    if (!matched) onJumpHandled?.();
+  }, [remotesLoaded, jumpTarget, activeRemote, connected, fjConnected, onJumpHandled]);
   const reference = filter === "branch" ? branch ?? "" : "";
   const status = filter === "running" || filter === "failed" ? filter : "";
   const listKey = JSON.stringify([targetKey, pageNumber, reference, status]);
@@ -497,6 +536,17 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const selected = chosen ?? list?.page.items[0]?.id ?? null;
   const detailKey = `${targetKey}|${selected}`;
   const detail = loaded?.detail?.key === detailKey ? loaded.detail.value : null;
+  useEffect(() => {
+    if (!pendingJobId || pendingJobId.target !== targetKey) return;
+    if (selected !== pendingJobId.pipeline) {
+      setPendingJobId(null);
+      return;
+    }
+    if (!detail || detail.pipeline.id !== pendingJobId.pipeline) return;
+    const job = detail.jobs.find((entry) => entry.id === pendingJobId.jobId) ?? null;
+    if (job) setLogSelection({ target: targetKey, pipeline: detail.pipeline.id, job });
+    setPendingJobId(null);
+  }, [pendingJobId, targetKey, selected, detail]);
   const logJob = logSelection?.target === targetKey && logSelection.pipeline === selected ? logSelection.job : null;
   const logKey = logJob ? `${targetKey}|${logJob.id}` : "";
   const log = logJob && loaded?.log?.key === logKey ? loaded.log : null;
@@ -1001,7 +1051,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
         branch={branch}
         visible={visible}
         refreshRevision={refreshRevision}
-        jumpRunId={jumpTarget?.pipelineId ?? null}
+        jumpTarget={jumpTarget?.provider === "forgejo" ? { id: jumpTarget.id, runId: jumpTarget.pipelineId, jobId: jumpTarget.jobId ?? null } : null}
         onJumpHandled={onJumpHandled}
         remoteFooter={remoteFooter}
         onClose={onClose}

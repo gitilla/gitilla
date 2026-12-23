@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import {
   forgejoError,
   forgejoNotificationPreferences,
@@ -11,6 +11,7 @@ import {
 } from "./forgejo";
 import { getForgejoPreferences } from "./forgejoPreferences";
 import { pollDelay, shouldNotifyPipelineStatus, type PushedRefs } from "./gitlab";
+import { sendDesktopNotification } from "./desktopNotifications";
 import { requestNotificationPermission } from "./gitlabNotifications";
 import { showToast } from "./Toasts";
 
@@ -48,7 +49,14 @@ export type ForgejoWatchSnapshot = {
 };
 
 type Translator = (key: string, parameters?: Record<string, string | number>) => string;
-type Navigator = (request: { repositoryPath: string; runId: number }) => void;
+export type ForgejoNavigationRequest = {
+  repositoryPath: string;
+  remote?: string;
+  instance?: string;
+  runId: number;
+  jobId?: number | null;
+};
+type Navigator = (request: ForgejoNavigationRequest) => void;
 
 const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 const RECENT_OBSERVATION_MS = 12000;
@@ -158,21 +166,6 @@ export function toggleWatchForgejoRun(input: ForgejoWatchInput): boolean {
   return watchForgejoRun(input);
 }
 
-function sendOsNotification(title: string, body: string, critical: boolean) {
-  if (typeof window === "undefined") return;
-  if (isTauri()) {
-    void invoke("send_desktop_notification", {
-      title,
-      body,
-      urgency: critical ? "critical" : "normal",
-    }).catch(() => undefined);
-    return;
-  }
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-    try { new Notification(title, { body }); } catch { /* ignore */ }
-  }
-}
-
 function deliverForgejoNotification(watch: WatchedForgejoRun, run: ForgejoActionRun, outcome: "success" | "failed") {
   const isFailed = outcome === "failed";
   const id = run.run_number || watch.runNumber || watch.runId;
@@ -191,6 +184,16 @@ function deliverForgejoNotification(watch: WatchedForgejoRun, run: ForgejoAction
     parts.push(translator("pipelines.progressCompleted", { done: passed, total: run.jobs.length }));
   }
   const detail = parts.join(" · ");
+  const actionLabelKey = isFailed && failedJob ? "pipelines.notify.openLog" : "pipelines.notify.openPipeline";
+  const openTarget = () => {
+    navigatorHandler?.({
+      repositoryPath: watch.repositoryPath,
+      remote: watch.target.remote,
+      instance: watch.target.instance,
+      runId: watch.runId,
+      jobId: failedJob?.id ?? null,
+    });
+  };
 
   showToast({
     title: toastTitle,
@@ -198,14 +201,29 @@ function deliverForgejoNotification(watch: WatchedForgejoRun, run: ForgejoAction
     error: isFailed,
     action: navigatorHandler
       ? {
-        label: translator("pipelines.notify.open"),
-        run: () => navigatorHandler?.({ repositoryPath: watch.repositoryPath, runId: watch.runId }),
+        label: actionLabelKey,
+        run: openTarget,
       }
       : undefined,
   });
 
   if (forgejoNotificationPreferences(getForgejoPreferences()).os) {
-    sendOsNotification(toastTitle, detail || watch.title || run.title || "", isFailed);
+    sendDesktopNotification({
+      title: toastTitle,
+      body: detail || watch.title || run.title || "",
+      critical: isFailed,
+      actionLabel: translator(actionLabelKey),
+      action: {
+        kind: "pipeline",
+        provider: "forgejo",
+        repositoryPath: watch.repositoryPath,
+        remote: watch.target.remote,
+        instance: watch.target.instance,
+        pipelineId: watch.runId,
+        jobId: failedJob?.id ?? null,
+      },
+      onClick: openTarget,
+    });
   }
 }
 

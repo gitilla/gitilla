@@ -100,6 +100,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
   }, [repositoryPath, pipelinesOpen, active]);
   useEffect(() => {
     if (!pipelineJump) return;
+    setGitlabDialog(null);
     setWorkflowsOpen(false);
     setPipelinesOpen(true);
   }, [pipelineJump]);

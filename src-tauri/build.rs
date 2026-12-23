@@ -5,6 +5,7 @@ fn main() {
             .file("macos/notifications.m")
             .flag("-fobjc-arc")
             .compile("gitilla_notifications");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
     }
     tauri_build::build()
