@@ -18,6 +18,7 @@ mod external;
 mod file_history;
 mod file_view;
 mod files;
+mod forgejo;
 mod git_identity;
 mod github;
 mod gitlab;
@@ -925,6 +926,15 @@ async fn repository_last_fetch(path: String) -> Result<Option<u64>, String> {
 
 #[tauri::command]
 async fn github_checkout_pull(path: String, remote: String, number: u64, sha: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pull::checkout_pull(std::path::Path::new(&path), &remote, number, &sha)
+    })
+    .await
+    .map_err(|error| app_error!("fetch.error.completeFailed", error = error))?
+}
+
+#[tauri::command]
+async fn forgejo_checkout_pull(path: String, remote: String, number: u64, sha: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         pull::checkout_pull(std::path::Path::new(&path), &remote, number, &sha)
     })
@@ -2004,6 +2014,7 @@ pub fn run() {
         .manage(terminal::Terminals::default())
         .manage(github::GitHub::new())
         .manage(gitlab::GitLab::new())
+        .manage(forgejo::Forgejo::new())
         .manage(undo::Journal::default())
         .manage(std::sync::Arc::new(workflows::WorkflowRunner::default()))
         .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
@@ -2049,6 +2060,17 @@ pub fn run() {
             gitlab::gitlab_job_log,
             gitlab::gitlab_pipeline_action,
             gitlab::gitlab_job_action,
+            forgejo::forgejo_connect,
+            forgejo::forgejo_verify,
+            forgejo::forgejo_disconnect,
+            forgejo::forgejo_remotes,
+            forgejo::forgejo_project,
+            forgejo::forgejo_pull_requests,
+            forgejo_checkout_pull,
+            forgejo::forgejo_runs,
+            forgejo::forgejo_run_jobs,
+            forgejo::forgejo_job_log,
+            forgejo::forgejo_cancel_run,
             notifications::request_notification_permission,
             notifications::send_desktop_notification,
             terminal::terminal_open,

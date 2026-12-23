@@ -1,17 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
-import { gitLabError, selectGitLabRemote, type GitLabError, type GitLabRemote, type GitLabTarget } from "./gitlab";
-import { gitHubError, githubPullRow, selectGitHubRemote, type GitHubPull, type GitHubRemote } from "./github";
+import { gitLabError, safeGitLabUrl, selectGitLabRemote, type GitLabError, type GitLabRemote, type GitLabTarget } from "./gitlab";
+import { gitHubError, githubPullRow, safeGitHubUrl, selectGitHubRemote, type GitHubPull, type GitHubRemote } from "./github";
+import { forgejoError, forgejoPullRow, safeForgejoUrl, selectForgejoRemote, type ForgejoPull, type ForgejoRemote } from "./forgejo";
 import { useGitHubPreferences } from "./githubPreferences";
 import { useGitLabPreferences } from "./gitlabPreferences";
+import { useForgejoPreferences } from "./forgejoPreferences";
 import { invalidRemoteName, type RemoteInfo } from "./RemoteDialog";
 import { gitPreferences } from "./gitPreferences";
 import "./RepositoryDialogs.css";
 
 type ProjectRemote = { id: number; path_with_namespace: string; http_url_to_repo: string; ssh_url_to_repo: string; web_url: string; namespace: { path: string } };
-type MergeRequest = { iid: number; title: string; source_branch: string; target_branch: string; source_project_id: number | null; target_project_id: number | null; author: { name: string } | null; sha?: string; draft: boolean };
+type MergeRequest = { iid: number; title: string; source_branch: string; target_branch: string; source_project_id: number | null; target_project_id: number | null; author: { name: string } | null; sha?: string; web_url?: string; html_url?: string; draft: boolean };
 
 /** The GitLab project behind the repository's remotes, as the pipelines page picks it. */
 function useGitLabTarget(repositoryPath: string) {
@@ -110,26 +113,48 @@ export function ForkDialog({ repositoryPath, remotes, busy, operation, onBusyCha
 
 function usePullTarget(repositoryPath: string) {
   const gitlab = useGitLabTarget(repositoryPath);
-  const preferences = useGitHubPreferences();
-  const saved = preferences.repositories[repositoryPath];
-  const instances = JSON.stringify(preferences.connections.map((item) => item.instance));
-  const [remotes, setRemotes] = useState<GitHubRemote[] | null>(null);
+  const ghPreferences = useGitHubPreferences();
+  const fjPreferences = useForgejoPreferences();
+  const savedGh = ghPreferences.repositories[repositoryPath];
+  const savedFj = fjPreferences.repositories[repositoryPath];
+  const ghInstances = JSON.stringify(ghPreferences.connections.map((item) => item.instance));
+  const fjInstances = JSON.stringify(fjPreferences.connections.map((item) => item.instance));
+  const [ghRemotes, setGhRemotes] = useState<GitHubRemote[] | null>(null);
+  const [fjRemotes, setFjRemotes] = useState<ForgejoRemote[] | null>(null);
   useEffect(() => {
     let current = true;
-    invoke<GitHubRemote[]>("github_remotes", { path: repositoryPath, instances: JSON.parse(instances) })
-      .then((items) => { if (current) setRemotes(items); })
-      .catch(() => { if (current) setRemotes([]); });
+    invoke<GitHubRemote[]>("github_remotes", { path: repositoryPath, instances: JSON.parse(ghInstances) })
+      .then((items) => { if (current) setGhRemotes(items); })
+      .catch(() => { if (current) setGhRemotes([]); });
     return () => { current = false; };
-  }, [repositoryPath, instances]);
-  const remote = selectGitHubRemote(remotes ?? [], saved?.remote, saved?.bindings ?? {});
-  const instance = remote && (saved?.bindings[remote.name] ?? remote.instance);
-  const loading = remotes === null || gitlab.loading;
-  // Match the pipelines page: prefer the saved remote, then origin.
-  if (remote && instance && (remote.name === saved?.remote || !gitlab.remote ||
-    (gitlab.remote.name !== gitlab.savedRemote && remote.name === "origin"))) {
-    return { loading, github: true, remote, target: { path: repositoryPath, remote: remote.name, instance }, error: null };
+  }, [repositoryPath, ghInstances]);
+  useEffect(() => {
+    let current = true;
+    invoke<ForgejoRemote[]>("forgejo_remotes", { path: repositoryPath, instances: JSON.parse(fjInstances) })
+      .then((items) => { if (current) setFjRemotes(items); })
+      .catch(() => { if (current) setFjRemotes([]); });
+    return () => { current = false; };
+  }, [repositoryPath, fjInstances]);
+
+  const ghRemote = selectGitHubRemote(ghRemotes ?? [], savedGh?.remote, savedGh?.bindings ?? {});
+  const ghInstance = ghRemote && (savedGh?.bindings[ghRemote.name] ?? ghRemote.instance);
+  const ghConnected = Boolean(ghInstance && ghPreferences.connections.some((c) => c.instance === ghInstance));
+
+  const fjRemote = selectForgejoRemote(fjRemotes ?? [], savedFj?.remote, savedFj?.bindings ?? {});
+  const fjInstance = fjRemote && (savedFj?.bindings[fjRemote.name] ?? fjRemote.instance);
+  const fjConnected = Boolean(fjInstance && fjPreferences.connections.some((c) => c.instance === fjInstance));
+
+  const loading = ghRemotes === null || fjRemotes === null || gitlab.loading;
+
+  if (fjRemote && fjInstance && fjConnected && (fjRemote.name === savedFj?.remote || (!gitlab.target && !ghConnected)
+    || (gitlab.remote?.name !== gitlab.savedRemote && ghRemote?.name !== savedGh?.remote && fjRemote.name === "origin"))) {
+    return { loading, kind: "forgejo" as const, remote: fjRemote, target: { path: repositoryPath, remote: fjRemote.name, instance: fjInstance }, error: null };
   }
-  return { ...gitlab, loading, github: false };
+  if (ghRemote && ghInstance && ghConnected && (ghRemote.name === savedGh?.remote || !gitlab.target
+    || (gitlab.remote?.name !== gitlab.savedRemote && ghRemote.name === "origin"))) {
+    return { loading, kind: "github" as const, remote: ghRemote, target: { path: repositoryPath, remote: ghRemote.name, instance: ghInstance }, error: null };
+  }
+  return { ...gitlab, loading, kind: "gitlab" as const };
 }
 
 export function MergeRequestsDialog({ repositoryPath, remotes, busy, operation, onBusyChange, onClose, onRefresh, onDone, onSettings }: {
@@ -140,7 +165,8 @@ export function MergeRequestsDialog({ repositoryPath, remotes, busy, operation, 
   const titleId = useId();
   const dialog = useModal();
   const provider = usePullTarget(repositoryPath);
-  const { github } = provider;
+  const { kind } = provider;
+  const isPullRequest = kind === "github" || kind === "forgejo";
   const [requests, setRequests] = useState<MergeRequest[] | null>(null);
   const [error, setError] = useState("");
   const targetKey = !provider.loading && provider.target ? JSON.stringify(provider.target) : "";
@@ -150,25 +176,42 @@ export function MergeRequestsDialog({ repositoryPath, remotes, busy, operation, 
     setRequests(null);
     setError("");
     const args = { target: JSON.parse(targetKey) };
-    const load = github
+    const load = kind === "github"
       ? invoke<GitHubPull[]>("github_pull_requests", args).then((items) => items.map(githubPullRow))
-      : invoke<MergeRequest[]>("gitlab_merge_requests", args);
+      : kind === "forgejo"
+        ? invoke<ForgejoPull[]>("forgejo_pull_requests", args).then((items) => items.map(forgejoPullRow))
+        : invoke<MergeRequest[]>("gitlab_merge_requests", args);
     load
       .then((value) => { if (current) setRequests(value); })
       .catch((cause) => {
         if (!current) return;
-        setError(github ? t(`github.error.${gitHubError(cause).code}`) : t(`gitlab.error.${gitLabError(cause).code}`));
+        setError(
+          kind === "github"
+            ? t(`github.error.${gitHubError(cause).code}`)
+            : kind === "forgejo"
+              ? t(`forgejo.error.${forgejoError(cause).code}`)
+              : t(`gitlab.error.${gitLabError(cause).code}`),
+        );
         setRequests([]);
       });
     return () => { current = false; };
-  }, [targetKey, github]);
+  }, [targetKey, kind]);
+  function safeUrlFor(request: MergeRequest): string | null {
+    const raw = request.html_url ?? request.web_url;
+    const instance = provider.target?.instance;
+    if (!raw || !instance) return null;
+    if (kind === "forgejo") return safeForgejoUrl(raw, instance);
+    if (kind === "github") return safeGitHubUrl(raw, instance);
+    return safeGitLabUrl(raw, instance);
+  }
   async function checkout(request: MergeRequest) {
     if (operation.current || busy || !provider.target) return;
     operation.current = true; onBusyChange(true); setError("");
     try {
       let remote = provider.target.remote;
-      if (github) {
-        const branch = await invoke<string>("github_checkout_pull", { path: repositoryPath, remote, number: request.iid, sha: request.sha });
+      if (kind === "github" || kind === "forgejo") {
+        const command = kind === "forgejo" ? "forgejo_checkout_pull" : "github_checkout_pull";
+        const branch = await invoke<string>(command, { path: repositoryPath, remote, number: request.iid, sha: request.sha });
         onClose();
         onDone(t("github.pullCheckedOut", { iid: request.iid, branch }));
         return;
@@ -194,17 +237,23 @@ export function MergeRequestsDialog({ repositoryPath, remotes, busy, operation, 
   }
   return <dialog ref={dialog} className="git-dialog merge-requests-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-pull-request" size={14} /></span><div>
-      <h2 id={titleId}>{t(github ? "github.pullTitle" : "gitlabRemotes.mergeRequestsTitle")}</h2>
+      <h2 id={titleId}>{t(isPullRequest ? "github.pullTitle" : "gitlabRemotes.mergeRequestsTitle")}</h2>
       {provider.remote ? <p><code>{provider.remote.project}</code></p> : null}
     </div></header>
     <fieldset disabled={busy}>
       {provider.loading ? <p className="dialog-note">{t("common.loading")}</p> : !provider.target ? <NotConnected loading={provider.loading} error={provider.error} onSettings={() => { onClose(); onSettings(); }} />
         : requests === null ? <p className="dialog-note">{t("common.loading")}</p>
-        : !requests.length && !error ? <p className="dialog-note">{t(github ? "github.noPulls" : "gitlabRemotes.noMergeRequests")}</p>
-        : <ul className="merge-request-list">{requests.map((request) => <li key={request.iid}>
-          <div className="merge-request-text"><strong>{request.draft && <span className="merge-request-draft">{t("gitlabRemotes.draft")}</span>}{github ? "#" : "!"}{request.iid} {request.title}</strong><small>{request.author ? `${request.author.name} · ` : ""}<code>{request.source_branch}</code> → <code>{request.target_branch}</code>{request.source_project_id !== request.target_project_id ? ` · ${t("gitlabRemotes.fromFork")}` : ""}</small></div>
-          <button type="button" onClick={() => void checkout(request)}>{t("gitlabRemotes.checkout")}</button>
-        </li>)}</ul>}
+        : !requests.length && !error ? <p className="dialog-note">{t(isPullRequest ? "github.noPulls" : "gitlabRemotes.noMergeRequests")}</p>
+        : <ul className="merge-request-list">{requests.map((request) => {
+          const url = safeUrlFor(request);
+          return <li key={request.iid}>
+            <div className="merge-request-text"><strong>{request.draft && <span className="merge-request-draft">{t("gitlabRemotes.draft")}</span>}{isPullRequest ? "#" : "!"}{request.iid} {request.title}</strong><small>{request.author ? `${request.author.name} · ` : ""}<code>{request.source_branch}</code> → <code>{request.target_branch}</code>{request.source_project_id !== request.target_project_id ? ` · ${t("gitlabRemotes.fromFork")}` : ""}</small></div>
+            <div className="merge-request-actions">
+              {url && <button type="button" className="icon-button" aria-label={t("forgejo.openPullInBrowser")} title={t("forgejo.openPullInBrowser")} onClick={() => { void openUrl(url).catch(() => setError(t("pipelines.error.openFailed"))); }}><Icon name="square-arrow-out-up-right" size={13} /></button>}
+              <button type="button" onClick={() => void checkout(request)}>{t("gitlabRemotes.checkout")}</button>
+            </div>
+          </li>;
+        })}</ul>}
       {error && <p className="error" role="alert">{error}</p>}
       <footer><span className="dialog-spacer" /><button type="button" onClick={onClose}>{t("common.close")}</button></footer>
     </fieldset>

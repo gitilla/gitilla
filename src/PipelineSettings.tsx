@@ -3,14 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { normalizeInstance } from "./gitlab";
 import { gitHubError, type GitHubUser } from "./github";
+import { forgejoError, normalizeForgejoInstance, type ForgejoUser } from "./forgejo";
 import { updateGitHubPreferences, useGitHubPreferences } from "./githubPreferences";
 import { useGitLabPreferences } from "./gitlabPreferences";
+import { updateForgejoPreferences, useForgejoPreferences } from "./forgejoPreferences";
 import GitLabSettings from "./GitLabSettings";
 import CopyButton from "./CopyButton";
 import { Icon } from "./WorkspaceControls";
 import "./GitLab.css";
 
-export type PipelineProviderTab = "github" | "gitlab";
+export type PipelineProviderTab = "github" | "gitlab" | "forgejo";
 
 let preferredProvider: PipelineProviderTab | null = null;
 export function setPreferredPipelineSettingsProvider(provider: PipelineProviderTab) {
@@ -120,17 +122,153 @@ function GitHubSettingsPanel() {
   </>;
 }
 
+function ForgejoSettingsPanel() {
+  const { t } = useI18n();
+  const { connections } = useForgejoPreferences();
+  const [instance, setInstance] = useState("");
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  async function connect(rawInstance: string, rawToken: string) {
+    if (busy) return;
+    let url: string;
+    try { url = normalizeForgejoInstance(rawInstance); } catch { setFeedback({ error: true, text: "forgejo.error.invalid_instance" }); return; }
+    if (!rawToken.trim()) { setFeedback({ error: true, text: "forgejo.error.invalid_token" }); return; }
+    setBusy(true); setFeedback(null);
+    try {
+      const user = await invoke<ForgejoUser>("forgejo_connect", { instance: url, token: rawToken.trim() });
+      updateForgejoPreferences((value) => ({
+        ...value,
+        connections: [...value.connections.filter((c) => c.instance !== url), { instance: url, ...user }],
+      }));
+      if (mounted.current) {
+        setToken("");
+        setFeedback({ error: false, text: "forgejoSettings.verified" });
+      }
+    } catch (error) {
+      if (mounted.current) setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function verify(rawInstance: string) {
+    if (busy) return;
+    let url: string;
+    try { url = normalizeForgejoInstance(rawInstance); } catch { setFeedback({ error: true, text: "forgejo.error.invalid_instance" }); return; }
+    setBusy(true); setFeedback(null);
+    try {
+      const user = await invoke<ForgejoUser>("forgejo_verify", { instance: url });
+      updateForgejoPreferences((value) => ({
+        ...value,
+        connections: [...value.connections.filter((c) => c.instance !== url), { instance: url, ...user }],
+      }));
+      if (mounted.current) setFeedback({ error: false, text: "forgejoSettings.verified" });
+    } catch (error) {
+      if (mounted.current) setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function disconnect(url: string) {
+    if (busy) return;
+    setBusy(true); setFeedback(null);
+    try {
+      await invoke("forgejo_disconnect", { instance: url });
+      updateForgejoPreferences((value) => ({
+        ...value,
+        connections: value.connections.filter((c) => c.instance !== url),
+      }));
+      if (mounted.current) setFeedback({ error: false, text: "forgejoSettings.disconnected" });
+    } catch (error) {
+      if (mounted.current) setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  return <>
+    <p>{t("forgejoSettings.explanation")}</p>
+    <form onSubmit={(event) => { event.preventDefault(); void connect(instance, token); }}>
+      <fieldset disabled={busy}>
+        <label>
+          {t("forgejoSettings.instanceUrl")}
+          <input
+            type="url"
+            required
+            value={instance}
+            onChange={(event) => setInstance(event.target.value)}
+            placeholder="https://forgejo.example.com"
+            autoComplete="off"
+          />
+          <small>{t("forgejoSettings.instanceHint")}</small>
+        </label>
+        <label>
+          {t("forgejoSettings.tokenLabel")}
+          <input
+            type="password"
+            required
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+            placeholder={t("forgejoSettings.tokenPlaceholder")}
+            autoComplete="new-password"
+            spellCheck={false}
+          />
+          <small>{t("forgejoSettings.tokenHint")}</small>
+        </label>
+        <button type="submit" className="primary">
+          {t(busy ? "forgejoSettings.connecting" : "forgejoSettings.verifyAndConnect")}
+        </button>
+      </fieldset>
+    </form>
+    {feedback && (
+      <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "gitlab-error" : "gitlab-feedback"}>
+        {t(feedback.text)}
+      </p>
+    )}
+    <p>{t("forgejoSettings.keychainNote")}</p>
+    <div className="gitlab-connections">
+      {connections.map((connection) => (
+        <div className="gitlab-connection" key={connection.instance}>
+          <Icon name="workflow" />
+          <div>
+            <strong>{connection.instance}</strong>
+            <small>{connection.name} · @{connection.username}</small>
+          </div>
+          <button type="button" disabled={busy} onClick={() => { setInstance(connection.instance.replace(/\/+$/, "")); setToken(""); }}>
+            {t("forgejoSettings.updateToken")}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>
+            {t("forgejoSettings.verify")}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void disconnect(connection.instance)}>
+            {t("forgejoSettings.disconnect")}
+          </button>
+        </div>
+      ))}
+    </div>
+  </>;
+}
+
 export default function PipelineSettings() {
   const { t } = useI18n();
   const { connections: ghConnections } = useGitHubPreferences();
   const { connections: glConnections } = useGitLabPreferences();
+  const { connections: fjConnections } = useForgejoPreferences();
   const [provider, setProvider] = useState<PipelineProviderTab>(() => {
     if (preferredProvider) {
       const picked = preferredProvider;
       preferredProvider = null;
       return picked;
     }
-    return ghConnections.length > 0 || glConnections.length === 0 ? "github" : "gitlab";
+    if (ghConnections.length > 0) return "github";
+    if (glConnections.length > 0) return "gitlab";
+    if (fjConnections.length > 0) return "forgejo";
+    return "github";
   });
 
   return (
@@ -148,8 +286,16 @@ export default function PipelineSettings() {
           <span>GitLab</span>
           {glConnections.length > 0 && <span className="pipeline-provider-dot" aria-hidden="true" />}
         </button>
+        <button type="button" aria-pressed={provider === "forgejo"} onClick={() => setProvider("forgejo")}>
+          <span>Forgejo / Gitea</span>
+          {fjConnections.length > 0 && <span className="pipeline-provider-dot" aria-hidden="true" />}
+        </button>
       </div>
-      {provider === "github" ? <GitHubSettingsPanel /> : <GitLabSettings embedded />}
+      {provider === "github"
+        ? <GitHubSettingsPanel />
+        : provider === "forgejo"
+          ? <ForgejoSettingsPanel />
+          : <GitLabSettings embedded />}
     </div>
   );
 }
