@@ -494,15 +494,27 @@ test("generateChecksums, parseChecksums, and verifyChecksums detect valid, missi
 
 test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and validateLatestJson enforce provenance invariants", async () => {
   assert.equal(
-    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz", "aarch64-apple-darwin"),
-    "Gitilla_aarch64.app.tar.gz",
+    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz", "aarch64-apple-darwin", "v0.10.0"),
+    "Gitilla_0.10.0_aarch64.app.tar.gz",
   );
   assert.equal(
-    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz.sig", "x86_64-apple-darwin"),
-    "Gitilla_x64.app.tar.gz.sig",
+    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz.sig", "x86_64-apple-darwin", "0.10.0"),
+    "Gitilla_0.10.0_x64.app.tar.gz.sig",
   );
   assert.equal(
-    normalizeReleaseAssetName("/tmp/bundle/dmg/Gitilla_0.10.0_aarch64.dmg", "aarch64-apple-darwin"),
+    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz", "aarch64-apple-darwin", "v0.10.0-rc.1"),
+    "Gitilla_0.10.0-rc.1_aarch64.app.tar.gz",
+  );
+  assert.equal(
+    normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla_0.10.0_aarch64.app.tar.gz", "aarch64-apple-darwin", "v0.10.0"),
+    "Gitilla_0.10.0_aarch64.app.tar.gz",
+  );
+  assert.throws(
+    () => normalizeReleaseAssetName("/tmp/bundle/macos/Gitilla.app.tar.gz", "aarch64-apple-darwin"),
+    /Cannot determine macOS updater version/,
+  );
+  assert.equal(
+    normalizeReleaseAssetName("/tmp/bundle/dmg/Gitilla_0.10.0_aarch64.dmg", "aarch64-apple-darwin", "v0.10.0"),
     "Gitilla_0.10.0_aarch64.dmg",
   );
 
@@ -533,17 +545,18 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     // macOS .app bundle directory emitted by tauri-action must be skipped cleanly
     const armManifest = await generateChecksumsFromPaths([macArmAppDir, macArmTar, macArmSig], {
       target: "aarch64-apple-darwin",
+      version: "v0.10.0",
     });
     assert.deepEqual(
       armManifest.entries.map((e) => e.filename),
-      ["Gitilla_aarch64.app.tar.gz", "Gitilla_aarch64.app.tar.gz.sig"],
+      ["Gitilla_0.10.0_aarch64.app.tar.gz", "Gitilla_0.10.0_aarch64.app.tar.gz.sig"],
     );
 
     // Non-.app directories must still be rejected
     const bogusDir = join(tmp, "arm", "Gitilla_0.10.0_aarch64.dmg");
     mkdirSync(bogusDir);
     await assert.rejects(
-      () => generateChecksumsFromPaths([bogusDir], { target: "aarch64-apple-darwin" }),
+      () => generateChecksumsFromPaths([bogusDir], { target: "aarch64-apple-darwin", version: "v0.10.0" }),
       /not a regular file/,
     );
 
@@ -551,7 +564,18 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     const envOut = join(tmp, "env-out.txt");
     const envCli = spawnSync(
       process.execPath,
-      ["scripts/release-checksums.mjs", "from-paths", "--paths-env", "TEST_PATHS", "--target", "aarch64-apple-darwin", "--output", envOut],
+      [
+        "scripts/release-checksums.mjs",
+        "from-paths",
+        "--paths-env",
+        "TEST_PATHS",
+        "--target",
+        "aarch64-apple-darwin",
+        "--version",
+        "v0.10.0",
+        "--output",
+        envOut,
+      ],
       {
         encoding: "utf8",
         env: { ...process.env, TEST_PATHS: JSON.stringify([macArmAppDir, macArmTar, macArmSig]) },
@@ -560,9 +584,18 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     assert.equal(envCli.status, 0, envCli.stderr);
     assert.equal(readFileSync(envOut, "utf8"), armManifest.content);
 
-    const x64Manifest = await generateChecksumsFromPaths([macX64Tar, macX64Sig], { target: "x86_64-apple-darwin" });
-    const winManifest = await generateChecksumsFromPaths([winMsi, winSig], { target: "x86_64-pc-windows-msvc" });
-    const linuxManifest = await generateChecksumsFromPaths([linuxApp, linuxSig], { target: "x86_64-unknown-linux-gnu" });
+    const x64Manifest = await generateChecksumsFromPaths([macX64Tar, macX64Sig], {
+      target: "x86_64-apple-darwin",
+      version: "v0.10.0",
+    });
+    const winManifest = await generateChecksumsFromPaths([winMsi, winSig], {
+      target: "x86_64-pc-windows-msvc",
+      version: "v0.10.0",
+    });
+    const linuxManifest = await generateChecksumsFromPaths([linuxApp, linuxSig], {
+      target: "x86_64-unknown-linux-gnu",
+      version: "v0.10.0",
+    });
 
     const merged = mergeChecksums([
       armManifest.content,
@@ -578,8 +611,8 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     // Stage verified .sig files in an assets dir to test full signature cross-verification
     const verifiedAssetsDir = join(tmp, "verified-assets");
     mkdirSync(verifiedAssetsDir);
-    writeFileSync(join(verifiedAssetsDir, "Gitilla_aarch64.app.tar.gz.sig"), "sig-arm\n", "utf8");
-    writeFileSync(join(verifiedAssetsDir, "Gitilla_x64.app.tar.gz.sig"), "sig-x64\n", "utf8");
+    writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_aarch64.app.tar.gz.sig"), "sig-arm\n", "utf8");
+    writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_x64.app.tar.gz.sig"), "sig-x64\n", "utf8");
     writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_x64_en-US.msi.sig"), "sig-win\n", "utf8");
     writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_amd64.AppImage.sig"), "sig-linux\n", "utf8");
 
@@ -588,8 +621,8 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     const validLatest = JSON.stringify({
       version: "0.10.0",
       platforms: {
-        "darwin-aarch64": { signature: "sig-arm", url: `${base}/Gitilla_aarch64.app.tar.gz` },
-        "darwin-x86_64": { signature: "sig-x64", url: `${base}/Gitilla_x64.app.tar.gz` },
+        "darwin-aarch64": { signature: "sig-arm", url: `${base}/Gitilla_0.10.0_aarch64.app.tar.gz` },
+        "darwin-x86_64": { signature: "sig-x64", url: `${base}/Gitilla_0.10.0_x64.app.tar.gz` },
         "windows-x86_64": { signature: "sig-win", url: `${base}/Gitilla_0.10.0_x64_en-US.msi` },
         "linux-x86_64": { signature: "sig-linux", url: `${base}/Gitilla_0.10.0_amd64.AppImage` },
       },
@@ -607,7 +640,7 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     const droppedPlatform = JSON.stringify({
       version: "0.10.0",
       platforms: {
-        "darwin-aarch64": { signature: "sig-arm", url: `${base}/Gitilla_aarch64.app.tar.gz` },
+        "darwin-aarch64": { signature: "sig-arm", url: `${base}/Gitilla_0.10.0_aarch64.app.tar.gz` },
       },
     });
     assert.throws(
@@ -642,8 +675,8 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     const swappedArch = JSON.stringify({
       version: "0.10.0",
       platforms: {
-        "darwin-aarch64": { signature: "sig-x64", url: `${base}/Gitilla_x64.app.tar.gz` },
-        "darwin-x86_64": { signature: "sig-x64", url: `${base}/Gitilla_x64.app.tar.gz` },
+        "darwin-aarch64": { signature: "sig-x64", url: `${base}/Gitilla_0.10.0_x64.app.tar.gz` },
+        "darwin-x86_64": { signature: "sig-x64", url: `${base}/Gitilla_0.10.0_x64.app.tar.gz` },
         "windows-x86_64": { signature: "sig-win", url: `${base}/Gitilla_0.10.0_x64_en-US.msi` },
         "linux-x86_64": { signature: "sig-linux", url: `${base}/Gitilla_0.10.0_amd64.AppImage` },
       },
@@ -730,6 +763,7 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
   assert.ok(workflow.includes("cosign sign-blob"));
   assert.ok(workflow.includes("cosign verify-blob"));
   assert.ok(workflow.includes("release.yml@refs/tags/${RELEASE_TAG}"));
+  assert.ok(workflow.includes('--version "$RELEASE_TAG"'));
   assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.target }}.txt"));
   assert.ok(workflow.includes("release-verification/SHA256SUMS.txt"));
   assert.ok(workflow.includes("release-assets/latest.json"));
@@ -748,7 +782,7 @@ test("install.sh verifies SHA-256 checksums end-to-end, fails closed, and reject
   let assetBytes;
 
   if (process.platform === "darwin") {
-    assetName = process.arch === "arm64" ? "Gitilla_aarch64.app.tar.gz" : "Gitilla_x64.app.tar.gz";
+    assetName = process.arch === "arm64" ? "Gitilla_0.10.0_aarch64.app.tar.gz" : "Gitilla_0.10.0_x64.app.tar.gz";
     platformKey = process.arch === "arm64" ? "darwin-aarch64" : "darwin-x86_64";
     const appDir = join(tmp, "stage", "Gitilla.app", "Contents");
     mkdirSync(appDir, { recursive: true });

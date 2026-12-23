@@ -3,7 +3,7 @@
 //
 // Usage:
 //   node scripts/release-checksums.mjs generate <assets-dir> [--output <SHA256SUMS.txt>] [--allow-empty]
-//   node scripts/release-checksums.mjs from-paths (--paths-json <json-array> | --paths-env <ENV_VAR>) [--target <rust-triple>] [--output <file>]
+//   node scripts/release-checksums.mjs from-paths (--paths-json <json-array> | --paths-env <ENV_VAR>) [--target <rust-triple>] [--version <semver-or-tag>] [--output <file>]
 //   node scripts/release-checksums.mjs verify <assets-dir> --checksums <SHA256SUMS.txt> [--ignore-missing]
 
 import { createHash } from "node:crypto";
@@ -54,9 +54,9 @@ export function shouldIncludeInChecksums(filename) {
 
 /**
  * Maps a locally built Tauri artifact path to the exact GitHub Release asset name
- * uploaded by tauri-apps/tauri-action (release mode).
+ * uploaded by tauri-apps/tauri-action@v1 (release mode).
  */
-export function normalizeReleaseAssetName(filePath, target = "") {
+export function normalizeReleaseAssetName(filePath, target = "", version = "") {
   const base = basename(String(filePath ?? ""));
   if (!isSafeAssetFilename(base)) {
     throw new Error(`Unsafe artifact filename: ${filePath}`);
@@ -68,11 +68,19 @@ export function normalizeReleaseAssetName(filePath, target = "") {
       if (!arch) {
         throw new Error(`Cannot determine macOS updater arch for "${base}" with target "${target}"`);
       }
+      const normalizedVersion = String(version ?? "").trim().replace(/^v/i, "");
+      if (!normalizedVersion) {
+        throw new Error(`Cannot determine macOS updater version for "${base}" (pass --version)`);
+      }
+      if (!isSafeAssetFilename(normalizedVersion)) {
+        throw new Error(`Unsafe release version: ${version}`);
+      }
       const stem = base.slice(0, -ext.length);
-      if (stem.endsWith(`_${arch}`)) {
+      const suffix = `_${normalizedVersion}_${arch}`;
+      if (stem.endsWith(suffix)) {
         return base;
       }
-      return `${stem}_${arch}${ext}`;
+      return `${stem}${suffix}${ext}`;
     }
   }
 
@@ -160,7 +168,7 @@ export async function generateChecksums(
  */
 export async function generateChecksumsFromPaths(
   artifactPaths,
-  { target = "", allowEmptyFiles = false } = {},
+  { target = "", version = "", allowEmptyFiles = false } = {},
 ) {
   if (!Array.isArray(artifactPaths) || artifactPaths.length === 0) {
     throw new Error("No artifact paths provided");
@@ -185,7 +193,7 @@ export async function generateChecksumsFromPaths(
     if (!stat.isFile()) {
       throw new Error(`Built artifact is not a regular file: ${fullPath}`);
     }
-    const filename = normalizeReleaseAssetName(fullPath, target);
+    const filename = normalizeReleaseAssetName(fullPath, target, version);
     if (!shouldIncludeInChecksums(filename)) continue;
     if (seen.has(filename)) {
       throw new Error(`Duplicate release asset name "${filename}" produced by target "${target}"`);
@@ -427,7 +435,15 @@ function parseCliArgs(argv) {
   }
 
   if (command === "from-paths") {
-    const opts = { command, pathsJson: null, pathsEnv: null, target: "", output: null, allowEmptyFiles: false };
+    const opts = {
+      command,
+      pathsJson: null,
+      pathsEnv: null,
+      target: "",
+      version: "",
+      output: null,
+      allowEmptyFiles: false,
+    };
     for (let i = 0; i < rest.length; i += 1) {
       const arg = rest[i];
       if (arg === "--paths-json") {
@@ -438,6 +454,9 @@ function parseCliArgs(argv) {
         i += 1;
       } else if (arg === "--target") {
         opts.target = requireOptionValue(rest, i, "--target");
+        i += 1;
+      } else if (arg === "--version") {
+        opts.version = requireOptionValue(rest, i, "--version");
         i += 1;
       } else if (arg === "--output") {
         opts.output = requireOptionValue(rest, i, "--output");
@@ -515,6 +534,7 @@ async function runCli(argv) {
     }
     const { content, entries } = await generateChecksumsFromPaths(parsedPaths, {
       target: opts.target,
+      version: opts.version,
       allowEmptyFiles: opts.allowEmptyFiles,
     });
     if (opts.output) {

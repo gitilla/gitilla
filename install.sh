@@ -171,10 +171,22 @@ validate_asset_url() {
   asset_name="${url##*/}"
   case "$expected_kind" in
     macos-arm64)
-      [ "$asset_name" = "Gitilla_aarch64.app.tar.gz" ] || fail "Unexpected macOS arm64 asset name: ${asset_name}"
+      GITILLA_ASSET_NAME="$asset_name" LC_ALL=C awk '
+        BEGIN {
+          name = ENVIRON["GITILLA_ASSET_NAME"]
+          if (name ~ /^Gitilla_([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?_)?aarch64\.app\.tar\.gz$/ && index(name, "..") == 0) exit 0
+          exit 1
+        }
+      ' || fail "Unexpected macOS arm64 asset name: ${asset_name}"
       ;;
     macos-x64)
-      [ "$asset_name" = "Gitilla_x64.app.tar.gz" ] || fail "Unexpected macOS x64 asset name: ${asset_name}"
+      GITILLA_ASSET_NAME="$asset_name" LC_ALL=C awk '
+        BEGIN {
+          name = ENVIRON["GITILLA_ASSET_NAME"]
+          if (name ~ /^Gitilla_([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?_)?x64\.app\.tar\.gz$/ && index(name, "..") == 0) exit 0
+          exit 1
+        }
+      ' || fail "Unexpected macOS x64 asset name: ${asset_name}"
       ;;
     linux-appimage)
       GITILLA_ASSET_NAME="$asset_name" LC_ALL=C awk '
@@ -257,13 +269,11 @@ install_macos() {
   arch="$(uname -m)"
   case "$arch" in
     arm64|aarch64)
-      asset="Gitilla_aarch64.app.tar.gz"
       platform_key="darwin-aarch64"
       expected_kind="macos-arm64"
       arch_label="Apple Silicon"
       ;;
     x86_64)
-      asset="Gitilla_x64.app.tar.gz"
       platform_key="darwin-x86_64"
       expected_kind="macos-x64"
       arch_label="Intel"
@@ -284,24 +294,20 @@ install_macos() {
 
   TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gitilla-install.XXXXXX")"
 
-  if [ -n "$PINNED_TAG" ]; then
-    url="${RELEASES_BASE}/${asset}"
-    release_base="$RELEASES_BASE"
-  else
-    manifest="${TMP_DIR}/latest.json"
-    log "Fetching latest Gitilla release metadata..."
-    curl_fetch -fsSL "${RELEASES_BASE}/latest.json" -o "$manifest"
-    url="$(extract_platform_url "$manifest" "$platform_key" || true)"
-    [ -n "$url" ] || fail "Could not find ${platform_key} URL in latest.json"
-    validate_asset_url "$url" "$expected_kind"
-    release_base="${url%/*}"
-  fi
+  manifest="${TMP_DIR}/latest.json"
+  log "Fetching Gitilla release metadata..."
+  curl_fetch -fsSL "${RELEASES_BASE}/latest.json" -o "$manifest"
+  url="$(extract_platform_url "$manifest" "$platform_key" || true)"
+  [ -n "$url" ] || fail "Could not find ${platform_key} URL in latest.json"
+  validate_asset_url "$url" "$expected_kind"
+  asset_name="${url##*/}"
+  release_base="${url%/*}"
 
-  archive="${TMP_DIR}/${asset}"
+  archive="${TMP_DIR}/${asset_name}"
   log "Downloading Gitilla for macOS (${arch_label})..."
   curl_fetch -fL --progress-bar "$url" -o "$archive"
 
-  verify_sha256 "$archive" "$asset" "${release_base}/SHA256SUMS.txt"
+  verify_sha256 "$archive" "$asset_name" "${release_base}/SHA256SUMS.txt"
 
   log "Extracting Gitilla.app..."
   tar -xzf "$archive" -C "$TMP_DIR"

@@ -183,10 +183,12 @@ jobs:
         env:
           ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
           BUILD_TARGET: ${{ matrix.target }}
+          RELEASE_TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           node scripts/release-checksums.mjs from-paths \
             --paths-env ARTIFACT_PATHS \
             --target "$BUILD_TARGET" \
+            --version "$RELEASE_TAG" \
             --output "built-checksums-${BUILD_TARGET}.txt"
           cat "built-checksums-${BUILD_TARGET}.txt"
 
