@@ -3,7 +3,7 @@
 //
 // Usage:
 //   node scripts/release-checksums.mjs generate <assets-dir> [--output <SHA256SUMS.txt>] [--allow-empty]
-//   node scripts/release-checksums.mjs from-paths (--paths-json <json-array> | --paths-env <ENV_VAR>) [--target <rust-triple>] [--output <file>]
+//   node scripts/release-checksums.mjs from-paths (--paths-json <json-array> | --paths-env <ENV_VAR>) [--extra-path <file>]... [--target <rust-triple>] [--output <file>]
 //   node scripts/release-checksums.mjs verify <assets-dir> --checksums <SHA256SUMS.txt> [--ignore-missing]
 
 import { createHash } from "node:crypto";
@@ -427,7 +427,15 @@ function parseCliArgs(argv) {
   }
 
   if (command === "from-paths") {
-    const opts = { command, pathsJson: null, pathsEnv: null, target: "", output: null, allowEmptyFiles: false };
+    const opts = {
+      command,
+      pathsJson: null,
+      pathsEnv: null,
+      extraPaths: [],
+      target: "",
+      output: null,
+      allowEmptyFiles: false,
+    };
     for (let i = 0; i < rest.length; i += 1) {
       const arg = rest[i];
       if (arg === "--paths-json") {
@@ -435,6 +443,9 @@ function parseCliArgs(argv) {
         i += 1;
       } else if (arg === "--paths-env") {
         opts.pathsEnv = requireOptionValue(rest, i, "--paths-env");
+        i += 1;
+      } else if (arg === "--extra-path") {
+        opts.extraPaths.push(requireOptionValue(rest, i, "--extra-path"));
         i += 1;
       } else if (arg === "--target") {
         opts.target = requireOptionValue(rest, i, "--target");
@@ -513,10 +524,16 @@ async function runCli(argv) {
     } catch (error) {
       throw new Error(`Invalid JSON for artifact paths: ${error instanceof Error ? error.message : String(error)}`);
     }
-    const { content, entries } = await generateChecksumsFromPaths(parsedPaths, {
-      target: opts.target,
-      allowEmptyFiles: opts.allowEmptyFiles,
-    });
+    if (!Array.isArray(parsedPaths)) {
+      throw new Error("Artifact paths JSON must be an array");
+    }
+    const { content, entries } = await generateChecksumsFromPaths(
+      [...parsedPaths, ...opts.extraPaths],
+      {
+        target: opts.target,
+        allowEmptyFiles: opts.allowEmptyFiles,
+      },
+    );
     if (opts.output) {
       const outPath = resolve(opts.output);
       mkdirSync(dirname(outPath), { recursive: true });

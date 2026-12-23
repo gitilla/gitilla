@@ -1,0 +1,13 @@
+[Desktop Entry]
+Categories=Development;RevisionControl;
+Comment=Fast, keyboard-friendly desktop Git client built with Tauri, React, and Rust
+Exec=gitilla
+StartupWMClass=gitilla
+Icon=gitilla
+Name=Gitilla
+Terminal=false
+Type=Application
+X-AppImage-Homepage=https://github.com/gitilla/gitilla
+X-AppImage-Name=Gitilla
+X-AppImage-Arch=x86_64
+X-AppImage-UpdateURL=https://github.com/gitilla/gitilla
