@@ -50,7 +50,7 @@ export default function GitLabJobLog({
   status?: ReactNode;
   log: JobLog | null;
   error: GitLabError | null;
-  errorPrefix?: "gitlab" | "github";
+  errorPrefix?: "gitlab" | "github" | "forgejo";
   steps?: GitHubStep[];
   busy: boolean;
   jobLink?: ReactNode;

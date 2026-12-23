@@ -6,9 +6,10 @@ import { showToast } from "./Toasts";
 import type { GitRef } from "./HistoryGraph";
 import { pipelineStatuses, pipelineStatusKey, safeGitLabUrl } from "./gitlab";
 import { safeGitHubUrl } from "./github";
+import { safeForgejoUrl } from "./forgejo";
 import { sortTagNames } from "./tagOrder";
 
-export type PipelineProvider = "github" | "gitlab";
+export type PipelineProvider = "github" | "gitlab" | "forgejo";
 
 export type UnifiedRemote = {
   provider: PipelineProvider;
@@ -65,9 +66,11 @@ export function Status({ status, compact = false, size }: { status: string; comp
 }
 
 export function ProviderBadge({ provider }: { provider: PipelineProvider }) {
+  const title = provider === "github" ? "GitHub Actions" : provider === "forgejo" ? "Forgejo / Gitea Actions" : "GitLab CI";
+  const label = provider === "github" ? "GH" : provider === "forgejo" ? "FJ" : "GL";
   return (
-    <span className="pipeline-provider-badge" data-provider={provider} title={provider === "github" ? "GitHub Actions" : "GitLab CI"}>
-      {provider === "github" ? "GH" : "GL"}
+    <span className="pipeline-provider-badge" data-provider={provider} title={title}>
+      {label}
     </span>
   );
 }
@@ -86,7 +89,13 @@ export function ProviderLink({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const safe = url ? (provider === "github" ? safeGitHubUrl(url, instance) : safeGitLabUrl(url, instance)) : null;
+  const safe = url
+    ? (provider === "github"
+      ? safeGitHubUrl(url, instance)
+      : provider === "forgejo"
+        ? safeForgejoUrl(url, instance)
+        : safeGitLabUrl(url, instance))
+    : null;
   return (
     <button
       type="button"

@@ -9,6 +9,7 @@ import ResizeHandle from "./ResizeHandle";
 import { useLayoutValue } from "./LayoutPreferences";
 import GitLabJobLog from "./GitLabJobLog";
 import GitHubPipelines from "./GitHubPipelines";
+import ForgejoPipelines from "./ForgejoPipelines";
 import ConfirmDialog from "./ConfirmDialog";
 import { showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
@@ -21,6 +22,8 @@ import { activeStatus, canCancelPipeline, canRetryPipeline, createGitLabQueue, f
 import { updateGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
 import { gitHubError, type GitHubRemote, type GitHubUser } from "./github";
 import { updateGitHubPreferences, useGitHubPreferences } from "./githubPreferences";
+import { forgejoError, normalizeForgejoInstance, type ForgejoRemote, type ForgejoUser } from "./forgejo";
+import { updateForgejoPreferences, useForgejoPreferences } from "./forgejoPreferences";
 import { setPreferredPipelineSettingsProvider } from "./PipelineSettings";
 import { ProviderBadge, type PipelineProvider, type UnifiedRemote } from "./PipelineShared";
 import { isPipelineWatched, requestNotificationPermission, syncObservedPipelineDetail, syncObservedPipelineList, toggleWatchPipeline, unwatchPipeline, usePipelineWatches, watchPipeline, type WatchedPipeline } from "./gitlabNotifications";
@@ -33,7 +36,7 @@ function readSavedSelection(repositoryPath: string): { provider: PipelineProvide
   try {
     const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "null");
     const entry = parsed?.[repositoryPath];
-    if (entry && (entry.provider === "github" || entry.provider === "gitlab") && typeof entry.remote === "string") {
+    if (entry && (entry.provider === "github" || entry.provider === "gitlab" || entry.provider === "forgejo") && typeof entry.remote === "string") {
       return entry;
     }
   } catch { /* ignore */ }
@@ -293,14 +296,17 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const { t, locale } = useI18n();
   const preferences = useGitLabPreferences();
   const ghPreferences = useGitHubPreferences();
+  const fjPreferences = useForgejoPreferences();
   const notifyPrefs = gitlabNotificationPreferences(preferences);
   const watches = usePipelineWatches();
   const [listSize, setListSize] = useLayoutValue("pipelineListSize");
   const saved = preferences.repositories[repositoryPath];
   const savedGh = ghPreferences.repositories[repositoryPath];
+  const savedFj = fjPreferences.repositories[repositoryPath];
   const [pickedRemote, setPickedRemote] = useState<{ provider: PipelineProvider; remote: string } | null>(() => readSavedSelection(repositoryPath));
   const [remotes, setRemotes] = useState<GitLabRemote[] | null>(null);
   const [ghRemotes, setGhRemotes] = useState<GitHubRemote[] | null>(null);
+  const [fjRemotes, setFjRemotes] = useState<ForgejoRemote[] | null>(null);
   const [error, setError] = useState<GitLabError | null>(null);
   const [actionError, setActionError] = useState<GitLabError | null>(null);
   const [discoveryError, setDiscoveryError] = useState<GitLabError | null>(null);
@@ -324,6 +330,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const [connectProvider, setConnectProvider] = useState<PipelineProvider>("github");
   const [connectProviderTouched, setConnectProviderTouched] = useState(false);
   const [connectUrl, setConnectUrl] = useState("https://github.com");
+  const [connectToken, setConnectToken] = useState("");
   const [connectUrlTouched, setConnectUrlTouched] = useState(false);
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
@@ -358,28 +365,32 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   useEffect(() => { if (!branch && filter === "branch") setFilter("all"); }, [branch, filter]);
   const instancesKey = JSON.stringify(preferences.connections.map((c) => c.instance));
   const ghInstancesKey = JSON.stringify(ghPreferences.connections.map((c) => c.instance));
+  const fjInstancesKey = JSON.stringify(fjPreferences.connections.map((c) => c.instance));
   useEffect(() => {
     if (!visible) return;
     let current = true;
     Promise.allSettled([
       invoke<GitLabRemote[]>("gitlab_remotes", { path: repositoryPath, instances: JSON.parse(instancesKey) }),
       invoke<GitHubRemote[]>("github_remotes", { path: repositoryPath, instances: JSON.parse(ghInstancesKey) }),
-    ]).then(([glRes, ghRes]) => {
+      invoke<ForgejoRemote[]>("forgejo_remotes", { path: repositoryPath, instances: JSON.parse(fjInstancesKey) }),
+    ]).then(([glRes, ghRes, fjRes]) => {
       if (!current) return;
       if (glRes.status === "fulfilled") setRemotes(glRes.value);
       if (ghRes.status === "fulfilled") setGhRemotes(ghRes.value);
-      if (glRes.status === "rejected" && ghRes.status === "rejected") {
+      if (fjRes.status === "fulfilled") setFjRemotes(fjRes.value);
+      if (glRes.status === "rejected" && ghRes.status === "rejected" && fjRes.status === "rejected") {
         setDiscoveryError(gitLabError(glRes.reason));
       } else {
         setDiscoveryError(null);
         if (glRes.status === "rejected") setRemotes([]);
         if (ghRes.status === "rejected") setGhRemotes([]);
+        if (fjRes.status === "rejected") setFjRemotes([]);
       }
     });
     return () => { current = false; };
-  }, [repositoryPath, visible, instancesKey, ghInstancesKey, refreshRevision]);
+  }, [repositoryPath, visible, instancesKey, ghInstancesKey, fjInstancesKey, refreshRevision]);
 
-  const remotesLoaded = remotes !== null && ghRemotes !== null;
+  const remotesLoaded = remotes !== null && ghRemotes !== null && fjRemotes !== null;
   const unifiedRemotes: UnifiedRemote[] = [];
   for (const r of ghRemotes ?? []) {
     const inst = savedGh?.bindings[r.name] ?? r.instance;
@@ -391,10 +402,17 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
       unifiedRemotes.push({ provider: "gitlab", name: r.name, host: r.host, project: r.project, instance: inst });
     }
   }
+  for (const r of fjRemotes ?? []) {
+    const inst = savedFj?.bindings[r.name] ?? r.instance;
+    if (inst && !unifiedRemotes.some((u) => u.name === r.name && u.provider === "forgejo")) {
+      unifiedRemotes.push({ provider: "forgejo", name: r.name, host: r.host, project: r.project, instance: inst });
+    }
+  }
   const allRawRemotes = (() => {
     const map = new Map<string, { name: string; host: string; project: string }>();
     for (const r of remotes ?? []) map.set(r.name, { name: r.name, host: r.host, project: r.project });
     for (const r of ghRemotes ?? []) if (!map.has(r.name)) map.set(r.name, { name: r.name, host: r.host, project: r.project });
+    for (const r of fjRemotes ?? []) if (!map.has(r.name)) map.set(r.name, { name: r.name, host: r.host, project: r.project });
     return [...map.values()];
   })();
 
@@ -407,6 +425,10 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     if (pickedRemote) {
       const exact = unifiedRemotes.find((u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote);
       if (exact) return exact;
+    }
+    if (savedFj?.remote) {
+      const match = unifiedRemotes.find((u) => u.provider === "forgejo" && u.name === savedFj.remote);
+      if (match) return match;
     }
     if (savedGh?.remote) {
       const match = unifiedRemotes.find((u) => u.provider === "github" && u.name === savedGh.remote);
@@ -423,10 +445,12 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
 
   const isGitHubActive = activeRemote?.provider === "github";
   const isGitLabActive = activeRemote?.provider === "gitlab";
+  const isForgejoActive = activeRemote?.provider === "forgejo";
   const remote = isGitLabActive ? activeRemote : undefined;
   const instance = activeRemote?.instance ?? null;
   const connected = isGitLabActive && !!instance && preferences.connections.some((c) => c.instance === instance);
   const ghConnected = isGitHubActive && !!instance && ghPreferences.connections.some((c) => c.instance === instance);
+  const fjConnected = isForgejoActive && !!instance && fjPreferences.connections.some((c) => c.instance === instance);
   const targetKey = remote && instance ? JSON.stringify({ path: repositoryPath, remote: remote.name, instance }) : "";
   const projectLabel = (project?.key === targetKey ? project.value.path_with_namespace : remote?.project) ?? "";
 
@@ -442,7 +466,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     } else if (!activeRemote && primaryRawRemote?.host) {
       setConnectUrl(`https://${primaryRawRemote.host}`);
     } else {
-      setConnectUrl(connectProvider === "github" ? "https://github.com" : "https://gitlab.com");
+      setConnectUrl(connectProvider === "github" ? "https://github.com" : connectProvider === "gitlab" ? "https://gitlab.com" : "");
     }
   }, [activeRemote?.instance, activeRemote?.provider, connectProvider, connectUrlTouched, primaryRawRemote?.host]);
   useEffect(() => {
@@ -577,7 +601,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   function refreshNow() { if (!busy && Date.now() >= retryAt.current) { force.current = true; setTick((value) => value + 1); } }
   function choose(next: Filter) { setFilter(next); setPageNumber(1); setChosen(null); setLogSelection(null); }
   useEffect(() => {
-    if (!visible || ghConnected) return;
+    if (!visible || ghConnected || fjConnected) return;
     const keys = (event: KeyboardEvent) => {
       if (!connected) {
         if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
@@ -605,17 +629,19 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [visible, connected, ghConnected, bellOpen, newPipeline, cancel, play, logJob, onClose, visibleItems, selected, writeBusy]);
+  }, [visible, connected, ghConnected, fjConnected, bellOpen, newPipeline, cancel, play, logJob, onClose, visibleItems, selected, writeBusy]);
   function rememberUnifiedRemote(encoded: string) {
     const [provider, ...rest] = encoded.split(":");
     const name = rest.join(":");
-    if (provider !== "github" && provider !== "gitlab") return;
+    if (provider !== "github" && provider !== "gitlab" && provider !== "forgejo") return;
     setPickedRemote({ provider, remote: name });
     saveSelection(repositoryPath, provider, name);
     setPageNumber(1); setChosen(null); setLogSelection(null); setError(null); setActionError(null); retryAt.current = 0;
     try {
       if (provider === "github") {
         updateGitHubPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } }));
+      } else if (provider === "forgejo") {
+        updateForgejoPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } }));
       } else {
         updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { ...value.repositories[repositoryPath], remote: name, bindings: value.repositories[repositoryPath]?.bindings ?? {} } } }));
       }
@@ -756,12 +782,15 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   const allConnections: { provider: PipelineProvider; instance: string }[] = [
     ...ghPreferences.connections.map((c) => ({ provider: "github" as const, instance: c.instance })),
     ...preferences.connections.map((c) => ({ provider: "gitlab" as const, instance: c.instance })),
+    ...fjPreferences.connections.map((c) => ({ provider: "forgejo" as const, instance: c.instance })),
   ];
   const hasCurrentBinding = Boolean(
     activeRemote
       && (activeRemote.provider === "github"
         ? savedGh?.bindings[activeRemote.name]
-        : saved?.bindings[activeRemote.name]),
+        : activeRemote.provider === "forgejo"
+          ? savedFj?.bindings[activeRemote.name]
+          : saved?.bindings[activeRemote.name]),
   );
   const openSettingsFor = (provider?: PipelineProvider) => {
     if (provider) setPreferredPipelineSettingsProvider(provider);
@@ -772,10 +801,12 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     event.preventDefault(); if (!mappingRemote || !mappingTarget) return;
     const [prov, ...instParts] = mappingTarget.split("|");
     const inst = instParts.join("|");
-    if (prov !== "github" && prov !== "gitlab") return;
+    if (prov !== "github" && prov !== "gitlab" && prov !== "forgejo") return;
     try {
       if (prov === "github") {
         updateGitHubPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: inst } } } }));
+      } else if (prov === "forgejo") {
+        updateForgejoPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: inst } } } }));
       } else {
         updateGitLabPreferences((value) => ({ ...value, repositories: { ...value.repositories, [repositoryPath]: { remote: mappingRemote, bindings: { ...value.repositories[repositoryPath]?.bindings, [mappingRemote]: inst } } } }));
       }
@@ -785,13 +816,15 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     } catch { setError({ code: "storage" }); }
   }}>
     <label>{t("pipelines.remote")}<select aria-label={t("pipelines.chooseRemote")} required disabled={busy} value={mappingRemote} onChange={(event) => setMappingRemote(event.target.value)}><option value="">{t("pipelines.chooseRemote")}</option>{allRawRemotes.map((r) => <option key={r.name} value={r.name}>{r.name} · {r.host}/{r.project}</option>)}</select></label>
-    <label>{t("pipelines.instanceLabel")}<select aria-label={t("pipelines.instanceLabel")} required disabled={busy} value={mappingTarget} onChange={(event) => setMappingTarget(event.target.value)}><option value="">{t("pipelines.chooseInstance")}</option>{allConnections.map((c) => <option key={`${c.provider}|${c.instance}`} value={`${c.provider}|${c.instance}`}>{c.provider === "github" ? "GitHub" : "GitLab"} · {c.instance}</option>)}</select></label>
+    <label>{t("pipelines.instanceLabel")}<select aria-label={t("pipelines.instanceLabel")} required disabled={busy} value={mappingTarget} onChange={(event) => setMappingTarget(event.target.value)}><option value="">{t("pipelines.chooseInstance")}</option>{allConnections.map((c) => <option key={`${c.provider}|${c.instance}`} value={`${c.provider}|${c.instance}`}>{c.provider === "github" ? "GitHub" : c.provider === "forgejo" ? "Forgejo" : "GitLab"} · {c.instance}</option>)}</select></label>
     <div className="pipeline-mapping-actions">
       <button type="submit" disabled={busy || !mappingRemote || !mappingTarget}>{t("pipelines.mapRemote")}</button>
       {hasCurrentBinding && activeRemote && <button type="button" disabled={busy} onClick={() => {
         try {
           if (activeRemote.provider === "github") {
             updateGitHubPreferences((value) => { const entry = value.repositories[repositoryPath]; if (!entry) return value; const bindings = { ...entry.bindings }; delete bindings[activeRemote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; });
+          } else if (activeRemote.provider === "forgejo") {
+            updateForgejoPreferences((value) => { const entry = value.repositories[repositoryPath]; if (!entry) return value; const bindings = { ...entry.bindings }; delete bindings[activeRemote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; });
           } else {
             updateGitLabPreferences((value) => { const entry = value.repositories[repositoryPath]; if (!entry) return value; const bindings = { ...entry.bindings }; delete bindings[activeRemote.name]; return { ...value, repositories: { ...value.repositories, [repositoryPath]: { ...entry, bindings } } }; });
           }
@@ -807,7 +840,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     <div className="pipelines-remote-pill" title={`${activeRemote.name} · ${activeRemote.instance}`}>
       <ProviderBadge provider={activeRemote.provider} />
       {unifiedRemotes.length > 1
-        ? <select aria-label={t("pipelines.remote")} disabled={busy} value={`${activeRemote.provider}:${activeRemote.name}`} onChange={(event) => rememberUnifiedRemote(event.target.value)}>{unifiedRemotes.map((r) => <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>{r.name} · {r.host} ({r.provider === "github" ? "GH" : "GL"})</option>)}</select>
+        ? <select aria-label={t("pipelines.remote")} disabled={busy} value={`${activeRemote.provider}:${activeRemote.name}`} onChange={(event) => rememberUnifiedRemote(event.target.value)}>{unifiedRemotes.map((r) => <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>{r.name} · {r.host} ({r.provider === "github" ? "GH" : r.provider === "forgejo" ? "FJ" : "GL"})</option>)}</select>
         : <span className="pipelines-remote-label">{activeRemote.name} · {hostDisplay}</span>}
       {allRawRemotes.length > 0 && <button type="button" className="icon-button pipelines-remote-gear" aria-expanded={mappingOpen} aria-label={t("pipelines.mapRemoteTitle")} title={t("pipelines.mapRemoteTitle")} onClick={() => setMappingOpen((open) => !open)}><Icon name="settings" size={12} /></button>}
     </div>
@@ -815,6 +848,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   </>;
 
   const connectLoginCommand = (() => {
+    if (connectProvider === "forgejo") return "";
     try {
       const url = new URL(normalizeInstance(connectUrl));
       if (connectProvider === "github") return `gh auth login --hostname '${url.hostname}' --web`;
@@ -832,15 +866,26 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     } else if (!activeRemote && primaryRawRemote?.host && !connectUrlTouched) {
       setConnectUrl(`https://${primaryRawRemote.host}`);
     } else if (!connectUrlTouched) {
-      setConnectUrl(next === "github" ? "https://github.com" : "https://gitlab.com");
+      setConnectUrl(next === "github" ? "https://github.com" : next === "gitlab" ? "https://gitlab.com" : "");
     }
   }
 
   async function quickConnect(silent = false) {
     if (connectBusy) return;
+    if (silent && connectProvider === "forgejo") return;
     let normalized: string;
-    try { normalized = normalizeInstance(connectUrl); }
-    catch { if (!silent) setConnectError(`${connectProvider}.error.invalid_instance`); return; }
+    try {
+      normalized = connectProvider === "forgejo"
+        ? normalizeForgejoInstance(connectUrl)
+        : normalizeInstance(connectUrl);
+    } catch {
+      if (!silent) setConnectError(`${connectProvider}.error.invalid_instance`);
+      return;
+    }
+    if (connectProvider === "forgejo" && !connectToken.trim()) {
+      if (!silent) setConnectError("forgejo.error.invalid_token");
+      return;
+    }
     setConnectBusy(true);
     if (!silent) setConnectError(null);
     try {
@@ -861,6 +906,21 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
             repositories: nextRepo ? { ...value.repositories, [repositoryPath]: nextRepo } : value.repositories,
           };
         });
+      } else if (connectProvider === "forgejo") {
+        const user = await invoke<ForgejoUser>("forgejo_connect", { instance: normalized, token: connectToken.trim() });
+        updateForgejoPreferences((value) => {
+          const prevRepo = value.repositories[repositoryPath];
+          const shouldBind = Boolean(remoteToBind && (!activeRemote || activeRemote.instance !== normalized));
+          const nextRepo = shouldBind && remoteToBind
+            ? { remote: remoteToBind, bindings: { ...prevRepo?.bindings, [remoteToBind]: normalized } }
+            : prevRepo;
+          return {
+            ...value,
+            connections: [...value.connections.filter((c) => c.instance !== normalized), { instance: normalized, ...user }],
+            repositories: nextRepo ? { ...value.repositories, [repositoryPath]: nextRepo } : value.repositories,
+          };
+        });
+        if (mounted.current) setConnectToken("");
       } else {
         const user = await invoke<{ name: string; username: string }>("gitlab_connection", { instance: normalized });
         updateGitLabPreferences((value) => {
@@ -882,7 +942,11 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
       }
     } catch (cause) {
       if (!mounted.current || silent) return;
-      const code = connectProvider === "github" ? gitHubError(cause).code : gitLabError(cause).code;
+      const code = connectProvider === "github"
+        ? gitHubError(cause).code
+        : connectProvider === "forgejo"
+          ? forgejoError(cause).code
+          : gitLabError(cause).code;
       setConnectError(`${connectProvider}.error.${code}`);
     } finally {
       if (mounted.current) setConnectBusy(false);
@@ -890,10 +954,10 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   }
 
   // Silently re-check CLI auth once on first open for a recognized remote, and whenever the window regains focus.
-  const onboardingVisible = visible && remotesLoaded && (!activeRemote || (!connected && !ghConnected));
+  const onboardingVisible = visible && remotesLoaded && (!activeRemote || (!connected && !ghConnected && !fjConnected));
   useEffect(() => {
     if (!onboardingVisible || !focused || connectBusy) return;
-    if (!activeRemote) return;
+    if (!activeRemote || connectProvider === "forgejo") return;
     const key = `${repositoryPath}|${connectProvider}|${connectUrl}`;
     if (autoCheckedKey.current === key) return;
     autoCheckedKey.current = key;
@@ -901,7 +965,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
   }, [onboardingVisible, focused, activeRemote?.instance, connectProvider, connectUrl, repositoryPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!onboardingVisible) return;
+    if (!onboardingVisible || connectProvider === "forgejo") return;
     const onFocus = () => {
       autoCheckedKey.current = "";
       void quickConnect(true);
@@ -921,6 +985,24 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
         refs={refs}
         visible={visible}
         refreshRevision={refreshRevision}
+        remoteFooter={remoteFooter}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (isForgejoActive && fjConnected && activeRemote && instance) {
+    return (
+      <ForgejoPipelines
+        repositoryPath={repositoryPath}
+        remoteName={activeRemote.name}
+        remoteProject={activeRemote.project}
+        instance={instance}
+        branch={branch}
+        visible={visible}
+        refreshRevision={refreshRevision}
+        jumpRunId={jumpTarget?.pipelineId ?? null}
+        onJumpHandled={onJumpHandled}
         remoteFooter={remoteFooter}
         onClose={onClose}
       />
@@ -1029,7 +1111,7 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
     {displayedError && <div className="gitlab-error" role="alert">{t(`gitlab.error.${displayedError.code}`)}{displayedError.retryAfter ? ` ${t("pipelines.retryInSeconds", { seconds: displayedError.retryAfter })}` : ""}{displayedError.reason && <pre>{displayedError.reason}</pre>}<button type="button" className="icon-button" aria-label={t("common.dismissError")} onClick={() => { setError(null); setActionError(null); }}><Icon name="x" size={12} /></button></div>}
     {uncertain && <p className="gitlab-error" role="alert">{t("pipelines.startUncertain")}</p>}
     {!remotesLoaded && !discoveryError && <Skeleton rows={4} label={t("pipelines.readingRemotes")} />}
-    {remotesLoaded && (!activeRemote || (!connected && !ghConnected)) && <div className="pipelines-empty-stage"><form className="pipelines-connect-card" onSubmit={(event) => { event.preventDefault(); void quickConnect(); }}>
+    {remotesLoaded && (!activeRemote || (!connected && !ghConnected && !fjConnected)) && <div className="pipelines-empty-stage"><form className="pipelines-connect-card" onSubmit={(event) => { event.preventDefault(); void quickConnect(); }}>
       <div className="pipelines-connect-head">
         <span className="dialog-glyph"><Icon name="workflow" size={16} /></span>
         <div>
@@ -1050,33 +1132,54 @@ export default function GitLabPipelines({ repositoryPath, branch, refs, visible,
           <span>GitLab</span>
           {detectedProvider === "gitlab" && <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>}
         </button>
+        <button type="button" aria-pressed={connectProvider === "forgejo"} disabled={connectBusy} onClick={() => switchConnectProvider("forgejo")}>
+          <span>Forgejo / Gitea</span>
+          {detectedProvider === "forgejo" && <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>}
+        </button>
       </div>
       <label className="pipelines-connect-field">
-        <span>{t(connectProvider === "github" ? "githubSettings.instanceUrl" : "gitlabSettings.instanceUrl")}</span>
+        <span>{t(connectProvider === "github" ? "githubSettings.instanceUrl" : connectProvider === "forgejo" ? "forgejoSettings.instanceUrl" : "gitlabSettings.instanceUrl")}</span>
         <input
           type="url"
           required
           disabled={connectBusy}
           value={connectUrl}
-          placeholder={connectProvider === "github" ? "https://github.com" : "https://gitlab.com"}
+          placeholder={connectProvider === "github" ? "https://github.com" : connectProvider === "forgejo" ? "https://forgejo.example.com" : "https://gitlab.com"}
           autoComplete="off"
           spellCheck={false}
           onChange={(event) => { setConnectUrlTouched(true); setConnectUrl(event.target.value); setConnectError(null); }}
         />
-        <small>{t(connectProvider === "github" ? "pipelines.enterpriseHintGithub" : "pipelines.enterpriseHintGitlab")}</small>
+        <small>{t(connectProvider === "github" ? "pipelines.enterpriseHintGithub" : connectProvider === "forgejo" ? "forgejoSettings.instanceHint" : "pipelines.enterpriseHintGitlab")}</small>
       </label>
-      <p className="pipelines-connect-hint">{t(connectProvider === "github" ? "pipelines.connectHintGithub" : "pipelines.connectHintGitlab")}</p>
-      {connectLoginCommand && <div className="gitlab-login-command"><code>{connectLoginCommand}</code><CopyButton value={connectLoginCommand} label={t(connectProvider === "github" ? "githubSettings.copyLoginCommand" : "gitlabSettings.copyLoginCommand")} /></div>}
+      {connectProvider === "forgejo" ? (
+        <label className="pipelines-connect-field">
+          <span>{t("forgejoSettings.tokenLabel")}</span>
+          <input
+            type="password"
+            required
+            disabled={connectBusy}
+            value={connectToken}
+            placeholder={t("forgejoSettings.tokenPlaceholder")}
+            autoComplete="new-password"
+            spellCheck={false}
+            onChange={(event) => { setConnectToken(event.target.value); setConnectError(null); }}
+          />
+          <small>{t("forgejoSettings.tokenHint")}</small>
+        </label>
+      ) : <>
+        <p className="pipelines-connect-hint">{t(connectProvider === "github" ? "pipelines.connectHintGithub" : "pipelines.connectHintGitlab")}</p>
+        {connectLoginCommand && <div className="gitlab-login-command"><code>{connectLoginCommand}</code><CopyButton value={connectLoginCommand} label={t(connectProvider === "github" ? "githubSettings.copyLoginCommand" : "gitlabSettings.copyLoginCommand")} /></div>}
+      </>}
       {connectError && <p className="gitlab-error pipelines-connect-error" role="alert">{t(connectError)}</p>}
       <div className="pipelines-connect-actions">
-        <button type="submit" className="primary" disabled={connectBusy}>{t(connectBusy ? (connectProvider === "github" ? "githubSettings.connecting" : "gitlabSettings.connecting") : (connectProvider === "github" ? "githubSettings.verifyAndConnect" : "gitlabSettings.verifyAndConnect"))}</button>
+        <button type="submit" className="primary" disabled={connectBusy}>{t(connectBusy ? (connectProvider === "github" ? "githubSettings.connecting" : connectProvider === "forgejo" ? "forgejoSettings.connecting" : "gitlabSettings.connecting") : (connectProvider === "github" ? "githubSettings.verifyAndConnect" : connectProvider === "forgejo" ? "forgejoSettings.verifyAndConnect" : "gitlabSettings.verifyAndConnect"))}</button>
         <button type="button" disabled={connectBusy} onClick={() => openSettingsFor(connectProvider)}>{t("settings.pipelines.manage")}</button>
       </div>
       {unifiedRemotes.length > 1 && <label className="pipelines-connect-switch">
         <span>{t("pipelines.remote")}</span>
         <select aria-label={t("pipelines.remote")} value={activeRemote ? `${activeRemote.provider}:${activeRemote.name}` : ""} onChange={(event) => { setConnectError(null); setConnectProviderTouched(false); setConnectUrlTouched(false); rememberUnifiedRemote(event.target.value); }}>
           {!activeRemote && <option value="" disabled>{t("pipelines.chooseRemote")}</option>}
-          {unifiedRemotes.map((r) => <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>{r.name} · {r.host}/{r.project} ({r.provider === "github" ? "GitHub" : "GitLab"})</option>)}
+          {unifiedRemotes.map((r) => <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>{r.name} · {r.host}/{r.project} ({r.provider === "github" ? "GitHub" : r.provider === "forgejo" ? "Forgejo" : "GitLab"})</option>)}
         </select>
       </label>}
       {mappingDetails}
