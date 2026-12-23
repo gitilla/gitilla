@@ -1,6 +1,7 @@
 use serde::Serialize;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 /// `canonicalize` returns verbatim paths (`\\?\C:\…`) on Windows, which Git rejects for many
 /// operations (config locks, worktrees, clone destinations), so the prefix is dropped.
@@ -71,14 +72,48 @@ pub(crate) fn git_command(path: &Path) -> Command {
     command
 }
 
+fn map_git_error(error: std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        app_error!("repository.error.gitUnavailable")
+    } else {
+        app_error!("stash.error.gitRunFailed", error = error)
+    }
+}
+
 pub(crate) fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
-    crate::activity::output(path, git_command(path).args(args)).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            app_error!("repository.error.gitUnavailable")
-        } else {
-            app_error!("stash.error.gitRunFailed", error = error)
-        }
-    })
+    crate::activity::output(path, git_command(path).args(args)).map_err(map_git_error)
+}
+
+pub(crate) fn git_with_stdin(path: &Path, args: &[&str], input: &[u8]) -> Result<Output, String> {
+    let mut command = git_command(path);
+    command
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let capture = crate::activity::Capture::start(path, &mut command);
+    let mut child = command.spawn().map_err(map_git_error)?;
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    let (written, output) = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || {
+            let result = stdin.write_all(input);
+            drop(stdin);
+            result
+        });
+        let output = child.wait_with_output();
+        let written = writer
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("stdin writer panicked")));
+        (written, output)
+    });
+    let output = output.map_err(map_git_error)?;
+    if let Some(capture) = capture {
+        capture.finish(&output);
+    }
+    if output.status.success() {
+        written.map_err(map_git_error)?;
+    }
+    Ok(output)
 }
 
 pub(crate) fn ensure_idle(path: &Path) -> Result<(), String> {
