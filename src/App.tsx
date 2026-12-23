@@ -33,6 +33,7 @@ import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./g
 import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadRepositoryPreferences, replaceRepositoryTab, rememberRepository, restoreRepositoryTabs, type Repository, type RepositoryTabsState } from "./repositorySession";
 import type { PushedRefs } from "./gitlab";
 import { configurePipelineNotifier, watchPushedPipelines } from "./gitlabNotifications";
+import { configureForgejoNotifier, watchPushedForgejoRuns } from "./forgejoNotifications";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
 export type { Repository } from "./repositorySession";
 
@@ -219,6 +220,7 @@ function App() {
     if (!desktop) return;
     const stop = listen<PushedRefs>("gitilla-push", ({ payload }) => {
       void watchPushedPipelines(payload).catch((error) => console.warn("Pipeline discovery failed", error));
+      void watchPushedForgejoRuns(payload).catch((error) => console.warn("Forgejo Actions discovery failed", error));
     });
     return () => { void stop.then((unlisten) => unlisten()); };
   }, [desktop]);
@@ -230,7 +232,17 @@ function App() {
         setPipelineJump({ id: ++pipelineJumpSeq.current, repositoryPath, pipelineId, job });
       },
     });
-    return () => configurePipelineNotifier({ navigate: null });
+    configureForgejoNotifier({
+      translate: t,
+      navigate: ({ repositoryPath, runId }) => {
+        activateRef.current(repositoryPath);
+        setPipelineJump({ id: ++pipelineJumpSeq.current, repositoryPath, pipelineId: runId });
+      },
+    });
+    return () => {
+      configurePipelineNotifier({ navigate: null });
+      configureForgejoNotifier({ navigate: null });
+    };
   }, [t]);
   function closeTab(path: string, confirmed = false) {
     if (busy || operations.current.has(path)) return;
