@@ -51,6 +51,14 @@
 
 Visit the **[Gitilla download page](https://gitilla.github.io/#download)** for platform-aware direct links, or grab installers directly from [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest).
 
+### Homebrew (macOS)
+
+Install via the official [Gitilla Homebrew tap](https://github.com/gitilla/homebrew-tap):
+
+```sh
+brew install --cask gitilla/tap/gitilla
+```
+
 ### Quick install (macOS & Linux)
 
 Auto-detects macOS (Apple Silicon / Intel) and Linux x64 and verifies SHA-256 download integrity against the release's `SHA256SUMS.txt` over HTTPS ([view `install.sh`](install.sh)):
