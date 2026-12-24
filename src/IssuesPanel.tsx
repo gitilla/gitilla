@@ -924,7 +924,14 @@ export default function IssuesPanel({
                     <>
                       <article className="issue-body-card" aria-label={t("issues.detail.bodyLabel")}>
                         {detail.body.trim() ? (
-                          <MarkdownContent source={detail.body} />
+                          <MarkdownContent
+                            source={detail.body}
+                            imageContext={{
+                              baseUrl: detail.issue.webUrl,
+                              provider: activeRemote.provider,
+                              instance: activeRemote.instance,
+                            }}
+                          />
                         ) : (
                           <p className="issue-body-empty">{t("issues.detail.noDescription")}</p>
                         )}
@@ -956,7 +963,14 @@ export default function IssuesPanel({
                                   )}
                                 </header>
                                 <div className="issue-comment-body">
-                                  <MarkdownContent source={comment.body} />
+                                  <MarkdownContent
+                                    source={comment.body}
+                                    imageContext={{
+                                      baseUrl: comment.webUrl ?? detail.issue.webUrl,
+                                      provider: activeRemote.provider,
+                                      instance: activeRemote.instance,
+                                    }}
+                                  />
                                 </div>
                               </article>
                             );
