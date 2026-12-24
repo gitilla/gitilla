@@ -16,6 +16,18 @@ import {
   renderRecentReleasesHtml,
 } from "./changelog.mjs";
 import {
+  buildUpdateInformation,
+  expectedAppImageFilename,
+  expectedZsyncFilename,
+  parseDesktopEntry,
+  parseZsyncHeader,
+  readAppImageUpdateInfo,
+  readElf64Section,
+  sha1File,
+  validateAppImageDesktopEntry,
+  validateZsyncFile,
+} from "./appimage-metadata.mjs";
+import {
   CHECKSUM_FILENAME,
   COSIGN_BUNDLE_FILENAME,
   LATEST_JSON_FILENAME,
@@ -586,6 +598,42 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     assert.equal(envCli.status, 0, envCli.stderr);
     assert.equal(readFileSync(envOut, "utf8"), armManifest.content);
 
+    // CLI --paths-env + --extra-path includes external release artifacts such as .AppImage.zsync
+    const linuxZsync = join(tmp, "linux", "Gitilla_0.10.0_amd64.AppImage.zsync");
+    writeFileSync(linuxZsync, "zsync: 0.6.2\n\npayload", "utf8");
+    const extraOut = join(tmp, "linux-extra.txt");
+    const extraCli = spawnSync(
+      process.execPath,
+      [
+        "scripts/release-checksums.mjs",
+        "from-paths",
+        "--paths-env",
+        "TEST_LINUX_PATHS",
+        "--extra-path",
+        linuxZsync,
+        "--target",
+        "x86_64-unknown-linux-gnu",
+        "--version",
+        "v0.10.0",
+        "--output",
+        extraOut,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, TEST_LINUX_PATHS: JSON.stringify([linuxApp, linuxSig]) },
+      },
+    );
+    assert.equal(extraCli.status, 0, extraCli.stderr);
+    const extraParsed = parseChecksums(readFileSync(extraOut, "utf8"));
+    assert.deepEqual(
+      [...extraParsed.keys()],
+      [
+        "Gitilla_0.10.0_amd64.AppImage",
+        "Gitilla_0.10.0_amd64.AppImage.sig",
+        "Gitilla_0.10.0_amd64.AppImage.zsync",
+      ],
+    );
+
     const x64Manifest = await generateChecksumsFromPaths([macX64Tar, macX64Sig], {
       target: "x86_64-apple-darwin",
       version: "v0.10.0",
@@ -795,6 +843,176 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
   assert.ok(workflow.includes("uploadUpdaterJson: false"));
   assert.ok(workflow.includes("buildLatestJson"));
   assert.ok(workflow.includes("validateLatestJson"));
+  assert.ok(workflow.includes("zsync"));
+  assert.ok(workflow.includes("squashfs-tools"));
+  assert.ok(workflow.includes("LDAI_VERSION:"));
+  assert.ok(workflow.includes("LDAI_UPDATE_INFORMATION:"));
+  assert.ok(workflow.includes("scripts/appimage-metadata.mjs generate-zsync"));
+  assert.ok(workflow.includes("scripts/appimage-metadata.mjs verify"));
+  assert.ok(workflow.includes("--extra-path"));
+});
+
+function buildSyntheticElf64WithUpdInfo(updInfoString) {
+  // Minimal valid ELF64 LE file with 3 sections: NULL (0), .shstrtab (1), .upd_info (2)
+  const shstrtab = Buffer.from("\0.shstrtab\0.upd_info\0", "utf8");
+  const updBuf = Buffer.alloc(128, 0);
+  if (updInfoString !== null) {
+    updBuf.write(updInfoString, 0, "utf8");
+  }
+
+  const ehdrSize = 64;
+  const shstrOff = ehdrSize;
+  const updOff = shstrOff + shstrtab.length;
+  const shoff = updOff + (updInfoString !== null ? updBuf.length : 0);
+  const shnum = updInfoString !== null ? 3 : 2;
+  const shentsize = 64;
+
+  const totalSize = shoff + shnum * shentsize;
+  const buf = Buffer.alloc(totalSize, 0);
+
+  // ELF header
+  buf[0] = 0x7f;
+  buf[1] = 0x45;
+  buf[2] = 0x4c;
+  buf[3] = 0x46;
+  buf[4] = 2; // ELFCLASS64
+  buf[5] = 1; // ELFDATA2LSB
+  buf[6] = 1; // EV_CURRENT
+  buf.writeUInt16LE(2, 16); // ET_EXEC
+  buf.writeUInt16LE(62, 18); // EM_X86_64
+  buf.writeUInt32LE(1, 20); // EV_CURRENT
+  buf.writeBigUInt64LE(BigInt(shoff), 40);
+  buf.writeUInt16LE(ehdrSize, 52);
+  buf.writeUInt16LE(shentsize, 58);
+  buf.writeUInt16LE(shnum, 60);
+  buf.writeUInt16LE(1, 62); // e_shstrndx = 1 (.shstrtab)
+
+  shstrtab.copy(buf, shstrOff);
+  if (updInfoString !== null) {
+    updBuf.copy(buf, updOff);
+  }
+
+  // Section 1: .shstrtab
+  const sec1 = shoff + shentsize;
+  buf.writeUInt32LE(1, sec1); // name offset of ".shstrtab"
+  buf.writeUInt32LE(3, sec1 + 4); // SHT_STRTAB
+  buf.writeBigUInt64LE(BigInt(shstrOff), sec1 + 24);
+  buf.writeBigUInt64LE(BigInt(shstrtab.length), sec1 + 32);
+
+  // Section 2: .upd_info
+  if (updInfoString !== null) {
+    const sec2 = shoff + 2 * shentsize;
+    buf.writeUInt32LE(1 + ".shstrtab".length + 1, sec2); // name offset of ".upd_info"
+    buf.writeUInt32LE(1, sec2 + 4); // SHT_PROGBITS
+    buf.writeBigUInt64LE(BigInt(updOff), sec2 + 24);
+    buf.writeBigUInt64LE(BigInt(updBuf.length), sec2 + 32);
+  }
+
+  return buf;
+}
+
+test("appimage-metadata builds update info, validates desktop template, ELF .upd_info, and .zsync files", async () => {
+  const expectedInfo = "gh-releases-zsync|gitilla|gitilla|latest|Gitilla_*_amd64.AppImage.zsync";
+  assert.equal(buildUpdateInformation(), expectedInfo);
+  assert.equal(buildUpdateInformation({ arch: "amd64" }), expectedInfo);
+  assert.equal(expectedAppImageFilename("v0.10.0"), "Gitilla_0.10.0_amd64.AppImage");
+  assert.equal(
+    expectedZsyncFilename("Gitilla_0.10.0_amd64.AppImage"),
+    "Gitilla_0.10.0_amd64.AppImage.zsync",
+  );
+  assert.throws(() => buildUpdateInformation({ owner: "bad|owner" }), /Invalid owner/);
+  assert.throws(() => buildUpdateInformation({ arch: "mips" }), /Unsupported AppImage architecture/);
+
+  // The checked-in AppImage desktop file must not hardcode X-AppImage-Version (injected at build time)
+  const rawTemplate = readFileSync("src-tauri/linux/Gitilla.AppImage.desktop", "utf8");
+  const templateEntries = parseDesktopEntry(rawTemplate);
+  assert.equal(templateEntries.get("X-AppImage-Version"), undefined);
+  assert.equal(templateEntries.get("X-AppImage-Homepage"), "https://github.com/gitilla/gitilla");
+  assert.equal(templateEntries.get("X-AppImage-Name"), "Gitilla");
+  assert.equal(templateEntries.get("X-AppImage-Arch"), "x86_64");
+  assert.equal(templateEntries.get("X-AppImage-UpdateURL"), "https://github.com/gitilla/gitilla");
+
+  // tauri.conf.json must map the AppImage desktop entry under bundle.linux.appimage.files
+  const tauriConf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+  assert.equal(
+    tauriConf.bundle?.linux?.appimage?.files?.["/usr/share/applications/Gitilla.desktop"],
+    "linux/Gitilla.AppImage.desktop",
+  );
+
+  // Injecting X-AppImage-Version dynamically (as appimagetool does via LDAI_VERSION/VERSION) passes validation
+  const stampedDesktop = `${rawTemplate.trimEnd()}\nX-AppImage-Version=0.10.0\n`;
+  validateAppImageDesktopEntry(stampedDesktop, { version: "0.10.0" });
+  assert.throws(
+    () => validateAppImageDesktopEntry(stampedDesktop, { version: "0.11.0" }),
+    /X-AppImage-Version/,
+  );
+  assert.throws(
+    () => validateAppImageDesktopEntry(rawTemplate, { version: "0.10.0" }),
+    /X-AppImage-Version.*<missing>/,
+  );
+
+  const tmp = mkdtempSync(join(tmpdir(), "gitilla-appimage-meta-test-"));
+  try {
+    const appImagePath = join(tmp, "Gitilla_0.10.0_amd64.AppImage");
+    const elfBytes = buildSyntheticElf64WithUpdInfo(expectedInfo);
+    writeFileSync(appImagePath, elfBytes);
+
+    assert.equal(readAppImageUpdateInfo(appImagePath), expectedInfo);
+    assert.equal(readElf64Section(appImagePath, ".does_not_exist"), null);
+
+    const noUpdPath = join(tmp, "no-upd.AppImage");
+    writeFileSync(noUpdPath, buildSyntheticElf64WithUpdInfo(null));
+    assert.throws(() => readAppImageUpdateInfo(noUpdPath), /missing the ELF "\.upd_info"/);
+
+    // Build a valid .zsync file matching the synthetic AppImage
+    const sha1 = await sha1File(appImagePath);
+    const zsyncPath = `${appImagePath}.zsync`;
+    const validZsyncHeader = [
+      "zsync: 0.6.2",
+      "Filename: Gitilla_0.10.0_amd64.AppImage",
+      "MTime: Wed, 23 Dec 2026 12:00:00 +0000",
+      "Blocksize: 2048",
+      `Length: ${elfBytes.length}`,
+      "Hash-Lengths: 2,2,5",
+      "URL: Gitilla_0.10.0_amd64.AppImage",
+      `SHA-1: ${sha1}`,
+      "",
+      "",
+    ].join("\n");
+    writeFileSync(zsyncPath, Buffer.concat([Buffer.from(validZsyncHeader, "utf8"), Buffer.from([1, 2, 3, 4])]));
+
+    const parsedZsync = parseZsyncHeader(readFileSync(zsyncPath));
+    assert.equal(parsedZsync.headers.get("URL"), "Gitilla_0.10.0_amd64.AppImage");
+    assert.equal(parsedZsync.payloadByteLength, 4);
+
+    const validated = await validateZsyncFile(zsyncPath, appImagePath);
+    assert.equal(validated.sha1, sha1);
+    assert.equal(validated.length, elfBytes.length);
+
+    // Reject absolute path in zsync URL header
+    const badUrlPath = join(tmp, "bad-url.zsync");
+    writeFileSync(
+      badUrlPath,
+      Buffer.concat([
+        Buffer.from(validZsyncHeader.replace("URL: Gitilla_0.10.0_amd64.AppImage", "URL: /tmp/Gitilla_0.10.0_amd64.AppImage"), "utf8"),
+        Buffer.from([1, 2, 3, 4]),
+      ]),
+    );
+    await assert.rejects(() => validateZsyncFile(badUrlPath, appImagePath), /relative release asset filename/);
+
+    // Reject SHA-1 mismatch
+    const badShaPath = join(tmp, "bad-sha.zsync");
+    writeFileSync(
+      badShaPath,
+      Buffer.concat([
+        Buffer.from(validZsyncHeader.replace(`SHA-1: ${sha1}`, `SHA-1: ${"0".repeat(40)}`), "utf8"),
+        Buffer.from([1, 2, 3, 4]),
+      ]),
+    );
+    await assert.rejects(() => validateZsyncFile(badShaPath, appImagePath), /SHA-1 mismatch/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("install.sh verifies SHA-256 checksums end-to-end, fails closed, and rejects untrusted URLs and versions", { skip: process.platform === "win32" }, async () => {

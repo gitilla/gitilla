@@ -18,6 +18,7 @@ jobs:
     outputs:
       release_id: ${{ steps.create.outputs.release_id }}
       tag: ${{ steps.create.outputs.tag }}
+      version: ${{ steps.create.outputs.version }}
       prerelease: ${{ steps.create.outputs.prerelease }}
     steps:
       - name: Checkout repository
@@ -68,6 +69,7 @@ jobs:
               });
               core.setOutput('release_id', String(existing.id));
               core.setOutput('tag', tag);
+              core.setOutput('version', version);
               core.setOutput('prerelease', String(prerelease));
               return;
             }
@@ -82,6 +84,7 @@ jobs:
             });
             core.setOutput('release_id', String(created.id));
             core.setOutput('tag', tag);
+            core.setOutput('version', version);
             core.setOutput('prerelease', String(prerelease));
 
   publish-tauri:
@@ -130,7 +133,9 @@ jobs:
             librsvg2-dev \
             patchelf \
             libssl-dev \
-            libdbus-1-dev
+            libdbus-1-dev \
+            zsync \
+            squashfs-tools
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -158,6 +163,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          LDAI_VERSION: ${{ needs.create-release.outputs.version }}
+          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|Gitilla_*_amd64.AppImage.zsync
           # Optional OS code-signing secrets can be wired here once certificates are available:
           # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -184,15 +191,100 @@ jobs:
           codesign --verify --strict --verbose "$app"
           codesign -d --verbose=2 "$app" 2>&1 | grep -Fx "Identifier=$bundle_id"
 
+      - name: Generate and verify AppImage zsync and update metadata
+        id: appimage-zsync
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+          RELEASE_VERSION: ${{ needs.create-release.outputs.version }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          appimage_path=$(node -e '
+            const paths = JSON.parse(process.env.ARTIFACT_PATHS || "[]");
+            const found = paths.find((p) => typeof p === "string" && p.endsWith(".AppImage"));
+            if (!found) {
+              console.error("No .AppImage artifact found in ARTIFACT_PATHS");
+              process.exit(1);
+            }
+            process.stdout.write(found);
+          ')
+          zsync_path="${appimage_path}.zsync"
+          node scripts/appimage-metadata.mjs generate-zsync "$appimage_path" --output "$zsync_path"
+          node scripts/appimage-metadata.mjs verify "$appimage_path" \
+            --version "$RELEASE_VERSION" \
+            --zsync "$zsync_path" \
+            --owner "$REPO_OWNER" \
+            --repo "$REPO_NAME"
+          printf 'zsync_path=%s\n' "$zsync_path" >> "$GITHUB_OUTPUT"
+
+      - name: Upload AppImage zsync asset
+        if: matrix.platform == 'ubuntu-22.04'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+          ZSYNC_PATH: ${{ steps.appimage-zsync.outputs.zsync_path }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const releaseId = Number(process.env.RELEASE_ID);
+            if (!Number.isFinite(releaseId) || releaseId <= 0) {
+              throw new Error(`Invalid release_id: ${process.env.RELEASE_ID}`);
+            }
+
+            const zsyncPath = path.resolve(process.env.ZSYNC_PATH);
+            const assetName = path.basename(zsyncPath);
+            if (!assetName.endsWith('.AppImage.zsync')) {
+              throw new Error(`Unexpected zsync asset name: ${assetName}`);
+            }
+
+            const existingAssets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+              per_page: 100,
+            });
+            const existing = existingAssets.find((asset) => asset.name === assetName);
+            if (existing) {
+              await github.rest.repos.deleteReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                asset_id: existing.id,
+              });
+            }
+
+            const data = fs.readFileSync(zsyncPath);
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+              name: assetName,
+              data,
+              headers: {
+                'content-type': 'application/octet-stream',
+                'content-length': data.length,
+              },
+            });
+            core.info(`Uploaded ${assetName} (${data.length} bytes)`);
+
       - name: Record built artifact checksums on build runner
         shell: bash
         env:
           ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+          EXTRA_ARTIFACT_PATH: ${{ steps.appimage-zsync.outputs.zsync_path }}
           BUILD_TARGET: ${{ matrix.target }}
           RELEASE_TAG: ${{ needs.create-release.outputs.tag }}
         run: |
+          extra_args=()
+          if [ -n "${EXTRA_ARTIFACT_PATH:-}" ]; then
+            extra_args+=(--extra-path "$EXTRA_ARTIFACT_PATH")
+          fi
           node scripts/release-checksums.mjs from-paths \
             --paths-env ARTIFACT_PATHS \
+            "${extra_args[@]}" \
             --target "$BUILD_TARGET" \
             --version "$RELEASE_TAG" \
             --output "built-checksums-${BUILD_TARGET}.txt"

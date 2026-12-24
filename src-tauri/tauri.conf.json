@@ -43,6 +43,13 @@
         "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
         "Resources/it.lproj/InfoPlist.strings": "macos/it.lproj/InfoPlist.strings"
       }
+    },
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/applications/Gitilla.desktop": "linux/Gitilla.AppImage.desktop"
+        }
+      }
     }
   },
   "plugins": {
