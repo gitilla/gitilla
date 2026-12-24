@@ -6,7 +6,7 @@
     <title>Gitilla vs GitKraken, Fork, Sourcetree, GitHub Desktop e Sublime Merge</title>
     <meta
       name="description"
-      content="Confronto fattuale tra Gitilla e GitKraken, Fork, Sourcetree, GitHub Desktop e Sublime Merge: licenza open source GPL-3.0, dimensione Tauri 2 + Rust, supporto Linux, stage per riga, risolutore conflitti, workflow e pipeline GitHub Actions e GitLab."
+      content="Confronto fattuale tra Gitilla e GitKraken, Fork, Sourcetree, GitHub Desktop e Sublime Merge: licenza open source GPL-3.0, dimensione Tauri 2 + Rust, supporto Linux, stage per riga, Git bisect interattivo, risolutore conflitti, workflow e pipeline GitHub, GitLab, Forgejo e Gitea."
     />
     <meta name="robots" content="index, follow" />
     <link rel="icon" type="image/svg+xml" href="../../assets/gitilla.svg" />
@@ -33,7 +33,7 @@
     <meta name="twitter:title" content="Gitilla vs GitKraken, Fork, Sourcetree e Sublime Merge" />
     <meta
       name="twitter:description"
-      content="Confronto fattuale tra client Git desktop open source e proprietari su licenza, architettura, supporto Linux, workflow e pipeline GitHub Actions e GitLab."
+      content="Confronto fattuale tra client Git desktop open source e proprietari su licenza, architettura, supporto Linux, workflow e pipeline GitHub, GitLab, Forgejo e Gitea."
     />
     <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
 
@@ -227,8 +227,8 @@
                   <td>Comandi custom</td>
                 </tr>
                 <tr>
-                  <th scope="row">Pipeline GitHub Actions e GitLab CI</th>
-                  <td class="col-gitilla"><span class="compare-yes">Sì</span> (grafi job, log live, notifiche GitLab)</td>
+                  <th scope="row">Pipeline CI (GitHub, GitLab, Forgejo, Gitea)</th>
+                  <td class="col-gitilla"><span class="compare-yes">Sì</span> (grafi job, log live, checkout PR/MR, notifiche OS)</td>
                   <td>Parziale (tramite integrazioni)</td>
                   <td>No</td>
                   <td>No</td>
@@ -246,7 +246,7 @@
                 </tr>
                 <tr>
                   <th scope="row">Firma binari OS (Apple / Windows)</th>
-                  <td class="col-gitilla"><span class="compare-partial">Non ancora configurata</span> (update firmati, build pubbliche in CI)</td>
+                  <td class="col-gitilla"><span class="compare-partial">Non ancora configurata</span> (SHA-256, Cosign e SLSA, update in-app firmati)</td>
                   <td>Sì</td>
                   <td>Sì</td>
                   <td>Sì</td>
@@ -277,17 +277,17 @@
               <ul>
                 <li><strong>Un client Git GUI gratuito e GPL-3.0</strong> su macOS, Windows e Linux, senza abbonamenti, account o telemetria.</li>
                 <li><strong>Leggerezza nativa senza Electron:</strong> installer da 3,9–6,0 MB scritti con Tauri 2 e Rust.</li>
-                <li><strong>Ergonomia centrata sul commit graph:</strong> stage per singola riga, risolutore conflitti A/B integrato, Undo/Redo di sessione, worktree e Command Palette fuzzy.</li>
+                <li><strong>Ergonomia centrata sul commit graph:</strong> stage per singola riga, Git bisect interattivo con worktree isolati, risolutore conflitti A/B integrato, Undo/Redo di sessione, worktree e Command Palette fuzzy.</li>
                 <li><strong>Rilasci ripetibili in team:</strong> workflow di promozione branch con dry-run (<code>dev → staging → main + Tag</code>) condivisibili via <code>.gitilla/workflows.json</code>.</li>
-                <li><strong>Visibilità su GitHub Actions e GitLab CI:</strong> grafi di job e stage, step live e log ANSI, avvio/rilancio workflow, checkout di merge request GitLab e notifiche desktop native.</li>
+                <li><strong>Integrazione GitHub, GitLab, Forgejo e Gitea:</strong> grafi di job e stage, step live e log inline, avvio/rilancio workflow, checkout di PR/MR aperte (anche da fork) e notifiche desktop native — incluso supporto API REST diretto per Forgejo/Gitea self-hosted senza CLI esterna.</li>
               </ul>
             </div>
 
             <div class="fit-card">
               <h3>Un altro client può essere più adatto oggi se ti serve…</h3>
               <ul>
-                <li><strong>Installer notarizzati aziendali subito pronti:</strong> Gitilla non dispone ancora di certificati Apple Developer ID / Windows Authenticode (gli update in-app sono però verificati crittograficamente e le build sono pubbliche su GitHub Actions).</li>
-                <li><strong>UI integrata per review di Pull Request GitHub:</strong> i remote GitHub e le run di GitHub Actions funzionano nativamente, mentre le schermate dedicate alle PR non sono ancora integrate (GitHub Desktop o GitKraken le offrono già).</li>
+                <li><strong>Installer notarizzati aziendali subito pronti:</strong> Gitilla non dispone ancora di certificati Apple Developer ID / Windows Authenticode (ogni release include però <code>SHA256SUMS.txt</code>, firma keyless Cosign, attestazioni di provenienza SLSA e aggiornamenti in-app verificati crittograficamente).</li>
+                <li><strong>Thread di code review PR integrati nell’app:</strong> Gitilla elenca e fa checkout delle Pull/Merge Request aperte su GitHub, GitLab, Forgejo e Gitea insieme alle pipeline CI, mentre i commenti inline di review non sono ancora integrati (GitHub Desktop o GitKraken li offrono già).</li>
                 <li><strong>Solo terminale (TUI):</strong> se lavori esclusivamente in SSH/tmux, tool come <code>lazygit</code> o <code>tig</code> nascono proprio per quel contesto.</li>
                 <li><strong>Contratto commerciale / SLA dedicato:</strong> soluzioni a pagamento come Fork, Sublime Merge o GitKraken offrono licenze enterprise e supporto dedicato.</li>
               </ul>

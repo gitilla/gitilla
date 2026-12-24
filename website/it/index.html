@@ -6,7 +6,7 @@
     <title>Gitilla — Client Git GUI Desktop Gratuito e Open Source (macOS, Windows, Linux)</title>
     <meta
       name="description"
-      content="Gitilla è un client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, risolutore di conflitti affiancato, workflow Git riutilizzabili e pipeline GitHub Actions e GitLab."
+      content="Gitilla è un client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, Git bisect interattivo, risolutore di conflitti affiancato, workflow Git riutilizzabili e pipeline e PR su GitHub, GitLab, Forgejo e Gitea."
     />
     <meta name="robots" content="index, follow" />
     <link rel="icon" type="image/svg+xml" href="../assets/gitilla.svg" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="Gitilla — Client Git GUI Desktop Gratuito e Open Source (macOS, Windows, Linux)" />
     <meta
       property="og:description"
-      content="Stage per singola riga, risoluzione conflitti affiancata, workflow di promozione branch e pipeline GitHub Actions e GitLab. App nativa Tauri 2 + Rust (GPL-3.0)."
+      content="Stage per singola riga, Git bisect interattivo, risoluzione conflitti affiancata, workflow di promozione branch e pipeline e PR GitHub, GitLab, Forgejo e Gitea. App nativa Tauri 2 + Rust (GPL-3.0)."
     />
     <meta property="og:url" content="https://gitilla.github.io/gitilla/it/" />
     <meta property="og:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
@@ -33,7 +33,7 @@
     <meta name="twitter:title" content="Gitilla — Client Git GUI Desktop Open Source" />
     <meta
       name="twitter:description"
-      content="Client Git desktop nativo Tauri 2 + Rust con commit graph, stage per riga, conflitti affiancati, workflow Git riutilizzabili e pipeline GitHub Actions e GitLab. GPL-3.0."
+      content="Client Git desktop nativo Tauri 2 + Rust con commit graph, stage per riga, Git bisect interattivo, conflitti affiancati, workflow Git riutilizzabili e pipeline e PR GitHub, GitLab, Forgejo e Gitea. GPL-3.0."
     />
     <meta name="twitter:image" content="https://gitilla.github.io/gitilla/assets/og-image.png" />
 
@@ -47,7 +47,7 @@
             "name": "Gitilla",
             "alternateName": "Gitilla Client Git",
             "inLanguage": "it",
-            "description": "Client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, risolutore di conflitti affiancato A/B, workflow Git riutilizzabili con anteprima dry-run, Undo/Redo di sessione e monitoraggio pipeline GitHub Actions e GitLab CI.",
+            "description": "Client Git GUI desktop gratuito e open source (GPL-3.0) scritto con Tauri 2 e Rust per macOS, Windows e Linux. Commit graph multi-lane, stage per singola riga, Git bisect interattivo con worktree isolati, risolutore di conflitti affiancato A/B, workflow Git riutilizzabili con anteprima dry-run, Undo/Redo di sessione e integrazione pipeline e PR per GitHub, GitLab, Forgejo e Gitea.",
             "url": "https://gitilla.github.io/gitilla/it/",
             "applicationCategory": "DeveloperApplication",
             "applicationSubCategory": "Git GUI Client",
@@ -76,9 +76,10 @@
             "featureList": [
               "Commit graph multi-lane con colori deterministici per branch",
               "Stage, unstage e scarto per singola riga nei diff inline, affiancati e per hunk",
+              "Git bisect interattivo con worktree isolati, log replay e passaggio al terminale",
               "Risolutore di conflitti A/B affiancato integrato con output modificabile in tempo reale",
               "Gitilla Workflows multi-step riutilizzabili con anteprima dry-run e pausa/ripresa sui conflitti",
-              "Pipeline GitHub Actions e GitLab CI con grafo dei job, log live e notifiche desktop native",
+              "Pipeline GitHub Actions, GitLab CI e Forgejo/Gitea self-hosted, checkout PR/MR, log live e notifiche desktop native",
               "Undo e Redo di sessione per le operazioni Git locali",
               "Gruppi multi-repository, Git worktree collegati e terminale PTY integrato",
               "Assistenza AI locale/BYOK opzionale (disattivata di default)"
@@ -105,7 +106,7 @@
                 "name": "Come si confronta Gitilla con GitKraken, Fork, Sourcetree o GitHub Desktop?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Gitilla è 100% gratuito e open source (GPL-3.0), senza account, abbonamenti o telemetria. È un'app nativa Tauri 2 + Rust per macOS, Windows e Linux, funziona con GitHub, GitLab, Bitbucket e server Git self-hosted e include workflow Git riutilizzabili, stage per singola riga, risolutore conflitti A/B e pipeline GitHub Actions e GitLab CI."
+                  "text": "Gitilla è 100% gratuito e open source (GPL-3.0), senza account, abbonamenti o telemetria. È un'app nativa Tauri 2 + Rust per macOS, Windows e Linux, funziona con GitHub, GitLab, Forgejo, Gitea, Bitbucket e server Git self-hosted e include workflow Git riutilizzabili, stage per singola riga, Git bisect interattivo, risolutore conflitti A/B e pipeline e checkout PR/MR per GitHub, GitLab, Forgejo e Gitea."
                 }
               },
               {
@@ -121,7 +122,7 @@
                 "name": "Raccoglie telemetria o richiede un account?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Gitilla funziona interamente in locale usando il tuo git e il gestore credenziali di sistema. Le integrazioni opzionali (GitHub Actions via gh, GitLab via glab o provider AI) si attivano solo se le configuri tu."
+                  "text": "No. Gitilla funziona interamente in locale usando il tuo git e il gestore credenziali di sistema. Le integrazioni opzionali (GitHub via gh, GitLab via glab, Forgejo/Gitea self-hosted via API REST con token nel keychain di sistema o provider AI) si attivano solo se le configuri tu."
                 }
               },
               {
@@ -129,7 +130,7 @@
                 "name": "Perché macOS o Windows mostrano un avviso al primo avvio?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "I certificati Apple Developer ID e Windows Authenticode hanno costi annuali non ancora configurati per questo progetto open source. Tutte le release sono compilate in modo trasparente su GitHub Actions direttamente dai tag del repository."
+                  "text": "I certificati Apple Developer ID e Windows Authenticode hanno costi annuali non ancora configurati per questo progetto open source. Ogni release è compilata in modo trasparente su GitHub Actions direttamente dai tag del repository e pubblicata con checksum SHA-256, firma keyless Sigstore/Cosign e attestazioni di provenienza SLSA di GitHub."
                 }
               },
               {
@@ -191,9 +192,10 @@
           <div class="hero-copy">
             <h1>Il client Git desktop per chi vive nel commit graph.</h1>
             <p class="hero-lead">
-              Fai lo stage di singole righe, risolvi i conflitti di merge fianco a fianco,
-              automatizza le promozioni tra branch e monitora le pipeline GitHub Actions e GitLab —
-              in un’app nativa e veloce scritta con Tauri 2 e Rust.
+              Fai lo stage di singole righe, trova regressioni con Git bisect in worktree isolati,
+              risolvi i conflitti di merge fianco a fianco, automatizza le promozioni tra branch e
+              monitora pipeline e PR su GitHub, GitLab, Forgejo e Gitea — in un’app nativa scritta
+              con Tauri 2 e Rust.
             </p>
 
             <div class="hero-cta-row">
@@ -449,20 +451,20 @@
               </div>
             </article>
 
-            <!-- 4. Pipeline GitHub Actions e GitLab -->
+            <!-- 4. Pipeline e PR GitHub, GitLab, Forgejo e Gitea -->
             <article class="feature-row reverse">
               <div class="feature-text">
-                <h3>Monitora pipeline GitHub Actions e GitLab senza uscire da Git</h3>
+                <h3>Monitora pipeline e PR di GitHub, GitLab, Forgejo e Gitea senza uscire da Git</h3>
                 <p>
-                  Segui le run di GitHub Actions e le pipeline GitLab CI nello stesso workspace.
-                  Ispeziona i grafi di stage e job, segui gli step live e i log ANSI, avvia,
-                  annulla o riesegui job, fai checkout di merge request GitLab e attiva la
-                  campanella per le notifiche desktop native.
+                  Segui le run di GitHub Actions, le pipeline GitLab CI e le Actions di Forgejo e
+                  Gitea self-hosted nello stesso workspace. Ispeziona i grafi di stage e job, segui
+                  gli step live e i log inline, avvia, annulla o riesegui job, elenca e fai checkout
+                  di pull e merge request aperte (anche da fork) e ricevi notifiche desktop native.
                 </p>
                 <ul class="feature-list">
-                  <li style="--lane-dot: var(--lane-5)">GitHub Actions con grafo delle dipendenze <code>needs:</code>, step live, <code>workflow_dispatch</code> e rilancio dei job falliti</li>
-                  <li style="--lane-dot: var(--lane-5)">GitLab CI con grafo degli stage, log ANSI live, merge request e campanella notifiche in background</li>
-                  <li style="--lane-dot: var(--lane-5)">Usa l’autenticazione locale di GitHub CLI (<code>gh</code>) e GitLab CLI (<code>glab</code>) — nessun token salvato da Gitilla</li>
+                  <li style="--lane-dot: var(--lane-5)">GitHub Actions (grafo <code>needs:</code>, step live, <code>workflow_dispatch</code>, rilancio job falliti) e checkout PR via <code>gh</code> locale</li>
+                  <li style="--lane-dot: var(--lane-5)">GitLab CI con grafo degli stage, log ANSI live, fork, merge request e campanella notifiche in background via <code>glab</code> locale</li>
+                  <li style="--lane-dot: var(--lane-5)">Forgejo e Gitea self-hosted (e Codeberg) via API REST diretta con token nel keychain OS — nessuna CLI esterna richiesta, con checkout PR, log Actions e notifiche desktop</li>
                 </ul>
               </div>
               <div class="feature-media">
@@ -501,10 +503,12 @@
               </p>
             </div>
             <div class="extra-item">
-              <h3>Controllo completo della cronologia</h3>
+              <h3>Git bisect interattivo e cronologia</h3>
               <p>
-                Drag-to-merge, rebase interattivo, cherry-pick, squash, reword, revert, reset,
-                commit firmati, tag, stash e registro attività diagnostico.
+                Individua le regressioni con Git bisect interattivo — segna commit buoni/cattivi o
+                saltali, lavora in un worktree isolato senza toccare le modifiche locali e prepara
+                <code>git bisect run</code> — insieme a rebase interattivo, cherry-pick, squash,
+                revert, reset, commit firmati, tag e stash.
               </p>
             </div>
             <div class="extra-item">
@@ -531,11 +535,11 @@
               </div>
             </div>
             <div class="extra-item">
-              <h3>Aggiornamenti in-app</h3>
+              <h3>Release verificate e aggiornamenti in-app</h3>
               <p>
-                Gitilla controlla le release su GitHub all’intervallo che preferisci, verifica la
-                firma crittografica di ogni pacchetto di aggiornamento prima dell’installazione e
-                ti permette di aggiornare direttamente dall’header.
+                Ogni release su GitHub include <code>SHA256SUMS.txt</code>, firma keyless
+                Sigstore/Cosign e attestazioni di provenienza SLSA. Gli aggiornamenti in-app
+                verificano la firma crittografica prima dell’installazione dall’header.
               </p>
             </div>
             <div class="extra-item">
@@ -606,7 +610,8 @@
                   >Copia</button>
                 </div>
                 <p class="command-note">
-                  Rileva automaticamente Apple Silicon o Intel e installa <code>Gitilla.app</code>
+                  Rileva automaticamente Apple Silicon o Intel, verifica lo SHA-256 rispetto a
+                  <code>SHA256SUMS.txt</code> via HTTPS e installa <code>Gitilla.app</code>
                   in <code>/Applications</code> (o <code>~/Applications</code>).
                 </p>
               </div>
@@ -646,16 +651,17 @@
               </div>
 
               <div class="signing-notice">
-                <strong>Nota sulla notarizzazione macOS</strong>
+                <strong>Nota sulla notarizzazione macOS e verifica delle release</strong>
                 <p>
                   Le build di Gitilla non sono ancora firmate con un certificato Apple Developer ID
-                  a pagamento. Gitilla verifica la firma crittografica di ogni aggiornamento in-app
-                  prima dell’installazione, ma scaricando il <code>.dmg</code> dal browser macOS
-                  Gatekeeper può mostrare un avviso al primo avvio: dopo aver verificato che il file
-                  provenga da <code>github.com/gitilla/gitilla</code>, sposta
-                  <code>Gitilla.app</code> in <code>/Applications</code> e scegli
-                  <strong>Apri comunque</strong> in <strong>Impostazioni di Sistema → Privacy e
-                  sicurezza</strong>.
+                  a pagamento. Ogni release pubblica <code>SHA256SUMS.txt</code>, firma keyless
+                  Cosign e attestazioni di provenienza SLSA di GitHub (vedi
+                  <a href="https://github.com/gitilla/gitilla/blob/main/SECURITY.md#verifying-releases" rel="noopener">come verificare le release</a>),
+                  e gli aggiornamenti in-app sono verificati crittograficamente prima
+                  dell’installazione. Se macOS Gatekeeper mostra un avviso scaricando il
+                  <code>.dmg</code> dal browser, verifica il file, sposta <code>Gitilla.app</code>
+                  in <code>/Applications</code> e scegli <strong>Apri comunque</strong> in
+                  <strong>Impostazioni di Sistema → Privacy e sicurezza</strong>.
                 </p>
               </div>
             </div>
@@ -698,12 +704,14 @@
               </div>
 
               <div class="signing-notice">
-                <strong>Nota su Windows SmartScreen</strong>
+                <strong>Nota su Windows SmartScreen e verifica delle release</strong>
                 <p>
                   Gli installer Windows non sono ancora firmati con un certificato Authenticode.
-                  SmartScreen può mostrare un avviso di autore sconosciuto al primo avvio: scegli
-                  <strong>Ulteriori informazioni → Esegui comunque</strong> dopo aver verificato che
-                  il file provenga da <code>github.com/gitilla/gitilla</code>.
+                  Ogni release pubblica <code>SHA256SUMS.txt</code>, firma keyless Cosign e
+                  attestazioni di provenienza SLSA di GitHub (vedi
+                  <a href="https://github.com/gitilla/gitilla/blob/main/SECURITY.md#verifying-releases" rel="noopener">come verificare le release</a>).
+                  Dopo aver verificato il download, scegli <strong>Ulteriori informazioni → Esegui
+                  comunque</strong> sull’avviso di SmartScreen.
                 </p>
               </div>
             </div>
@@ -727,7 +735,9 @@
                   >Copia</button>
                 </div>
                 <p class="command-note">
-                  Scarica l’ultima AppImage x86_64 in <code>~/.local/bin/gitilla</code>.
+                  Scarica l’ultima AppImage x86_64, verifica lo SHA-256 rispetto a
+                  <code>SHA256SUMS.txt</code> via HTTPS e la installa in
+                  <code>~/.local/bin/gitilla</code>.
                 </p>
               </div>
 
@@ -783,8 +793,10 @@
             </div>
 
             <div class="download-footer">
-              <span>Cerchi checksum, versioni precedenti o sorgenti?</span>
+              <span>Cerchi checksum SHA-256, verifica Cosign/SLSA, versioni precedenti o sorgenti?</span>
               <div>
+                <a href="https://github.com/gitilla/gitilla/blob/main/SECURITY.md#verifying-releases" rel="noopener">Verifica i download</a>
+                <span> · </span>
                 <a href="https://github.com/gitilla/gitilla/releases" rel="noopener">Tutte le release su GitHub</a>
                 <span> · </span>
                 <a href="https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
@@ -876,9 +888,10 @@
               <h3>Come si confronta Gitilla con GitKraken, Fork, Sourcetree o GitHub Desktop?</h3>
               <p>
                 Gitilla è 100% gratuito e open source (GPL-3.0), senza account, abbonamenti o
-                telemetria. Funziona con GitHub, GitLab, Bitbucket e server Git self-hosted e
-                include workflow riutilizzabili, stage per singola riga, risolutore conflitti A/B e
-                pipeline GitHub Actions e GitLab. Leggi il <a href="./compare/">confronto completo</a>.
+                telemetria. Funziona con GitHub, GitLab, Forgejo, Gitea, Bitbucket e server Git
+                self-hosted e include workflow riutilizzabili, stage per singola riga, Git bisect
+                interattivo, risolutore conflitti A/B e pipeline e checkout PR/MR per GitHub,
+                GitLab, Forgejo e Gitea. Leggi il <a href="./compare/">confronto completo</a>.
               </p>
             </div>
             <div class="faq-item">
@@ -893,8 +906,9 @@
               <h3>Raccoglie telemetria o richiede un account?</h3>
               <p>
                 No. Gitilla funziona interamente in locale usando il tuo <code>git</code> e il
-                gestore credenziali di sistema. Le integrazioni opzionali (GitHub Actions via
-                <code>gh</code>, GitLab via <code>glab</code> o provider AI) si attivano solo se le
+                gestore credenziali di sistema. Le integrazioni opzionali (GitHub via
+                <code>gh</code>, GitLab via <code>glab</code>, Forgejo/Gitea self-hosted via API
+                REST con token nel keychain di sistema o provider AI) si attivano solo se le
                 configuri tu.
               </p>
             </div>
@@ -902,10 +916,12 @@
               <h3>Perché macOS o Windows mostrano un avviso al primo avvio?</h3>
               <p>
                 I certificati Apple Developer ID e Windows Authenticode hanno costi annuali non
-                ancora configurati per questo progetto open source. Tutte le release sono compilate
-                in modo trasparente su
+                ancora configurati per questo progetto open source. Ogni release è compilata in
+                modo trasparente su
                 <a href="https://github.com/gitilla/gitilla/actions/workflows/release.yml" rel="noopener">GitHub Actions</a>
-                direttamente dai tag del repository.
+                direttamente dai tag del repository e include <code>SHA256SUMS.txt</code>, firma
+                keyless Cosign e attestazioni di provenienza SLSA
+                (<a href="https://github.com/gitilla/gitilla/blob/main/SECURITY.md#verifying-releases" rel="noopener">guida alla verifica</a>).
               </p>
             </div>
             <div class="faq-item">
