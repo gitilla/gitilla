@@ -594,6 +594,27 @@
               <h3 class="panel-heading">macOS</h3>
               <div class="command-card">
                 <div class="command-head">
+                  <strong>Install via Homebrew (Apple Silicon &amp; Intel)</strong>
+                  <a href="https://github.com/gitilla/homebrew-tap" rel="noopener">
+                    View tap
+                  </a>
+                </div>
+                <div class="command-line">
+                  <code>brew install --cask gitilla/tap/gitilla</code>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    data-copy-command="brew install --cask gitilla/tap/gitilla"
+                  >Copy</button>
+                </div>
+                <p class="command-note">
+                  Uses the official <code>gitilla/homebrew-tap</code> Cask with SHA-256 verification and
+                  built-in signed in-app updates (<code>auto_updates true</code>).
+                </p>
+              </div>
+
+              <div class="command-card">
+                <div class="command-head">
                   <strong>Quick install via shell (Apple Silicon &amp; Intel)</strong>
                   <a href="https://github.com/gitilla/gitilla/blob/main/install.sh" rel="noopener">
                     View install.sh
