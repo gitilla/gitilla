@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-24
+
+### Added
+
+- **Unified worktree workspace & contextual switcher**: linked worktrees now switch in place within a single repository tab via a contextual worktree bar (shown only on repositories with multiple worktrees), `⌘⇧W` / `Ctrl+Shift+W`, Command Palette commands, and smart branch/WIP jumps—preserving per-worktree terminal sessions, repository groups, and tab identity while keeping recent repositories uncluttered.
+- **Worktree creation presets & ignored-file copy**: choose a configurable destination folder pattern (`../<repo>.worktrees/<name>`, `.worktrees/<name>`, or `../<repo>-<name>`) and optionally copy ignored files (such as `.env` or `.env.local`) from the main worktree with a live file preview, plus direct removal of the active linked worktree with automatic return to `main`.
+- **AppImage update metadata & `.zsync` delta updates** ([#24](https://github.com/gitilla/gitilla/pull/24), closes [#16](https://github.com/gitilla/gitilla/issues/16)): Linux AppImage releases embed `X-AppImage-*` desktop metadata and Type 2 ELF `.upd_info`, and publish verified `.AppImage.zsync` artifacts alongside checksums and attestations.
+- **Homebrew Cask distribution**: added automated Homebrew tap release dispatch (`brew install --cask gitilla/tap/gitilla`) and README installation instructions.
+
+### Fixed
+
+- **OS notification click navigation**: clicking a native desktop notification (macOS `UNUserNotificationCenter`, Linux `notify-send --action`, Windows WinRT `ToastNotification`, and web fallback) now focuses Gitilla, switches to or reopens the repository, selects the right provider and remote (GitLab or Forgejo/Gitea), and jumps directly to the finished pipeline/run or failed job log.
+- **Worktree synchronization & performance**: status counting across worktrees runs in parallel, bulk `Fetch all` deduplicates worktrees sharing the same `.git` directory, branch changes update tab labels live, and removing a worktree closes any stale tabs pointing to it.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added
