@@ -19,6 +19,7 @@ import {
   type PipelineJob,
 } from "./gitlab";
 import { getGitLabPreferences, useGitLabPreferences } from "./gitlabPreferences";
+import { sendDesktopNotification } from "./desktopNotifications";
 import { showToast } from "./Toasts";
 
 export type WatchedPipeline = {
@@ -53,6 +54,8 @@ export type PipelineWatchInput = {
 export type PipelineAlert = {
   id: string;
   repositoryPath: string;
+  remote: string;
+  instance: string;
   pipelineId: number;
   iid: number | null;
   ref: string;
@@ -68,8 +71,11 @@ export type PipelineAlert = {
 
 export type PipelineNavigationRequest = {
   repositoryPath: string;
+  remote?: string;
+  instance?: string;
   pipelineId: number;
   job?: PipelineJob | null;
+  jobId?: number | null;
 };
 
 export type PipelineWatchSnapshot = {
@@ -88,7 +94,9 @@ export function pipelineWatchKey(targetKey: string, pipelineId: number) {
 }
 
 export function summarizePipelineAlert(
-  watch: Pick<WatchedPipeline, "repositoryPath" | "pipelineId" | "iid" | "ref" | "title" | "projectLabel">,
+  watch: Pick<WatchedPipeline, "repositoryPath" | "pipelineId" | "iid" | "ref" | "title" | "projectLabel"> & {
+    target?: Pick<GitLabTarget, "remote" | "instance">;
+  },
   detail: PipelineDetail | null,
   outcome: "success" | "failed",
   now = Date.now(),
@@ -109,6 +117,8 @@ export function summarizePipelineAlert(
   return {
     id: `${watch.repositoryPath}|${watch.pipelineId}|${now}`,
     repositoryPath: watch.repositoryPath,
+    remote: watch.target?.remote ?? "",
+    instance: watch.target?.instance ?? "",
     pipelineId: watch.pipelineId,
     iid: pipeline?.iid ?? watch.iid,
     ref: pipeline?.ref ?? watch.ref,
@@ -383,25 +393,6 @@ export function requestNotificationPermission() {
   }
 }
 
-function sendOsNotification(title: string, body: string, critical: boolean) {
-  if (typeof window === "undefined") return;
-  if (isTauri()) {
-    void invoke("send_desktop_notification", {
-      title,
-      body,
-      urgency: critical ? "critical" : "normal",
-    }).catch(reportNotificationError);
-    return;
-  }
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-    try {
-      new Notification(title, { body });
-    } catch {
-      /* Ignore browser notification restrictions. */
-    }
-  }
-}
-
 function deliverNotification(alert: PipelineAlert) {
   const id = alert.iid ?? alert.pipelineId;
   const isFailed = alert.outcome === "failed";
@@ -421,6 +412,17 @@ function deliverNotification(alert: PipelineAlert) {
     parts.push(formatPipelineDuration(alert.duration));
   }
   const toastBody = parts.join(" · ");
+  const actionLabelKey = isFailed && alert.failedJob ? "pipelines.notify.openLog" : "pipelines.notify.openPipeline";
+  const openTarget = () => {
+    navigatorHandler?.({
+      repositoryPath: alert.repositoryPath,
+      remote: alert.remote || undefined,
+      instance: alert.instance || undefined,
+      pipelineId: alert.pipelineId,
+      job: isFailed ? alert.failedJob : null,
+      jobId: isFailed ? alert.failedJob?.id ?? null : null,
+    });
+  };
 
   showToast({
     error: isFailed,
@@ -428,14 +430,8 @@ function deliverNotification(alert: PipelineAlert) {
     text: toastBody,
     action: navigatorHandler
       ? {
-          label: isFailed && alert.failedJob ? "pipelines.notify.openLog" : "pipelines.notify.openPipeline",
-          run: () => {
-            navigatorHandler?.({
-              repositoryPath: alert.repositoryPath,
-              pipelineId: alert.pipelineId,
-              job: isFailed ? alert.failedJob : null,
-            });
-          },
+          label: actionLabelKey,
+          run: openTarget,
         }
       : undefined,
   });
@@ -454,7 +450,23 @@ function deliverNotification(alert: PipelineAlert) {
       osParts.push(translator("pipelines.progressCompleted", { done: alert.passedJobs, total: alert.totalJobs }));
     }
     if (alert.duration != null) osParts.push(formatPipelineDuration(alert.duration));
-    sendOsNotification(osTitle, osParts.join(" · "), isFailed);
+    sendDesktopNotification({
+      title: osTitle,
+      body: osParts.join(" · "),
+      critical: isFailed,
+      actionLabel: translator(actionLabelKey),
+      action: {
+        kind: "pipeline",
+        provider: "gitlab",
+        repositoryPath: alert.repositoryPath,
+        remote: alert.remote || undefined,
+        instance: alert.instance || undefined,
+        pipelineId: alert.pipelineId,
+        jobId: isFailed ? alert.failedJob?.id ?? null : null,
+      },
+      onClick: openTarget,
+      onError: reportNotificationError,
+    });
   }
 }
 

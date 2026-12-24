@@ -60,6 +60,12 @@ function setBoundedLogs(map: Map<string, JobLog>, key: string, value: JobLog) {
   }
 }
 
+export type ForgejoJumpTarget = {
+  id: number;
+  runId: number;
+  jobId?: number | null;
+};
+
 export default function ForgejoPipelines({
   repositoryPath,
   remoteName,
@@ -68,7 +74,7 @@ export default function ForgejoPipelines({
   branch,
   visible,
   refreshRevision,
-  jumpRunId = null,
+  jumpTarget = null,
   onJumpHandled,
   remoteFooter,
   onClose,
@@ -80,7 +86,7 @@ export default function ForgejoPipelines({
   branch: string | null;
   visible: boolean;
   refreshRevision: number;
-  jumpRunId?: number | null;
+  jumpTarget?: ForgejoJumpTarget | null;
   onJumpHandled?: () => void;
   remoteFooter: ReactNode;
   onClose: () => void;
@@ -95,6 +101,7 @@ export default function ForgejoPipelines({
   const [pageNumber, setPageNumber] = useState(1);
   const [chosen, setChosen] = useState<number | null>(null);
   const [logSelection, setLogSelection] = useState<{ target: string; runId: number; job: ForgejoActionJob } | null>(null);
+  const [pendingJobId, setPendingJobId] = useState<{ target: string; runId: number; jobId: number } | null>(null);
   const [project, setProject] = useState<{ key: string; value: ForgejoProject } | null>(null);
   const [listState, setListState] = useState<{ key: string; page: ForgejoRunPage; updated: Date } | null>(null);
   const [jobsState, setJobsState] = useState<{ key: string; items: ForgejoActionJob[] } | null>(null);
@@ -113,6 +120,7 @@ export default function ForgejoPipelines({
   const writing = useRef(false);
   const force = useRef(false);
   const retryAt = useRef(0);
+  const lastHandledJumpId = useRef<number | null>(null);
   const prevFocused = useRef(true);
   const queue = useRef(createGitLabQueue());
   const rows = useRef<HTMLDivElement>(null);
@@ -132,6 +140,7 @@ export default function ForgejoPipelines({
     if (!visible) {
       setBellOpen(false);
       setCancelTarget(null);
+      setPendingJobId(null);
       finishedLogs.current.clear();
       setLogState(null);
     }
@@ -152,16 +161,18 @@ export default function ForgejoPipelines({
     }
   }, [refreshRevision, visible]);
   useEffect(() => {
-    if (!jumpRunId) return;
+    if (!jumpTarget || lastHandledJumpId.current === jumpTarget.id) return;
+    lastHandledJumpId.current = jumpTarget.id;
     setFilter("all");
     setSearch("");
     setPageNumber(1);
-    setChosen(jumpRunId);
+    setChosen(jumpTarget.runId);
     setLogSelection(null);
+    setPendingJobId(jumpTarget.jobId ? { target: targetKey, runId: jumpTarget.runId, jobId: jumpTarget.jobId } : null);
     force.current = true;
     setTick((value) => value + 1);
     onJumpHandled?.();
-  }, [jumpRunId, onJumpHandled]);
+  }, [jumpTarget?.id, jumpTarget?.runId, jumpTarget?.jobId, targetKey, onJumpHandled]);
 
   const reference = filter === "branch" ? branch ?? "" : "";
   const status = filter === "running" || filter === "failed" ? filter : "";
@@ -187,6 +198,18 @@ export default function ForgejoPipelines({
       ? run.jobs
       : (jobsState && jobsState.key.startsWith(`${targetKey}|${run.id}|`) ? jobsState.items : []))
     : [];
+  const jobsReady = !!run && (run.jobs.length > 0 || (jobsState !== null && jobsState.key.startsWith(`${targetKey}|${run.id}|`)));
+  useEffect(() => {
+    if (!pendingJobId || pendingJobId.target !== targetKey) return;
+    if (selected !== pendingJobId.runId) {
+      setPendingJobId(null);
+      return;
+    }
+    if (!jobsReady || !run || run.id !== pendingJobId.runId) return;
+    const job = jobs.find((entry) => entry.id === pendingJobId.jobId) ?? null;
+    if (job) setLogSelection({ target: targetKey, runId: run.id, job });
+    setPendingJobId(null);
+  }, [pendingJobId, targetKey, selected, jobsReady, run, jobs]);
 
   const logJob = logSelection?.target === targetKey && logSelection.runId === selected ? logSelection.job : null;
   const currentLogJob = logJob ? jobs.find((j) => j.id === logJob.id) ?? logJob : null;

@@ -34,6 +34,7 @@ import { activateRepositoryTab, addRepositoryTab, closeRepositoryTab, loadReposi
 import type { PushedRefs } from "./gitlab";
 import { configurePipelineNotifier, watchPushedPipelines } from "./gitlabNotifications";
 import { configureForgejoNotifier, watchPushedForgejoRuns } from "./forgejoNotifications";
+import { subscribeDesktopNotificationClicks } from "./desktopNotifications";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
 export type { Repository } from "./repositorySession";
 
@@ -205,17 +206,43 @@ function App() {
     setSession((current) => addRepositoryTab(current, result)); setShowOpen(false); setPath(result.path); setError("");
     setRecent((current) => rememberRepository(current.filter((entry) => entry.path !== requestedPath), result));
   }
+  type PendingPipelineJump = Omit<PipelineJumpTarget, "id"> & { repositoryPath: string };
   const [pipelineJump, setPipelineJump] = useState<(PipelineJumpTarget & { repositoryPath: string }) | null>(null);
+  const [pendingPipelineJump, setPendingPipelineJump] = useState<PendingPipelineJump | null>(null);
   const pipelineJumpSeq = useRef(0);
   const clearPipelineJump = useCallback(() => setPipelineJump(null), []);
-  const activateRef = useRef<(path: string) => void>(() => {});
   function activate(path: string) {
     if (busy) return;
     setSession((current) => activateRepositoryTab(current, path)); setShowOpen(false);
     const result = session.tabs.find((tab) => tab.repository.path === path)?.repository;
     if (result) { setPath(path); setRecent((current) => rememberRepository(current, result)); }
   }
-  activateRef.current = activate;
+  const requestPipelineJump = useCallback((target: PendingPipelineJump) => {
+    setSettingsOpen(false);
+    setGroupViewOpen(false);
+    setPendingPipelineJump(target);
+  }, []);
+  useEffect(() => {
+    if (!pendingPipelineJump || busy) return;
+    const target = pendingPipelineJump;
+    setPendingPipelineJump(null);
+    const open = session.tabs.some((tab) => tab.repository.path === target.repositoryPath);
+    if (open) {
+      activate(target.repositoryPath);
+      setPipelineJump({ ...target, id: ++pipelineJumpSeq.current });
+      return;
+    }
+    if (!desktop || opening.current) return;
+    opening.current = true; setOpeningBusy(true); setError("");
+    void invoke<Repository | null>("open_repository", { path: target.repositoryPath, defaultPath: null, language })
+      .then((result) => {
+        if (!result) return;
+        acceptRepository(result, target.repositoryPath);
+        setPipelineJump({ ...target, repositoryPath: result.path, id: ++pipelineJumpSeq.current });
+      })
+      .catch((cause) => showToast({ text: message(String(cause)), error: true }))
+      .finally(() => { opening.current = false; setOpeningBusy(false); });
+  }, [pendingPipelineJump, busy, session.tabs, desktop, language, message]);
   useEffect(() => {
     if (!desktop) return;
     const stop = listen<PushedRefs>("gitilla-push", ({ payload }) => {
@@ -225,25 +252,53 @@ function App() {
     return () => { void stop.then((unlisten) => unlisten()); };
   }, [desktop]);
   useEffect(() => {
+    if (!desktop) return;
+    return subscribeDesktopNotificationClicks((action) => {
+      if (action.kind === "pipeline") {
+        requestPipelineJump({
+          provider: action.provider,
+          repositoryPath: action.repositoryPath,
+          remote: action.remote,
+          instance: action.instance,
+          pipelineId: action.pipelineId,
+          jobId: action.jobId ?? null,
+        });
+      }
+    });
+  }, [desktop, requestPipelineJump]);
+  useEffect(() => {
     configurePipelineNotifier({
       translate: t,
-      navigate: ({ repositoryPath, pipelineId, job }) => {
-        activateRef.current(repositoryPath);
-        setPipelineJump({ id: ++pipelineJumpSeq.current, repositoryPath, pipelineId, job });
+      navigate: ({ repositoryPath, remote, instance, pipelineId, job, jobId }) => {
+        requestPipelineJump({
+          provider: "gitlab",
+          repositoryPath,
+          remote,
+          instance,
+          pipelineId,
+          job,
+          jobId: jobId ?? job?.id ?? null,
+        });
       },
     });
     configureForgejoNotifier({
       translate: t,
-      navigate: ({ repositoryPath, runId }) => {
-        activateRef.current(repositoryPath);
-        setPipelineJump({ id: ++pipelineJumpSeq.current, repositoryPath, pipelineId: runId });
+      navigate: ({ repositoryPath, remote, instance, runId, jobId }) => {
+        requestPipelineJump({
+          provider: "forgejo",
+          repositoryPath,
+          remote,
+          instance,
+          pipelineId: runId,
+          jobId: jobId ?? null,
+        });
       },
     });
     return () => {
       configurePipelineNotifier({ navigate: null });
       configureForgejoNotifier({ navigate: null });
     };
-  }, [t]);
+  }, [t, requestPipelineJump]);
   function closeTab(path: string, confirmed = false) {
     if (busy || operations.current.has(path)) return;
     if (!confirmed && terminalCounts.current.has(path)) { setPendingClose({ path }); return; }

@@ -2024,6 +2024,7 @@ pub fn run() {
         ))
         .setup(|app| {
             push::register_push_events(app.handle());
+            notifications::init(app.handle());
             let path = app.path();
             if let (Ok(logs), Ok(config)) = (path.app_log_dir(), path.app_config_dir()) {
                 diagnostics::init(logs, config);
@@ -2073,6 +2074,7 @@ pub fn run() {
             forgejo::forgejo_cancel_run,
             notifications::request_notification_permission,
             notifications::send_desktop_notification,
+            notifications::take_pending_notification_clicks,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,
