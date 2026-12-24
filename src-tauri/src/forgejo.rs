@@ -1586,12 +1586,312 @@ pub async fn forgejo_cancel_run(
     .map_err(|_| ApiError::new("internal"))?
 }
 
+#[derive(Debug, Deserialize)]
+struct ApiForgejoIssueUser {
+    login: String,
+    #[serde(default)]
+    full_name: Option<String>,
+    #[serde(default)]
+    avatar_url: Option<String>,
+}
+
+impl From<ApiForgejoIssueUser> for crate::issues::IssueUser {
+    fn from(user: ApiForgejoIssueUser) -> Self {
+        Self {
+            username: user.login,
+            name: crate::issues::non_empty(user.full_name),
+            avatar_url: crate::issues::non_empty(user.avatar_url),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiForgejoLabel {
+    name: String,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+impl From<ApiForgejoLabel> for crate::issues::IssueLabel {
+    fn from(label: ApiForgejoLabel) -> Self {
+        Self {
+            name: label.name,
+            color: crate::issues::normalize_hex_color(label.color.as_deref()),
+            description: crate::issues::non_empty(label.description),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiForgejoMilestone {
+    title: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiForgejoIssue {
+    number: u64,
+    title: String,
+    state: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    user: Option<ApiForgejoIssueUser>,
+    #[serde(default)]
+    assignee: Option<ApiForgejoIssueUser>,
+    #[serde(default)]
+    assignees: Option<Vec<ApiForgejoIssueUser>>,
+    #[serde(default)]
+    labels: Option<Vec<ApiForgejoLabel>>,
+    #[serde(default)]
+    milestone: Option<ApiForgejoMilestone>,
+    #[serde(default)]
+    comments: u64,
+    created_at: String,
+    #[serde(default)]
+    updated_at: Option<String>,
+    html_url: String,
+    #[serde(default)]
+    pull_request: Option<serde_json::Value>,
+}
+
+impl ApiForgejoIssue {
+    fn into_summary_and_body(self) -> (crate::issues::IssueSummary, String) {
+        let mut assignees: Vec<crate::issues::IssueUser> = self
+            .assignees
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        if assignees.is_empty() {
+            if let Some(single) = self.assignee {
+                assignees.push(single.into());
+            }
+        }
+        let body = self.body.unwrap_or_default();
+        let summary = crate::issues::IssueSummary {
+            number: self.number,
+            title: self.title,
+            state: crate::issues::normalize_state(&self.state),
+            state_reason: None,
+            author: self.user.map(Into::into),
+            assignees,
+            labels: self
+                .labels
+                .unwrap_or_default()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            milestone: self
+                .milestone
+                .map(|m| m.title)
+                .filter(|t| !t.trim().is_empty()),
+            comments_count: self.comments,
+            created_at: self.created_at,
+            updated_at: crate::issues::non_empty(self.updated_at),
+            web_url: self.html_url,
+        };
+        (summary, body)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiForgejoComment {
+    id: u64,
+    #[serde(default)]
+    user: Option<ApiForgejoIssueUser>,
+    #[serde(default)]
+    body: Option<String>,
+    created_at: String,
+    #[serde(default)]
+    updated_at: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
+}
+
+impl From<ApiForgejoComment> for crate::issues::IssueComment {
+    fn from(comment: ApiForgejoComment) -> Self {
+        Self {
+            id: comment.id,
+            author: comment.user.map(Into::into),
+            author_association: None,
+            body: comment.body.unwrap_or_default(),
+            created_at: comment.created_at,
+            updated_at: crate::issues::non_empty(comment.updated_at),
+            web_url: crate::issues::non_empty(comment.html_url),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn forgejo_issues(
+    app: tauri::AppHandle,
+    target: Target,
+    query: crate::issues::IssueQuery,
+) -> Result<crate::issues::IssuePage> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<Forgejo>();
+        let api = RepoApi::new(&state, &target)?;
+        let page = query.page.max(1);
+        let per_page = 30u32;
+        let assignee_filter = query.assignee.trim().to_owned();
+        let max_attempts = if assignee_filter == "__none__" { 3 } else { 1 };
+        let mut items: Vec<crate::issues::IssueSummary> = Vec::new();
+        let mut current_page = page;
+        let mut next_page = None;
+        for _ in 0..max_attempts {
+            let mut params = vec![
+                ("type", "issues".into()),
+                (
+                    "state",
+                    crate::issues::normalize_query_state(&query.state).into(),
+                ),
+                ("page", current_page.to_string()),
+                ("limit", per_page.to_string()),
+            ];
+            if !query.search.trim().is_empty() {
+                params.push(("q", query.search.trim().to_owned()));
+            }
+            if !query.label.trim().is_empty() {
+                params.push(("labels", query.label.trim().to_owned()));
+            }
+            if !assignee_filter.is_empty() && assignee_filter != "__none__" {
+                params.push(("assigned_by", assignee_filter.clone()));
+            }
+            let response = api.request("GET", &["issues"], &params)?;
+            let headers = response.headers.clone();
+            let total_count = headers
+                .get("x-total-count")
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            let parsed: Vec<ApiForgejoIssue> = decode(response)?;
+            let received = parsed.len();
+            next_page =
+                next_page_from_response(&headers, current_page, per_page, total_count, received);
+            let mut batch: Vec<crate::issues::IssueSummary> = parsed
+                .into_iter()
+                .filter(|item| item.pull_request.is_none())
+                .map(|item| item.into_summary_and_body().0)
+                .collect();
+            if assignee_filter == "__none__" {
+                batch.retain(|issue| issue.assignees.is_empty());
+            } else if !assignee_filter.is_empty() {
+                batch.retain(|issue| {
+                    issue
+                        .assignees
+                        .iter()
+                        .any(|u| u.username.eq_ignore_ascii_case(&assignee_filter))
+                });
+            }
+            items.extend(batch);
+            if items.len() >= 20 {
+                break;
+            }
+            match next_page {
+                Some(n) if n > current_page => current_page = n,
+                _ => break,
+            }
+        }
+        Ok(crate::issues::IssuePage { items, next_page })
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[tauri::command]
+pub async fn forgejo_issue_detail(
+    app: tauri::AppHandle,
+    target: Target,
+    number: u64,
+) -> Result<crate::issues::IssueDetail> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        if number == 0 {
+            return Err(ApiError::new("invalid_request"));
+        }
+        let state = app.state::<Forgejo>();
+        let api = RepoApi::new(&state, &target)?;
+        let num = number.to_string();
+        let (issue_res, comments_res) = std::thread::scope(|scope| {
+            let issue = scope.spawn(|| {
+                decode::<ApiForgejoIssue>(api.request("GET", &["issues", &num], &[])?)
+            });
+            let comments = scope.spawn(|| {
+                let mut all = Vec::new();
+                let per_page = 50u32;
+                let mut page = 1u32;
+                loop {
+                    let query = vec![
+                        ("page", page.to_string()),
+                        ("limit", per_page.to_string()),
+                    ];
+                    let resp = api.request("GET", &["issues", &num, "comments"], &query)?;
+                    let headers = resp.headers.clone();
+                    let total = headers
+                        .get("x-total-count")
+                        .and_then(|v| v.trim().parse::<u64>().ok())
+                        .unwrap_or(0);
+                    let batch: Vec<ApiForgejoComment> = decode(resp)?;
+                    let received = batch.len();
+                    all.extend(batch.into_iter().map(Into::into));
+                    let next = next_page_from_response(&headers, page, per_page, total, received);
+                    match next {
+                        Some(n) if n > page && n <= 6 => page = n,
+                        _ => return Ok(all),
+                    }
+                }
+            });
+            let join = |_: Box<dyn std::any::Any + Send>| ApiError::new("internal");
+            (
+                issue.join().map_err(join).and_then(|r| r),
+                comments.join().map_err(join).and_then(|r| r),
+            )
+        });
+        let (issue, body) = issue_res?.into_summary_and_body();
+        let comments = comments_res?;
+        Ok(crate::issues::IssueDetail {
+            issue,
+            body,
+            comments,
+        })
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
     use std::net::TcpListener;
     use std::thread;
+
+    #[test]
+    fn forgejo_issues_and_comments_normalize_correctly() {
+        let raw_issue = serde_json::json!({
+            "number": 7,
+            "title": "Fix worktree path on Linux",
+            "state": "open",
+            "body": "Steps to reproduce",
+            "user": { "login": "sara", "full_name": "Sara" },
+            "assignees": [{ "login": "luca" }],
+            "labels": [{ "name": "bug", "color": "ee0701" }],
+            "milestone": { "title": "v0.11" },
+            "comments": 1,
+            "created_at": "2026-12-20T09:00:00Z",
+            "updated_at": "2026-12-20T10:00:00Z",
+            "html_url": "https://codeberg.org/gitilla/gitilla/issues/7"
+        });
+        let parsed: ApiForgejoIssue = serde_json::from_value(raw_issue).unwrap();
+        let (summary, body) = parsed.into_summary_and_body();
+        assert_eq!(summary.number, 7);
+        assert_eq!(summary.state, "open");
+        assert_eq!(body, "Steps to reproduce");
+        assert_eq!(summary.labels[0].color.as_deref(), Some("#ee0701"));
+        assert_eq!(summary.assignees[0].username, "luca");
+    }
 
     #[test]
     fn instance_url_accepts_https_http_ports_and_subpaths() {

@@ -1311,9 +1311,318 @@ pub async fn gitlab_job_action(
     .map_err(|_| ApiError::new("internal"))?
 }
 
+#[derive(Debug, Deserialize)]
+struct ApiGitLabIssueUser {
+    username: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    avatar_url: Option<String>,
+}
+
+impl From<ApiGitLabIssueUser> for crate::issues::IssueUser {
+    fn from(user: ApiGitLabIssueUser) -> Self {
+        Self {
+            username: user.username,
+            name: crate::issues::non_empty(user.name),
+            avatar_url: crate::issues::non_empty(user.avatar_url),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum ApiGitLabLabel {
+    Detailed {
+        name: String,
+        #[serde(default)]
+        color: Option<String>,
+        #[serde(default)]
+        description: Option<String>,
+    },
+    Name(String),
+}
+
+impl From<ApiGitLabLabel> for crate::issues::IssueLabel {
+    fn from(label: ApiGitLabLabel) -> Self {
+        match label {
+            ApiGitLabLabel::Detailed {
+                name,
+                color,
+                description,
+            } => Self {
+                name,
+                color: crate::issues::normalize_hex_color(color.as_deref()),
+                description: crate::issues::non_empty(description),
+            },
+            ApiGitLabLabel::Name(name) => Self {
+                name,
+                color: None,
+                description: None,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiGitLabMilestone {
+    title: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiGitLabIssue {
+    iid: u64,
+    title: String,
+    state: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    author: Option<ApiGitLabIssueUser>,
+    #[serde(default)]
+    assignee: Option<ApiGitLabIssueUser>,
+    #[serde(default)]
+    assignees: Option<Vec<ApiGitLabIssueUser>>,
+    #[serde(default)]
+    labels: Option<Vec<ApiGitLabLabel>>,
+    #[serde(default)]
+    milestone: Option<ApiGitLabMilestone>,
+    #[serde(default)]
+    user_notes_count: u64,
+    created_at: String,
+    #[serde(default)]
+    updated_at: Option<String>,
+    web_url: String,
+}
+
+impl ApiGitLabIssue {
+    fn into_summary_and_body(self) -> (crate::issues::IssueSummary, String) {
+        let mut assignees: Vec<crate::issues::IssueUser> = self
+            .assignees
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        if assignees.is_empty() {
+            if let Some(single) = self.assignee {
+                assignees.push(single.into());
+            }
+        }
+        let body = self.description.unwrap_or_default();
+        let summary = crate::issues::IssueSummary {
+            number: self.iid,
+            title: self.title,
+            state: crate::issues::normalize_state(&self.state),
+            state_reason: None,
+            author: self.author.map(Into::into),
+            assignees,
+            labels: self
+                .labels
+                .unwrap_or_default()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            milestone: self
+                .milestone
+                .map(|m| m.title)
+                .filter(|t| !t.trim().is_empty()),
+            comments_count: self.user_notes_count,
+            created_at: self.created_at,
+            updated_at: crate::issues::non_empty(self.updated_at),
+            web_url: self.web_url,
+        };
+        (summary, body)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiGitLabNote {
+    id: u64,
+    #[serde(default)]
+    author: Option<ApiGitLabIssueUser>,
+    #[serde(default)]
+    body: Option<String>,
+    created_at: String,
+    #[serde(default)]
+    updated_at: Option<String>,
+    #[serde(default)]
+    system: bool,
+}
+
+impl From<ApiGitLabNote> for crate::issues::IssueComment {
+    fn from(note: ApiGitLabNote) -> Self {
+        Self {
+            id: note.id,
+            author: note.author.map(Into::into),
+            author_association: None,
+            body: note.body.unwrap_or_default(),
+            created_at: note.created_at,
+            updated_at: crate::issues::non_empty(note.updated_at),
+            web_url: None,
+        }
+    }
+}
+
+fn list_gitlab_issue_notes(
+    api: &ProjectApi,
+    iid: u64,
+) -> Result<Vec<crate::issues::IssueComment>> {
+    let iid_str = iid.to_string();
+    let mut comments = Vec::new();
+    let mut page_num = 1u32;
+    loop {
+        let query = vec![
+            ("per_page", "50".into()),
+            ("page", page_num.to_string()),
+            ("sort", "asc".into()),
+            ("order_by", "created_at".into()),
+        ];
+        let response = api.request("GET", &["issues", &iid_str, "notes"], &query, None)?;
+        let next = response
+            .headers
+            .get("x-next-page")
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|n| *n > page_num);
+        let notes: Vec<ApiGitLabNote> = decode(response)?;
+        comments.extend(notes.into_iter().filter(|n| !n.system).map(Into::into));
+        match next {
+            Some(n) if n <= 6 => page_num = n,
+            _ => return Ok(comments),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn gitlab_issues(
+    app: tauri::AppHandle,
+    target: Target,
+    query: crate::issues::IssueQuery,
+) -> Result<crate::issues::IssuePage> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<GitLab>();
+        let api = ProjectApi::new(&state, &target)?;
+        let page_num = query.page.max(1);
+        let gl_state = match crate::issues::normalize_query_state(&query.state) {
+            "open" => "opened",
+            other => other,
+        };
+        let mut params = vec![
+            ("state", gl_state.into()),
+            ("with_labels_details", "true".into()),
+            ("order_by", "updated_at".into()),
+            ("sort", "desc".into()),
+            ("per_page", "30".into()),
+            ("page", page_num.to_string()),
+        ];
+        if !query.search.trim().is_empty() {
+            params.push(("search", query.search.trim().to_owned()));
+        }
+        if !query.label.trim().is_empty() {
+            params.push(("labels", query.label.trim().to_owned()));
+        }
+        let assignee = query.assignee.trim();
+        if assignee == "__none__" {
+            params.push(("assignee_id", "None".into()));
+        } else if !assignee.is_empty() {
+            params.push(("assignee_username", assignee.to_owned()));
+        }
+        let response = api.request("GET", &["issues"], &params, None)?;
+        let next_page = response
+            .headers
+            .get("x-next-page")
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|n| *n > 0);
+        let parsed: Vec<ApiGitLabIssue> = decode(response)?;
+        let items = parsed
+            .into_iter()
+            .map(|item| item.into_summary_and_body().0)
+            .collect();
+        Ok(crate::issues::IssuePage { items, next_page })
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[tauri::command]
+pub async fn gitlab_issue_detail(
+    app: tauri::AppHandle,
+    target: Target,
+    number: u64,
+) -> Result<crate::issues::IssueDetail> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        if number == 0 {
+            return Err(ApiError::new("invalid_request"));
+        }
+        let state = app.state::<GitLab>();
+        let api = ProjectApi::new(&state, &target)?;
+        let iid = number.to_string();
+        let (issue_res, comments_res) = thread::scope(|scope| {
+            let issue = scope.spawn(|| {
+                let query = vec![("with_labels_details", "true".into())];
+                decode::<ApiGitLabIssue>(api.request("GET", &["issues", &iid], &query, None)?)
+            });
+            let comments = scope.spawn(|| list_gitlab_issue_notes(&api, number));
+            let join = |_: Box<dyn std::any::Any + Send>| ApiError::new("internal");
+            (
+                issue.join().map_err(join).and_then(|r| r),
+                comments.join().map_err(join).and_then(|r| r),
+            )
+        });
+        let (issue, body) = issue_res?.into_summary_and_body();
+        let comments = comments_res?;
+        Ok(crate::issues::IssueDetail {
+            issue,
+            body,
+            comments,
+        })
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gitlab_issues_and_notes_normalize_correctly() {
+        let raw_issue = serde_json::json!({
+            "iid": 19,
+            "title": "Support issue sidebar",
+            "state": "opened",
+            "description": "Body markdown",
+            "author": { "username": "marco", "name": "Marco" },
+            "assignees": [{ "username": "elena" }],
+            "labels": [
+                { "name": "bug", "color": "#ff6961", "description": "Defect" },
+                "ui"
+            ],
+            "milestone": { "title": "v1.0" },
+            "user_notes_count": 2,
+            "created_at": "2026-12-20T10:00:00Z",
+            "updated_at": "2026-12-21T10:00:00Z",
+            "web_url": "https://gitlab.example/team/project/-/issues/19"
+        });
+        let parsed: ApiGitLabIssue = serde_json::from_value(raw_issue).unwrap();
+        let (summary, body) = parsed.into_summary_and_body();
+        assert_eq!(summary.number, 19);
+        assert_eq!(summary.state, "open");
+        assert_eq!(body, "Body markdown");
+        assert_eq!(summary.labels.len(), 2);
+        assert_eq!(summary.labels[0].color.as_deref(), Some("#ff6961"));
+        assert_eq!(summary.labels[1].name, "ui");
+
+        let raw_notes = serde_json::json!([
+            { "id": 1, "author": { "username": "marco" }, "body": "added ~bug label", "created_at": "2026-12-20T10:01:00Z", "system": true },
+            { "id": 2, "author": { "username": "elena" }, "body": "Working on it", "created_at": "2026-12-20T10:05:00Z", "system": false }
+        ]);
+        let notes: Vec<ApiGitLabNote> = serde_json::from_value(raw_notes).unwrap();
+        let comments: Vec<crate::issues::IssueComment> =
+            notes.into_iter().filter(|n| !n.system).map(Into::into).collect();
+        assert_eq!(comments.len(), 1);
+        assert_eq!(comments[0].body, "Working on it");
+    }
 
     fn pipeline() -> serde_json::Value {
         serde_json::json!({"id":42,"iid":7,"status":"running","ref":"feature/test","sha":"abcd1234","source":"push","created_at":"2026-10-19T10:00:00Z","web_url":"https://gitlab.example/team/project/-/pipelines/42"})

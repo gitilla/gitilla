@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Dedicated Issues section (GitHub, GitLab & Forgejo/Gitea)** ([#28](https://github.com/gitilla/gitilla/pull/28)): browse repository issues directly from a new **Issues** icon in the left navigation rail (and Command Palette) using existing forge connections.
+  - Master-detail layout with state filters (`open`/`closed`/`all`), search, label and assignee filters (including unassigned), pagination, multi-forge remote switching, and Markdown rendering for descriptions and comments (task lists, code blocks, quotes, and safe links) plus **Open in browser**.
+  - Git-native actions directly from any issue: **Create branch** or **Create worktree** with an automatic label-aware branch slug (e.g. `fix/142-...`, `feat/142-...`), and one-click **Copy / Insert `#N`** into the commit summary.
+
 - **Split diff review** ([#26](https://github.com/gitilla/gitilla/issues/26)): follow matching changes with gutter connectors and synchronized scrolling, jump from the overview ruler, and navigate changes with the toolbar or Alt+Up/Down. You can also turn off connectors in the editor settings.
 - Expand hidden lines between changes to see the surrounding code without leaving the diff.
 - **Large diffs** can be loaded manually in fast mode when they exceed the automatic preview limit. The viewer renders only the visible rows and temporarily pauses split connectors and word-level highlighting. You can turn both back on in split view.

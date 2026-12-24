@@ -9,6 +9,7 @@ import type { CommitDetails } from "./CommitDetailsPanel";
 import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
 import { defaultCommitMessagePrompt, gitPreferences, useGitPreferences } from "./gitPreferences";
 import CommitComposerDialog, { type ComposedCommit, type ComposeResult } from "./CommitComposerDialog";
+import { insertIssueReference } from "./issues";
 
 const AI_MENU_WIDTH = 268;
 const AI_MENU_GAP = 6;
@@ -34,8 +35,10 @@ export function aiMenuPosition(
     : { left, top: anchor.bottom + AI_MENU_GAP };
 }
 
-export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, onCompose, branch, repositoryPath, head, onMessageChange }: {
+export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, onCompose, branch, repositoryPath, head, onMessageChange, pendingIssueRef, onIssueRefConsumed }: {
   onMessageChange?: (summary: string) => void;
+  pendingIssueRef?: { id: number; number: number } | null;
+  onIssueRefConsumed?: () => void;
   onCompose: (commits: ComposedCommit[], expectedHead: string | null, skipHooks: boolean) => Promise<ComposeResult>;
   repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) => Promise<void>;
 }) {
@@ -73,6 +76,13 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   // Reports the summary being typed (not the one loaded to amend), so a new stash can reuse it.
   useEffect(() => { onMessageChange?.(amendHead ? "" : summary); }, [summary, amendHead, onMessageChange]);
   useEffect(() => () => onMessageChange?.(""), [onMessageChange]);
+  // Inserts an issue reference (#N) handed over from the Issues panel once generation/amend/commit settles.
+  useEffect(() => {
+    if (!pendingIssueRef || generating || loadingMessage || pending) return;
+    setSummary((current) => insertIssueReference(current, pendingIssueRef.number));
+    onIssueRefConsumed?.();
+    requestAnimationFrame(() => title.current?.focus({ preventScroll: true }));
+  }, [pendingIssueRef, generating, loadingMessage, pending, onIssueRefConsumed]);
   const generateBlocked = pending || loading || loadingMessage || conflicts > 0 || (!staged && !unstaged && !amendHead);
   // Composing works on every local change, so it waits for a plain commit and for a message being written.
   const composeBlocked = generateBlocked || generating || !!amendHead;

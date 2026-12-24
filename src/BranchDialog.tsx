@@ -12,7 +12,7 @@ import "./RepositoryDialogs.css";
 
 export const resetModeNames = ["soft", "mixed", "hard"] as const;
 export type ResetMode = typeof resetModeNames[number];
-export type BranchRequest = { action: "create" | "checkout" | "rename" | "tag" | "reset"; kind: string; name: string; mode?: ResetMode };
+export type BranchRequest = { action: "create" | "checkout" | "rename" | "tag" | "reset"; kind: string; name: string; mode?: ResetMode; initialName?: string };
 type Action = BranchRequest["action"];
 type Choice = { kind: string; name: string; current?: boolean };
 
@@ -38,7 +38,7 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   const [action, setAction] = useState<Action>(request.action);
   // Opening checkout on the current branch preselects the next one, so Enter does something useful.
   const [source, setSource] = useState(() => request.action === "checkout" && request.kind === "local" && request.name === currentBranch?.name ? keyOf(choices.find((ref) => !(ref.kind === "local" && ref.current)) ?? request) : `${request.kind}:${request.name}`);
-  const [name, setName] = useState<string>(request.action === "reset" ? request.mode ?? "mixed" : "");
+  const [name, setName] = useState<string>(request.action === "reset" ? request.mode ?? "mixed" : request.initialName ?? "");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const commitOnly = action === "tag" || action === "reset";
@@ -48,7 +48,15 @@ export default function BranchDialog({ request, references, repositoryPath, busy
   const visible = options.flatMap((choice) => { const match = fuzzyMatch(choice.name, filter); return match ? [{ choice, match }] : []; }).sort((a, b) => filter ? b.match.score - a.match.score : 0);
   const groups = [["local", t("branch.local")], ["remote", t("branch.remote")], ["tag", t("tag.plural")], ["head", "HEAD"], ["commit", t("common.commit")]] as const;
   // A reset opens on the chosen mode, so focus and selection point at the same option.
-  useEffect(() => { const element = dialog.current!; const previous = document.activeElement as HTMLElement | null; element.showModal(); element.querySelector<HTMLInputElement>(request.action === "reset" ? "input[name=reset-mode]:checked" : "input")?.focus(); return () => { element.close(); previous?.focus(); }; }, []);
+  useEffect(() => {
+    const element = dialog.current!;
+    const previous = document.activeElement as HTMLElement | null;
+    element.showModal();
+    const input = element.querySelector<HTMLInputElement>(request.action === "reset" ? "input[name=reset-mode]:checked" : "input");
+    input?.focus();
+    if (request.initialName && input && input.type !== "radio") input.select();
+    return () => { element.close(); previous?.focus(); };
+  }, []);
   const [resetPreview, setResetPreview] = useState<ResetPreview | null>(null);
   useEffect(() => {
     if (request.action !== "reset") return;

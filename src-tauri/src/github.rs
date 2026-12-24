@@ -2024,9 +2024,402 @@ pub async fn github_job_action(
     .map_err(|_| ApiError::new("internal"))?
 }
 
+#[derive(Debug, Deserialize)]
+struct ApiIssueUser {
+    login: String,
+    #[serde(default)]
+    avatar_url: Option<String>,
+}
+
+impl From<ApiIssueUser> for crate::issues::IssueUser {
+    fn from(user: ApiIssueUser) -> Self {
+        Self {
+            username: user.login,
+            name: None,
+            avatar_url: crate::issues::non_empty(user.avatar_url),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiIssueLabel {
+    name: String,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+impl From<ApiIssueLabel> for crate::issues::IssueLabel {
+    fn from(label: ApiIssueLabel) -> Self {
+        Self {
+            name: label.name,
+            color: crate::issues::normalize_hex_color(label.color.as_deref()),
+            description: crate::issues::non_empty(label.description),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiIssueMilestone {
+    title: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiIssue {
+    number: u64,
+    title: String,
+    state: String,
+    #[serde(default)]
+    state_reason: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    user: Option<ApiIssueUser>,
+    #[serde(default)]
+    assignee: Option<ApiIssueUser>,
+    #[serde(default)]
+    assignees: Option<Vec<ApiIssueUser>>,
+    #[serde(default)]
+    labels: Option<Vec<ApiIssueLabel>>,
+    #[serde(default)]
+    milestone: Option<ApiIssueMilestone>,
+    #[serde(default)]
+    comments: u64,
+    created_at: String,
+    #[serde(default)]
+    updated_at: Option<String>,
+    html_url: String,
+    #[serde(default)]
+    repository_url: Option<String>,
+    #[serde(default)]
+    pull_request: Option<serde_json::Value>,
+}
+
+impl ApiIssue {
+    fn belongs_to_repo(&self, owner: &str, repo: &str) -> bool {
+        let expected_repo_path = format!("/repos/{owner}/{repo}").to_ascii_lowercase();
+        if let Some(repo_url) = self.repository_url.as_deref() {
+            if let Ok(parsed) = Url::parse(repo_url) {
+                let path = parsed.path().trim_end_matches('/').to_ascii_lowercase();
+                return path == expected_repo_path || path.ends_with(&expected_repo_path);
+            }
+            return false;
+        }
+        if let Ok(parsed) = Url::parse(&self.html_url) {
+            let expected_issue_prefix = format!("/{owner}/{repo}/issues/").to_ascii_lowercase();
+            return parsed.path().to_ascii_lowercase().starts_with(&expected_issue_prefix);
+        }
+        false
+    }
+
+    fn into_summary_and_body(self) -> (crate::issues::IssueSummary, String) {
+        let mut assignees: Vec<crate::issues::IssueUser> = self
+            .assignees
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        if assignees.is_empty() {
+            if let Some(single) = self.assignee {
+                assignees.push(single.into());
+            }
+        }
+        let body = self.body.unwrap_or_default();
+        let summary = crate::issues::IssueSummary {
+            number: self.number,
+            title: self.title,
+            state: crate::issues::normalize_state(&self.state),
+            state_reason: crate::issues::non_empty(self.state_reason),
+            author: self.user.map(Into::into),
+            assignees,
+            labels: self
+                .labels
+                .unwrap_or_default()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            milestone: self
+                .milestone
+                .map(|m| m.title)
+                .filter(|t| !t.trim().is_empty()),
+            comments_count: self.comments,
+            created_at: self.created_at,
+            updated_at: crate::issues::non_empty(self.updated_at),
+            web_url: self.html_url,
+        };
+        (summary, body)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiIssueSearchResponse {
+    #[serde(default)]
+    items: Vec<ApiIssue>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiIssueComment {
+    id: u64,
+    #[serde(default)]
+    user: Option<ApiIssueUser>,
+    #[serde(default)]
+    author_association: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+    created_at: String,
+    #[serde(default)]
+    updated_at: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
+}
+
+impl From<ApiIssueComment> for crate::issues::IssueComment {
+    fn from(comment: ApiIssueComment) -> Self {
+        let association = crate::issues::non_empty(comment.author_association)
+            .filter(|a| !a.eq_ignore_ascii_case("NONE"));
+        Self {
+            id: comment.id,
+            author: comment.user.map(Into::into),
+            author_association: association,
+            body: comment.body.unwrap_or_default(),
+            created_at: comment.created_at,
+            updated_at: crate::issues::non_empty(comment.updated_at),
+            web_url: crate::issues::non_empty(comment.html_url),
+        }
+    }
+}
+
+fn build_github_issue_search_query(
+    owner: &str,
+    repo: &str,
+    query: &crate::issues::IssueQuery,
+) -> String {
+    let mut parts = vec![format!("repo:{owner}/{repo}"), "is:issue".to_owned()];
+    match crate::issues::normalize_query_state(&query.state) {
+        "open" => parts.push("is:open".to_owned()),
+        "closed" => parts.push("is:closed".to_owned()),
+        _ => {}
+    }
+    let label = query.label.trim();
+    if !label.is_empty() {
+        let escaped = label.replace('"', "");
+        parts.push(format!("label:\"{escaped}\""));
+    }
+    let assignee = query.assignee.trim();
+    if assignee == "__none__" {
+        parts.push("no:assignee".to_owned());
+    } else if !assignee.is_empty() {
+        parts.push(format!("assignee:{assignee}"));
+    }
+    let search = query.search.trim();
+    if !search.is_empty() {
+        parts.push(search.to_owned());
+    }
+    parts.join(" ")
+}
+
+fn list_issue_comments(api: &RepoApi, number: u64) -> Result<Vec<crate::issues::IssueComment>> {
+    let num = number.to_string();
+    let mut comments = Vec::new();
+    let mut page = 1u32;
+    loop {
+        let query = vec![("per_page", "50".into()), ("page", page.to_string())];
+        let response = api.request("GET", &["issues", &num, "comments"], &query, None)?;
+        let next = next_page_from_link(response.headers.get("link").map(String::as_str));
+        let batch: Vec<ApiIssueComment> = decode(response)?;
+        comments.extend(batch.into_iter().map(Into::into));
+        match next {
+            Some(n) if n > page && n <= 6 => page = n,
+            _ => return Ok(comments),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn github_issues(
+    app: tauri::AppHandle,
+    target: Target,
+    query: crate::issues::IssueQuery,
+) -> Result<crate::issues::IssuePage> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let page = query.page.max(1);
+        let state = app.state::<GitHub>();
+        let api = RepoApi::new(&state, &target)?;
+        if !query.search.trim().is_empty() {
+            let q = build_github_issue_search_query(&api.owner, &api.repo, &query);
+            let params = vec![
+                ("q", q),
+                ("sort", "updated".into()),
+                ("order", "desc".into()),
+                ("per_page", "30".into()),
+                ("page", page.to_string()),
+            ];
+            let response = request(
+                api.state,
+                &api.instance,
+                "GET",
+                &["search", "issues"],
+                &params,
+                None,
+            )?;
+            let next_page = next_page_from_link(response.headers.get("link").map(String::as_str));
+            let parsed: ApiIssueSearchResponse = decode(response)?;
+            let items = parsed
+                .items
+                .into_iter()
+                .filter(|item| {
+                    item.pull_request.is_none() && item.belongs_to_repo(&api.owner, &api.repo)
+                })
+                .map(|item| item.into_summary_and_body().0)
+                .collect();
+            return Ok(crate::issues::IssuePage { items, next_page });
+        }
+
+        // GitHub's /issues endpoint includes pull requests; fetch up to 3 pages when PRs
+        // dominate so the first screen isn't left sparse or empty, while staying under 2 MB/req.
+        let mut items = Vec::new();
+        let mut current_page = page;
+        let mut next_page = None;
+        for _ in 0..3 {
+            let mut params = vec![
+                (
+                    "state",
+                    crate::issues::normalize_query_state(&query.state).into(),
+                ),
+                ("sort", "updated".into()),
+                ("direction", "desc".into()),
+                ("per_page", "30".into()),
+                ("page", current_page.to_string()),
+            ];
+            if !query.label.trim().is_empty() {
+                params.push(("labels", query.label.trim().to_owned()));
+            }
+            let assignee = query.assignee.trim();
+            if assignee == "__none__" {
+                params.push(("assignee", "none".into()));
+            } else if !assignee.is_empty() {
+                params.push(("assignee", assignee.to_owned()));
+            }
+            let response = api.request("GET", &["issues"], &params, None)?;
+            next_page = next_page_from_link(response.headers.get("link").map(String::as_str));
+            let parsed: Vec<ApiIssue> = decode(response)?;
+            items.extend(
+                parsed
+                    .into_iter()
+                    .filter(|item| item.pull_request.is_none())
+                    .map(|item| item.into_summary_and_body().0),
+            );
+            if items.len() >= 20 {
+                break;
+            }
+            match next_page {
+                Some(n) if n > current_page => current_page = n,
+                _ => break,
+            }
+        }
+        Ok(crate::issues::IssuePage { items, next_page })
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[tauri::command]
+pub async fn github_issue_detail(
+    app: tauri::AppHandle,
+    target: Target,
+    number: u64,
+) -> Result<crate::issues::IssueDetail> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        if number == 0 {
+            return Err(ApiError::new("invalid_request"));
+        }
+        let state = app.state::<GitHub>();
+        let api = RepoApi::new(&state, &target)?;
+        let num = number.to_string();
+        let (issue_res, comments_res) = thread::scope(|scope| {
+            let issue = scope.spawn(|| {
+                decode::<ApiIssue>(api.request("GET", &["issues", &num], &[], None)?)
+            });
+            let comments = scope.spawn(|| list_issue_comments(&api, number));
+            let join = |_: Box<dyn std::any::Any + Send>| ApiError::new("internal");
+            (
+                issue.join().map_err(join).and_then(|r| r),
+                comments.join().map_err(join).and_then(|r| r),
+            )
+        });
+        let (issue, body) = issue_res?.into_summary_and_body();
+        let comments = comments_res?;
+        Ok(crate::issues::IssueDetail {
+            issue,
+            body,
+            comments,
+        })
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn github_issues_exclude_pull_requests_and_normalize_fields() {
+        let raw = serde_json::json!([
+            {
+                "number": 42,
+                "title": "Add issues view",
+                "state": "open",
+                "body": "Details here",
+                "user": { "login": "alice", "avatar_url": "https://avatars.githubusercontent.com/u/1" },
+                "assignees": [{ "login": "bob" }],
+                "labels": [{ "name": "enhancement", "color": "0a84ff", "description": "New feature" }],
+                "milestone": { "title": "v0.11.0" },
+                "comments": 3,
+                "created_at": "2026-12-20T10:00:00Z",
+                "updated_at": "2026-12-21T12:00:00Z",
+                "html_url": "https://github.com/gitilla/gitilla/issues/42"
+            },
+            {
+                "number": 43,
+                "title": "PR disguised as issue",
+                "state": "open",
+                "created_at": "2026-12-20T11:00:00Z",
+                "html_url": "https://github.com/gitilla/gitilla/pull/43",
+                "pull_request": { "url": "https://api.github.com/repos/gitilla/gitilla/pulls/43" }
+            }
+        ]);
+        let parsed: Vec<ApiIssue> = serde_json::from_value(raw).unwrap();
+        let issues: Vec<_> = parsed
+            .into_iter()
+            .filter(|item| item.pull_request.is_none())
+            .map(|item| item.into_summary_and_body().0)
+            .collect();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].number, 42);
+        assert_eq!(issues[0].labels[0].color.as_deref(), Some("#0a84ff"));
+        assert_eq!(issues[0].milestone.as_deref(), Some("v0.11.0"));
+        assert_eq!(issues[0].assignees[0].username, "bob");
+
+        let q = build_github_issue_search_query(
+            "gitilla",
+            "gitilla",
+            &crate::issues::IssueQuery {
+                state: "open".into(),
+                search: "crash".into(),
+                label: "bug".into(),
+                assignee: "__none__".into(),
+                page: 1,
+            },
+        );
+        assert_eq!(
+            q,
+            "repo:gitilla/gitilla is:issue is:open label:\"bug\" no:assignee crash"
+        );
+    }
 
     #[test]
     fn instance_and_api_base_urls_validate_strictly() {

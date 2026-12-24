@@ -79,7 +79,7 @@
               "Git bisect interattivo con worktree isolati, log replay e passaggio al terminale",
               "Risolutore di conflitti A/B affiancato integrato con output modificabile in tempo reale",
               "Gitilla Workflows multi-step riutilizzabili con anteprima dry-run e pausa/ripresa sui conflitti",
-              "Pipeline GitHub Actions, GitLab CI e Forgejo/Gitea self-hosted, checkout PR/MR, log live e notifiche desktop native",
+              "Issue (con creazione branch/worktree e riferimento #N nel commit), pipeline GitHub Actions, GitLab CI e Forgejo/Gitea self-hosted, checkout PR/MR, log live e notifiche desktop native",
               "Undo e Redo di sessione per le operazioni Git locali",
               "Gruppi multi-repository, Git worktree collegati e terminale PTY integrato",
               "Assistenza AI locale/BYOK opzionale (disattivata di default)"
@@ -451,20 +451,23 @@
               </div>
             </article>
 
-            <!-- 4. Pipeline e PR GitHub, GitLab, Forgejo e Gitea -->
+            <!-- 4. Issue, pipeline e PR GitHub, GitLab, Forgejo e Gitea -->
             <article class="feature-row reverse">
               <div class="feature-text">
-                <h3>Monitora pipeline e PR di GitHub, GitLab, Forgejo e Gitea senza uscire da Git</h3>
+                <h3>Esplora issue, pipeline e PR di GitHub, GitLab, Forgejo e Gitea senza uscire da Git</h3>
                 <p>
-                  Segui le run di GitHub Actions, le pipeline GitLab CI e le Actions di Forgejo e
-                  Gitea self-hosted nello stesso workspace. Ispeziona i grafi di stage e job, segui
-                  gli step live e i log inline, avvia, annulla o riesegui job, elenca e fai checkout
-                  di pull e merge request aperte (anche da fork) e ricevi notifiche desktop native.
+                  Consulta le issue del repository e segui GitHub Actions, GitLab CI e le Actions di
+                  Forgejo e Gitea self-hosted nello stesso workspace. Filtra le issue per stato,
+                  label o assignee, leggi corpo e commenti in Markdown, crea un branch o un worktree
+                  direttamente da una issue, inserisci <code>#N</code> nel messaggio di commit,
+                  ispeziona grafi di stage e log inline, fai checkout di PR/MR aperte (anche da
+                  fork) e ricevi notifiche desktop native.
                 </p>
                 <ul class="feature-list">
+                  <li style="--lane-dot: var(--lane-5)">Vista <strong>Issues</strong> master-detail per GitHub, GitLab e Forgejo/Gitea con Markdown, creazione branch/worktree e inserimento <code>#N</code> nel commit</li>
                   <li style="--lane-dot: var(--lane-5)">GitHub Actions (grafo <code>needs:</code>, step live, <code>workflow_dispatch</code>, rilancio job falliti) e checkout PR via <code>gh</code> locale</li>
                   <li style="--lane-dot: var(--lane-5)">GitLab CI con grafo degli stage, log ANSI live, fork, merge request e campanella notifiche in background via <code>glab</code> locale</li>
-                  <li style="--lane-dot: var(--lane-5)">Forgejo e Gitea self-hosted (e Codeberg) via API REST diretta con token nel keychain OS — nessuna CLI esterna richiesta, con checkout PR, log Actions e notifiche desktop</li>
+                  <li style="--lane-dot: var(--lane-5)">Forgejo e Gitea self-hosted (e Codeberg) via API REST diretta con token nel keychain OS — nessuna CLI esterna richiesta, con issue, checkout PR, log Actions e notifiche desktop</li>
                 </ul>
               </div>
               <div class="feature-media">

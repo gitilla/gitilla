@@ -30,7 +30,7 @@ import "./WorktreeControls.css";
 
 export type WorktreeSource = { kind: "local" | "remote" | "tag" | "commit"; name: string };
 type Mode = "checkout" | "create" | "detach";
-type Prompt = { kind: "create"; source: WorktreeSource | null } | { kind: "remove"; worktree: Worktree } | { kind: "lock"; worktree: Worktree } | { kind: "prune" };
+type Prompt = { kind: "create"; source: WorktreeSource | null; initialBranch?: string } | { kind: "remove"; worktree: Worktree } | { kind: "lock"; worktree: Worktree } | { kind: "prune" };
 
 const lane = (name: string) => `var(--lane-${branchColorIndex(name)})`;
 
@@ -63,7 +63,7 @@ async function perform(props: DialogProps, setError: (error: string) => void, ac
   finally { props.operation.current = false; props.onBusyChange(false); props.onRefresh(); }
 }
 
-function CreateWorktreeDialog({ source, refs, worktrees, onCreated, ...props }: DialogProps & { source: WorktreeSource | null; refs: GitRef[]; worktrees: Worktree[]; onCreated: (path: string, newTab: boolean | null) => void }) {
+function CreateWorktreeDialog({ source, initialBranch, refs, worktrees, onCreated, ...props }: DialogProps & { source: WorktreeSource | null; initialBranch?: string; refs: GitRef[]; worktrees: Worktree[]; onCreated: (path: string, newTab: boolean | null) => void }) {
   const { t, message } = useI18n();
   const id = useId();
   const dialog = useModal();
@@ -92,8 +92,8 @@ function CreateWorktreeDialog({ source, refs, worktrees, onCreated, ...props }: 
   const [selected, setSelected] = useState<WorktreeSource | null>(initial);
   const [filter, setFilter] = useState("");
   const defaultMode = (choice: WorktreeSource | null): Mode => choice?.kind === "local" && !inUse.has(choice.name) ? "checkout" : choice?.kind === "tag" ? "detach" : "create";
-  const [mode, setMode] = useState<Mode>(defaultMode(initial));
-  const [branch, setBranch] = useState(initial?.kind === "remote" ? remoteBranchName(initial.name) : "");
+  const [mode, setMode] = useState<Mode>(initialBranch ? "create" : defaultMode(initial));
+  const [branch, setBranch] = useState(initialBranch ?? (initial?.kind === "remote" ? remoteBranchName(initial.name) : ""));
   const [target, setTarget] = useState("");
   const [targetEdited, setTargetEdited] = useState(false);
   const [open, setOpen] = useState(true);
@@ -119,8 +119,11 @@ function CreateWorktreeDialog({ source, refs, worktrees, onCreated, ...props }: 
     return () => { active = false; };
   }, [props.repositoryPath, patternsKey]);
   const pick = (choice: WorktreeSource) => {
-    setSelected(choice); setMode(defaultMode(choice));
-    setBranch(choice.kind === "remote" ? remoteBranchName(choice.name) : "");
+    setSelected(choice);
+    if (!initialBranch) {
+      setMode(defaultMode(choice));
+      setBranch(choice.kind === "remote" ? remoteBranchName(choice.name) : "");
+    }
   };
   const visible = options.map((choice) => ({ choice, match: fuzzyMatch(choice.name, filter) })).filter(({ match }) => !!match) as { choice: WorktreeSource; match: { marks: number[] } }[];
   const groups: [WorktreeSource["kind"], string][] = [["commit", t("worktrees.create.commit")], ["local", t("worktrees.create.localBranches")], ["remote", t("worktrees.create.remoteBranches")], ["tag", t("worktrees.create.tags")]];
@@ -539,7 +542,7 @@ export default function useWorktrees({ repositoryPath, refreshRevision, refs, ba
   </LayoutDetails>;
 
   const props = { repositoryPath, busy, operation, onBusyChange, onRefresh, onClose: () => setPrompt(null) };
-  const dialogs: ReactNode = prompt?.kind === "create" ? <CreateWorktreeDialog {...props} source={prompt.source} refs={refs} worktrees={worktrees} onCreated={(path, newTab) => { if (newTab !== null) onOpen(path, newTab); }} />
+  const dialogs: ReactNode = prompt?.kind === "create" ? <CreateWorktreeDialog {...props} source={prompt.source} initialBranch={prompt.initialBranch} refs={refs} worktrees={worktrees} onCreated={(path, newTab) => { if (newTab !== null) onOpen(path, newTab); }} />
     : prompt?.kind === "remove" ? <RemoveWorktreeDialog {...props} worktree={prompt.worktree} fallbackPath={mainWorktree?.path ?? null} hasTerminals={hasWorktreeTerminals?.(prompt.worktree.path) ?? false} onBeforeRemove={onBeforeRemove} onRemoved={(removedPath, switchToPath) => onRemoved?.(removedPath, switchToPath)} />
     : prompt?.kind === "lock" ? <LockWorktreeDialog {...props} worktree={prompt.worktree} />
     : prompt?.kind === "prune" ? <PruneWorktreesDialog {...props} worktrees={worktrees} />
@@ -555,7 +558,7 @@ export default function useWorktrees({ repositoryPath, refreshRevision, refs, ba
   return {
     worktrees, usableWorktrees, currentWorktree, bar, sidebar, dialogs,
     wips: worktreeWips(worktrees),
-    create: (source: WorktreeSource | null) => { if (!blocked) open({ kind: "create", source }); },
+    create: (source: WorktreeSource | null, initialBranch?: string) => { if (!blocked) open({ kind: "create", source, initialBranch }); },
     removeCurrent: () => { if (!blocked && canRemoveCurrent && currentWorktree) open({ kind: "remove", worktree: currentWorktree }); },
     cycleWorktree,
     disabled: blocked,

@@ -21,6 +21,8 @@ function Markdown({ blocks }: { blocks: MarkdownBlock[] }) {
         return block.ordered ? <ol key={index}>{items}</ol> : <ul key={index}>{items}</ul>;
       }
       case "code": return <pre key={index}><code>{block.text}</code></pre>;
+      case "blockquote": return <blockquote key={index}><Inline text={block.text} /></blockquote>;
+      case "hr": return <hr key={index} />;
       default: return <p key={index}><Inline text={block.text} /></p>;
     }
   })}</>;

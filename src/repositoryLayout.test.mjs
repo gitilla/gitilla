@@ -32,6 +32,12 @@ test('file history width restores safely within usable panel bounds', () => {
   assert.equal(readRepositoryLayout('{"fileHistorySize":"bad"}').fileHistorySize, 30);
 });
 
+test('issues list width restores safely within usable panel bounds', () => {
+  assert.equal(readRepositoryLayout('{"issuesListSize":95}').issuesListSize, 50);
+  assert.equal(readRepositoryLayout('{"issuesListSize":5}').issuesListSize, 22);
+  assert.equal(readRepositoryLayout('{"issuesListSize":"bad"}').issuesListSize, 30);
+});
+
 test('the change lists split by file count within 25-75% until the divider is dragged', () => {
   assert.equal(proportionalSplit(3, 3), 50);
   assert.equal(proportionalSplit(203, 3), 75);
