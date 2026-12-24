@@ -340,6 +340,72 @@ function addPrivateRemote(port) {
   git(repository, ["config", `http.${url}.proxy`, ""]);
 }
 
+// npm run sandbox -- --large-diffs opens a dedicated repo exercising every large-diff optimization.
+const largeDiffs = process.argv.includes("--large-diffs") ? join(root, "large-diffs") : null;
+function buildLargeDiffs(path) {
+  git(root, ["init", "--quiet", "--initial-branch=main", path]);
+  for (const [key, value] of [["user.name", you[0]], ["user.email", you[1]], ["commit.gpgsign", "false"], ["tag.gpgsign", "false"]]) {
+    git(path, ["config", key, value]);
+  }
+  const makeGapFile = (v) => {
+    const lines = ["// 2,500-line file with 15 scattered hunks: test Unified collapsed gaps and Cmd+F on PORTION"];
+    for (let i = 1; i <= 2500; i++) {
+      const hit = v === 2 && i % 160 === 0;
+      lines.push(`export const item_${i} = { id: ${i}, portion: "${hit ? "PORTION_DOUBLE" : "PORTION_BASE"}", note: "Line ${i}" };`);
+      if (hit) lines.push(`// Hunk update at line ${i} containing keyword PORTION`);
+    }
+    return lines.join("\n") + "\n";
+  };
+  const makeFastModeFile = (v) => {
+    const lines = ["// Diff > 2,500 lines: automatically enables Large Diff Mode, Web Worker highlighting, and bucketed ChangeRuler"];
+    for (let i = 1; i <= 2000; i++) {
+      if (v === 1) {
+        lines.push(`export function compute_${i}(value: number): number { return value * ${i}; }`);
+        lines.push(`export const label_${i} = "old_value_${i}";`);
+      } else {
+        lines.push(`export function compute_${i}(value: number): number { return value * ${i + 1}; }`);
+        lines.push(`export const label_${i} = "new_value_${i}";`);
+      }
+      if (i % 10 === 0) lines.push(`// Block separator ${i}`);
+    }
+    return lines.join("\n") + "\n";
+  };
+  const makeMinified = (v) =>
+    `!function(e){const t=[${Array.from({ length: 240 }, (_, i) => `{"k":"key_${i}","v":${v === 1 ? i : i + 100}}`).join(",")}];console.log(t.length)}(window);\n`;
+  const makeHugeJson = (v) => {
+    const rows = ["{"];
+    const total = v === 1 ? 100 : 14000;
+    for (let i = 1; i <= total; i++) {
+      const comma = i < total ? "," : "";
+      rows.push(`  "entry_${String(i).padStart(5, "0")}": { "version": ${v}, "name": "Record ${i}", "active": ${i % 2 === 0} }${comma}`);
+    }
+    rows.push("}");
+    return rows.join("\n") + "\n";
+  };
+  const makeNewSingleBlock = () => {
+    const lines = ["// New 4,000-line file: exercises Split view block chunking without mounting all rows at once"];
+    for (let i = 1; i <= 4000; i++) {
+      lines.push(`export const record_${i} = { index: ${i}, token: "TKN_${i}", enabled: true };`);
+    }
+    return lines.join("\n") + "\n";
+  };
+
+  commit(path, giulia, 2, "Base revision for large diff tests", {
+    "01-unified-gaps.ts": makeGapFile(1),
+    "02-fast-mode.ts": makeFastModeFile(1),
+    "03-minified.min.js": makeMinified(1),
+    "04-over-limit-load-anyway.json": makeHugeJson(1),
+  });
+  write(path, {
+    "01-unified-gaps.ts": makeGapFile(2),
+    "02-fast-mode.ts": makeFastModeFile(2),
+    "03-minified.min.js": makeMinified(2),
+    "04-over-limit-load-anyway.json": makeHugeJson(2),
+    "05-single-block-split.ts": makeNewSingleBlock(),
+  });
+  console.log("Large diffs sandbox:", path);
+}
+
 let cleaned = false;
 function clean() {
   if (cleaned) return;
@@ -350,6 +416,7 @@ function clean() {
 }
 
 try {
+  if (largeDiffs) buildLargeDiffs(largeDiffs);
   build();
   buildRegional();
   buildFork();
@@ -363,7 +430,7 @@ if (process.argv.includes("--senza-app")) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { clean(); process.exit(0); });
   setInterval(() => {}, 1 << 30);
 } else {
-  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([repository, conflicted, regional, fork, empty]) } });
+  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([largeDiffs, repository, conflicted, regional, fork, empty].filter(Boolean)) } });
   // Ctrl+C reaches the app too: clean up once it has exited.
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => app.kill(signal));
   app.on("exit", (code) => { clean(); process.exit(code ?? 0); });

@@ -1,4 +1,4 @@
-use crate::{diff::read_diff, repository::inspect_repository, staging::IndexTransaction};
+use crate::{repository::inspect_repository, staging::IndexTransaction};
 use std::{collections::HashSet, fs, path::Path};
 
 // Quote every non-ASCII byte too: Git's C-style paths are byte-oriented.
@@ -277,7 +277,10 @@ pub fn update_hunk_lines(
     let root = Path::new(&repository.path);
     // Hold the real index lock through validation and publish, including discard.
     let transaction = IndexTransaction::new(root)?;
-    let diff = read_diff(root, file_path, group)?;
+    let allow_large = expected_patch.len() > crate::diff::MAX_PATCH_BYTES
+        || expected_patch.as_bytes().iter().filter(|&&b| b == b'\n').count()
+            > crate::diff::MAX_PATCH_LINES;
+    let diff = crate::diff::read_diff_options(root, file_path, group, false, allow_large)?;
     if diff.patch != expected_patch {
         return Err(app_error!("hunk.error.diffChanged"));
     }
@@ -408,7 +411,7 @@ pub fn update_hunk_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repository::git;
+    use crate::{diff::read_diff, repository::git};
     use std::{
         path::PathBuf,
         sync::atomic::{AtomicU64, Ordering},

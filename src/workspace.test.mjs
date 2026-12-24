@@ -1058,7 +1058,7 @@ test('the file picker searches tracked files and shows the revision', async () =
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom', 'extended-logging', 'diagnostic-log', 'external-editor', 'external-terminal'], about: ['app-updates', 'update-check-interval', 'app-environment'], layout: ['single-row-header', 'group-worktree-tabs', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap'], git: ['auto-fetch', 'auto-prune', 'skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
+  const rows = { general: ['language', 'theme', 'zoom', 'extended-logging', 'diagnostic-log', 'external-editor', 'external-terminal'], about: ['app-updates', 'update-check-interval', 'app-environment'], layout: ['single-row-header', 'group-worktree-tabs', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap', 'editor-splitConnectors'], git: ['auto-fetch', 'auto-prune', 'skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'credentials', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
@@ -1646,6 +1646,20 @@ test('word wrap toggle in the diff toolbar reflects the editor preference and wr
   const css = readFileSync(new URL('./DiffPanel.css', import.meta.url), 'utf8');
   assert.match(css, /\.diff-table\.wrap \.diff-code[^{]*\{ white-space: pre-wrap; \}/);
   assert.match(css, /\.diff-code \{ white-space: pre;/);
+});
+test('split connectors toggle in the diff toolbar matches diff-options and disables outside split mode', async () => {
+  const { default: DiffPanel } = await server.ssrLoadModule('/src/DiffPanel.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const editorPreferences = { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false, splitConnectors: true };
+  const props = { repositoryPath: '/example', selection: { group: 'unstaged', path: 'a.txt' }, refreshRevision: 0, mode: 'split', onModeChange() {}, onClose() {}, onToggleMaximize() {}, maximized: false, operation: { current: false }, externalBusy: false, onBusyChange() {}, onRefresh() {}, onIgnoreWhitespaceChange() {}, onSplitConnectorsChange() {} };
+  for (const [language, label, short] of [['it', 'Mostra collegamenti', 'Collegamenti'], ['en', 'Show connectors', 'Connectors']]) {
+    const render = (splitConnectors, extra = {}) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: language }, createElement(DiffPanel, { ...props, editorPreferences: { ...editorPreferences, splitConnectors }, ...extra })));
+    assert.match(render(true), new RegExp(`<button class="diff-connectors" aria-pressed="true" aria-label="${label}"[^>]*><svg[^>]*>.*?</svg><span class="control-label">${short}</span></button>`));
+    assert.match(render(false), new RegExp(`<button class="diff-connectors" aria-pressed="false" aria-label="${label}"`));
+    assert.match(render(true, { mode: 'inline' }), /<button class="diff-connectors" aria-pressed="false" disabled=""/);
+    assert.match(render(true, { selection: null }), /<button class="diff-connectors" aria-pressed="false" disabled=""/);
+    assert.doesNotMatch(render(true), /class="diff-connectors-toggle"/);
+  }
 });
 test('graph branch labels expose checkout without making Git tags or HEAD aliases actionable', async () => {
   const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');

@@ -6,8 +6,10 @@ use std::{
     process::{Command, Stdio},
 };
 
-const MAX_PATCH_BYTES: usize = 1024 * 1024;
-const MAX_PATCH_LINES: usize = 10_000;
+pub(crate) const MAX_PATCH_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_PATCH_LINES: usize = 10_000;
+pub(crate) const MAX_LARGE_PATCH_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_LARGE_PATCH_LINES: usize = 80_000;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +24,9 @@ pub struct FileDiff {
     pub(crate) conflict: bool,
     pub(crate) patch: String,
     pub(crate) message: Option<String>,
+    pub(crate) patch_bytes: usize,
+    pub(crate) patch_lines: usize,
+    pub(crate) can_load_large: bool,
 }
 
 pub(crate) fn is_image_path(path: &str) -> bool {
@@ -69,6 +74,14 @@ fn conflict_is_binary(root: &Path, file_path: &str) -> Result<bool, String> {
 
 // Stop Git at the response limit rather than buffering an arbitrarily large patch.
 pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
+    bounded_diff_with_limit(path, args, MAX_PATCH_BYTES)
+}
+
+pub(crate) fn bounded_diff_with_limit(
+    path: &Path,
+    args: &[&str],
+    max_bytes: usize,
+) -> Result<(Vec<u8>, bool), String> {
     let mut command = Command::new("git");
     crate::repository::hide_console_window(&mut command);
     command
@@ -101,9 +114,9 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
         .stdout
         .take()
         .ok_or_else(|| app_error!("fileHistory.error.outputUnavailable"))?
-        .take((MAX_PATCH_BYTES + 1) as u64)
+        .take((max_bytes + 1) as u64)
         .read_to_end(&mut bytes);
-    let truncated = bytes.len() > MAX_PATCH_BYTES;
+    let truncated = bytes.len() > max_bytes;
     if truncated || read.is_err() {
         let _ = child.kill();
     }
@@ -121,16 +134,28 @@ pub(crate) fn bounded_diff(path: &Path, args: &[&str]) -> Result<(Vec<u8>, bool)
     Ok((bytes, truncated))
 }
 
+#[cfg(test)]
 pub fn read_diff(path: &Path, file_path: &str, group: &str) -> Result<FileDiff, String> {
     read_diff_with(path, file_path, group, false)
 }
 
 /// `ignore_whitespace` is for reading only: hunk staging always works on the exact diff.
+#[cfg(test)]
 pub fn read_diff_with(
     path: &Path,
     file_path: &str,
     group: &str,
     ignore_whitespace: bool,
+) -> Result<FileDiff, String> {
+    read_diff_options(path, file_path, group, ignore_whitespace, false)
+}
+
+pub fn read_diff_options(
+    path: &Path,
+    file_path: &str,
+    group: &str,
+    ignore_whitespace: bool,
+    allow_large: bool,
 ) -> Result<FileDiff, String> {
     if file_path.is_empty()
         || Path::new(file_path)
@@ -163,6 +188,9 @@ pub fn read_diff_with(
         conflict: group == "conflicts",
         patch: String::new(),
         message: None,
+        patch_bytes: 0,
+        patch_lines: 0,
+        can_load_large: false,
     };
     if group == "conflicts" {
         result.binary = conflict_is_binary(root, file_path)?;
@@ -217,9 +245,14 @@ pub fn read_diff_with(
         }
         args.extend(["--find-renames", "--", file_path]);
     }
-    let (bytes, truncated) = bounded_diff(root, &args)?;
+    let max_bytes = if allow_large {
+        MAX_LARGE_PATCH_BYTES
+    } else {
+        MAX_PATCH_BYTES
+    };
+    let (bytes, truncated) = bounded_diff_with_limit(root, &args, max_bytes)?;
     Ok(whitespace_notice(
-        finish_diff(result, bytes, truncated),
+        finish_diff_with_options(result, bytes, truncated, allow_large),
         ignore_whitespace,
     ))
 }
@@ -236,12 +269,37 @@ pub(crate) fn whitespace_notice(mut result: FileDiff, ignore_whitespace: bool) -
     result
 }
 
-pub(crate) fn finish_diff(mut result: FileDiff, bytes: Vec<u8>, truncated: bool) -> FileDiff {
-    result.truncated =
-        truncated || bytes.iter().filter(|byte| **byte == b'\n').count() > MAX_PATCH_LINES;
+pub(crate) fn finish_diff_with_options(
+    mut result: FileDiff,
+    bytes: Vec<u8>,
+    truncated_bytes: bool,
+    allow_large: bool,
+) -> FileDiff {
+    let max_bytes = if allow_large {
+        MAX_LARGE_PATCH_BYTES
+    } else {
+        MAX_PATCH_BYTES
+    };
+    let max_lines = if allow_large {
+        MAX_LARGE_PATCH_LINES
+    } else {
+        MAX_PATCH_LINES
+    };
+    let line_count = bytes.iter().filter(|byte| **byte == b'\n').count();
+    result.patch_bytes = if truncated_bytes {
+        max_bytes
+    } else {
+        bytes.len()
+    };
+    result.patch_lines = line_count;
+    result.truncated = truncated_bytes || line_count > max_lines;
     if result.truncated {
+        result.can_load_large = !allow_large
+            && (truncated_bytes || line_count <= MAX_LARGE_PATCH_LINES);
         result.message = Some(
-            if truncated {
+            if allow_large {
+                app_error!("diff.error.tooLargeHard")
+            } else if truncated_bytes {
                 app_error!("diff.error.tooLargeBytes")
             } else {
                 app_error!("diff.error.tooManyLines")
@@ -555,7 +613,15 @@ mod tests {
         f.write("many-lines", &"x\n".repeat(MAX_PATCH_LINES + 1));
         let lines = f.diff("many-lines", "unstaged");
         assert!(lines.truncated && lines.patch.is_empty());
+        assert!(lines.can_load_large && lines.patch_lines > MAX_PATCH_LINES);
         assert!(lines.message.unwrap().contains("diff.error.tooManyLines"));
+        let loaded = read_diff_options(&f.0, "many-lines", "unstaged", false, true).unwrap();
+        assert!(!loaded.truncated && loaded.patch.contains("+x"));
+        assert!(loaded.patch_lines > MAX_PATCH_LINES);
+        f.write("too-many-hard", &"y\n".repeat(MAX_LARGE_PATCH_LINES + 1));
+        let hard = read_diff_options(&f.0, "too-many-hard", "unstaged", false, true).unwrap();
+        assert!(hard.truncated && !hard.can_load_large && hard.patch.is_empty());
+        assert!(hard.message.unwrap().contains("diff.error.tooLargeHard"));
     }
 
     #[test]

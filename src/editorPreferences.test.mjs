@@ -31,3 +31,8 @@ test('code style properties describe the chosen font, size, tab width and wrappi
     '--code-font': codeFontStack('JetBrains Mono'), '--code-size': '14px', '--code-tab': '8', '--code-wrap': 'pre-wrap',
   });
 });
+
+test('split connectors can be disabled independently of wrapping', () => {
+  assert.equal(readEditorPreferences(null).splitConnectors, true);
+  assert.deepEqual(readEditorPreferences('{"splitConnectors":false}'), { ...defaultEditorPreferences, splitConnectors: false });
+});

@@ -781,6 +781,30 @@ mod tests {
     }
 
     #[test]
+    fn stacked_branches_stay_visible_after_checkout() {
+        let repo = Fixture::new();
+        repo.init();
+        repo.commit("base");
+        repo.run(&["branch", "-m", "master"]);
+        repo.run(&["remote", "add", "origin", "."]);
+        for name in ["A", "B"] {
+            repo.run(&["checkout", "-b", name]);
+            let tip = repo.commit(name);
+            repo.run(&["update-ref", &format!("refs/remotes/origin/{name}"), &tip]);
+            repo.run(&["branch", "--set-upstream-to", &format!("origin/{name}"), name]);
+        }
+        for branch in ["A", "B", "A"] {
+            repo.run(&["checkout", branch]);
+            let history = read_history(&repo.0, 200).unwrap();
+            assert_eq!(history.commits.len(), 3);
+            assert_eq!(history.commits[0].subject, "B");
+            for name in ["master", "A", "B", "origin/A", "origin/B"] {
+                assert!(history.refs.iter().any(|reference| reference.name == name));
+            }
+        }
+    }
+
+    #[test]
     fn hidden_branches_remove_only_exclusive_history_and_keep_refs_for_restoring() {
         let repo = Fixture::new();
         repo.init();
