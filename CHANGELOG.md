@@ -7,8 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Split diff review** ([#26](https://github.com/gitilla/gitilla/issues/26)): follow matching changes with gutter connectors and synchronized scrolling, jump from the overview ruler, and navigate changes with the toolbar or Alt+Up/Down. Large diffs use a virtualized preview.
+- **Split diff review** ([#26](https://github.com/gitilla/gitilla/issues/26)): follow matching changes with gutter connectors and synchronized scrolling, jump from the overview ruler, and navigate changes with the toolbar or Alt+Up/Down. You can also turn off connectors in the editor settings.
+- Expand hidden lines between changes to see the surrounding code without leaving the diff.
+- **Large diffs** can be loaded manually in fast mode when they exceed the automatic preview limit. The viewer renders only the visible rows and temporarily pauses split connectors and word-level highlighting. You can turn both back on in split view.
 - **What's New** opens release notes after an update and is also available from the command palette and About settings. Automatic display can be disabled.
+- The website now shows the Homebrew install command for Apple Silicon and Intel Macs.
 
 ### Changed
 
@@ -17,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Public GitHub repositories now show pull requests even when no GitHub account is linked.
 - Commit graph columns retain their manually set widths. The Branch / Tag column fits to its labels from the column menu or the overflow popover.
 
 ## [0.10.1] - 2026-12-24
