@@ -215,6 +215,11 @@ npm run tauri build
 
 Bundles are written to `src-tauri/target/release/bundle/`.
 
+For a local release executable without packaging an installer, run
+`npm run tauri build -- --no-bundle`. Both local commands use ThinLTO and
+eight codegen units. The GitHub release workflow uses full LTO and one
+codegen unit. Cargo caches dependencies separately for each configuration.
+
 ### Verification
 
 ```sh

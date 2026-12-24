@@ -830,6 +830,9 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
 
   assert.ok(workflow.includes("publish-checksums-and-attestations:"));
   assert.ok(workflow.includes("needs: [create-release, publish-tauri]"));
+  const tauriStep = workflow.split("uses: tauri-apps/tauri-action@")[1].split("\n        with:")[0];
+  assert.ok(tauriStep.includes('CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"'));
+  assert.ok(tauriStep.includes('CARGO_PROFILE_RELEASE_LTO: "fat"'));
   assert.ok(workflow.includes("id-token: write"));
   assert.ok(workflow.includes("attestations: write"));
   assert.ok(workflow.includes("cosign-release: v3.1.5"));

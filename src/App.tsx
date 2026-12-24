@@ -1,5 +1,5 @@
 import { useI18n } from "./i18n";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
@@ -13,7 +13,6 @@ import { gitPreferences } from "./gitPreferences";
 import Toasts, { ToastSlot, showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
 import { FileViewProvider } from "./FileViewPreferences";
-import RepositoryWorkspace from "./RepositoryWorkspace";
 import BrandMark from "./BrandMark";
 import CloneForm, { cloneName, type CloneDraft, type StartCloneParams } from "./CloneForm";
 import { applyCloneProgress, type ActiveCloneJob, type CloneProgressEvent } from "./cloneHelpers";
@@ -42,6 +41,8 @@ import { configureForgejoNotifier, watchPushedForgejoRuns } from "./forgejoNotif
 import { subscribeDesktopNotificationClicks } from "./desktopNotifications";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
 export type { Repository } from "./repositorySession";
+
+const RepositoryWorkspace = lazy(() => import("./RepositoryWorkspace"));
 
 function App() {
   const { t, message, language, locale } = useI18n();
@@ -867,7 +868,9 @@ function App() {
         </section>}
         {session.tabs.length > 0 && <FileViewProvider repositoryPath={session.activePath ?? session.tabs[0].repository.path}>
         {session.tabs.map((tab, index) => { const familyKey = tabKeyFor(tab, index); return <div id={`repository-panel-${index}`} key={familyKey} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
-          <RepositoryWorkspace familyKey={familyKey} groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onStatusChange={reportStatus} onBranchChange={reportBranchChange} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onSplitConnectorsChange={(splitConnectors) => setEditorPreferences((current) => ({ ...current, splitConnectors }))} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.rootName ?? tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={(target) => selectGroupRepository(target, true)} onOpenRepositoryInPlace={(target) => void openRecentInTab(target)} onSwitchWorktree={(target) => void switchWorktreeInTab(tab.repository.path, target)} onWorktreeRemoved={(removedPath, switchToPath) => void handleWorktreeRemoved(tab.repository.path, removedPath, switchToPath)} pipelineJump={pipelineJump?.repositoryPath === tab.repository.path ? pipelineJump : null} onPipelineJumpHandled={clearPipelineJump} />
+          <Suspense fallback={<div role="status">{t("common.loading")}</div>}>
+            <RepositoryWorkspace familyKey={familyKey} groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onStatusChange={reportStatus} onBranchChange={reportBranchChange} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onSplitConnectorsChange={(splitConnectors) => setEditorPreferences((current) => ({ ...current, splitConnectors }))} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.rootName ?? tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={(target) => selectGroupRepository(target, true)} onOpenRepositoryInPlace={(target) => void openRecentInTab(target)} onSwitchWorktree={(target) => void switchWorktreeInTab(tab.repository.path, target)} onWorktreeRemoved={(removedPath, switchToPath) => void handleWorktreeRemoved(tab.repository.path, removedPath, switchToPath)} pipelineJump={pipelineJump?.repositoryPath === tab.repository.path ? pipelineJump : null} onPipelineJumpHandled={clearPipelineJump} />
+          </Suspense>
         </div>; })}
         </FileViewProvider>}
         {groupDialog && <GroupDialog group={groupDialog.group} tabs={session.tabs} onSave={saveGroup} onClose={() => setGroupDialog(null)} />}

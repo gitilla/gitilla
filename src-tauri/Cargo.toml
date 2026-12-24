@@ -16,7 +16,6 @@ rust-version = "1.90"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "gitilla_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 cc = "1"
@@ -49,10 +48,10 @@ keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# GitHub release builds override these two settings in release.yml.
 [profile.release]
-codegen-units = 1
-lto = true
+codegen-units = 8
+lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
