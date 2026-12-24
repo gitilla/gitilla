@@ -1,0 +1,47 @@
+name: Trigger Homebrew Tap Update
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional release tag (e.g. v0.10.0). Defaults to latest stable release."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  notify-homebrew-tap:
+    name: Notify gitilla/homebrew-tap
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger gitilla/homebrew-tap update (if HOMEBREW_TAP_DISPATCH_TOKEN is set)
+        env:
+          DISPATCH_TOKEN: ${{ secrets.HOMEBREW_TAP_DISPATCH_TOKEN }}
+          TARGET_TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "HOMEBREW_TAP_DISPATCH_TOKEN not set; gitilla/homebrew-tap will sync on its 6-hour schedule or manual workflow_dispatch."
+            exit 0
+          fi
+
+          if [ -n "$TARGET_TAG" ]; then
+            if ! [[ "$TARGET_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Skipping non-stable tag: ${TARGET_TAG}"
+              exit 0
+            fi
+            payload=$(printf '{"event_type":"release-published","client_payload":{"tag":"%s"}}' "$TARGET_TAG")
+          else
+            payload='{"event_type":"release-published"}'
+          fi
+
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            https://api.github.com/repos/gitilla/homebrew-tap/dispatches \
+            -d "$payload"
