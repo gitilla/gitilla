@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A desktop Git client for people who live in the commit graph.</strong><br />
-  Stage individual lines, bisect regressions, resolve conflicts side by side, automate repeatable Git workflows, and monitor GitHub, GitLab, Forgejo &amp; Gitea pipelines.<br />
+  Stage individual lines, bisect regressions, resolve conflicts side by side, automate repeatable Git workflows, and browse GitHub, GitLab, Forgejo &amp; Gitea issues, pipelines, and PRs.<br />
   Native Tauri 2 + Rust desktop app — free and open source for macOS, Windows, and Linux.
 </p>
 
@@ -135,9 +135,9 @@ Compare current and incoming changes in an A/B conflict workspace with per-block
   </picture>
 </p>
 
-### Inspect GitHub, GitLab, Forgejo & Gitea pipelines and PRs
+### Browse GitHub, GitLab, Forgejo & Gitea issues, pipelines, and PRs
 
-Monitor **GitHub Actions** workflow runs (job graphs with `needs:` dependency levels, live step checklists, collapsible logs with step jump, `workflow_dispatch`, cancel, rerun failed jobs, and open PR checkout), **GitLab CI** pipelines (stage flow graph, live ANSI-colored job logs, trigger/retry/cancel jobs, fork projects, and merge request checkout), and self-hosted **Forgejo / Gitea** instances (direct REST API with OS keychain PATs — no extra CLI required — with PR checkout, Actions workflow runs, inline job logs, and cancel) in one workspace. For GitLab and Forgejo/Gitea pipelines, arm the **notification bell** (or enable auto-watch on push) to monitor builds in the background and receive native macOS, Windows, and Linux alerts when a pipeline finishes or fails.
+Browse repository **Issues** in a dedicated master-detail view (filter by open/closed/all state, search, label, or assignee, read Markdown descriptions and comments, create a branch or linked worktree directly from an issue, or insert `#N` straight into the commit message), alongside **GitHub Actions** workflow runs (job graphs with `needs:` dependency levels, live step checklists, collapsible logs with step jump, `workflow_dispatch`, cancel, rerun failed jobs, and open PR checkout), **GitLab CI** pipelines (stage flow graph, live ANSI-colored job logs, trigger/retry/cancel jobs, fork projects, and merge request checkout), and self-hosted **Forgejo / Gitea** instances (direct REST API with OS keychain PATs — no extra CLI required — with issues, PR checkout, Actions workflow runs, inline job logs, and cancel) in one workspace. For GitLab and Forgejo/Gitea pipelines, arm the **notification bell** (or enable auto-watch on push) to monitor builds in the background and receive native macOS, Windows, and Linux alerts when a pipeline finishes or fails.
 
 <p align="center">
   <picture>
@@ -174,9 +174,9 @@ Turn multi-branch release trains (such as `dev → staging → main + Tag`) into
 
 ## Optional integrations
 
-- **GitHub, GitLab, Forgejo & Gitea pipelines and PRs:**
-  - **GitHub Actions & PRs:** install [GitHub CLI (`gh`)](https://cli.github.com/), authenticate with `gh auth login`, and link your host (`github.com` or GitHub Enterprise Server) in **Settings → Pipelines**.
-  - **GitLab CI & merge requests:** install [GitLab CLI (`glab`)](https://docs.gitlab.com/cli/), authenticate with `glab auth login`, and link your instance in **Settings → Pipelines**.
+- **GitHub, GitLab, Forgejo & Gitea issues, pipelines, and PRs:**
+  - **GitHub Issues, Actions & PRs:** install [GitHub CLI (`gh`)](https://cli.github.com/), authenticate with `gh auth login`, and link your host (`github.com` or GitHub Enterprise Server) in **Settings → Pipelines**.
+  - **GitLab Issues, CI & merge requests:** install [GitLab CLI (`glab`)](https://docs.gitlab.com/cli/), authenticate with `glab auth login`, and link your instance in **Settings → Pipelines**.
   - **Self-hosted Forgejo & Gitea (and Codeberg):** add your instance URL (HTTPS, local HTTP, custom ports, or sub-paths) and a personal access token (stored in your OS keychain) in **Settings → Pipelines → Forgejo / Gitea** — no external CLI required.
 - **AI commit tools:** configure your preferred provider in **Settings → Commit and push**:
   - **OpenRouter:** paste an API key (saved in your OS keychain) or set `OPENROUTER_API_KEY`.

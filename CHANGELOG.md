@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Dedicated Issues section (GitHub, GitLab & Forgejo/Gitea)** ([#28](https://github.com/gitilla/gitilla/pull/28)): browse repository issues directly from a new **Issues** icon in the left navigation rail (and Command Palette) using existing forge connections.
+  - Master-detail layout with state filters (`open`/`closed`/`all`), search, label and assignee filters (including unassigned), pagination, multi-forge remote switching, and Markdown rendering for descriptions and comments (task lists, code blocks, quotes, and safe links) plus **Open in browser**.
+  - Git-native actions directly from any issue: **Create branch** or **Create worktree** with an automatic label-aware branch slug (e.g. `fix/142-...`, `feat/142-...`), and one-click **Copy / Insert `#N`** into the commit summary.
+
 ## [0.10.1] - 2026-12-24
 
 ### Added
