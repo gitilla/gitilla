@@ -77,10 +77,10 @@
 
 .commit-table th { position: relative; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
 .commit-table .graph-cell { overflow: hidden; }
-.graph-column-resizer { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: col-resize; touch-action: none; }
-.graph-column-resizer:hover, .graph-column-resizer:focus-visible { background: var(--accent); outline-offset: -2px; }
+.graph-column-resizer { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; }
+.graph-column-resizer:hover, .graph-column-resizer:focus-visible { background: linear-gradient(to left, var(--accent) 3px, transparent 3px); outline-offset: -2px; }
 /* A short divider on each heading's right edge shows where one column ends and the next begins; the end column draws its own. */
-.graph-column-resizer::after { content: ""; position: absolute; right: 0; top: 9px; bottom: 9px; width: 1px; border-radius: 1px; background: var(--border); }
+.graph-column-resizer::after { content: ""; position: absolute; right: 2px; top: 6px; bottom: 6px; width: 2px; border-radius: 1px; background: var(--border); }
 .graph-column-resizer:hover::after, .graph-column-resizer:focus-visible::after, .commit-table th:has(+ th.graph-header-cap) .graph-column-resizer::after { display: none; }
 
 .copy-value { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; }
@@ -190,11 +190,12 @@
 
 /* Branch / Tag column: long names are cut in the middle so their end stays readable; labels that don't fit go behind a "+N" chip. */
 .commit-refs .ref-badge { flex-shrink: 1; min-width: 0; max-width: none; }
+.commit-refs:has(.ref-badge + .ref-badge) .ref-badge { flex: 1 1 0; max-width: max-content; }
 .ref-name { display: flex; min-width: 0; overflow: hidden; }
 .ref-name-head { min-width: 2ch; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .ref-name-tail { flex-shrink: 0; white-space: pre; }
 .ref-sync { flex-shrink: 1000; min-width: 0; overflow: hidden; white-space: nowrap; } /* The sync state gives way before the name does. */
-.ref-more { flex-shrink: 0; padding: 2px 5px; border: 0; border-radius: var(--radius-s); background: var(--raised); color: var(--muted); font: 11px/14px var(--mono); }
+.ref-more { flex-shrink: 0; padding: 2px 5px; border: 0; border-radius: var(--radius-s); background: var(--selected); color: var(--text); cursor: pointer; font: 11px/14px var(--mono); }
 .ref-more:hover:enabled, .ref-more[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .ref-overflow { position: fixed; z-index: 40; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: min(420px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--raised); box-shadow: var(--shadow-pop); }
 .ref-overflow:focus { outline: none; }

@@ -65,7 +65,7 @@ function RefName({ name }: { name: string }) {
 }
 
 // One row of the Branch / Tag column: labels that fit, then a "+N" chip opening the full list.
-function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; widths: number[]; available: number | null; renderBadge: (reference: GitRef) => ReactNode }) {
+function RefList({ refs, widths, available, renderBadge, onFit }: { onFit: () => void; refs: GitRef[]; widths: number[]; available: number | null; renderBadge: (reference: GitRef) => ReactNode }) {
   const { t } = useI18n();
   const [menu, setMenu] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const chip = useRef<HTMLButtonElement>(null);
@@ -97,13 +97,14 @@ function RefList({ refs, widths, available, renderBadge }: { refs: GitRef[]; wid
   const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
   return <div className="commit-refs" title={refs.map((reference) => reference.name).join(" · ")}>
     {refs.slice(0, count).map(renderBadge)}
-    {hidden.length > 0 && <button ref={chip} type="button" className="ref-more" aria-haspopup="dialog" aria-expanded={menu !== null} aria-label={t("graph.ref.moreRefs", { count: hidden.length })} title={hidden.map((reference) => reference.name).join("\n")} onClick={(event) => { event.stopPropagation(); if (menu) setMenu(null); else open(); }}>+{hidden.length}</button>}
+    {hidden.length > 0 && <button ref={chip} type="button" className="ref-more" aria-haspopup="dialog" aria-expanded={menu !== null} aria-label={`${t("graph.ref.moreRefs", { count: hidden.length })} · ${hidden.map((ref) => ref.name).join(", ")}`} title={hidden.map((reference) => reference.name).join("\n")} onClick={(event) => { event.stopPropagation(); if (menu) setMenu(null); else open(); }}>+{hidden.length}</button>}
     {menu && hidden.length > 0 && createPortal(<div ref={popover} className="ref-overflow" role="dialog" aria-label={t("graph.ref.refsOnCommit")} tabIndex={-1} style={menu} onClick={stop} onDoubleClick={stop} onContextMenu={stop} onKeyDown={(event) => {
       event.stopPropagation();
       if (event.key === "Escape") { event.preventDefault(); setMenu(null); chip.current?.focus(); }
     }}>
       <p>{t("graph.ref.refsOnCommit")}</p>
       {refs.map(renderBadge)}
+      <button type="button" onClick={() => { setMenu(null); onFit(); }}>{t("graph.column.fitRefs")}</button>
     </div>, document.body)}
   </div>;
 }
@@ -294,8 +295,13 @@ export const CommitGraph = memo(function CommitGraph({ branchMenuItems, onStashA
       { id: "delete-stash", text: t("stash.delete"), enabled: !stashDisabled, action: () => onStashAction(id, "drop") },
     ], left, top, t("graph.error.stashMenu"));
   }
+  function fitRefsColumn() {
+    const width = columnWidth("refs", refsFitWidth([...refsByTarget.keys()].map(refWidths)));
+    setColumns((current) => ({ ...current, refs: { visible: true, width, manual: true } }));
+  }
   function showColumnMenu(left: number, top: number) {
     return showMenu([
+      { id: "fit-refs", text: t("graph.column.fitRefs"), action: fitRefsColumn },
       ...columnMenuItems(columns, t, (id) => setColumns((current) => ({ ...current, [id]: { ...current[id], visible: !current[id].visible } })), () => { setColumns(readGraphColumns(null)); setColumnOrder(readGraphColumnOrder(null)); }, fit.squeezed),
       { item: "Separator" as const },
       ...(onToggleAvatars ? [{ id: "author-photos", text: t("settings.graph.authorAvatars"), checked: avatars, action: onToggleAvatars }] : []),
@@ -606,7 +612,7 @@ export const CommitGraph = memo(function CommitGraph({ branchMenuItems, onStashA
       revealRow(next);
     }}>
       {offscreen.length > 0 && <div className="graph-offscreen" style={{ top: headerRef.current?.getBoundingClientRect().height ?? 30 }}><div style={{ paddingLeft: 6 }}>{offscreen.map((item) => <button type="button" key={item.strand} data-merge-target={onMerge && currentRef && (item.name === currentRef.name || nodes[item.tip]?.id === currentRef.target) ? "" : undefined} style={{ "--lane": paint(item.strand) } as CSSProperties} title={t("graph.backToTip", { name: item.name })} onClick={() => { const scroll = graphScroll.current; if (scroll) { scroll.scrollTop = item.tip * rowHeight; measure(); } }}><Icon name="arrow-up-from-line" size={11} /> {item.name}</button>)}</div></div>}
-      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: `max(100%, ${shown.reduce((total, column) => total + widthOf(column.id), tools ? headerCapWidth : 0)}px)` }}>
+      <table className="commit-table quiet-merges" onMouseLeave={() => { setHoverStrand(null); setHoverRow(null); }} style={{ width: shown.reduce((total, column) => total + widthOf(column.id), tools ? headerCapWidth : 0) }}>
         <colgroup>{shown.map((column) => <col key={column.id} style={{ width: widthOf(column.id) }} />)}{tools && <col style={{ width: headerCapWidth }} />}</colgroup>
         <caption className="sr-only">{t("graph.description")}</caption>
         <thead ref={headerRef} onContextMenu={(event) => {
@@ -657,7 +663,7 @@ export const CommitGraph = memo(function CommitGraph({ branchMenuItems, onStashA
             event.preventDefault(); event.stopPropagation(); const bounds = event.currentTarget.getBoundingClientRect();
             void showColumnMenu(bounds.left, bounds.bottom);
           }
-        }}>{fit.compactAuthor && column.id === "author" ? <span className="sr-only">{t(column.label)}</span> : t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("graph.column.resize", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(columns[column.id].width)} onPointerDown={(event) => {
+        }}>{fit.compactAuthor && column.id === "author" ? <span className="sr-only">{t(column.label)}</span> : t(column.label)}<span className="graph-column-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("graph.column.resize", { name: t(column.label) })} aria-valuemin={column.min} aria-valuemax={1600} aria-valuenow={Math.round(widthOf(column.id))} onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault(); event.stopPropagation();
           resize.current = { id: column.id, x: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width };
@@ -665,13 +671,13 @@ export const CommitGraph = memo(function CommitGraph({ branchMenuItems, onStashA
         }} onPointerMove={(event) => {
           const drag = resize.current; if (!drag) return;
           const width = columnWidth(drag.id, drag.width + event.clientX - drag.x);
-          setColumns((current) => ({ ...current, [drag.id]: { ...current[drag.id], width } }));
+          setColumns((current) => ({ ...current, [drag.id]: { ...current[drag.id], width, manual: true } }));
         }} onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onLostPointerCapture={() => { resize.current = null; }} onKeyDown={(event) => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault(); event.stopPropagation();
-          const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, columns[column.id].width + (event.key === "ArrowLeft" ? -10 : 10));
-          setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width } }));
-        }} title={column.id === "refs" ? t("graph.column.fitHint") : undefined} onDoubleClick={() => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.id === "refs" ? columnWidth("refs", Math.min(640, refsFitWidth([...refsByTarget.keys()].map(refWidths)))) : column.width } }))} /></th>)}{/* A header-only end column: it closes the row of headings and keeps the tools in a fixed slot; sticky within the table, so it never widens the scroll area. */}
+          const width = event.key === "Home" ? column.min : event.key === "End" ? 1600 : columnWidth(column.id, widthOf(column.id) + (event.key === "ArrowLeft" ? -10 : 10));
+          setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width, manual: true } }));
+        }} title={column.id === "refs" ? t("graph.column.fitHint") : undefined} onDoubleClick={column.id === "refs" ? fitRefsColumn : () => setColumns((current) => ({ ...current, [column.id]: { ...current[column.id], width: column.width, manual: false } }))} /></th>)}{/* A header-only end column: it closes the row of headings and keeps the tools in a fixed slot; sticky within the table, so it never widens the scroll area. */}
           {tools && <th className="graph-header-cap" scope="col" aria-label={t("graph.options")}><div>{tools}<button type="button" className="icon-button graph-column-menu" aria-haspopup="menu" aria-label={t("graph.options")} title={t("graph.options")} onClick={(event) => { const bounds = event.currentTarget.getBoundingClientRect(); void showColumnMenu(bounds.left, bounds.bottom); }}><Icon name="settings" size={14} /></button></div></th>}</tr></thead>
         <tbody onMouseMove={(event) => {
           const row = Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
@@ -701,7 +707,7 @@ export const CommitGraph = memo(function CommitGraph({ branchMenuItems, onStashA
                   const row = start + Math.floor((event.clientY - event.currentTarget.getBoundingClientRect().top) / rowHeight);
                   if (row >= start && row < end) activateRow(row, event);
                 }}>{graphHighlights}{graphSvg}</td> : null;
-                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column">{linked ? <div className="commit-refs"><span className="worktree-wip-label" style={{ "--lane": paint(layout.rows[index].color) } as CSSProperties} title={linked.path}><Icon name="folder-git-2" size={12} />{folderName(linked.path)}</span></div> : isWip ? <div className="commit-refs"><span className="wip-ref-chip">WIP</span></div> : <RefList refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} onMenu={onTagMenu && reference.kind === "tag" ? (x, y) => onTagMenu(reference.name, x, y) : reference.kind === "local" || reference.kind === "remote" ? (x, y) => void showRefMenu(reference, node.id, x, y) : undefined} lane={paint(layout.rows[index].color)} sync={reference.kind === "local" ? syncs.get(reference.name) : undefined} />} />}</td>;
+                case "refs": return <td key="refs" data-column="refs" className="commit-refs-column">{linked ? <div className="commit-refs"><span className="worktree-wip-label" style={{ "--lane": paint(layout.rows[index].color) } as CSSProperties} title={linked.path}><Icon name="folder-git-2" size={12} />{folderName(linked.path)}</span></div> : isWip ? <div className="commit-refs"><span className="wip-ref-chip">WIP</span></div> : <RefList onFit={fitRefsColumn} refs={refsByTarget.get(node.id) ?? []} widths={refWidths(node.id)} available={refsWidth} renderBadge={(reference) => <RefBadge key={`${reference.kind}:${reference.name}`} reference={reference} onCheckout={onCheckoutRef && (reference.kind === "local" || (reference.kind === "remote" && !reference.name.endsWith("/HEAD"))) ? () => onCheckoutRef(reference) : undefined} disabled={branchDisabled} drag={refDragHandlers(reference)} onMenu={onTagMenu && reference.kind === "tag" ? (x, y) => onTagMenu(reference.name, x, y) : reference.kind === "local" || reference.kind === "remote" ? (x, y) => void showRefMenu(reference, node.id, x, y) : undefined} lane={paint(layout.rows[index].color)} sync={reference.kind === "local" ? syncs.get(reference.name) : undefined} />} />}</td>;
                 case "commit": return <td key="commit" data-column="commit">{linked ? <button className="commit-subject commit-select wip-select worktree-wip-select" disabled={!onOpenWorktree} title={t("graph.worktreeWipHint", { path: linked.path })} onClick={() => onOpenWorktree?.(linked.path)}><span>{t("graph.worktreeWip", { branch: linked.branch ?? linked.head.slice(0, 7) })}</span><span className="wip-badge">{linked.changes} {t("graph.changesLower")}</span></button> : isWip ? <button className="commit-subject commit-select wip-select" onClick={onWorktree} aria-pressed={wipSelected}><span className="wip-title">{t("common.workingDirectory")}</span><span className="wip-counters">{wip!.conflicts > 0 && <span className="wip-stat wip-stat-conflicts">{t("graph.wipConflicts", { count: wip!.conflicts })}</span>}{wip!.staged > 0 && <span className="wip-stat wip-stat-staged">{t("graph.wipStaged", { count: wip!.staged })}</span>}{(wip!.unstaged + wip!.untracked) > 0 && <span className="wip-stat wip-stat-unstaged">{t("graph.wipUnstaged", { count: wip!.unstaged + wip!.untracked })}</span>}{wip!.conflicts === 0 && wip!.staged === 0 && (wip!.unstaged + wip!.untracked) === 0 && <span className="wip-badge">{wip!.files} {t("graph.changesLower")}</span>}</span>{((wip!.added ?? 0) > 0 || (wip!.removed ?? 0) > 0) && <span className="wip-diffstat" title={t("graph.wipDiffStat", { added: wip!.added ?? 0, removed: wip!.removed ?? 0 })}><b>+{wip!.added ?? 0}</b><i>−{wip!.removed ?? 0}</i></span>}</button> : <button className="commit-subject commit-select" onClick={(event) => stashIds.has(node.id) ? onSelect(node.id) : selectCommit(node.id, event)}                 aria-haspopup={(onCreateBranch || onCherryPick || onRevert || onRebase || onExplain) && !stashIds.has(node.id) ? "menu" : undefined} onKeyDown={(event) => {
                               if (stashIds.has(node.id) || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain) || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
               event.preventDefault(); event.stopPropagation();

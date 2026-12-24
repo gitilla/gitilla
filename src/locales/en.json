@@ -1168,6 +1168,7 @@
   "graph.column.authorLabel": "Author",
   "graph.column.branchTag": "Branch / tag",
   "graph.column.branchTagLabel": "Branch / Tag",
+  "graph.column.fitRefs": "Fit Branch / Tag to labels",
   "graph.column.fitHint": "Double-click to fit the column to its labels",
   "graph.column.graph": "Graph",
   "graph.column.headerHint": "Right-click: columns and author photos",

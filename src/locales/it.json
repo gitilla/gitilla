@@ -1168,6 +1168,7 @@
   "graph.column.authorLabel": "Autore",
   "graph.column.branchTag": "Branch / tag",
   "graph.column.branchTagLabel": "Branch / Tag",
+  "graph.column.fitRefs": "Adatta la colonna Branch / Tag alle etichette",
   "graph.column.fitHint": "Doppio clic per adattare la colonna alle etichette",
   "graph.column.graph": "Grafo",
   "graph.column.headerHint": "Tasto destro: colonne e foto degli autori",
