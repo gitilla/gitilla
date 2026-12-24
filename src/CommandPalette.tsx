@@ -45,6 +45,7 @@ function CommandPaletteDialog({ commands, context, searchCommits, onFilterCommit
   const [index, setIndex] = useState(0);
   const [nested, setNested] = useState<Command | null>(null);
   const chosen = useRef(false);
+  const cleaningUp = useRef(false);
   const [found, setFound] = useState<{ query: string; items: Command[] }>({ query: "", items: [] });
   const [usage, setUsage] = useState<Record<string, number>>(() => {
     try {
@@ -54,11 +55,15 @@ function CommandPaletteDialog({ commands, context, searchCommits, onFilterCommit
   });
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
+    cleaningUp.current = false;
+    if (element && !element.open) element.showModal();
     const frame = requestAnimationFrame(() => input.current?.focus());
     return () => {
       cancelAnimationFrame(frame);
-      if (element?.open) element.close();
+      if (element?.open) {
+        cleaningUp.current = true;
+        element.close();
+      }
     };
   }, []);
 
@@ -133,7 +138,15 @@ function CommandPaletteDialog({ commands, context, searchCommits, onFilterCommit
   };
   const setMode = (next: Mode) => { setQuery(next + query.slice(mode.length)); setIndex(0); input.current?.focus(); };
   let position = -1;
-  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClose={() => { if (nested && !chosen.current) nested.cancel?.(); chosen.current = false; onDismiss?.(); }}>
+  return <dialog ref={dialog} className="command-palette" aria-labelledby={titleId} onClose={() => {
+    if (cleaningUp.current || dialog.current?.open) {
+      cleaningUp.current = false;
+      return;
+    }
+    if (nested && !chosen.current) nested.cancel?.();
+    chosen.current = false;
+    onDismiss?.();
+  }}>
     <h2 id={titleId} className="sr-only">{t("palette.title")}</h2>
     <div className="palette-input">
       <Icon name="search" size={15} />
