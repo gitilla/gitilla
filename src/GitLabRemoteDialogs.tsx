@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import { gitLabError, safeGitLabUrl, selectGitLabRemote, type GitLabError, type GitLabRemote, type GitLabTarget } from "./gitlab";
-import { gitHubError, githubPullRow, safeGitHubUrl, selectGitHubRemote, type GitHubPull, type GitHubRemote } from "./github";
+import { canListGitHubPulls, gitHubError, githubPullRow, safeGitHubUrl, selectGitHubRemote, type GitHubPull, type GitHubRemote } from "./github";
 import { forgejoError, forgejoPullRow, safeForgejoUrl, selectForgejoRemote, type ForgejoPull, type ForgejoRemote } from "./forgejo";
 import { useGitHubPreferences } from "./githubPreferences";
 import { useGitLabPreferences } from "./gitlabPreferences";
@@ -150,7 +150,7 @@ function usePullTarget(repositoryPath: string) {
     || (gitlab.remote?.name !== gitlab.savedRemote && ghRemote?.name !== savedGh?.remote && fjRemote.name === "origin"))) {
     return { loading, kind: "forgejo" as const, remote: fjRemote, target: { path: repositoryPath, remote: fjRemote.name, instance: fjInstance }, error: null };
   }
-  if (ghRemote && ghInstance && ghConnected && (ghRemote.name === savedGh?.remote || !gitlab.target
+  if (ghRemote && ghInstance && canListGitHubPulls(ghInstance, ghConnected, !!gitlab.target) && (ghRemote.name === savedGh?.remote || !gitlab.target
     || (gitlab.remote?.name !== gitlab.savedRemote && ghRemote.name === "origin"))) {
     return { loading, kind: "github" as const, remote: ghRemote, target: { path: repositoryPath, remote: ghRemote.name, instance: ghInstance }, error: null };
   }
@@ -237,7 +237,7 @@ export function MergeRequestsDialog({ repositoryPath, remotes, busy, operation, 
   }
   return <dialog ref={dialog} className="git-dialog merge-requests-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!operation.current) onClose(); }} onKeyDown={(event) => event.stopPropagation()}>
     <header className="dialog-header"><span className="dialog-glyph"><Icon name="git-pull-request" size={14} /></span><div>
-      <h2 id={titleId}>{t(isPullRequest ? "github.pullTitle" : "gitlabRemotes.mergeRequestsTitle")}</h2>
+      <h2 id={titleId}>{t(provider.loading || isPullRequest ? "github.pullTitle" : "gitlabRemotes.mergeRequestsTitle")}</h2>
       {provider.remote ? <p><code>{provider.remote.project}</code></p> : null}
     </div></header>
     <fieldset disabled={busy}>

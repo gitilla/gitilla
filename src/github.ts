@@ -205,6 +205,10 @@ export function readGitHubPreferences(raw: string | null): GitHubPreferences {
   }
 }
 
+export function canListGitHubPulls(instance: string, connected: boolean, hasGitLabTarget: boolean) {
+  return connected || (!hasGitLabTarget && instance === "https://github.com/");
+}
+
 export function selectGitHubRemote(
   remotes: GitHubRemote[],
   saved: string | undefined,

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canCancelGitHubRun,
+  canListGitHubPulls,
   canRerunFailedGitHubRun,
   canRerunGitHubJob,
   canRerunGitHubRun,
@@ -57,6 +58,13 @@ test('GitHub preferences sanitize secrets and enforce HTTPS', () => {
   assert.deepEqual(prefs.repositories['/repo'].bindings, { origin: 'https://github.com/' });
   assert.ok(!JSON.stringify(prefs).includes('secret'));
   assert.deepEqual(readGitHubPreferences('broken'), { connections: [], repositories: {} });
+});
+
+test('anonymous github.com pulls are available when GitLab has no matching target', () => {
+  assert.equal(canListGitHubPulls('https://github.com/', false, false), true);
+  assert.equal(canListGitHubPulls('https://github.com/', false, true), false);
+  assert.equal(canListGitHubPulls('https://github.example.org/', false, false), false);
+  assert.equal(canListGitHubPulls('https://github.example.org/', true, true), true);
 });
 
 test('GitHub remote selection and safe URL checks work strictly', () => {
