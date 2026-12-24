@@ -5,6 +5,11 @@ import { Icon } from "./WorkspaceControls";
 import { useI18n } from "./i18n";
 import { formatRelativeTime } from "./relativeTime";
 import {
+  DEFAULT_SHOW_WHATS_NEW,
+  setShowWhatsNewOnUpdate,
+  useShowWhatsNewOnUpdate,
+} from "./whatsNew";
+import {
   CHANGELOG_URL,
   DEFAULT_UPDATE_CHECK_INTERVAL,
   RELEASES_URL,
@@ -41,9 +46,10 @@ function detectPlatformLabel(): string {
   return "Desktop";
 }
 
-export default function AboutSettings() {
+export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () => void }) {
   const { t, locale } = useI18n();
   const appUpdate = useAppUpdate();
+  const showWhatsNew = useShowWhatsNewOnUpdate();
   const [copied, setCopied] = useState(false);
   const desktop = isTauri();
 
@@ -88,6 +94,7 @@ export default function AboutSettings() {
   };
 
   const intervalModified = appUpdate.checkInterval !== DEFAULT_UPDATE_CHECK_INTERVAL;
+  const whatsNewModified = showWhatsNew !== DEFAULT_SHOW_WHATS_NEW;
 
   return (
     <div className="about-settings">
@@ -108,6 +115,12 @@ export default function AboutSettings() {
             <div className="about-hero-links">
               <span className="about-license">{t("settings.about.license")}</span>
               <span className="about-link-sep" aria-hidden="true">·</span>
+              {onOpenWhatsNew && (
+                <button type="button" className="about-link-button" onClick={onOpenWhatsNew}>
+                  <Icon name="sparkles" size={12} />
+                  <span>{t("whatsNew.command")}</span>
+                </button>
+              )}
               <button type="button" className="about-link-button" onClick={() => void openExternalUrl(REPO_URL)}>
                 <Icon name="github" size={12} />
                 <span>{t("settings.about.github")}</span>
@@ -202,6 +215,32 @@ export default function AboutSettings() {
                 <option key={interval} value={interval}>{t(intervalLabelKey(interval))}</option>
               ))}
             </select>
+          </span>
+        </div>
+
+        <div className={`setting-row${whatsNewModified ? " is-modified" : ""}`} data-setting="whats-new-on-update">
+          <span className="setting-text">
+            <strong>{t("settings.updates.showWhatsNew")}</strong>
+            <small>{t("settings.updates.showWhatsNewDescription")}</small>
+          </span>
+          <span className="setting-control">
+            {whatsNewModified && (
+              <button
+                type="button"
+                className="icon-button setting-reset"
+                onClick={() => setShowWhatsNewOnUpdate(DEFAULT_SHOW_WHATS_NEW)}
+                aria-label={t("settings.resetNamedToDefault", { name: t("settings.updates.showWhatsNew") })}
+                title={t("settings.resetToDefault")}
+              >
+                <Icon name="undo-2" size={13} />
+              </button>
+            )}
+            <input
+              type="checkbox"
+              aria-label={t("settings.updates.showWhatsNew")}
+              checked={showWhatsNew}
+              onChange={(event) => setShowWhatsNewOnUpdate(event.target.checked)}
+            />
           </span>
         </div>
 

@@ -229,10 +229,26 @@ function createRenderer(c: CanvasRenderingContext2D) {
   };
 }
 
+let startupDoneResolve: (() => void) | null = null;
+let startupDonePromise: Promise<void> | null = null;
+
+/** Resolves once the startup logo animation finishes or is skipped (or immediately if none ran). */
+export function whenStartupAnimationDone(): Promise<void> {
+  return startupDonePromise ?? Promise.resolve();
+}
+
 // Called once per window, independently of React renders and session restoration.
 export function playStartupAnimation() {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   if (reducedMotion.matches) return;
+
+  startupDonePromise = new Promise<void>((resolve) => {
+    startupDoneResolve = resolve;
+  });
+  const finish = () => {
+    startupDoneResolve?.();
+    startupDoneResolve = null;
+  };
 
   const overlay = document.createElement("div");
   overlay.setAttribute("aria-hidden", "true");
@@ -244,7 +260,10 @@ export function playStartupAnimation() {
   canvas.height = Math.round(Math.min(innerWidth / 2, innerHeight * 0.9, 430) * Math.min(devicePixelRatio, 2));
   canvas.width = canvas.height * 2;
   const context = canvas.getContext("2d");
-  if (!context || !canvas.width) return;
+  if (!context || !canvas.width) {
+    finish();
+    return;
+  }
 
   let frame = 0;
   const duration = 1750;
@@ -255,6 +274,7 @@ export function playStartupAnimation() {
     window.removeEventListener("keydown", dismiss, true);
     reducedMotion.removeEventListener("change", dismiss);
     overlay.remove();
+    finish();
   }
 
   try {
