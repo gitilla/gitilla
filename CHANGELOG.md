@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Split diff review** ([#26](https://github.com/gitilla/gitilla/issues/26)): follow matching changes with gutter connectors and synchronized scrolling, jump from the overview ruler, and navigate changes with the toolbar or Alt+Up/Down. Large diffs use a virtualized preview.
 - **What's New** opens release notes after an update and is also available from the command palette and About settings. Automatic display can be disabled.
 
+### Changed
+
+- The start screen loads less JavaScript. Gitilla loads the repository workspace when a repository opens and the diff viewer when you select a file to review.
+- Local builds now use incremental TypeScript checks and Rust ThinLTO. Official GitHub releases retain full LTO.
+
 ### Fixed
 
 - Commit graph columns retain their manually set widths. The Branch / Tag column fits to its labels from the column menu or the overflow popover.
