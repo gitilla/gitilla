@@ -1,0 +1,80 @@
+.markdown-content {
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--text);
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+}
+.markdown-content h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+.markdown-content h3:first-child,
+.markdown-content h4:first-child,
+.markdown-content p:first-child { margin-top: 0; }
+.markdown-content h4 { margin: 12px 0 5px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.markdown-content p { margin: 0 0 9px; }
+.markdown-content p:last-child,
+.markdown-content ul:last-child,
+.markdown-content ol:last-child,
+.markdown-content pre:last-child,
+.markdown-content blockquote:last-child { margin-bottom: 0; }
+.markdown-content ul, .markdown-content ol { margin: 0 0 9px; padding-left: 20px; }
+.markdown-content li { margin: 3px 0; }
+.markdown-content ul.md-task-list { list-style: none; padding-left: 2px; }
+.markdown-content .md-task-item { display: flex; align-items: flex-start; gap: 7px; margin: 4px 0; }
+.markdown-content .md-task-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  flex: none;
+}
+.markdown-content .md-task-box.is-checked {
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green);
+}
+.markdown-content blockquote {
+  margin: 0 0 9px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  color: var(--muted);
+}
+.markdown-content hr { border: 0; border-top: 1px solid var(--divider); margin: 12px 0; }
+.markdown-content code {
+  padding: 1px 5px;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  font: 11.5px var(--mono);
+  color: var(--text);
+}
+.markdown-content pre {
+  margin: 0 0 9px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+.markdown-content pre code { padding: 0; background: transparent; font: 11.5px/1.55 var(--mono); }
+.markdown-content .md-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.markdown-content .md-link:hover { color: var(--accent-hover); }

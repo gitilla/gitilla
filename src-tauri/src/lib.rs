@@ -27,6 +27,7 @@ mod history;
 mod hunks;
 mod ignore;
 mod init;
+mod issues;
 #[cfg(target_os = "macos")]
 mod menu;
 mod notifications;
@@ -2071,6 +2072,8 @@ pub fn run() {
             github::github_remotes,
             github::github_project,
             github::github_pull_requests,
+            github::github_issues,
+            github::github_issue_detail,
             github_checkout_pull,
             github::github_workflows,
             github::github_runs,
@@ -2082,6 +2085,8 @@ pub fn run() {
             gitlab::gitlab_remotes,
             gitlab::gitlab_project,
             gitlab::gitlab_merge_requests,
+            gitlab::gitlab_issues,
+            gitlab::gitlab_issue_detail,
             gitlab::gitlab_project_remote,
             gitlab::gitlab_fork,
             gitlab::gitlab_pipelines,
@@ -2095,6 +2100,8 @@ pub fn run() {
             forgejo::forgejo_remotes,
             forgejo::forgejo_project,
             forgejo::forgejo_pull_requests,
+            forgejo::forgejo_issues,
+            forgejo::forgejo_issue_detail,
             forgejo_checkout_pull,
             forgejo::forgejo_runs,
             forgejo::forgejo_run_jobs,

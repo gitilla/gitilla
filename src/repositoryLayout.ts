@@ -1,11 +1,11 @@
 export type RepositoryLayout = {
-  fileHistorySize: number; pipelineListSize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; listSplit: number | null;
+  fileHistorySize: number; pipelineListSize: number; issuesListSize: number; terminalSize: number; historySize: number; repositorySize: number; detailsSize: number; composerSize: number; listSplit: number | null;
   sidebarOpen: boolean; commitPanelOpen: boolean; refTree: boolean; tagsDescending: boolean; authorPhotos: boolean; diffMode: "hunk" | "split" | "inline";
   sections: Record<string, boolean>;
 };
 
 export const defaultRepositoryLayout: RepositoryLayout = {
-  fileHistorySize: 30, pipelineListSize: 26, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, listSplit: null,
+  fileHistorySize: 30, pipelineListSize: 26, issuesListSize: 30, terminalSize: 35, historySize: 52, repositorySize: 18, detailsSize: 28, composerSize: 42, listSplit: null,
   sidebarOpen: true, commitPanelOpen: true, refTree: true, tagsDescending: false, authorPhotos: true, diffMode: "split", sections: {},
 };
 
@@ -14,7 +14,7 @@ export function readRepositoryLayout(raw: string | null, legacySidebar: string |
   try { const value = JSON.parse(raw ?? "null"); if (value && typeof value === "object" && !Array.isArray(value)) saved = value; } catch { /* Restore defaults for invalid saved preferences. */ }
   const size = (value: unknown, fallback: number, min: number, max: number) => typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
   return {
-    fileHistorySize: size(saved.fileHistorySize, 30, 20, 45), pipelineListSize: size(saved.pipelineListSize, 26, 15, 50),
+    fileHistorySize: size(saved.fileHistorySize, 30, 20, 45), pipelineListSize: size(saved.pipelineListSize, 26, 15, 50), issuesListSize: size(saved.issuesListSize, 30, 22, 50),
     terminalSize: size(saved.terminalSize, 35, 20, 80),
     historySize: size(saved.historySize, 52, 20, 80), repositorySize: size(saved.repositorySize, 18, 12, 30), detailsSize: size(saved.detailsSize, 28, 20, 45),
     composerSize: size(saved.composerSize, 42, 20, 70),
