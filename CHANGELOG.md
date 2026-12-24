@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### Added
 
 - **Dedicated Issues section (GitHub, GitLab & Forgejo/Gitea)** ([#28](https://github.com/gitilla/gitilla/pull/28)): browse repository issues directly from a new **Issues** icon in the left navigation rail (and Command Palette) using existing forge connections.

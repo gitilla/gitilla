@@ -73,7 +73,7 @@ test('parseChangelog parses the repository CHANGELOG.md without losing releases'
   const realMarkdown = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
   const releases = parseChangelog(realMarkdown);
   assert.ok(releases.length >= 10, `expected at least 10 releases, got ${releases.length}`);
-  assert.equal(releases[0].version, '0.10.1');
+  assert.equal(releases[0].version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   assert.ok(releases.every((r) => r.sections.length > 0 && r.sections.every((s) => s.items.length > 0)));
 });
 
