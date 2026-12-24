@@ -229,7 +229,6 @@ export default function useStashes({ commitMessage, repositoryPath, refreshRevis
     toolbar: <div className="stash-toolbar">
       <button className="stash-trigger" aria-label={t("stash.saveAll")} disabled={!canCreate} onClick={() => create(null)} title={t("stash.saveAll")}><Icon name="archive" /><span className="control-label">Stash</span></button>
       <div ref={menuControl} className="stash-pop-control">
-        <button className="stash-trigger stash-pop" aria-label={t("stash.popLatest")} disabled={latestDisabled} onClick={() => act(stashes[0], "pop")} title={t("stash.popLatest")}><Icon name="archive-restore" /><span className="control-label">Pop</span></button>
         <button type="button" ref={menuTrigger} className="icon-button stash-options" aria-label={t("stash.moreActions")} aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={`${stashId}-menu`} title={latestDisabled && !stashes.length ? t("stash.empty") : t("stash.applyOrPopLatest")} disabled={latestDisabled} onClick={(event) => { menuByKeyboard.current = event.detail === 0; setMenuOpen((value) => !value); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); menuByKeyboard.current = true; setMenuOpen(true); } }}><Icon name="chevron-down" size={12} /></button>
         {menuOpen && stashes[0] && <div ref={menuRef} className="pull-menu stash-menu" id={`${stashId}-menu`} role="menu" tabIndex={-1} aria-label={t("stash.latest")} onKeyDown={(event) => {
           event.stopPropagation();

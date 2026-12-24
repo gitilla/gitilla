@@ -707,6 +707,7 @@ test('merged workspace retains active amend and branch creation with stash and t
   const html = renderToStaticMarkup(createElement(RepositoryWorkspace, { repositoryPath: '/example', repositoryName: 'example', initialBranch: 'main', gitDir: '/example/.git', bare: false, refreshRevision: 0, onRefresh() {}, onOpen() {}, onSettings() {} }));
   assert.match(html, /class="action-trigger"/);
   assert.match(html, /class="stash-toolbar"/);
+  assert.match(html, /class="navigation-rail" data-grouped="true"/);
   assert.match(html, /class="icon-button sidebar-toggle"/);
   assert.match(html, /class="icon-button" aria-label="Impostazioni"/);
 });
@@ -799,7 +800,7 @@ test('with nothing staged the commit button says it stages everything', async ()
   assert.match(html, /class="create-commit"[^>]*disabled=""[^>]*>.*Stage di tutto e commit/);
   assert(html.includes('class="commit-ready-hint">Scrivi un riepilogo</p>'));
   const ready = renderToStaticMarkup(createElement(CommitForm, { branch: 'main', staged: 2, unstaged: 0, conflicts: 0, pending: false, loading: false, onCommit: async () => {} }));
-  assert.match(ready, /<\/svg>Commit<kbd aria-hidden="true">/);
+  assert.match(ready, /<\/svg>Commit di 2 file<kbd aria-hidden="true">/);
   assert.doesNotMatch(ready, /staged file/);
 });
 
@@ -1479,6 +1480,8 @@ test('commit description starts collapsed and restores the repository disclosure
   const { RepositoryLayoutProvider } = await server.ssrLoadModule('/src/LayoutPreferences.tsx');
   const props = { repositoryPath: '/compact-commit', branch: 'main', head: null, staged: 1, conflicts: 0, pending: false, loading: false, onCommit: async () => {} };
   const compact = renderToStaticMarkup(createElement(CommitForm, props));
+  assert.match(compact, /Commit di 1 file/);
+  assert.match(compact, /commit-message-tools.*commit-description.*commit-ai-split.*commit-options.*<details>.*Opzioni.*Salta hook/);
   assert.doesNotMatch(compact.match(/<details class="commit-description"[^>]*>/)?.[0] ?? '', / open=/);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {

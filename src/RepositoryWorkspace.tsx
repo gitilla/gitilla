@@ -19,7 +19,7 @@ import GitAccountSelector from "./GitAccountSelector";
 import type { SettingsSection } from "./ThemeSettings";
 import { RepositoryLayoutProvider, LayoutDetails, useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
-import { moveRailItem, setRailOrder, useRailOrder, type RailItem } from "./railOrder";
+import { moveRailItem, railItems, setRailOrder, useRailOrder, type RailItem } from "./railOrder";
 import { formatVersion, useAppUpdate } from "./appUpdater";
 import { readGraphVisibility, isHiddenGraphSelection, branchVisibilityKeys, branchColorIndex, remoteBranchName, canFastForward } from "./graph";
 import type { FileSelection, WorktreeChanges } from "./worktree";
@@ -912,7 +912,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
     {commitOperation.progress}
     {!overlayOpen && !diffMaximized && worktrees.bar}
     <div className={`repository-content ${pipelinesOpen ? "pipelines-open " : ""}${workflowsOpen ? "workflows-open " : ""}${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}${commitPanelInMenu ? " commit-in-menu" : ""}${commitPanelInMenu && commitPanelOpen ? " commit-open" : ""}`} style={{ "--repository-size": `${repositorySize}%`, "--details-size": `${detailsSize}%` } as CSSProperties}>
-      <nav className="navigation-rail" aria-label={t("repository.mainNavigation")} onClickCapture={(event) => { if (railDragged.current) { railDragged.current = false; event.preventDefault(); event.stopPropagation(); return; } leavePipelines(event); }} onPointerDown={startRailDrag} onPointerMove={moveRailDrag} onPointerUp={endRailDrag} onPointerCancel={cancelRailDrag} onLostPointerCapture={cancelRailDrag} onKeyDown={railKeyDown}>
+      <nav className="navigation-rail" data-grouped={railOrder.every((item, index) => item === railItems[index]) || undefined} aria-label={t("repository.mainNavigation")} onClickCapture={(event) => { if (railDragged.current) { railDragged.current = false; event.preventDefault(); event.stopPropagation(); return; } leavePipelines(event); }} onPointerDown={startRailDrag} onPointerMove={moveRailDrag} onPointerUp={endRailDrag} onPointerCancel={cancelRailDrag} onLostPointerCapture={cancelRailDrag} onKeyDown={railKeyDown}>
         {railOrder.map((item) => {
           switch (item) {
             case "repository": return <button {...railProps("repository")} data-view className="icon-button sidebar-toggle" onClick={toggleSidebar} title={sidebarOpen ? t("layout.hideRepositoryPanel") : t("layout.showRepositoryPanel")} aria-label={sidebarOpen ? t("layout.hideRepositoryPanel") : t("layout.showRepositoryPanel")} data-open={sidebarOpen && !showGroup} aria-expanded={sidebarOpen && !showGroup && !overlayOpen} aria-controls={sidebarId}><Icon name="folders" size={20} /></button>;

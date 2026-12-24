@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The repository sidebar highlights the current branch in the theme accent color and uses guide lines to show nested branches. The more compact navigation rail groups views and tools in the default layout and preserves custom icon order.
+- The toolbar uses lighter labels for Pull, Push and Stash and hides them when space is tight. Open the Stash menu to pop the latest stash.
+- Generate now sits beside the commit description. The Commit button shows the staged file count, and Skip hooks stays visible when enabled, even with Options closed.
 - The start screen loads less JavaScript. Gitilla loads the repository workspace when a repository opens and the diff viewer when you select a file to review.
 - Local builds now use incremental TypeScript checks and Rust ThinLTO. Official GitHub releases retain full LTO.
 
