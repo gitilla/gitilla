@@ -13,12 +13,21 @@ test('long ref names are cut in the middle and keep their last words', () => {
 test('labels that do not fit move behind the overflow chip, the first one always stays', () => {
   const widths = ['main', 'feat/app-zoom', 'v1.0'].map((name) => refBadgeWidth(name));
   assert.equal(fittingRefs(widths, 1000), 3);
-  assert.equal(fittingRefs(widths, widths[0] + 4 + widths[1] + 4 + 40), 2);
+  assert.equal(fittingRefs(widths, 190), 2);
   assert.equal(fittingRefs(widths, 60), 1);
   assert.equal(fittingRefs([], 100), 0);
   // The last visible label may shrink, so a long second name does not hide itself behind "+1" when most of it fits.
   const long = [refBadgeWidth('main'), refBadgeWidth('feat/a-very-long-branch-name')];
   assert.equal(fittingRefs(long, long[0] + 4 + 100), 2);
+});
+
+test('a long label leaves room for a short branch on the same commit in either checkout order', () => {
+  const long = refBadgeWidth('A-feature-with-a-very-long-name', { state: 'unpublished' });
+  const short = refBadgeWidth('B', { state: 'synced', remote: 'origin/B' });
+  for (const widths of [[long, short], [short, long]]) {
+    assert.equal(fittingRefs(widths, 194), 2);
+    assert.equal(fittingRefs(widths, 114), 1);
+  }
 });
 
 test('auto-fit width covers the busiest row', () => {

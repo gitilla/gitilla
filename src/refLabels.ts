@@ -64,15 +64,17 @@ export function splitRefName(name: string): [string, string] {
   return [name.slice(0, -6), name.slice(-6)];
 }
 
-// Labels before the last one keep their full width; the last may shrink to minBadge; the rest goes behind a "+N" chip.
+// Let long labels share space so checkout order cannot bury a short branch name.
 export function fittingRefs(widths: number[], available: number) {
-  for (let count = widths.length; count > 1; count--) {
-    let used = Math.min(widths[count - 1], minBadge);
-    for (let index = 0; index < count - 1; index++) used += widths[index] + badgeGap;
-    if (count < widths.length) used += badgeGap + moreChipWidth(widths.length - count);
-    if (used <= available) return count;
+  let used = 0;
+  let visible = Math.min(1, widths.length);
+  for (let i = 0; i < widths.length; i++) {
+    used += (i ? badgeGap : 0) + Math.min(widths[i], minBadge);
+    if (used > available) break;
+    const hidden = widths.length - i - 1;
+    if (used + (hidden ? badgeGap + moreChipWidth(hidden) : 0) <= available) visible = i + 1;
   }
-  return Math.min(1, widths.length);
+  return visible;
 }
 
 // Width that shows every label of the busiest row in full (double-click on the column border).

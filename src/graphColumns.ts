@@ -7,7 +7,7 @@ export const graphColumns = [
   { id: "date", label: "graph.column.when", width: 100, min: 70 },
 ] as const;
 export type GraphColumnId = typeof graphColumns[number]["id"];
-export type GraphColumns = Record<GraphColumnId, { width: number; visible: boolean }>;
+export type GraphColumns = Record<GraphColumnId, { width: number; visible: boolean; manual?: boolean }>;
 export function columnWidth(id: GraphColumnId, width: number) {
   return Math.max(graphColumns.find((column) => column.id === id)!.min, Math.min(1600, width));
 }
@@ -16,7 +16,7 @@ export function readGraphColumns(raw: string | null): GraphColumns {
   try { saved = JSON.parse(raw ?? "null"); } catch { /* Use defaults for invalid saved preferences. */ }
   return Object.fromEntries(graphColumns.map((column) => {
     const value = saved?.[column.id];
-    return [column.id, { width: typeof value?.width === "number" && Number.isFinite(value.width) ? columnWidth(column.id, value.width) : column.width, visible: column.id === "commit" || value?.visible !== false }];
+    return [column.id, { ...(value?.manual === true ? { manual: true } : {}), width: typeof value?.width === "number" && Number.isFinite(value.width) ? columnWidth(column.id, value.width) : column.width, visible: column.id === "commit" || value?.visible !== false }];
   })) as GraphColumns;
 }
 
@@ -38,21 +38,21 @@ export function fitGraphColumns(ids: GraphColumnId[], columns: GraphColumns, ava
   let over = ids.reduce((total, id) => total + widths[id]!, reserved) - available;
   const shrink = (id: GraphColumnId, floor: number) => {
     const width = widths[id];
-    if (over <= 0 || width === undefined || width <= floor) return;
+    if (columns[id].manual || over <= 0 || width === undefined || width <= floor) return;
     const step = Math.min(over, width - floor);
     widths[id] = width - step;
     over -= step;
   };
   shrink("commit", 240);
   shrink("refs", 120);
-  if (over > 0 && widths.sha !== undefined) { over -= widths.sha; delete widths.sha; fitted.squeezed.push("sha"); }
-  if (over > 0 && widths.author !== undefined && widths.author > compactAuthorWidth) { over -= widths.author - compactAuthorWidth; widths.author = compactAuthorWidth; fitted.compactAuthor = true; }
+  if (over > 0 && !columns.sha.manual && widths.sha !== undefined) { over -= widths.sha; delete widths.sha; fitted.squeezed.push("sha"); }
+  if (over > 0 && !columns.author.manual && widths.author !== undefined && widths.author > compactAuthorWidth) { over -= widths.author - compactAuthorWidth; widths.author = compactAuthorWidth; fitted.compactAuthor = true; }
   shrink("graph", Math.max(graphColumns[0].min, graphNeeded));
-  if (over > 0 && widths.date !== undefined) { fitted.compactDate = true; shrink("date", 56); }
+  if (over > 0 && !columns.date.manual && widths.date !== undefined) { fitted.compactDate = true; shrink("date", 56); }
   shrink("commit", 140);
   shrink("refs", 80);
-  // Spare room, including what a hidden column gave back, goes to Commit.
-  if (over < 0) widths.commit = widths.commit! - over;
+  // Keep manually sized columns stable, even if the table has to scroll.
+  if (over < 0 && !columns.commit.manual) widths.commit = widths.commit! - over;
   return fitted;
 }
 

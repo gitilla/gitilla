@@ -21,7 +21,11 @@ import StartPage from "./StartPage";
 import { Icon } from "./WorkspaceControls";
 import CommandPalette, { modifierKey, type Command } from "./CommandPalette";
 import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
-import { checkForUpdate, downloadAndInstallUpdate, formatVersion, openReleasesPage, restartToUpdate, startAutoUpdatePolling, useAppUpdate } from "./appUpdater";
+import { checkForUpdate, downloadAndInstallUpdate, formatVersion, loadCurrentVersion, openReleasesPage, restartToUpdate, startAutoUpdatePolling, useAppUpdate } from "./appUpdater";
+import WhatsNewDialog from "./WhatsNewDialog";
+import { getBundledChangelog } from "./changelogData";
+import { whenStartupAnimationDone } from "./startupAnimation";
+import { evaluateUpdateWhatsNew, getShowWhatsNewOnUpdate, hadPriorInstall, readLastSeenVersion, saveLastSeenVersion } from "./whatsNew";
 import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
 
 import RepositoryTabs, { type TabStatus } from "./RepositoryTabs";
@@ -45,6 +49,14 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const openSettings = useCallback((section: SettingsSection = "general") => { setSettingsSection(section); setSettingsOpen(true); }, []);
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
+  const [whatsNew, setWhatsNew] = useState<{ fromVersion: string | null; afterUpdate: boolean } | null>(null);
+  const openWhatsNew = useCallback(() => {
+    setSettingsOpen(false);
+    setWhatsNew({ fromVersion: null, afterUpdate: false });
+  }, []);
+  const whatsNewChecked = useRef(false);
   const [gitAccounts, setGitAccounts] = useState<GitAccount[]>(() => {
     try { return readGitAccounts(localStorage.getItem("gitilla.gitAccounts")); } catch { return []; }
   });
@@ -656,6 +668,27 @@ function App() {
   const extendedLogging = useExtendedLogging();
   const appUpdate = useAppUpdate();
   useEffect(() => startAutoUpdatePolling(), []);
+  useEffect(() => {
+    if (!desktop || restoring || whatsNewChecked.current || import.meta.env.VITE_GITILLA_SANDBOX) return;
+    let cancelled = false;
+    void Promise.all([loadCurrentVersion(), whenStartupAnimationDone()]).then(([currentVersion]) => {
+      if (cancelled || whatsNewChecked.current || !currentVersion) return;
+      whatsNewChecked.current = true;
+      const decision = evaluateUpdateWhatsNew(getBundledChangelog(), {
+        currentVersion,
+        lastSeenVersion: readLastSeenVersion(),
+        hasPriorInstall: hadPriorInstall(),
+        showOnUpdate: getShowWhatsNewOnUpdate(),
+      });
+      if (decision.nextLastSeenVersion) {
+        saveLastSeenVersion(decision.nextLastSeenVersion);
+      }
+      if (decision.shouldShow && !settingsOpenRef.current) {
+        setWhatsNew({ fromVersion: decision.fromVersion, afterUpdate: true });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [desktop, restoring]);
   const runUpdateDownload = useCallback(async () => {
     const result = await downloadAndInstallUpdate();
     if (result.phase === "ready") {
@@ -721,6 +754,7 @@ function App() {
     ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("groups.switchTo", { name: group.name }), group: t("groups.title"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("tabs.switchTo", { name: tab.repository.name }), group: t("menu.goTo"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
     updateCommand,
+    { id: "app-whats-new", label: t("whatsNew.command"), group: viewGroup, icon: "sparkles", run: openWhatsNew },
     ...diagnosticsCommands,
   ];
   // The start page has no repository to act on: it offers opening one, tabs, groups, zoom and settings.
@@ -735,7 +769,7 @@ function App() {
     { id: "start-clone", label: t("clone.repositoryEllipsis"), group: repositoryGroup, icon: "arrow-down-to-line", disabled: busy, run: () => setOpenMode("clone") },
     { id: "start-init", label: t("init.repositoryEllipsis"), group: repositoryGroup, icon: "file-plus", disabled: busy, run: () => setOpenMode("init") },
     ...(repository ? [{ id: "start-return", label: t("repository.returnToName", { name: repository.name }), group: t("menu.goTo"), icon: "arrow-left", disabled: busy, run: () => setShowOpen(false) }] : []),
-    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|app-update$|diagnostics-)/.test(command.id)),
+    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|app-update$|app-whats-new$|diagnostics-)/.test(command.id)),
     { id: "settings", label: t("settings.title"), icon: "settings-2", run: () => openSettings() },
   ];
 
@@ -743,7 +777,7 @@ function App() {
   const macTitleBar = desktop && typeof navigator !== "undefined" && /Mac/.test(navigator.platform || navigator.userAgent);
   return (
     <div className={`app-shell ${repository ? "workspace-shell" : ""}${macTitleBar ? " mac-title-bar" : ""}`}>
-      {(settingsOpen || typeof document === "undefined") && <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} repositoryPaths={[...new Set([...session.tabs.map((tab) => tab.repository.path), ...recent.map((entry) => entry.path)])]} initialSection={settingsSection} zoom={zoom} onZoomChange={setZoom} />}
+      {(settingsOpen || typeof document === "undefined") && <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} repositoryPaths={[...new Set([...session.tabs.map((tab) => tab.repository.path), ...recent.map((entry) => entry.path)])]} initialSection={settingsSection} zoom={zoom} onZoomChange={setZoom} onOpenWhatsNew={openWhatsNew} />}
       <header className="app-header" data-tauri-drag-region>
         {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
         {tabs.length ? <RepositoryTabs tabs={tabs} status={tabStatus} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} onFetch={(paths) => void fetchRepositories(paths)} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
@@ -840,6 +874,7 @@ function App() {
         {!session.tabs.length && !restoring && !recent.length && openMode === "open" && <aside className="empty-state"><BrandMark size={32} /><h2>{t("repository.noneOpen")}</h2><p>{t("welcome.description")}</p></aside>}
       </main>
       {pendingClose && <ConfirmDialog title={t("window.terminateTerminalsTitle")} description={t("window.terminateTerminalsDescription")} confirm={t("window.terminateAndClose")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
+      {whatsNew && <WhatsNewDialog currentVersion={appUpdate.currentVersion} fromVersion={whatsNew.fromVersion} afterUpdate={whatsNew.afterUpdate} onClose={() => setWhatsNew(null)} />}
       <CommandPalette active={(showOpen || !repository) && !restoring} commands={buildStartCommands} />
       <Toasts />
     </div>

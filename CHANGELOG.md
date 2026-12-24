@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Split diff review** ([#26](https://github.com/gitilla/gitilla/issues/26)): follow matching changes with gutter connectors and synchronized scrolling, jump from the overview ruler, and navigate changes with the toolbar or Alt+Up/Down. Large diffs use a virtualized preview.
+- **What's New** opens release notes after an update and is also available from the command palette and About settings. Automatic display can be disabled.
+
+### Fixed
+
+- Commit graph columns retain their manually set widths. The Branch / Tag column fits to its labels from the column menu or the overflow popover.
 
 ## [0.10.1] - 2026-12-24
 

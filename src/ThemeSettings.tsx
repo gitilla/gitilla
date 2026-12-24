@@ -20,6 +20,7 @@ import { matchesSearch, searchRanges } from "./settingsSearch";
 import { SearchSelect } from "./SearchSelect";
 import { exportDiagnosticsLog, openDiagnosticsLog, revealDiagnosticsLog, saveExtendedLogging, useExtendedLogging } from "./diagnostics";
 import { DEFAULT_UPDATE_CHECK_INTERVAL, UPDATE_CHECK_INTERVALS, checkForUpdate, downloadAndInstallUpdate, formatVersion, loadCurrentVersion, openReleasesPage, restartToUpdate, setUpdateCheckInterval, useAppUpdate, type UpdateCheckInterval } from "./appUpdater";
+import { DEFAULT_SHOW_WHATS_NEW, setShowWhatsNewOnUpdate, useShowWhatsNewOnUpdate } from "./whatsNew";
 import "./RepositoryDialogs.css";
 import "./ThemeSettings.css";
 
@@ -145,7 +146,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   return <>{parts}</>;
 }
 
-export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, panelPreferences = defaultPanelPreferences, onPanelPreferencesChange = () => {}, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, repositoryPaths = [], initialSection = "general", zoom = defaultZoom, onZoomChange = () => {} }: { open: boolean; onClose: () => void; selected: ThemePreference; onChange: (id: ThemePreference) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; panelPreferences?: PanelPreferences; onPanelPreferencesChange?: (value: PanelPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; repositoryPaths?: string[]; initialSection?: SettingsSection; zoom?: number; onZoomChange?: (value: number) => void }) {
+export default function ThemeSettings({ open, onClose, selected, onChange, editorPreferences, onEditorPreferencesChange, panelPreferences = defaultPanelPreferences, onPanelPreferencesChange = () => {}, gitAccounts = [], onGitAccountsChange = () => {}, currentGitAccount = null, repositoryPaths = [], initialSection = "general", zoom = defaultZoom, onZoomChange = () => {}, onOpenWhatsNew }: { open: boolean; onClose: () => void; selected: ThemePreference; onChange: (id: ThemePreference) => void; editorPreferences: EditorPreferences; onEditorPreferencesChange: (value: EditorPreferences) => void; panelPreferences?: PanelPreferences; onPanelPreferencesChange?: (value: PanelPreferences) => void; gitAccounts?: GitAccount[]; onGitAccountsChange?: (accounts: GitAccount[]) => void; currentGitAccount?: RepositoryGitAccount | null; repositoryPaths?: string[]; initialSection?: SettingsSection; zoom?: number; onZoomChange?: (value: number) => void; onOpenWhatsNew?: () => void }) {
   const { t, language, setLanguage, message } = useI18n();
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [query, setQuery] = useState("");
@@ -233,6 +234,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const reasoningLevels = selectedModel ? selectedModel.reasoning : [...new Set(models.flatMap((model) => model.reasoning))];
   const aiRow = (key: "aiProvider" | "aiModel" | "aiReasoning", title: string, control: ReactNode): SettingRow => ({ id: `git-${key}`, section: "git", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: gitOptions[key] !== defaultGitPreferences[key], onReset: () => setGitPreferences(key === "aiProvider" ? { aiProvider: defaultGitPreferences.aiProvider, aiModel: "", aiReasoning: "" } : { [key]: defaultGitPreferences[key] }), control });
   const tools = useExternalTools();
+  const showWhatsNew = useShowWhatsNewOnUpdate();
   const toolRow = (key: keyof ExternalTools, title: string): SettingRow => ({ id: `external-${key}`, section: "general", title, description: `${title}Description`, keywords: `${title}Keywords`, modified: tools[key] !== defaultExternalTools[key], onReset: () => setExternalTools({ [key]: defaultExternalTools[key] }), control: <input type="text" className="settings-command-input" aria-label={t(title)} value={tools[key]} placeholder={defaultExternalTools[key]} autoComplete="off" spellCheck={false} onChange={(event) => setExternalTools({ [key]: event.target.value })} /> });
   const rows: SettingRow[] = [
     { id: "gitlab", section: "gitlab", title: "settings.pipelines.label", description: "settings.pipelines.description", keywords: "settings.pipelines.keywords", control: <button type="button" className="settings-button" onClick={() => { setQuery(""); setSection("gitlab"); }}>{t("settings.pipelines.manage")}</button> },
@@ -270,6 +272,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
       {appUpdate.phase === "error" && appUpdate.error && <small className="setting-error" role="alert">{appUpdate.error}</small>}
     </span> },
     { id: "update-check-interval", section: "about", title: "settings.updates.interval", description: "settings.updates.intervalDescription", keywords: "settings.updates.intervalKeywords", modified: appUpdate.checkInterval !== DEFAULT_UPDATE_CHECK_INTERVAL, onReset: () => setUpdateCheckInterval(DEFAULT_UPDATE_CHECK_INTERVAL), control: <select className="settings-select" aria-label={t("settings.updates.interval")} value={appUpdate.checkInterval} onChange={(event) => setUpdateCheckInterval(event.target.value as UpdateCheckInterval)}>{UPDATE_CHECK_INTERVALS.map((interval) => <option key={interval} value={interval}>{t(interval === "15m" ? "settings.updates.intervalOption15m" : interval === "30m" ? "settings.updates.intervalOption30m" : interval === "1h" ? "settings.updates.intervalOption1h" : interval === "6h" ? "settings.updates.intervalOption6h" : "settings.updates.intervalOptionManual")}</option>)}</select> },
+    { id: "whats-new-on-update", section: "about", title: "settings.updates.showWhatsNew", description: "settings.updates.showWhatsNewDescription", keywords: "settings.updates.showWhatsNewKeywords", modified: showWhatsNew !== DEFAULT_SHOW_WHATS_NEW, onReset: () => setShowWhatsNewOnUpdate(DEFAULT_SHOW_WHATS_NEW), control: checkbox(showWhatsNew, setShowWhatsNewOnUpdate, "settings.updates.showWhatsNew") },
     toolRow("editor", "settings.externalEditor"),
     toolRow("terminal", "settings.externalTerminal"),
     { id: "single-row-header", section: "layout", title: "settings.layout.singleRowHeader", description: "settings.layout.singleRowHeaderDescription", keywords: "settings.layout.singleRowHeaderKeywords", modified: panelPreferences.singleRowHeader !== defaultPanelPreferences.singleRowHeader, onReset: () => panel("singleRowHeader", defaultPanelPreferences.singleRowHeader), control: checkbox(panelPreferences.singleRowHeader, (value) => panel("singleRowHeader", value), "settings.layout.singleRowHeader") },
@@ -346,7 +349,7 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
           <h3 className="settings-result-heading"><Icon name={item.icon} size={13} />{t(item.label)}</h3>
           <div className="settings-group">{matches.filter((row) => row.section === item.id).map(renderRow)}</div>
         </Fragment>) : <p className="settings-empty" role="status">{t("settings.noMatches", { query: query.trim() })}</p>
-        : section === "about" ? <AboutSettings />
+        : section === "about" ? <AboutSettings onOpenWhatsNew={onOpenWhatsNew} />
         : section === "gitlab" ? open ? <PipelineSettings /> : null
         : section === "credentials" ? open ? <GitCredentialSettings repositoryPaths={repositoryPaths} /> : null
         : section === "accounts" ? <GitAccountSettings accounts={gitAccounts} onChange={onGitAccountsChange} current={currentGitAccount} />

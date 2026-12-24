@@ -340,6 +340,25 @@ function addPrivateRemote(port) {
   git(repository, ["config", `http.${url}.proxy`, ""]);
 }
 
+// npm run sandbox -- --stacked opens the stacked branch repro first.
+const stacked = process.argv.includes("--stacked") ? join(root, "stacked") : null;
+function buildStacked(path) {
+  const remote = join(root, "stacked.git");
+  git(root, ["init", "--bare", "--initial-branch=master", remote]);
+  git(root, ["init", "--initial-branch=master", path]);
+  git(path, ["config", "user.name", you[0]]);
+  git(path, ["config", "user.email", you[1]]);
+  git(path, ["remote", "add", "origin", remote]);
+  commit(path, you, 3, "Initial commit", { "README.md": "# Stacked branches" });
+  git(path, ["switch", "-c", "A"]);
+  commit(path, you, 2, "Add A", { "A.txt": "A" });
+  git(path, ["switch", "-c", "B"]);
+  commit(path, you, 1, "Add B on top of A", { "B.txt": "B" });
+  git(path, ["push", "-u", "origin", "master", "A", "B"]);
+  git(path, ["switch", "A"]);
+  console.log("Stacked branches:", path);
+}
+
 // npm run sandbox -- --large-diffs opens a dedicated repo exercising every large-diff optimization.
 const largeDiffs = process.argv.includes("--large-diffs") ? join(root, "large-diffs") : null;
 function buildLargeDiffs(path) {
@@ -417,6 +436,7 @@ function clean() {
 
 try {
   if (largeDiffs) buildLargeDiffs(largeDiffs);
+  if (stacked) buildStacked(stacked);
   build();
   buildRegional();
   buildFork();
@@ -430,7 +450,7 @@ if (process.argv.includes("--senza-app")) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { clean(); process.exit(0); });
   setInterval(() => {}, 1 << 30);
 } else {
-  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([largeDiffs, repository, conflicted, regional, fork, empty].filter(Boolean)) } });
+  const app = spawn("npm", ["run", "tauri", "dev"], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, VITE_GITILLA_SANDBOX: JSON.stringify([largeDiffs, stacked, repository, conflicted, regional, fork, empty].filter(Boolean)) } });
   // Ctrl+C reaches the app too: clean up once it has exited.
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => app.kill(signal));
   app.on("exit", (code) => { clean(); process.exit(code ?? 0); });
