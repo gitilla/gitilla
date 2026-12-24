@@ -38,3 +38,8 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 
 .ref-badge { --lane-border: color-mix(in srgb, var(--lane, var(--border)) 70%, transparent); }
 :root { --graph-overlay: color-mix(in srgb, var(--bg) 92%, transparent); }
+
+.diff-table.split .diff-code:is(.added, .removed) {
+  --diff-word-bg: color-mix(in srgb, var(--change-color) 17%, transparent);
+  --diff-hover-bg: color-mix(in srgb, var(--change-color) 19%, var(--bg));
+}

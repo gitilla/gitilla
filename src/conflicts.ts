@@ -122,12 +122,12 @@ export function markHtml(html: string, start: number, end: number, className: st
   const tag = `<mark class="${className}">`;
   let out = "", position = 0, open = false;
   for (let i = 0; i < html.length;) {
+    if (position === end && open) { out += "</mark>"; open = false; }
     if (html[i] === "<") {
       const close = html.indexOf(">", i) + 1, element = html.slice(i, close);
       out += open ? `</mark>${element}${tag}` : element; i = close; continue;
     }
     if (position === start && !open) { out += tag; open = true; }
-    if (position === end && open) { out += "</mark>"; open = false; }
     const char = html[i] === "&" ? html.slice(i, html.indexOf(";", i) + 1) : html[i];
     out += char; i += char.length; position++;
   }

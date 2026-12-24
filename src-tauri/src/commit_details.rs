@@ -1,5 +1,8 @@
 use crate::{
-    diff::{FileDiff, bounded_diff, finish_diff},
+    diff::{
+        FileDiff, MAX_LARGE_PATCH_BYTES, MAX_PATCH_BYTES, bounded_diff_with_limit,
+        finish_diff_with_options,
+    },
     repository::{git, inspect_repository},
     worktree::ChangedFile,
 };
@@ -130,11 +133,22 @@ pub fn read_commit_diff(path: &Path, commit_id: &str, file_path: &str) -> Result
     read_commit_diff_with(path, commit_id, file_path, false)
 }
 
+#[cfg(test)]
 pub fn read_commit_diff_with(
     path: &Path,
     commit_id: &str,
     file_path: &str,
     ignore_whitespace: bool,
+) -> Result<FileDiff, String> {
+    read_commit_diff_options(path, commit_id, file_path, ignore_whitespace, false)
+}
+
+pub fn read_commit_diff_options(
+    path: &Path,
+    commit_id: &str,
+    file_path: &str,
+    ignore_whitespace: bool,
+    allow_large: bool,
 ) -> Result<FileDiff, String> {
     let details = read_commit_details(path, commit_id)?;
     let file = details
@@ -192,7 +206,12 @@ pub fn read_commit_diff_with(
             file_path,
         ]);
     }
-    let (bytes, truncated) = bounded_diff(root, &args)?;
+    let max_bytes = if allow_large {
+        MAX_LARGE_PATCH_BYTES
+    } else {
+        MAX_PATCH_BYTES
+    };
+    let (bytes, truncated) = bounded_diff_with_limit(root, &args, max_bytes)?;
     let result = FileDiff {
         path: file.path,
         original_path: file.original_path,
@@ -204,9 +223,12 @@ pub fn read_commit_diff_with(
         conflict: false,
         patch: String::new(),
         message: None,
+        patch_bytes: 0,
+        patch_lines: 0,
+        can_load_large: false,
     };
     Ok(crate::diff::whitespace_notice(
-        finish_diff(result, bytes, truncated),
+        finish_diff_with_options(result, bytes, truncated, allow_large),
         ignore_whitespace,
     ))
 }

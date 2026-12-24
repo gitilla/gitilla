@@ -45,18 +45,54 @@ export function highlightedLines(source: string, language: string): string[] {
 }
 
 export type HighlightedDiff = { old: Map<number, string>; new: Map<number, string> };
-export function highlightDiff(hunks: DiffHunk[], path: string, originalPath?: string | null): HighlightedDiff {
+export function highlightDiff(
+  hunks: DiffHunk[],
+  path: string,
+  originalPath?: string | null,
+  options?: { chunkLarge?: boolean },
+): HighlightedDiff {
   const result: HighlightedDiff = { old: new Map(), new: new Map() };
+  const chunkLarge = options?.chunkLarge ?? false;
+  const maxChunkLines = 500;
+  const maxTotalChars = 600_000;
+  let totalChars = 0;
+
   for (const hunk of hunks) {
     for (const side of ["old", "new"] as const) {
       const language = languageForPath(side === "old" ? originalPath ?? path : path);
       if (!language) continue;
       const lines = hunk.lines.filter((line) => line.kind === "context" || line.kind === (side === "old" ? "removed" : "added"));
+      if (!lines.length || lines.some((line) => line.text.length > 10_000)) continue;
       const source = lines.map((line) => line.text).join("\n");
-      // shortcut: very large blocks keep plain text; use a worker if larger syntax previews become necessary.
-      if (source.length > 100_000 || lines.some((line) => line.text.length > 10_000)) continue;
-      const highlighted = highlightedLines(source, language);
-      lines.forEach((line, index) => { const number = side === "old" ? line.oldLine : line.newLine; if (number !== null) result[side].set(number, highlighted[index]); });
+      if (!chunkLarge) {
+        if (source.length > 100_000) continue;
+        const highlighted = highlightedLines(source, language);
+        lines.forEach((line, index) => {
+          const number = side === "old" ? line.oldLine : line.newLine;
+          if (number !== null) result[side].set(number, highlighted[index]);
+        });
+        continue;
+      }
+      if (totalChars + source.length > maxTotalChars) continue;
+      totalChars += source.length;
+      if (source.length <= 100_000) {
+        const highlighted = highlightedLines(source, language);
+        lines.forEach((line, index) => {
+          const number = side === "old" ? line.oldLine : line.newLine;
+          if (number !== null) result[side].set(number, highlighted[index]);
+        });
+      } else {
+        for (let offset = 0; offset < lines.length; offset += maxChunkLines) {
+          const slice = lines.slice(offset, offset + maxChunkLines);
+          const chunkSource = slice.map((line) => line.text).join("\n");
+          if (chunkSource.length > 100_000) continue;
+          const highlighted = highlightedLines(chunkSource, language);
+          slice.forEach((line, index) => {
+            const number = side === "old" ? line.oldLine : line.newLine;
+            if (number !== null) result[side].set(number, highlighted[index]);
+          });
+        }
+      }
     }
   }
   return result;

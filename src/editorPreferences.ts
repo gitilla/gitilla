@@ -4,8 +4,8 @@ export type CodeFont = typeof codeFonts[number];
 export const codeFontSizes = [10, 11, 12, 13, 14, 15, 16, 18, 20] as const;
 export const tabWidths = [2, 4, 8] as const;
 
-export type EditorPreferences = { syntaxHighlighting: boolean; lineNumbers: boolean; fontFamily: CodeFont; fontSize: number; tabWidth: number; wordWrap: boolean };
-export const defaultEditorPreferences: EditorPreferences = { syntaxHighlighting: true, lineNumbers: true, fontFamily: "JetBrains Mono", fontSize: 12, tabWidth: 4, wordWrap: true };
+export type EditorPreferences = { syntaxHighlighting: boolean; lineNumbers: boolean; fontFamily: CodeFont; fontSize: number; tabWidth: number; splitConnectors: boolean; wordWrap: boolean };
+export const defaultEditorPreferences: EditorPreferences = { syntaxHighlighting: true, lineNumbers: true, fontFamily: "JetBrains Mono", fontSize: 12, tabWidth: 4, splitConnectors: true, wordWrap: true };
 
 export function readEditorPreferences(value: string | null): EditorPreferences {
   try {
@@ -17,6 +17,7 @@ export function readEditorPreferences(value: string | null): EditorPreferences {
       fontFamily: pick(codeFonts, saved?.fontFamily, defaultEditorPreferences.fontFamily),
       fontSize: pick(codeFontSizes, saved?.fontSize, defaultEditorPreferences.fontSize),
       tabWidth: pick(tabWidths, saved?.tabWidth, defaultEditorPreferences.tabWidth),
+      splitConnectors: saved?.splitConnectors !== false,
       wordWrap: typeof saved?.wordWrap === "boolean" ? saved.wordWrap : defaultEditorPreferences.wordWrap,
     };
   } catch { return defaultEditorPreferences; }

@@ -1,4 +1,4 @@
-export type FileDiff = { path: string; originalPath: string | null; status: string; group: string; binary: boolean; image: boolean; truncated: boolean; patch: string; conflict: boolean; message?: string | null };
+export type FileDiff = { path: string; originalPath: string | null; status: string; group: string; binary: boolean; image: boolean; truncated: boolean; patch: string; conflict: boolean; message?: string | null; patchBytes?: number; patchLines?: number; canLoadLarge?: boolean };
 export type DiffLine = { kind: "context" | "added" | "removed" | "note"; text: string; oldLine: number | null; newLine: number | null; noNewline?: boolean; index?: number };
 export type DiffHunk = { header: string; lines: DiffLine[] };
 export type SplitRow = { left: DiffLine | null; right: DiffLine | null };
@@ -64,9 +64,18 @@ export function toggleSelectedLine(
 /** Widest line in monospace columns, so split mode can give both halves the same width without measuring the DOM. */
 export function lineColumns(text: string, tabWidth: number): number {
   let columns = 0;
-  for (const char of text) {
-    if (char === "\t") columns += tabWidth - (columns % tabWidth);
-    else columns += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|[\u{1F300}-\u{1FAFF}]/u.test(char) ? 2 : 1;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 9) {
+      columns += tabWidth - (columns % tabWidth);
+    } else if (code < 128) {
+      columns += 1;
+    } else {
+      const cp = text.codePointAt(i)!;
+      if (cp > 0xffff) i++;
+      const char = String.fromCodePoint(cp);
+      columns += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|[\u{1F300}-\u{1FAFF}]/u.test(char) ? 2 : 1;
+    }
   }
   return columns;
 }
