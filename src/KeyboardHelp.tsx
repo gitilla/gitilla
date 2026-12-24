@@ -27,6 +27,7 @@ export default function KeyboardHelp() {
       [`${mod}1 / 2`, t("shortcuts.switchGraphFiles")],
       [`${mod}N`, t("shortcuts.newRepositoryTab")],
       [`${mod}W`, t("shortcuts.closeRepositoryTab")],
+      [`${mod}Shift + W`, t("shortcuts.switchWorktree")],
       [`${ctrl}Tab / ${ctrl}Shift + Tab`, t("shortcuts.nextPreviousRepository")],
       [`${ctrl}\``, t("shortcuts.toggleTerminal")],
       [`${mod}+ / - / 0`, t("shortcuts.zoom")],

@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { folderName, staleWorktrees, worktreeWips, worktreeFamily, isLinkedWorktree, groupWorktreeTabs } from './worktrees.ts';
+import {
+  DEFAULT_WORKTREE_COPY_PATTERNS,
+  deduplicateByWorktreeFamily,
+  folderName,
+  groupWorktreeTabs,
+  isLinkedWorktree,
+  parseCopyPatterns,
+  readWorktreePreferences,
+  staleWorktrees,
+  worktreeFamily,
+  worktreeWips,
+} from './worktrees.ts';
 
 const worktree = (path, extra = {}) => ({ path, head: 'a'.repeat(40), branch: 'main', main: false, current: false, bare: false, locked: null, prunable: false, changes: 0, ...extra });
 
@@ -34,4 +45,31 @@ test('worktree tabs follow the first tab of their repository', () => {
   assert.deepEqual(groupWorktreeTabs([], (tab) => tab), []);
   // Without the main worktree open, the first linked one leads its group.
   assert.deepEqual(groupWorktreeTabs(['/w/a/.git/worktrees/x', '/w/a/.git/worktrees/y'], (tab) => tab).map(({ attached }) => attached), [false, true]);
+});
+
+test('worktree preferences sanitize presets and copy patterns safely', () => {
+  assert.deepEqual(readWorktreePreferences(null), {
+    preset: 'sibling-dir',
+    copyIgnored: true,
+    copyPatterns: DEFAULT_WORKTREE_COPY_PATTERNS,
+  });
+  assert.deepEqual(
+    readWorktreePreferences(JSON.stringify({ preset: 'inside', copyIgnored: false, copyPatterns: [' .env ', '.env', '', 123] })),
+    { preset: 'inside', copyIgnored: false, copyPatterns: ['.env'] },
+  );
+  assert.equal(readWorktreePreferences('{"preset":"bogus"}').preset, 'sibling-dir');
+  assert.deepEqual(parseCopyPatterns('.env, .env.local\n.env\n  .vscode/settings.json  '), ['.env', '.env.local', '.vscode/settings.json']);
+});
+
+test('deduplicateByWorktreeFamily keeps one target per common git directory', () => {
+  const tabs = [
+    { path: '/w/app', gitDir: '/w/app/.git' },
+    { path: '/w/app.worktrees/fix', gitDir: '/w/app/.git/worktrees/fix' },
+    { path: '/w/api', gitDir: '/w/api/.git' },
+    { path: '/w/app.worktrees/feat', gitDir: '/w/app/.git/worktrees/feat' },
+  ];
+  assert.deepEqual(
+    deduplicateByWorktreeFamily(tabs, (tab) => tab.gitDir).map((tab) => tab.path),
+    ['/w/app', '/w/api'],
+  );
 });
