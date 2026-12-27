@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **TrustedRouter** as an AI provider for commit messages, Commit Composer and commit explanations, next to OpenRouter. Its API key has its own entry in the OS keychain, or can be set with `TRUSTEDROUTER_API_KEY`.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added

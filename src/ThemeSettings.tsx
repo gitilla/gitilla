@@ -179,7 +179,12 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   const graphRow = (key: keyof GraphPreferences, title: string, description: string, keywords: string): SettingRow => ({ id: `graph-${key}`, section: "graph", title, description, keywords, modified: graph[key] !== defaultGraphPreferences[key], onReset: () => setGraphPreferences({ [key]: defaultGraphPreferences[key] }), control: checkbox(graph[key], (value) => setGraphPreferences({ [key]: value }), title) });
   const gitOptions = useGitPreferences();
   const [aiModels, setAiModels] = useState<{ provider: AiProvider; models: AiModel[]; error: string } | null>(null);
-  const [keyStatus, setKeyStatus] = useState<{ configured: boolean; fromEnvironment: boolean } | null>(null);
+  const aiProvider = aiProviders.find((item) => item.id === gitOptions.aiProvider);
+  const providerName = aiProvider?.name ?? gitOptions.aiProvider;
+  const providerKey = aiProvider?.key;
+  // Kept per provider, so a late answer about one key is never shown for another.
+  const [keyStatuses, setKeyStatuses] = useState<Partial<Record<AiProvider, { configured: boolean; fromEnvironment: boolean }>>>({});
+  const keyStatus = keyStatuses[gitOptions.aiProvider];
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
@@ -204,9 +209,12 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     setLogMessage(null);
     action.then((result) => { loadLogInfo(); const text = done?.(result); if (text) setLogMessage({ text, error: false }); }, (error) => setLogMessage({ text: message(String(error)), error: true }));
   };
-  const refreshKeyStatus = () => { invoke<{ configured: boolean; fromEnvironment: boolean }>("ai_openrouter_key_status").then(setKeyStatus, () => setKeyStatus(null)); };  // A typed key must not survive closing the dialog or switching provider.
+  const refreshKeyStatus = () => {
+    const provider = gitOptions.aiProvider;
+    invoke<{ configured: boolean; fromEnvironment: boolean }>("ai_key_status", { provider }).then((status) => setKeyStatuses((current) => ({ ...current, [provider]: status })), () => setKeyStatuses((current) => ({ ...current, [provider]: undefined })));
+  };  // A typed key must not survive closing the dialog or switching provider.
   useEffect(() => { setKeyDraft(""); setKeyError(""); }, [open, gitOptions.aiProvider]);
-  useEffect(() => { if (open && gitOptions.aiProvider === "openrouter") refreshKeyStatus(); }, [open, gitOptions.aiProvider]);
+  useEffect(() => { if (open && providerKey) refreshKeyStatus(); }, [open, gitOptions.aiProvider]);
   // Models are fetched once per provider; saving or clearing the key refetches explicitly, so the
   // first call cannot flash "no key configured" before the status resolves.
   const loadModels = () => {
@@ -222,13 +230,12 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
   }, [open, gitOptions.aiProvider]);
   const saveKey = () => {
     setKeyBusy(true); setKeyError("");
-    invoke("ai_set_openrouter_key", { key: keyDraft }).then(() => { setKeyDraft(""); refreshKeyStatus(); loadModels(); }, (error) => setKeyError(String(error))).finally(() => setKeyBusy(false));
+    invoke("ai_set_key", { provider: gitOptions.aiProvider, key: keyDraft }).then(() => { setKeyDraft(""); refreshKeyStatus(); loadModels(); }, (error) => setKeyError(String(error))).finally(() => setKeyBusy(false));
   };
   const clearKey = () => {
     setKeyBusy(true); setKeyError("");
-    invoke("ai_clear_openrouter_key").then(() => { setKeyDraft(""); refreshKeyStatus(); loadModels(); }, (error) => setKeyError(String(error))).finally(() => setKeyBusy(false));
+    invoke("ai_clear_key", { provider: gitOptions.aiProvider }).then(() => { setKeyDraft(""); refreshKeyStatus(); loadModels(); }, (error) => setKeyError(String(error))).finally(() => setKeyBusy(false));
   };
-  const providerName = aiProviders.find((item) => item.id === gitOptions.aiProvider)?.name ?? gitOptions.aiProvider;
   const models = aiModels?.provider === gitOptions.aiProvider ? aiModels.models : [];
   const selectedModel = models.find((model) => model.slug === gitOptions.aiModel);
   const reasoningLevels = selectedModel ? selectedModel.reasoning : [...new Set(models.flatMap((model) => model.reasoning))];
@@ -294,16 +301,16 @@ export default function ThemeSettings({ open, onClose, selected, onChange, edito
     { id: "auto-prune", section: "git", title: "settings.git.autoPrune", description: "settings.git.autoPruneDescription", keywords: "settings.git.autoPruneKeywords", modified: gitOptions.autoPrune !== defaultGitPreferences.autoPrune, onReset: () => setGitPreferences({ autoPrune: defaultGitPreferences.autoPrune }), control: checkbox(gitOptions.autoPrune, (value) => setGitPreferences({ autoPrune: value }), "settings.git.autoPrune") },
     { id: "skip-hooks", section: "git", title: "settings.git.skipHooks", description: "settings.git.skipHooksDescription", keywords: "settings.git.skipHooksKeywords", modified: gitOptions.skipHooks !== defaultGitPreferences.skipHooks, onReset: () => setGitPreferences({ skipHooks: defaultGitPreferences.skipHooks }), control: checkbox(gitOptions.skipHooks, (value) => setGitPreferences({ skipHooks: value }), "settings.git.skipHooks") },
     aiRow("aiProvider", "settings.git.aiProvider", <select className="settings-select" aria-label={t("settings.git.aiProvider")} value={gitOptions.aiProvider} onChange={(event) => setGitPreferences({ aiProvider: event.target.value as AiProvider, aiModel: "", aiReasoning: "" })}>{aiProviders.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}</select>),
-    ...(gitOptions.aiProvider === "openrouter" ? [{
-      id: "git-aiOpenrouterKey", section: "git" as const, title: "settings.git.aiOpenrouterKey", description: "settings.git.aiOpenrouterKeyDescription", keywords: "settings.git.aiOpenrouterKeyKeywords", wide: true,
+    ...(providerKey ? [{
+      id: "git-aiKey", section: "git" as const, title: t("settings.git.aiOpenrouterKey", { provider: providerName }), description: t("settings.git.aiOpenrouterKeyDescription", { variable: providerKey.variable }), keywords: t("settings.git.aiOpenrouterKeyKeywords", { provider: providerName }), wide: true,
       control: <span className="setting-stack">
         <span className="openrouter-key-row">
-          <input type="password" className="settings-input" aria-label={t("settings.git.aiOpenrouterKey")} value={keyDraft} placeholder={keyStatus?.configured ? t("settings.git.aiOpenrouterKeySaved") : "sk-or-v1-…"} autoComplete="new-password" spellCheck={false} disabled={keyBusy || keyStatus?.fromEnvironment} onChange={(event) => setKeyDraft(event.target.value)} />
+          <input type="password" className="settings-input" aria-label={t("settings.git.aiOpenrouterKey", { provider: providerName })} value={keyDraft} placeholder={keyStatus?.configured ? t("settings.git.aiOpenrouterKeySaved") : providerKey.placeholder} autoComplete="new-password" spellCheck={false} disabled={keyBusy || keyStatus?.fromEnvironment} onChange={(event) => setKeyDraft(event.target.value)} />
           <button type="button" className="settings-button" disabled={keyBusy || keyStatus?.fromEnvironment || !keyDraft.trim()} onClick={saveKey}>{t("settings.git.aiOpenrouterKeySave")}</button>
           <button type="button" className="settings-button" disabled={keyBusy || keyStatus?.fromEnvironment || !keyStatus?.configured} onClick={clearKey}>{t("settings.git.aiOpenrouterKeyClear")}</button>
         </span>
         <small className={keyError ? "setting-error" : "setting-hint"} role={keyError ? "alert" : undefined}>
-          {keyError ? message(keyError) : keyStatus?.fromEnvironment ? t("settings.git.aiOpenrouterKeyFromEnvironment") : keyStatus?.configured ? t("settings.git.aiOpenrouterKeyStored") : t("settings.git.aiOpenrouterKeyMissing")}
+          {keyError ? message(keyError) : keyStatus?.fromEnvironment ? t("settings.git.aiOpenrouterKeyFromEnvironment", { variable: providerKey.variable }) : keyStatus?.configured ? t("settings.git.aiOpenrouterKeyStored") : t("settings.git.aiOpenrouterKeyMissing")}
         </small>
       </span>,
     }] : []),

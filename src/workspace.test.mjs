@@ -857,7 +857,7 @@ test('OpenRouter asks for a key in a password field and hides the reasoning row'
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.aiProvider' ? 'openrouter' : null; } } });
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
     const shown = [...html.matchAll(/data-setting="([^"]+)"/g)].map((match) => match[1]);
-    assert.deepEqual(shown, ['auto-fetch', 'auto-prune', 'skip-hooks', 'git-aiProvider', 'git-aiOpenrouterKey', 'git-aiModel', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache']);
+    assert.deepEqual(shown, ['auto-fetch', 'auto-prune', 'skip-hooks', 'git-aiProvider', 'git-aiKey', 'git-aiModel', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache']);
     // The key is typed into a password field and never rendered back.
     assert.match(html, /<input type="password"[^>]*aria-label="Chiave API OpenRouter"/);
     assert.match(html, /value=""/);
@@ -871,10 +871,29 @@ test('OpenRouter asks for a key in a password field and hides the reasoning row'
   }
 });
 
+test('TrustedRouter asks for its own key and hides the reasoning row', async () => {
+  const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
+  const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem(key) { return key === 'gitilla.aiProvider' ? 'trustedrouter' : null; } } });
+    const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
+    assert.match(html, /<option value="trustedrouter" selected="">TrustedRouter<\/option>/);
+    assert.match(html, /data-setting="git-aiKey"/);
+    assert.match(html, /<input type="password"[^>]*aria-label="Chiave API TrustedRouter"[^>]*placeholder="sk-tr-v1-…"/);
+    assert.match(html, /TRUSTEDROUTER_API_KEY/);
+    // Nothing in this row may point to the other router's key.
+    assert.doesNotMatch(html, /OPENROUTER_API_KEY|sk-or-v1-|Chiave API OpenRouter/);
+    assert.doesNotMatch(html, /data-setting="git-aiReasoning"/);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
+  }
+});
+
 test('Antigravity can be selected and uses the model picker without a separate effort or key', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const { aiProviders } = await server.ssrLoadModule('/src/gitPreferences.ts');
-  assert.deepEqual(aiProviders.map((provider) => provider.id), ['codex', 'openrouter', 'antigravity']);
+  assert.deepEqual(aiProviders.map((provider) => provider.id), ['codex', 'openrouter', 'trustedrouter', 'antigravity']);
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {
@@ -882,7 +901,7 @@ test('Antigravity can be selected and uses the model picker without a separate e
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
     assert.match(html, /<option value="antigravity" selected="">Antigravity<\/option>/);
     assert.match(html, /data-setting="git-aiModel"/);
-    assert.doesNotMatch(html, /data-setting="git-ai(?:OpenrouterKey|Reasoning)"/);
+    assert.doesNotMatch(html, /data-setting="git-ai(?:Key|Reasoning)"/);
   } finally {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
   }
@@ -896,7 +915,7 @@ test('Codex keeps the reasoning row and asks for no key', async () => {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem() { return null; } } });
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: 'git' }));
     assert.match(html, /data-setting="git-aiReasoning"/);
-    assert.doesNotMatch(html, /data-setting="git-aiOpenrouterKey"/);
+    assert.doesNotMatch(html, /data-setting="git-aiKey"/);
     assert.doesNotMatch(html, /type="password"/);
   } finally {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage); else delete globalThis.localStorage;
@@ -930,7 +949,7 @@ test('resetting the AI provider also clears the model and reasoning', async () =
   }
 });
 
-test('OpenRouter backend errors are translated in both languages', async () => {
+test('router backend errors are translated in both languages', async () => {
   const { catalogs } = await server.ssrLoadModule('/src/i18n.tsx');
   const keys = ['openrouterMissingKey', 'openrouterUnauthorized', 'openrouterCredit', 'openrouterRateLimited', 'openrouterUnknownModel', 'openrouterStatus', 'openrouterNetwork', 'openrouterRead', 'openrouterInvalidRequest', 'openrouterUnrecognized', 'openrouterEmptyReply', 'openrouterModelsFailed', 'keychainUnavailable', 'keychainRead', 'keychainWrite', 'keychainDelete', 'keyEmpty', 'keyInvalid'];
   for (const key of keys) {
@@ -938,6 +957,8 @@ test('OpenRouter backend errors are translated in both languages', async () => {
     assert.ok(catalogs.it[id], `missing it: ${id}`);
     assert.ok(catalogs.en[id], `missing en: ${id}`);
     assert.notEqual(catalogs.it[id], catalogs.en[id], `untranslated: ${id}`);
+    // The same messages serve every router, so none may name one of them.
+    for (const text of [catalogs.it[id], catalogs.en[id]]) assert.doesNotMatch(text, /OpenRouter|TrustedRouter/);
   }
   // The backend sends these keys, so message() translates them in either language.
   const rust = readFileSync(new URL('../src-tauri/src/commit_message.rs', import.meta.url), 'utf8');

@@ -168,7 +168,7 @@ Turn multi-branch release trains (such as `dev → staging → main + Tag`) into
 - **Multi-repository workflows:** repository tabs, repository groups with batch fetch/pull, linked worktree management, integrated PTY terminal tabs, background clone progress, and an activity diagnostics log.
 - **Command palette & keyboard navigation:** fuzzy command palette (`Cmd/Ctrl+P`) with `@` branch search, `#` full-history commit search, and full keyboard shortcuts (`?`).
 - **12 built-in themes & localization:** Automatic OS appearance plus Gitilla, GitHub Dark/Light, Dracula, Nord, Catppuccin (Latte, Frappé, Macchiato, Mocha), Gruvbox Dark/Light, and Tokyo Night — with zoom controls and English/Italian UI.
-- **Optional AI assistance (off by default):** generate commit messages, split changes with Commit Composer, and explain commits using **Codex CLI**, **OpenRouter** (key stored in the OS keychain), or **Antigravity (`agy`)**.
+- **Optional AI assistance (off by default):** generate commit messages, split changes with Commit Composer, and explain commits using **Codex CLI**, **OpenRouter** or **TrustedRouter** (key stored in the OS keychain), or **Antigravity (`agy`)**.
 
 ---
 
@@ -180,6 +180,7 @@ Turn multi-branch release trains (such as `dev → staging → main + Tag`) into
   - **Self-hosted Forgejo & Gitea (and Codeberg):** add your instance URL (HTTPS, local HTTP, custom ports, or sub-paths) and a personal access token (stored in your OS keychain) in **Settings → Pipelines → Forgejo / Gitea** — no external CLI required.
 - **AI commit tools:** configure your preferred provider in **Settings → Commit and push**:
   - **OpenRouter:** paste an API key (saved in your OS keychain) or set `OPENROUTER_API_KEY`.
+  - **TrustedRouter:** create an API key at [trustedrouter.com](https://trustedrouter.com/console/api-keys?utm_source=gitilla), then paste it (saved in your OS keychain) or set `TRUSTEDROUTER_API_KEY`.
   - **Codex:** install the Codex CLI and run `codex login`.
   - **Antigravity:** install the `agy` CLI and sign in via terminal.
 

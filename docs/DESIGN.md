@@ -108,7 +108,7 @@ Reference: `ThemeSettings.tsx`. Follows VS Code's settings layout so every prefe
   - *Repository* › **Layout** (`layout`): bars and panels of the window (tabs and actions on one row, group worktree tabs, commit panel as a menu entry).
   - *Repository* › **Graph** (`graph`): compact graph and the graph aids (also in the graph header menu, §3).
   - *Repository* › **Editor and diff** (`editor`): syntax highlighting, line numbers, font, font size, tab width, word wrap.
-  - *Git* › **Commit and push** (`git`): background fetch and prune, skip hooks, AI provider, model and reasoning, OpenRouter key, commit message and explanation prompts, explanation cache.
+  - *Git* › **Commit and push** (`git`): background fetch and prune, skip hooks, AI provider, model and reasoning, OpenRouter or TrustedRouter key, commit message and explanation prompts, explanation cache.
   - *Git* › **GitLab** (`gitlab`): `GitLabSettings`.
   - *Git* › **Git accounts** (`accounts`): `GitAccountSettings`.
   - *Git* › **HTTPS credentials** (`credentials`): `GitCredentialSettings` (saved credentials: show, edit, remove).

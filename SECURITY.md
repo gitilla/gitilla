@@ -25,7 +25,7 @@ We will acknowledge receipt and work with you to verify and address the issue be
 ## Security Model Notes
 
 - Gitilla executes local `git` commands (and optional CLIs such as `glab`, `codex`, or `agy`) with your local user permissions.
-- API keys (such as OpenRouter keys) and HTTPS credentials are stored in the operating system keychain/credential manager, never in plain-text Gitilla configuration files.
+- API keys (such as OpenRouter and TrustedRouter keys) and HTTPS credentials are stored in the operating system keychain/credential manager, never in plain-text Gitilla configuration files.
 - Integrated terminal sessions run a local shell via PTY with your user privileges.
 
 ## Verifying Releases

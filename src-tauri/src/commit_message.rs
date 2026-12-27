@@ -1,3 +1,4 @@
+use crate::ai_secrets::{self, KeySlot};
 use crate::repository::{git_command, inspect_repository};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -98,9 +99,9 @@ pub(crate) fn validate_choice(choice: &AiChoice) -> Result<(), String> {
             return Err(app_error!("commitMessage.error.invalidModel"));
         }
     }
-    // OpenRouter slugs are `vendor/model`, so the slash is allowed only for that provider.
+    // Router slugs are `vendor/model`, so the slash is allowed only for those providers.
     if !choice.model.is_empty()
-        && !if choice.provider == "openrouter" {
+        && !if matches!(choice.provider.as_str(), "openrouter" | "trustedrouter") {
             valid_model_slug(&choice.model)
         } else {
             valid_name(&choice.model)
@@ -152,7 +153,8 @@ fn generate(
 
 pub(crate) fn provider_name(provider: &str) -> &'static str {
     match provider {
-        "openrouter" => "OpenRouter",
+        "openrouter" => OPENROUTER.key.name,
+        "trustedrouter" => TRUSTEDROUTER.key.name,
         "antigravity" => "Antigravity",
         _ => "Codex",
     }
@@ -303,7 +305,7 @@ fn valid_name(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c))
 }
 
-/// OpenRouter model ids look like `anthropic/claude-sonnet-4.5`: one slash, no spaces, and
+/// Router model ids look like `anthropic/claude-sonnet-4.5`: one slash, no spaces, and
 /// neither segment may be empty.
 fn valid_model_slug(value: &str) -> bool {
     value.len() <= 128
@@ -354,7 +356,8 @@ pub(crate) fn run_provider(
 ) -> Result<String, String> {
     match choice.provider.as_str() {
         "" | "codex" => run_codex(prompt, choice, cancelled),
-        "openrouter" => run_openrouter(prompt, choice, cancelled),
+        "openrouter" => run_router(&OPENROUTER, prompt, choice, cancelled),
+        "trustedrouter" => run_router(&TRUSTEDROUTER, prompt, choice, cancelled),
         "antigravity" => run_antigravity(prompt, choice, cancelled),
         other => Err(unsupported(other)),
     }
@@ -364,7 +367,8 @@ pub(crate) fn run_provider(
 pub fn list_models(provider: &str) -> Result<Vec<AiModel>, String> {
     match provider {
         "" | "codex" => list_codex_models(),
-        "openrouter" => list_openrouter_models(),
+        "openrouter" => list_router_models(&OPENROUTER),
+        "trustedrouter" => list_router_models(&TRUSTEDROUTER),
         "antigravity" => list_antigravity_models(),
         other => Err(unsupported(other)),
     }
@@ -685,14 +689,39 @@ fn antigravity_output(
     })
 }
 
-fn openrouter_missing() -> String {
-    app_error!("commitMessage.error.openrouterMissingKey")
+/// A router reached over HTTPS with the user's own key. Both take the same chat request and
+/// list their models in the same shape.
+struct Router {
+    key: KeySlot,
+    chat_url: &'static str,
+    models_url: &'static str,
+    default_model: &'static str,
+    /// `None` leaves the temperature out of the request.
+    temperature: Option<f64>,
 }
-const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
-const OPENROUTER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models";
-const OPENROUTER_DEFAULT_MODEL: &str = "openrouter/auto";
 
-fn openrouter_agent() -> ureq::Agent {
+const OPENROUTER: Router = Router {
+    key: ai_secrets::OPENROUTER,
+    chat_url: "https://openrouter.ai/api/v1/chat/completions",
+    models_url: "https://openrouter.ai/api/v1/models",
+    default_model: "openrouter/auto",
+    temperature: Some(0.2),
+};
+
+const TRUSTEDROUTER: Router = Router {
+    key: ai_secrets::TRUSTEDROUTER,
+    chat_url: "https://api.trustedrouter.com/v1/chat/completions",
+    models_url: "https://api.trustedrouter.com/v1/models",
+    default_model: "trustedrouter/auto",
+    // Most TrustedRouter models do not list temperature in their supported parameters.
+    temperature: None,
+};
+
+fn router_missing_key(key: KeySlot) -> String {
+    app_error!("commitMessage.error.openrouterMissingKey", provider = key.name, variable = key.env_var)
+}
+
+fn router_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
         .max_redirects(0)
@@ -708,20 +737,20 @@ fn openrouter_agent() -> ureq::Agent {
 
 /// Only the status and a short reason leave this function: the request body carries the
 /// diff and the key travels in a header, so neither may end up in an error message.
-fn openrouter_error(status: u16) -> String {
+fn router_error(provider: &str, status: u16) -> String {
     match status {
-        401 | 403 => app_error!("commitMessage.error.openrouterUnauthorized"),
-        402 => app_error!("commitMessage.error.openrouterCredit"),
-        429 => app_error!("commitMessage.error.openrouterRateLimited"),
-        404 => app_error!("commitMessage.error.openrouterUnknownModel"),
-        _ => app_error!("commitMessage.error.openrouterStatus", status = status),
+        401 | 403 => app_error!("commitMessage.error.openrouterUnauthorized", provider = provider),
+        402 => app_error!("commitMessage.error.openrouterCredit", provider = provider),
+        429 => app_error!("commitMessage.error.openrouterRateLimited", provider = provider),
+        404 => app_error!("commitMessage.error.openrouterUnknownModel", provider = provider),
+        _ => app_error!("commitMessage.error.openrouterStatus", provider = provider, status = status),
     }
 }
 
 /// Runs a blocking HTTP call on a helper thread so the cancel button is honoured while the
 /// request is in flight: `ureq` cannot be interrupted, but the caller stops waiting at once and
 /// the detached thread ends on its own timeout.
-fn with_cancellation<T, F>(cancelled: &AtomicBool, call: F) -> Result<T, String>
+fn with_cancellation<T, F>(provider: &str, cancelled: &AtomicBool, call: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
@@ -738,87 +767,99 @@ where
             Ok(result) => return result,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(app_error!("commitMessage.error.openrouterNetwork"));
+                return Err(app_error!("commitMessage.error.openrouterNetwork", provider = provider));
             }
         }
     }
 }
 
-fn run_openrouter(
+fn chat_request(router: &Router, prompt: &str, model: &str) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "model": if model.is_empty() { router.default_model } else { model },
+        "messages": [{ "role": "user", "content": prompt }],
+    });
+    if let Some(temperature) = router.temperature {
+        body["temperature"] = temperature.into();
+    }
+    body
+}
+
+fn run_router(
+    router: &'static Router,
     prompt: &str,
     choice: &AiChoice,
     cancelled: &AtomicBool,
 ) -> Result<String, String> {
-    let key = crate::ai_secrets::openrouter_key()?.ok_or_else(|| openrouter_missing())?;
+    let provider = router.key.name;
+    let key = ai_secrets::api_key(router.key)?.ok_or_else(|| router_missing_key(router.key))?;
     if cancelled.load(Ordering::SeqCst) {
         return Err(app_error!("commitMessage.error.cancelled"));
     }
-    let model = if choice.model.is_empty() {
-        OPENROUTER_DEFAULT_MODEL
-    } else {
-        choice.model.as_str()
-    };
-    let body = serde_json::json!({
-        "model": model,
-        "messages": [{ "role": "user", "content": prompt }],
-        "temperature": 0.2,
-    });
-    let payload =
-        serde_json::to_vec(&body).map_err(|_| app_error!("commitMessage.error.openrouterInvalidRequest"))?;
-    let text = with_cancellation(cancelled, move || {
-        let response = openrouter_agent()
-            .post(OPENROUTER_URL)
+    let payload = serde_json::to_vec(&chat_request(router, prompt, &choice.model))
+        .map_err(|_| app_error!("commitMessage.error.openrouterInvalidRequest", provider = provider))?;
+    let text = with_cancellation(provider, cancelled, move || {
+        let response = router_agent()
+            .post(router.chat_url)
             .header("Authorization", &format!("Bearer {key}"))
             .header("Content-Type", "application/json")
             .header("X-Title", "Gitilla")
             .send(&payload[..])
-            .map_err(|_| app_error!("commitMessage.error.openrouterNetwork"))?;
+            .map_err(|_| app_error!("commitMessage.error.openrouterNetwork", provider = provider))?;
         let status = response.status().as_u16();
         let text = response
             .into_body()
             .read_to_string()
-            .map_err(|_| app_error!("commitMessage.error.openrouterRead"))?;
+            .map_err(|_| app_error!("commitMessage.error.openrouterRead", provider = provider))?;
         if status != 200 {
-            return Err(openrouter_error(status));
+            return Err(router_error(provider, status));
         }
         Ok(text)
     })?;
     let reply: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|_| app_error!("commitMessage.error.openrouterUnrecognized"))?;
+        .map_err(|_| app_error!("commitMessage.error.openrouterUnrecognized", provider = provider))?;
     reply["choices"][0]["message"]["content"]
         .as_str()
         .map(str::to_owned)
-        .ok_or_else(|| app_error!("commitMessage.error.openrouterEmptyReply"))
+        .ok_or_else(|| app_error!("commitMessage.error.openrouterEmptyReply", provider = provider))
 }
 
-fn list_openrouter_models() -> Result<Vec<AiModel>, String> {
-    let key = crate::ai_secrets::openrouter_key()?.ok_or_else(|| openrouter_missing())?;
-    let response = openrouter_agent()
-        .get(OPENROUTER_MODELS_URL)
+fn list_router_models(router: &Router) -> Result<Vec<AiModel>, String> {
+    let provider = router.key.name;
+    let key = ai_secrets::api_key(router.key)?.ok_or_else(|| router_missing_key(router.key))?;
+    let response = router_agent()
+        .get(router.models_url)
         .header("Authorization", &format!("Bearer {key}"))
         .call()
-        .map_err(|_| app_error!("commitMessage.error.openrouterNetwork"))?;
+        .map_err(|_| app_error!("commitMessage.error.openrouterNetwork", provider = provider))?;
     let status = response.status().as_u16();
     let text = response
         .into_body()
         .read_to_string()
-        .map_err(|_| app_error!("commitMessage.error.openrouterRead"))?;
+        .map_err(|_| app_error!("commitMessage.error.openrouterRead", provider = provider))?;
     if status != 200 {
-        return Err(openrouter_error(status));
+        return Err(router_error(provider, status));
     }
-    parse_openrouter_models(text.as_bytes()).ok_or_else(|| {
-        app_error!("commitMessage.error.openrouterModelsFailed")
+    parse_router_models(text.as_bytes()).ok_or_else(|| {
+        app_error!("commitMessage.error.openrouterModelsFailed", provider = provider)
     })
 }
 
-fn parse_openrouter_models(json: &[u8]) -> Option<Vec<AiModel>> {
+/// Whether a listed model can answer with text. TrustedRouter also lists image, audio and
+/// embedding models, which cannot write a commit message.
+fn writes_text(model: &serde_json::Value) -> bool {
+    model["architecture"]["output_modalities"]
+        .as_array()
+        .is_none_or(|modalities| modalities.iter().any(|modality| modality == "text"))
+}
+
+fn parse_router_models(json: &[u8]) -> Option<Vec<AiModel>> {
     let catalog: serde_json::Value = serde_json::from_slice(json).ok()?;
     let text =
         |value: &serde_json::Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
     let mut models: Vec<AiModel> = catalog["data"]
         .as_array()?
         .iter()
-        .filter(|model| model["id"].as_str().is_some_and(valid_model_slug))
+        .filter(|model| model["id"].as_str().is_some_and(valid_model_slug) && writes_text(model))
         .map(|model| AiModel {
             slug: text(model, "id"),
             name: model["name"]
@@ -826,7 +867,7 @@ fn parse_openrouter_models(json: &[u8]) -> Option<Vec<AiModel>> {
                 .map(str::to_owned)
                 .unwrap_or_else(|| text(model, "id")),
             description: text(model, "description"),
-            // OpenRouter has no reasoning-effort parameter, so the picker stays empty.
+            // Routers are not sent a reasoning effort, so the picker stays empty.
             default_reasoning: String::new(),
             reasoning: Vec::new(),
         })
@@ -951,9 +992,10 @@ mod tests {
     }
 
     #[test]
-    fn openrouter_slugs_allow_one_vendor_slash() {
+    fn router_slugs_allow_one_vendor_slash() {
         assert!(valid_model_slug("anthropic/claude-sonnet-4.5"));
         assert!(valid_model_slug("openrouter/auto"));
+        assert!(valid_model_slug("trustedrouter/auto"));
         assert!(valid_model_slug("deepseek/deepseek-v4-pro"));
         assert!(!valid_model_slug("no-slash"));
         assert!(!valid_model_slug("a/b/c"));
@@ -966,7 +1008,7 @@ mod tests {
 
     #[test]
     fn lists_openrouter_models_sorted_and_skips_invalid_ids() {
-        let models = parse_openrouter_models(br#"{"data":[
+        let models = parse_router_models(br#"{"data":[
             {"id":"openrouter/auto","name":"Auto","description":"Picks a model"},
             {"id":"anthropic/claude-sonnet-4.5","name":"Claude Sonnet 4.5","description":"Balanced"},
             {"id":"no-slash","name":"Broken"},
@@ -979,10 +1021,59 @@ mod tests {
         );
         assert_eq!(models[0].name, "Claude Sonnet 4.5");
         assert_eq!(models[0].description, "Balanced");
-        // OpenRouter has no reasoning-effort parameter.
+        // Routers are not sent a reasoning effort.
         assert!(models[0].reasoning.is_empty());
         assert!(models[0].default_reasoning.is_empty());
-        assert!(parse_openrouter_models(b"not json").is_none());
+        assert!(parse_router_models(b"not json").is_none());
+    }
+
+    #[test]
+    fn lists_only_the_router_models_that_write_text() {
+        let models = parse_router_models(br#"{"data":[
+            {"id":"trustedrouter/auto","name":"Auto","architecture":{"output_modalities":["text"]}},
+            {"id":"vendor/draws-and-writes","architecture":{"output_modalities":["image","text"]}},
+            {"id":"vendor/image","architecture":{"output_modalities":["image"]}},
+            {"id":"vendor/embedding","architecture":{"output_modalities":["embeddings"]}},
+            {"id":"vendor/unspecified"}
+        ]}"#)
+        .unwrap();
+        assert_eq!(
+            models.iter().map(|m| m.slug.as_str()).collect::<Vec<_>>(),
+            ["trustedrouter/auto", "vendor/draws-and-writes", "vendor/unspecified"]
+        );
+    }
+
+    #[test]
+    fn router_requests_use_their_own_host_default_model_and_temperature() {
+        let request = chat_request(&OPENROUTER, "prompt", "");
+        assert_eq!(request["model"], "openrouter/auto");
+        assert_eq!(request["temperature"], 0.2);
+        assert!(OPENROUTER.chat_url.starts_with("https://openrouter.ai/"));
+        assert!(OPENROUTER.models_url.starts_with("https://openrouter.ai/"));
+
+        let request = chat_request(&TRUSTEDROUTER, "prompt", "");
+        assert_eq!(request["model"], "trustedrouter/auto");
+        assert_eq!(request["messages"][0]["content"], "prompt");
+        assert!(request.get("temperature").is_none());
+        assert!(TRUSTEDROUTER.chat_url.starts_with("https://api.trustedrouter.com/"));
+        assert!(TRUSTEDROUTER.models_url.starts_with("https://api.trustedrouter.com/"));
+        assert_eq!(TRUSTEDROUTER.key.env_var, "TRUSTEDROUTER_API_KEY");
+
+        let request = chat_request(&TRUSTEDROUTER, "prompt", "vendor/model");
+        assert_eq!(request["model"], "vendor/model");
+    }
+
+    #[test]
+    fn only_routers_accept_a_model_with_a_slash() {
+        let choice = |provider: &str| AiChoice {
+            provider: provider.into(),
+            model: "vendor/model".into(),
+            ..AiChoice::default()
+        };
+        assert!(validate_choice(&choice("openrouter")).is_ok());
+        assert!(validate_choice(&choice("trustedrouter")).is_ok());
+        assert!(validate_choice(&choice("codex")).is_err());
+        assert!(validate_choice(&choice("antigravity")).is_err());
     }
 
     #[test]
@@ -991,25 +1082,26 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         // SAFETY: the lock keeps other tests from reading the variable concurrently.
-        unsafe { std::env::remove_var("OPENROUTER_API_KEY") };
+        unsafe { std::env::remove_var(OPENROUTER.key.env_var) };
         // Only the key lookup is exercised: a real request would need the network and a key.
-        let error = match crate::ai_secrets::openrouter_key() {
+        let error = match ai_secrets::api_key(OPENROUTER.key) {
             Ok(Some(_)) => return,
-            Ok(None) => openrouter_missing(),
+            Ok(None) => router_missing_key(OPENROUTER.key),
             Err(error) => error,
         };
         assert!(error.contains("commitMessage.error.openrouterMissingKey"), "{error}");
     }
 
     #[test]
-    fn openrouter_errors_never_echo_the_key_or_the_body() {
+    fn router_errors_never_echo_the_key_or_the_body() {
         for status in [401, 402, 403, 404, 429, 500] {
-            let message = openrouter_error(status);
-            assert!(!message.contains("sk-or"), "{message}");
+            let message = router_error("TrustedRouter", status);
+            assert!(message.contains("TrustedRouter"), "{message}");
+            assert!(!message.contains("sk-"), "{message}");
             assert!(!message.contains("Bearer"), "{message}");
         }
-        assert!(openrouter_error(401).contains("commitMessage.error.openrouterUnauthorized"));
-        assert!(openrouter_error(429).contains("commitMessage.error.openrouterRateLimited"));
+        assert!(router_error("OpenRouter", 401).contains("commitMessage.error.openrouterUnauthorized"));
+        assert!(router_error("OpenRouter", 429).contains("commitMessage.error.openrouterRateLimited"));
     }
 
     #[test]
@@ -1021,7 +1113,7 @@ mod tests {
             flag.store(true, Ordering::SeqCst);
         });
         let started = Instant::now();
-        let error = with_cancellation(&cancelled, || {
+        let error = with_cancellation("OpenRouter", &cancelled, || {
             std::thread::sleep(Duration::from_secs(30));
             Ok(String::from("too late"))
         })
