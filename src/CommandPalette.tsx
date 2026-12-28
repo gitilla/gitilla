@@ -82,9 +82,12 @@ function CommandPaletteDialog({ commands, context, searchCommits, onFilterCommit
   }, [searchingHistory, searchCommits, text]);
   const loadedIds = useMemo(() => new Set(commandList.filter((command) => command.kind === "commit").map((command) => command.id)), [commandList]);
   const available = searchingHistory && found.query === text ? [...commandList, ...found.items.filter((command) => !loadedIds.has(command.id))] : commandList;
+  const normalizedText = text.toLowerCase();
+  const advancedLabel = t("palette.advancedSearch").toLowerCase();
+  const advancedQuery = mode === "#" && !(normalizedText.length >= 4 && advancedLabel.startsWith(normalizedText)) ? text : "";
   const filterCommands: Command[] = !nested && onFilterCommits && (mode === "#" || text) && mode !== ">" && mode !== "@" ? [
     ...(text ? [{ id: "filter-graph", label: t("palette.filterGraphFor", { query: text }), icon: "list-filter", shortcut: [modifierKey, "↵"], run: () => onFilterCommits(text, false) }] : []),
-    { id: "filter-graph-advanced", label: t("palette.advancedSearch"), detail: t("palette.searchHint"), icon: "list-filter", run: () => onFilterCommits(text, true) },
+    { id: "filter-graph-advanced", label: t("palette.advancedSearch"), detail: t("palette.searchHint"), icon: "list-filter", run: () => onFilterCommits(advancedQuery, true) },
   ] : [];
   const kindOf = (command: Command) => command.kind ?? "command";
   const scored = (kind: Command["kind"]) => available.filter((command) => kindOf(command) === kind).flatMap((command) => {
@@ -167,7 +170,7 @@ function CommandPaletteDialog({ commands, context, searchCommits, onFilterCommit
         <div className="palette-group" aria-hidden="true">{section.title}</div>
         {section.items.map(({ command, match }) => {
           const item = ++position;
-          return <div id={`${listId}-${item}`} key={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason ?? t("palette.commandUnavailable") : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
+          return <div id={`${listId}-${item}`} key={command.id} data-command={command.id} role="option" aria-disabled={command.disabled || undefined} title={command.disabled ? command.disabledReason ?? t("palette.commandUnavailable") : undefined} aria-selected={item === index} className={`palette-item${command.danger ? " palette-danger" : ""}`} onPointerMove={() => { if (item !== index) setIndex(item); }} onClick={() => run(command)}>
             {command.swatches ? <span className="palette-glyph palette-theme" style={{ background: command.swatches[0], "--lane": command.swatches[1] } as CSSProperties}><i className="palette-dot" /></span> : <span className="palette-glyph" style={command.color ? { "--lane": command.color } as CSSProperties : undefined}>{command.kind === "branch" && command.color ? <i className="palette-dot" /> : <Icon name={command.icon ?? (command.kind === "commit" ? "git-commit-horizontal" : command.kind === "branch" ? "git-branch" : "terminal")} size={14} />}</span>}
             <span className="palette-label">{command.kind === "commit" && command.detail && <code>{command.detail}</code>}{highlight(command.label, match.marks)}{command.kind !== "commit" && command.detail && <small>{command.detail}</small>}</span>
             {command.swatches ? <span className="palette-swatches">{command.swatches.slice(2).map((color, swatch) => <i key={swatch} style={{ background: color }} />)}<span className="palette-check">{command.checked && <Icon name="check" size={13} />}</span></span> : command.shortcut ? <span className="palette-shortcut">{command.shortcut.map((key) => <kbd key={key}>{key}</kbd>)}</span> : command.items && <span className="palette-more"><Icon name="chevron-right" size={12} /></span>}
