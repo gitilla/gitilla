@@ -21,6 +21,8 @@
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
+  <a href="https://codeberg.org/gitilla/gitilla">Codeberg Mirror</a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/gitilla/gitilla/issues">Report a Bug</a>
 </p>
 
