@@ -5,9 +5,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-28
+
+### Added
+
+- **Interactive feature tour** ([#36](https://github.com/gitilla/gitilla/pull/36)): walk through Gitilla's search, split diff, conflict resolution, session undo, dockable layout, issues, and pipelines inside an isolated demo repository—available from the start screen, Help menu, and Command Palette.
+- **Inline images in Issues & comments** ([#37](https://github.com/gitilla/gitilla/pull/37)): render Markdown and HTML images in issue descriptions and comments across GitHub, GitLab, and Forgejo/Gitea, including relative forge paths and authenticated private-repository attachments.
+- **Syntax highlighting in Markdown code blocks** ([#36](https://github.com/gitilla/gitilla/pull/36)): fenced code blocks inside issue descriptions and comments now highlight source code with WCAG AA contrast across all themes.
+
 ### Changed
 
+- **Split diff ribbons** ([#36](https://github.com/gitilla/gitilla/pull/36)): replaced split diff wire connectors with filled central-gutter ribbons and subtle inter-line seams that never overlap code.
 - Build the Linux AppImage on Ubuntu 24.04 to address a WebKitGTK startup crash with COLRv1 emoji fonts on Fedora ([#30](https://github.com/gitilla/gitilla/issues/30)). The AppImage may require a newer glibc. The `.deb` and `.rpm` builds remain on Ubuntu 22.04.
+
+### Fixed
+
+- **Split diff wrapped line alignment** ([#36](https://github.com/gitilla/gitilla/pull/36)): fixed WebKit doubling row height on wrapped lines in split view and aligned the overview ruler track with the central gutter.
+- **History & Advanced Search** ([#36](https://github.com/gitilla/gitilla/pull/36)): file and folder filters now match nested paths case-insensitively (including leading `./`), off-screen matches scroll into view automatically, and `#` queries in the Command Palette are preserved when opening Advanced Search.
 
 ## [0.11.0] - 2026-12-24
 
