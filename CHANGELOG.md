@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Build the Linux AppImage on Ubuntu 24.04 to address a WebKitGTK startup crash with COLRv1 emoji fonts on Fedora ([#30](https://github.com/gitilla/gitilla/issues/30)). The AppImage may require a newer glibc. The `.deb` and `.rpm` builds remain on Ubuntu 22.04.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added

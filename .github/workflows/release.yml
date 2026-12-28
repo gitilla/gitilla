@@ -102,18 +102,34 @@ jobs:
             platform: macos-latest
             args: --target aarch64-apple-darwin
             target: aarch64-apple-darwin
+            manifest_id: aarch64-apple-darwin
+            appimage: false
           - label: macOS Intel
             platform: macos-latest
             args: --target x86_64-apple-darwin
             target: x86_64-apple-darwin
+            manifest_id: x86_64-apple-darwin
+            appimage: false
           - label: Windows x64
             platform: windows-latest
             args: ""
             target: x86_64-pc-windows-msvc
-          - label: Linux x64
+            manifest_id: x86_64-pc-windows-msvc
+            appimage: false
+          - label: Linux x64 (deb/rpm)
             platform: ubuntu-22.04
-            args: ""
+            args: --bundles deb,rpm
             target: x86_64-unknown-linux-gnu
+            manifest_id: x86_64-unknown-linux-gnu-deb-rpm
+            appimage: false
+          # Build AppImage on Ubuntu 24.04 so bundled WebKitGTK matches modern FreeType COLRv1 ABI
+          # (avoids WebKitWebProcess SIGABRT on Fedora and other newer distros; issue #30).
+          - label: Linux x64 (AppImage)
+            platform: ubuntu-24.04
+            args: --bundles appimage
+            target: x86_64-unknown-linux-gnu
+            manifest_id: x86_64-unknown-linux-gnu-appimage
+            appimage: true
 
     runs-on: ${{ matrix.platform }}
 
@@ -123,7 +139,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Linux Tauri dependencies
+      - name: Install Linux Tauri dependencies (deb/rpm)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
@@ -133,9 +149,28 @@ jobs:
             librsvg2-dev \
             patchelf \
             libssl-dev \
+            libdbus-1-dev
+
+      - name: Install Linux Tauri dependencies (AppImage)
+        if: matrix.appimage == true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
             libdbus-1-dev \
             zsync \
-            squashfs-tools
+            squashfs-tools \
+            libfuse2t64
+          # Ubuntu 24.04 shared libraries contain .relr.dyn sections that linuxdeploy's bundled strip rejects,
+          # and CI runners may not allow FUSE mounts when invoking AppImage tools.
+          {
+            echo "NO_STRIP=true"
+            echo "APPIMAGE_EXTRACT_AND_RUN=1"
+          } >> "$GITHUB_ENV"
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -152,6 +187,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.platform }}-${{ matrix.target }}
 
       - name: Install frontend dependencies
         run: npm ci
@@ -195,7 +231,7 @@ jobs:
 
       - name: Generate and verify AppImage zsync and update metadata
         id: appimage-zsync
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.appimage == true
         shell: bash
         env:
           ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
@@ -222,7 +258,7 @@ jobs:
           printf 'zsync_path=%s\n' "$zsync_path" >> "$GITHUB_OUTPUT"
 
       - name: Upload AppImage zsync asset
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.appimage == true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
@@ -278,6 +314,7 @@ jobs:
           ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
           EXTRA_ARTIFACT_PATH: ${{ steps.appimage-zsync.outputs.zsync_path }}
           BUILD_TARGET: ${{ matrix.target }}
+          MANIFEST_ID: ${{ matrix.manifest_id }}
           RELEASE_TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           extra_args=()
@@ -289,19 +326,19 @@ jobs:
             "${extra_args[@]}" \
             --target "$BUILD_TARGET" \
             --version "$RELEASE_TAG" \
-            --output "built-checksums-${BUILD_TARGET}.txt"
-          cat "built-checksums-${BUILD_TARGET}.txt"
+            --output "built-checksums-${MANIFEST_ID}.txt"
+          cat "built-checksums-${MANIFEST_ID}.txt"
 
       - name: Attest built artifacts on build runner
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-checksums: built-checksums-${{ matrix.target }}.txt
+          subject-checksums: built-checksums-${{ matrix.manifest_id }}.txt
 
       - name: Upload immutable build checksums artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: built-checksums-${{ matrix.target }}
-          path: built-checksums-${{ matrix.target }}.txt
+          name: built-checksums-${{ matrix.manifest_id }}
+          path: built-checksums-${{ matrix.manifest_id }}.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -365,22 +402,23 @@ jobs:
               throw new Error(`Invalid release_id: ${process.env.RELEASE_ID}`);
             }
 
-            const expectedTargets = [
+            const expectedManifests = [
               'aarch64-apple-darwin',
               'x86_64-apple-darwin',
               'x86_64-pc-windows-msvc',
-              'x86_64-unknown-linux-gnu',
+              'x86_64-unknown-linux-gnu-deb-rpm',
+              'x86_64-unknown-linux-gnu-appimage',
             ];
-            const manifestContents = expectedTargets.map((target) => {
-              const filePath = path.resolve('built-checksums', `built-checksums-${target}.txt`);
+            const manifestContents = expectedManifests.map((manifestId) => {
+              const filePath = path.resolve('built-checksums', `built-checksums-${manifestId}.txt`);
               if (!fs.existsSync(filePath)) {
-                throw new Error(`Missing immutable build checksum manifest for target "${target}"`);
+                throw new Error(`Missing immutable build checksum manifest "${manifestId}"`);
               }
               return fs.readFileSync(filePath, 'utf8');
             });
 
             const expectedBuiltDigests = mergeChecksums(manifestContents);
-            core.info(`Loaded ${expectedBuiltDigests.size} immutable built asset digests across ${expectedTargets.length} targets.`);
+            core.info(`Loaded ${expectedBuiltDigests.size} immutable built asset digests across ${expectedManifests.length} build manifests.`);
 
             const allAssets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner: context.repo.owner,
@@ -486,6 +524,9 @@ jobs:
                 'darwin-x86_64',
                 'windows-x86_64',
                 'linux-x86_64',
+                'linux-x86_64-appimage',
+                'linux-x86_64-deb',
+                'linux-x86_64-rpm',
               ],
             });
             core.info('Generated and validated canonical latest.json against immutable built assets.');
