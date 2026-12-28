@@ -897,6 +897,35 @@ test("Linux bundles use separate runners and all build manifests reach release v
   assert.deepEqual(verified.sort(), ids.sort());
 });
 
+test("Tauri JS packages and Rust crates share matching major.minor versions", () => {
+  const pkgLock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+  const cargoLock = readFileSync("src-tauri/Cargo.lock", "utf8");
+  const cargoVersion = (name) => {
+    const match = cargoLock.match(
+      new RegExp(`\\[\\[package\\]\\]\\r?\\nname = "${name}"\\r?\\nversion = "([^"]+)"`),
+    );
+    assert.ok(match, `Missing crate ${name} in src-tauri/Cargo.lock`);
+    return match[1];
+  };
+  const majorMinor = (v) => v.split(".").slice(0, 2).join(".");
+  const pairs = [
+    ["@tauri-apps/api", "tauri"],
+    ["@tauri-apps/plugin-opener", "tauri-plugin-opener"],
+    ["@tauri-apps/plugin-process", "tauri-plugin-process"],
+    ["@tauri-apps/plugin-updater", "tauri-plugin-updater"],
+  ];
+  for (const [npmPkg, crate] of pairs) {
+    const jsVer = pkgLock.packages[`node_modules/${npmPkg}`]?.version;
+    assert.ok(jsVer, `Missing ${npmPkg} in package-lock.json`);
+    const rsVer = cargoVersion(crate);
+    assert.equal(
+      majorMinor(jsVer),
+      majorMinor(rsVer),
+      `Tauri version mismatch: ${crate} (${rsVer}) vs ${npmPkg} (${jsVer})`,
+    );
+  }
+});
+
 function buildSyntheticElf64WithUpdInfo(updInfoString) {
   // Minimal valid ELF64 LE file with 3 sections: NULL (0), .shstrtab (1), .upd_info (2)
   const shstrtab = Buffer.from("\0.shstrtab\0.upd_info\0", "utf8");
