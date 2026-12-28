@@ -65,6 +65,36 @@
   background: var(--bg);
 }
 .markdown-content pre code { padding: 0; background: transparent; font: 11.5px/1.55 var(--mono); }
+.markdown-content pre code :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag) { color: var(--md-syn-purple, var(--purple)); }
+.markdown-content pre code :is(.hljs-string, .hljs-regexp, .hljs-template-tag, .hljs-template-variable) { color: var(--md-syn-green, var(--green)); }
+.markdown-content pre code :is(.hljs-comment, .hljs-quote) { color: var(--muted); font-style: italic; }
+.markdown-content pre code :is(.hljs-number, .hljs-symbol, .hljs-bullet) { color: var(--md-syn-orange, var(--orange)); }
+.markdown-content pre code :is(.hljs-title, .hljs-section, .hljs-selector-class, .hljs-meta) { color: var(--md-syn-blue, var(--blue)); }
+.markdown-content pre code :is(.hljs-type, .hljs-built_in, .hljs-title.class_) { color: var(--md-syn-yellow, var(--yellow)); }
+.markdown-content pre code :is(.hljs-attr, .hljs-attribute, .hljs-property) { color: var(--md-syn-cyan, var(--cyan)); }
+.markdown-content pre code :is(.hljs-name, .hljs-tag, .hljs-selector-id) { color: var(--md-syn-red, var(--red)); }
+.markdown-content pre code :is(.hljs-subst, .hljs-params) { color: var(--text); }
+/* Keep Markdown syntax tokens >= 4.5:1 on --bg in palettes whose accent hues are softer. */
+:root[data-theme="catppuccin-latte"] .markdown-content pre code {
+  --md-syn-green: color-mix(in srgb, var(--green) 50%, var(--text));
+  --md-syn-cyan: color-mix(in srgb, var(--cyan) 55%, var(--text));
+  --md-syn-blue: color-mix(in srgb, var(--blue) 80%, var(--text));
+  --md-syn-orange: color-mix(in srgb, var(--orange) 45%, var(--text));
+  --md-syn-yellow: color-mix(in srgb, var(--yellow) 40%, var(--text));
+}
+:root[data-theme="gruvbox-light"] .markdown-content pre code {
+  --md-syn-green: color-mix(in srgb, var(--green) 80%, var(--text));
+  --md-syn-cyan: color-mix(in srgb, var(--cyan) 85%, var(--text));
+  --md-syn-yellow: color-mix(in srgb, var(--yellow) 60%, var(--text));
+}
+:root[data-theme="gruvbox-dark"] .markdown-content pre code {
+  --md-syn-red: color-mix(in srgb, var(--red) 85%, var(--text));
+}
+:root[data-theme="nord"] .markdown-content pre code {
+  --md-syn-purple: color-mix(in srgb, var(--purple) 85%, var(--text));
+  --md-syn-orange: color-mix(in srgb, var(--orange) 85%, var(--text));
+  --md-syn-red: color-mix(in srgb, var(--red) 60%, var(--text));
+}
 .markdown-content .md-link {
   display: inline;
   padding: 0;

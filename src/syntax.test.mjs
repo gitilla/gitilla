@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { languageForPath, highlightedLines, highlightDiff } from './syntax.ts';
+import { languageForPath, languageForFence, highlightCodeBlock, highlightedLines, highlightDiff } from './syntax.ts';
 import { parsePatch } from './diff.ts';
 
 test('detects code languages from paths and leaves unknown files plain', () => {
@@ -49,4 +49,21 @@ test('unsupported files and oversized lines keep plain text with original line n
   assert.equal(highlightDiff(hunks,'notes.txt').new.size,0);
   assert.equal(highlightDiff(parsePatch('@@ -0,0 +1 @@\n+'+'x'.repeat(10_001)+'\n'),'huge.ts').new.size,0);
   assert.equal(hunks[0].lines[0].newLine,1);
+});
+
+test('highlights fenced markdown code blocks by language alias and safe untagged heuristics', () => {
+  assert.equal(languageForFence('xml'), 'xml');
+  assert.equal(languageForFence('sh'), 'bash');
+  assert.equal(languageForFence('rust'), 'rust');
+  assert.equal(languageForFence('unknown-lang'), null);
+  assert.equal(languageForFence(undefined, '<?xml version="1.0"?><fontconfig/>'), 'xml');
+  assert.equal(languageForFence(undefined, "sh -c 'ulimit -c 0'"), 'bash');
+  assert.equal(languageForFence(undefined, 'plain error output'), null);
+
+  const xmlHtml = highlightCodeBlock('<?xml version="1.0"?><fontconfig><selectfont/></fontconfig>', 'xml');
+  assert.ok(xmlHtml);
+  assert.match(xmlHtml, /hljs-name|hljs-tag/);
+  assert.doesNotMatch(xmlHtml, /<fontconfig>/);
+
+  assert.equal(highlightCodeBlock('x'.repeat(100_001), 'ts'), null);
 });
