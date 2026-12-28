@@ -1,7 +1,7 @@
 import { useI18n } from "./i18n";
 import { memo, useLayoutEffect, useRef, type RefObject, type ReactNode } from "react";
 import type { DiffLine } from "./diff";
-import type { ReviewBlock } from "./diffWords";
+import { ribbonGeometry, type ReviewBlock } from "./diffWords";
 import type { RulerBucket } from "./diffVirtual";
 
 type Props = {
@@ -11,6 +11,8 @@ type Props = {
   current: number;
   itemId?: string;
 };
+
+const GUTTER_WIDTH = 32;
 
 // Each column flows independently. The shared scrollbar advances by the taller
 // side of each pair. The shorter side waits while a long insertion passes.
@@ -26,7 +28,7 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
       block, left: tracks[0].children[i] as HTMLElement, right: tracks[1].children[i] as HTMLElement,
       top: 0, height: 0, a: 0, b: 0,
     }));
-    let total = 0, lineHeight = 24;
+    let total = 0, lineHeight = 20;
     let previousGeometry = "";
     let frame = 0;
     function draw() {
@@ -54,11 +56,10 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
       const geometry = [left, right, visibleStart, visibleEnd].join(":");
       if (previousGeometry === geometry) return;
       previousGeometry = geometry;
-      // Preserve the insertion point between rows. At a clipped edge leave
-      // room for the dot (3px radius + 1px stroke) and 2px of breathing room.
+      // Keep a clipped insertion/deletion seam visible just inside the viewport edges.
       function anchor(y: number) {
-        if (y < visibleStart || y > visibleEnd || visibleEnd - visibleStart < 12) return y;
-        return Math.max(visibleStart + 6, Math.min(visibleEnd - 6, y));
+        if (y < visibleStart || y > visibleEnd || visibleEnd - visibleStart < 6) return y;
+        return Math.max(visibleStart + 1.5, Math.min(visibleEnd - 1.5, y));
       }
       tracks[0].style.transform = `translateY(${left}px)`;
       tracks[1].style.transform = `translateY(${right}px)`;
@@ -71,14 +72,17 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
           const blockTop = Math.min(y1, y2);
           const blockBottom = Math.max(y1 + a, y2 + b);
           if (blockBottom >= cullTop && blockTop <= cullBottom) {
-            const start = a ? y1 + a / 2 : anchor(y1);
-            const end = b ? y2 + b / 2 : anchor(y2);
-            const path = `M0 ${start} C18 ${start} 22 ${end} 40 ${end}`;
-            g.children[0].setAttribute("d", path);
-            g.children[1].setAttribute("d", path);
-            g.children[2].setAttribute("d", a ? `M0 ${y1}v${a}` : `M-36 ${start}H0`);
-            g.children[3].setAttribute("d", b ? `M40 ${y2}v${b}` : `M40 ${end}h36`);
-            g.querySelector("circle")?.setAttribute("cy", String(a ? end : start));
+            const leftSeam = anchor(y1);
+            const rightSeam = anchor(y2);
+            const y1a = a ? y1 : leftSeam - 0.75;
+            const y1b = a ? y1 + a : leftSeam + 0.75;
+            const y2a = b ? y2 : rightSeam - 0.75;
+            const y2b = b ? y2 + b : rightSeam + 0.75;
+            const { fill, edges } = ribbonGeometry(GUTTER_WIDTH, y1a, y1b, y2a, y2b);
+            g.children[0].setAttribute("d", fill);
+            g.children[1].setAttribute("d", edges);
+            g.children[2].setAttribute("d", a ? `M0 ${y1}v${a}` : "");
+            g.children[3].setAttribute("d", b ? `M${GUTTER_WIDTH} ${y2}v${b}` : "");
           }
         }
         y1 += a; y2 += b;
@@ -93,7 +97,7 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
       }
     }
     function measure() {
-      lineHeight = parseFloat(getComputedStyle(grid).lineHeight) || 24;
+      lineHeight = parseFloat(getComputedStyle(grid).lineHeight) || 20;
       previousGeometry = "";
       total = 0;
       for (const row of rows) {
@@ -144,22 +148,32 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
   }, [blocks]);
 
   return <div className="review-grid" ref={root}>
-    {(["old", "new"] as const).map(side => <div className="review-track" key={side}>
-      {blocks.map((block, i) => <div key={i} data-change={block.kind === "change" ? block.index : undefined}>
-        {block.kind === "context"
-          ? renderLine(block.line, side, itemId ? `${itemId}:${i}:${side}` : undefined)
-          : (side === "old" ? block.left : block.right).map((line, j) => renderLine(line, side, itemId ? `${itemId}:${i}:${side}:${j}` : undefined))}
-      </div>)}
+    {(["old", "new"] as const).map(side => <div className={`review-track review-track-${side === "old" ? "left" : "right"}`} key={side}>
+      {blocks.map((block, i) => {
+        if (block.kind === "context") {
+          return <div key={i}>{renderLine(block.line, side, itemId ? `${itemId}:${i}:${side}` : undefined)}</div>;
+        }
+        const sideLines = side === "old" ? block.left : block.right;
+        return <div key={i} data-change={block.index}>
+          {sideLines.length
+            ? sideLines.map((line, j) => renderLine(line, side, itemId ? `${itemId}:${i}:${side}:${j}` : undefined))
+            : <div className={`review-seam ${side === "old" ? "added" : "removed"}`} aria-hidden="true" />}
+        </div>;
+      })}
     </div>)}
     {blocks.map(block => block.kind === "change" && <div key={block.index} className="review-target" data-target={block.index} tabIndex={-1} />)}
     <svg aria-hidden="true" className="review-links">
-      {blocks.map(block => block.kind === "change" && <g key={block.index} data-change={block.index}
-        className={current === block.index ? "current" : undefined} onClick={() => jump(block.index)}>
-        <path className="review-hit" /><path className="review-curve" />
-        <path className={block.left.length ? "removed" : "added"} />
-        <path className={block.right.length ? "added" : "removed"} />
-        {(!block.left.length || !block.right.length) && <circle cx={block.left.length ? 40 : 0} r={3} className={block.left.length ? "removed" : "added"} />}
-      </g>)}
+      {blocks.map(block => {
+        if (block.kind !== "change") return null;
+        const kind = !block.left.length ? "added" : !block.right.length ? "removed" : "modified";
+        return <g key={block.index} data-change={block.index}
+          className={`review-ribbon kind-${kind}${current === block.index ? " current" : ""}`} onClick={() => jump(block.index)}>
+          <path className="review-ribbon-fill" />
+          <path className="review-ribbon-edge" />
+          <path className="review-ribbon-bar removed" />
+          <path className="review-ribbon-bar added" />
+        </g>;
+      })}
     </svg>
   </div>;
 });

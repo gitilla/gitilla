@@ -27,9 +27,9 @@
 .diff-counts { display: flex; gap: 8px; margin-right: 12px; }
 .diff-counts b { color: var(--green); font-weight: 400; }.diff-counts i { color: var(--red); font-style: normal; }
 .diff-scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.diff-table { border-collapse: collapse; width: 100%; font: var(--code-size)/calc(var(--code-size) * 2) var(--code-font); tab-size: var(--code-tab); }
+.diff-table { border-collapse: collapse; width: 100%; font: var(--code-size)/max(20px, calc(var(--code-size) * 1.6667)) var(--code-font); tab-size: var(--code-tab); }
 .diff-table .number-column { width: 48px; }
-.diff-table td { padding: 0; height: 24px; vertical-align: top; }
+.diff-table td { padding: 0; height: 20px; vertical-align: top; }
 .diff-number { min-width: 48px; width: 48px; text-align: right; padding-right: 9px !important; color: var(--muted); background: var(--chrome); user-select: none; border-right: 1px solid var(--border); }
 .diff-code { white-space: pre; overflow-wrap: anywhere; min-width: 120px; color: var(--text); }
 .diff-sign { display: inline-block; width: 20px; text-align: center; color: var(--muted); user-select: none; }
@@ -50,10 +50,10 @@
 .diff-table.split .diff-split-pane { padding: 0; vertical-align: top; background: repeating-linear-gradient(135deg,var(--panel),var(--panel) 3px,var(--raised) 3px,var(--raised) 6px); }
 .diff-table.split.has-line-numbers .diff-split-pane { background: linear-gradient(to right, var(--chrome) 47px, var(--border) 47px, var(--border) 48px, transparent 48px), repeating-linear-gradient(135deg,var(--panel),var(--panel) 3px,var(--raised) 3px,var(--raised) 6px); }
 .diff-table.split .diff-split-pane-right { border-left: 1px solid var(--muted); }
-.diff-split-line { display: grid; grid-template-columns: minmax(0, 1fr); }
-.diff-table.split.has-line-numbers .diff-split-line { grid-template-columns: 48px minmax(0, 1fr); }
-.diff-split-line > .diff-number { min-height: 24px; box-sizing: border-box; }
-.diff-split-line > .diff-code { min-width: 0; min-height: 24px; }
+/* Use flex instead of nested CSS Grid inside a table cell to avoid WebKit's double-height wrapped-row bug. */
+.diff-split-line { display: flex; align-items: stretch; min-width: 0; }
+.diff-split-line > .diff-number { flex: none; min-height: 20px; box-sizing: border-box; }
+.diff-split-line > .diff-code { flex: 1 1 0%; min-width: 0; min-height: 20px; }
 .diff-hunk td { padding: 7px 12px !important; color: var(--muted); background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; white-space: pre; }
 .diff-message { padding: 20px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .diff-error { margin: 15px; padding: 12px; font-size: 12px; }
@@ -74,8 +74,10 @@
 /* Same gutter and horizontal offset as the diff below: the panel mirrors its scrollLeft here. */
 .diff-side-labels.split { overflow: hidden; scrollbar-gutter: stable; padding: 0; }
 .diff-side-track { display: grid; grid-template-columns: 1fr 1fr; flex: none; min-width: 560px; align-items: center; font: var(--code-size) var(--code-font); }
+.diff-side-track[data-connected] { grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); }
 .diff-side-track > span { padding: 6px 12px; font: 12px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.diff-side-track > span + span { border-left: 1px solid var(--muted); }
+.diff-side-track:not([data-connected]) > span + span { border-left: 1px solid var(--muted); }
+.diff-side-track > .diff-side-gutter { padding: 0; align-self: stretch; border-inline: 1px solid var(--divider); background: var(--chrome); }
 .close-diff.icon-button { margin-left: 0; padding: 0; }
 @media (max-width: 900px) { .diff-toolbar { gap: 12px; padding: 0 12px; } .diff-header { padding: 0 12px; gap: 6px; } .diff-group { display: none; } }
 @media (max-width: 650px) { .diff-toolbar { gap: 8px; } .diff-toolbar > .wip-control:not(.icon-only) { display: none; } }
@@ -161,19 +163,39 @@
 .discard-hunk-dialog footer button { height: 28px; padding: 0 12px; }
 
 .diff-viewport { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.diff-viewport:has(.change-ruler) .diff-scroll { padding-bottom: max(24px, calc(var(--code-size) * 2)); }
-.review-grid { line-height: max(24px, calc(var(--code-size) * 2)); position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; overflow: clip; }
-.review-track { min-width: 0; }
+.diff-viewport:has(.change-ruler) .diff-scroll { padding-bottom: max(20px, calc(var(--code-size) * 1.6667)); }
+.review-grid { line-height: max(20px, calc(var(--code-size) * 1.6667)); position: relative; display: flex; align-items: flex-start; gap: 32px; overflow: clip; }
+.review-track { flex: 1 1 0%; min-width: 0; position: relative; }
+.review-track-left { border-right: 1px solid var(--divider); }
+.review-track-right { border-left: 1px solid var(--divider); }
+.review-seam { position: relative; height: 0; pointer-events: none; }
+.review-seam::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; pointer-events: none; }
+.diff-table.split.has-line-numbers .review-seam::after { left: 48px; }
+.review-seam.added::after { background: linear-gradient(to right, transparent 0%, color-mix(in srgb, var(--green) 38%, transparent) 42%, var(--green) 100%); }
+.review-seam.removed::after { background: linear-gradient(to left, transparent 0%, color-mix(in srgb, var(--red) 38%, transparent) 42%, var(--red) 100%); }
+.review-hover .review-seam.added::after { background: linear-gradient(to right, color-mix(in srgb, var(--green) 22%, transparent) 0%, var(--green) 100%); }
+.review-hover .review-seam.removed::after { background: linear-gradient(to left, color-mix(in srgb, var(--red) 22%, transparent) 0%, var(--red) 100%); }
 .review-target { position: absolute; left: 50%; width: 0; pointer-events: none; outline: none; }
-.review-links { position: absolute; top: 0; left: calc(50% - 20px); width: 40px; height: 100%; overflow: visible; fill: none; stroke: var(--muted); pointer-events: none; }
-.review-links g { cursor: pointer; pointer-events: visiblePainted; }
-.review-links .review-hit { stroke-width: 16; stroke: transparent; }
-.review-links .review-curve { stroke-width: 1.5; transition: stroke-width var(--motion-fast) var(--motion-ease); }
-.review-links .current .review-curve { stroke: var(--accent); }
-.review-links .review-hover .review-curve { stroke-width: 2.5; }
-.review-links .added { stroke: var(--green); stroke-width: 2; }
-.review-links .removed { stroke: var(--red); stroke-width: 2; }
-.review-links circle { fill: var(--bg); }
+.review-links { position: absolute; top: 0; left: calc(50% - 16px); width: 32px; height: 100%; overflow: visible; pointer-events: none; }
+.review-links g { cursor: pointer; pointer-events: auto; }
+.review-links .review-ribbon-fill { transition: fill var(--motion-fast) var(--motion-ease); }
+.review-links .review-ribbon-edge { fill: none; stroke-width: 1; transition: stroke var(--motion-fast) var(--motion-ease), stroke-width var(--motion-fast) var(--motion-ease); }
+.review-links .review-ribbon-bar { fill: none; stroke-width: 2; pointer-events: none; }
+.review-links .review-ribbon-bar.added { stroke: var(--green); }
+.review-links .review-ribbon-bar.removed { stroke: var(--red); }
+.review-links .kind-added .review-ribbon-fill { fill: var(--diff-add-ribbon); }
+.review-links .kind-added .review-ribbon-edge { stroke: var(--green-border); }
+.review-links .kind-added.review-hover .review-ribbon-fill { fill: var(--diff-add-ribbon-hover); }
+.review-links .kind-added.review-hover .review-ribbon-edge { stroke: var(--green); stroke-width: 1.5; }
+.review-links .kind-removed .review-ribbon-fill { fill: var(--diff-del-ribbon); }
+.review-links .kind-removed .review-ribbon-edge { stroke: var(--red-border); }
+.review-links .kind-removed.review-hover .review-ribbon-fill { fill: var(--diff-del-ribbon-hover); }
+.review-links .kind-removed.review-hover .review-ribbon-edge { stroke: var(--red); stroke-width: 1.5; }
+.review-links .kind-modified .review-ribbon-fill { fill: var(--diff-mod-ribbon); }
+.review-links .kind-modified .review-ribbon-edge { stroke: var(--diff-mod-border); }
+.review-links .kind-modified.review-hover .review-ribbon-fill { fill: var(--diff-mod-ribbon-hover); }
+.review-links .kind-modified.review-hover .review-ribbon-edge { stroke: var(--accent); stroke-width: 1.5; }
+.review-links .current .review-ribbon-edge { stroke: var(--accent); stroke-width: 1.5; }
 .diff-table.split .added { --change-color: var(--green); }
 .diff-table.split .removed { --change-color: var(--red); }
 .diff-table.split .diff-word { background: var(--diff-word-bg); border-radius: var(--radius-s); color: var(--text); }
@@ -189,14 +211,13 @@
 .change-ruler button[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .change-ruler button:is(.review-hover,:focus-visible) { border: 0; z-index: 1; outline: 2px solid var(--text); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  .review-links .review-curve, .diff-table.split .diff-code:is(.added,.removed) { transition: none; }
+  .review-links .review-ribbon-fill, .review-links .review-ribbon-edge, .diff-table.split .diff-code:is(.added,.removed) { transition: none; }
 }
 
 @container (min-width: 720px) { .diff-navigation > span { display: block; } }
 .diff-panel:has(.change-ruler) .diff-side-labels { margin-right: 14px; }
-.review-links .added, .review-links .removed { pointer-events: none; }
 .diff-split-line .diff-number.is-selected { position: relative; }
-.diff-split-line .diff-number.is-selected .icon { position: absolute; left: 4px; top: 6px; color: var(--accent); }
+.diff-split-line .diff-number.is-selected .icon { position: absolute; left: 4px; top: 4px; color: var(--accent); }
 
 .diff-spacer td { padding: 0 !important; border: 0 !important; height: 0; line-height: 0; background: transparent; pointer-events: none; }
 .diff-gap-row td { padding: 0 !important; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); background: color-mix(in srgb, var(--accent) 7%, var(--chrome)); }
