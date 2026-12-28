@@ -49,7 +49,7 @@ pub(super) fn session(root: &Path) -> Result<Session, String> {
     hash.update(&bytes);
     hash.update(&head);
     hash.update(&current);
-    let token = format!("{:x}", hash.finalize());
+    let token: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     let result = parse_result(&log, &bad);
     Ok(Session {
         log,
