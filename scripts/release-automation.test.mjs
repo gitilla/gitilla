@@ -862,6 +862,9 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
   assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.manifest_id }}.txt"));
   assert.ok(workflow.includes("name: built-checksums-${{ matrix.manifest_id }}"));
   assert.ok(workflow.includes("path: built-checksums-${{ matrix.manifest_id }}.txt"));
+  assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.secondary_manifest_id }}.txt"));
+  assert.ok(workflow.includes("name: built-checksums-${{ matrix.secondary_manifest_id }}"));
+  assert.ok(workflow.includes("path: built-checksums-${{ matrix.secondary_manifest_id }}.txt"));
   assert.ok(workflow.includes("release-verification/SHA256SUMS.txt"));
   assert.ok(workflow.includes("release-assets/latest.json"));
   assert.ok(workflow.includes("uploadUpdaterJson: false"));
@@ -880,7 +883,13 @@ test("Linux bundles use separate runners and all build manifests reach release v
   const workflow = readFileSync(".github/workflows/release.yml", "utf8");
   assert.match(workflow, /platform: ubuntu-22\.04\s+args: --bundles deb,rpm\s/);
   assert.match(workflow, /platform: ubuntu-24\.04\s+args: --bundles appimage\s/);
-  const ids = [...workflow.matchAll(/^\s*manifest_id: (\S+)/gm)].map((match) => match[1]);
+  assert.match(
+    workflow,
+    /platform: macos-15[\s\S]*?target: aarch64-apple-darwin[\s\S]*?secondary_target: x86_64-apple-darwin/,
+  );
+  const ids = [...workflow.matchAll(/^\s*(?:secondary_)?manifest_id: (\S+)/gm)].map(
+    (match) => match[1],
+  );
   assert.equal(ids.length, 5);
   assert.equal(new Set(ids).size, ids.length, "Build manifests must not overwrite one another");
   const expected = workflow.match(/const expectedManifests = \[([^\]]+)\]/)[1];
