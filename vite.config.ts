@@ -20,6 +20,7 @@ const timedInvoke = {
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [timedInvoke, react()],
+  build: { rollupOptions: { input: ["index.html", "tour.html"] } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

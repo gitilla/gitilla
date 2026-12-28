@@ -25,7 +25,7 @@ function start() {
   );
 }
 
-// Set only by `npm run sandbox`; production builds drop this branch and src/sandbox.ts.
+// Set only by `npm run sandbox`; production builds drop this branch.
 const sandbox = import.meta.env.VITE_GITILLA_SANDBOX;
 if (sandbox)
   void import("./sandbox").then(({ enterSandbox }) => {

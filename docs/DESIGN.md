@@ -132,6 +132,10 @@ Reference: `ThemeSettings.tsx`. Follows VS Code's settings layout so every prefe
 - **Clicking outside closes them** (`src/dialogBackdrop.ts`, global): it fires `cancel` like Escape, so each dialog's `onCancel` guard still applies (busy operations, unsaved conflict choices). A drag that starts inside never closes it.
 - Esc closes, focus returns to the control that opened it.
 
+### Feature tour
+- Offer the tour once on the first repository without stealing focus. Keep it available in the palette, Keyboard Help and About.
+- Run the real workspace inside the isolated tour frame. Install memory-only storage before loading app modules and use the shared demo IPC fixture. Keep each step reversible, label the demo and anchor the guide to the relevant control. Never run commands against the user’s repository.
+
 ### Dialog style (`.git-dialog`, `src/RepositoryDialogs.css`)
 Reference: `BranchDialog.tsx` (Checkout / Create / Rename / Tag / Reset).
 - **Shell**: 440px wide, `--radius-l`, `--shadow-pop`, `::backdrop` `var(--backdrop)`, 16px padding. Same density as the rest of the app, not a web form.

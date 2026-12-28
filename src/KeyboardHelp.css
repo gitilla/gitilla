@@ -14,3 +14,4 @@
 .keyboard-help dl { margin: 0; }
 .keyboard-help dl > div { display: grid; border-top: 1px solid var(--raised); }
 .keyboard-help dd { margin: 0; overflow-wrap: anywhere; }
+.keyboard-help .tour-launch { margin-left: auto; padding: 5px 9px; }
