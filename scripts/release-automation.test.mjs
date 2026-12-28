@@ -642,7 +642,19 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
       target: "x86_64-pc-windows-msvc",
       version: "v0.10.0",
     });
-    const linuxManifest = await generateChecksumsFromPaths([linuxApp, linuxSig], {
+    const appImageManifest = await generateChecksumsFromPaths([linuxApp, linuxSig, linuxZsync], {
+      target: "x86_64-unknown-linux-gnu",
+      version: "v0.10.0",
+    });
+    const deb = "Gitilla_0.10.0_amd64.deb";
+    const rpm = "Gitilla-0.10.0-1.x86_64.rpm";
+    const nativePaths = [deb, rpm].flatMap((name) => {
+      const file = join(tmp, "linux", name);
+      writeFileSync(file, "native-package");
+      writeFileSync(`${file}.sig`, `sig-${name}\n`);
+      return [file, `${file}.sig`];
+    });
+    const nativeManifest = await generateChecksumsFromPaths(nativePaths, {
       target: "x86_64-unknown-linux-gnu",
       version: "v0.10.0",
     });
@@ -651,9 +663,11 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
       armManifest.content,
       x64Manifest.content,
       winManifest.content,
-      linuxManifest.content,
+      nativeManifest.content,
+      appImageManifest.content,
     ]);
-    assert.equal(merged.size, 8);
+    assert.equal(merged.size, 13);
+    assert.ok(merged.has("Gitilla_0.10.0_amd64.AppImage.zsync"));
 
     // Reject conflicting duplicate across targets
     assert.throws(() => mergeChecksums([armManifest.content, armManifest.content]), /Duplicate artifact/);
@@ -665,6 +679,9 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_x64.app.tar.gz.sig"), "sig-x64\n", "utf8");
     writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_x64_en-US.msi.sig"), "sig-win\n", "utf8");
     writeFileSync(join(verifiedAssetsDir, "Gitilla_0.10.0_amd64.AppImage.sig"), "sig-linux\n", "utf8");
+    for (const name of [deb, rpm]) {
+      writeFileSync(join(verifiedAssetsDir, `${name}.sig`), `sig-${name}\n`);
+    }
 
     const requiredPlatforms = ["darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"];
     const base = "https://github.com/gitilla/gitilla/releases/download/v0.10.0";
@@ -689,6 +706,8 @@ test("normalizeReleaseAssetName, generateChecksumsFromPaths, mergeChecksums, and
     assert.equal(builtLatestParsed.platforms["windows-x86_64-msi"].url, `${base}/Gitilla_0.10.0_x64_en-US.msi`);
     assert.equal(builtLatestParsed.platforms["linux-x86_64"].url, `${base}/Gitilla_0.10.0_amd64.AppImage`);
     assert.equal(builtLatestParsed.platforms["linux-x86_64-appimage"].url, `${base}/Gitilla_0.10.0_amd64.AppImage`);
+    assert.equal(builtLatestParsed.platforms["linux-x86_64-deb"].url, `${base}/${deb}`);
+    assert.equal(builtLatestParsed.platforms["linux-x86_64-rpm"].url, `${base}/${rpm}`);
     assert.equal(LATEST_JSON_FILENAME, "latest.json");
 
     const validLatest = JSON.stringify({
@@ -840,7 +859,12 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
   assert.ok(workflow.includes("cosign verify-blob"));
   assert.ok(workflow.includes("release.yml@refs/tags/${RELEASE_TAG}"));
   assert.ok(workflow.includes('--version "$RELEASE_TAG"'));
-  assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.target }}.txt"));
+  assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.manifest_id }}.txt"));
+  assert.ok(workflow.includes("name: built-checksums-${{ matrix.manifest_id }}"));
+  assert.ok(workflow.includes("path: built-checksums-${{ matrix.manifest_id }}.txt"));
+  assert.ok(workflow.includes("subject-checksums: built-checksums-${{ matrix.secondary_manifest_id }}.txt"));
+  assert.ok(workflow.includes("name: built-checksums-${{ matrix.secondary_manifest_id }}"));
+  assert.ok(workflow.includes("path: built-checksums-${{ matrix.secondary_manifest_id }}.txt"));
   assert.ok(workflow.includes("release-verification/SHA256SUMS.txt"));
   assert.ok(workflow.includes("release-assets/latest.json"));
   assert.ok(workflow.includes("uploadUpdaterJson: false"));
@@ -853,6 +877,53 @@ test("release workflow pins all actions to commit SHAs, enforces tag refs, attes
   assert.ok(workflow.includes("scripts/appimage-metadata.mjs generate-zsync"));
   assert.ok(workflow.includes("scripts/appimage-metadata.mjs verify"));
   assert.ok(workflow.includes("--extra-path"));
+});
+
+test("Linux bundles use separate runners and all build manifests reach release verification", () => {
+  const workflow = readFileSync(".github/workflows/release.yml", "utf8");
+  assert.match(workflow, /platform: ubuntu-22\.04\s+args: --bundles deb,rpm\s/);
+  assert.match(workflow, /platform: ubuntu-24\.04\s+args: --bundles appimage\s/);
+  assert.match(
+    workflow,
+    /platform: macos-15[\s\S]*?target: aarch64-apple-darwin[\s\S]*?secondary_target: x86_64-apple-darwin/,
+  );
+  const ids = [...workflow.matchAll(/^\s*(?:secondary_)?manifest_id: (\S+)/gm)].map(
+    (match) => match[1],
+  );
+  assert.equal(ids.length, 5);
+  assert.equal(new Set(ids).size, ids.length, "Build manifests must not overwrite one another");
+  const expected = workflow.match(/const expectedManifests = \[([^\]]+)\]/)[1];
+  const verified = [...expected.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(verified.sort(), ids.sort());
+});
+
+test("Tauri JS packages and Rust crates share matching major.minor versions", () => {
+  const pkgLock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+  const cargoLock = readFileSync("src-tauri/Cargo.lock", "utf8");
+  const cargoVersion = (name) => {
+    const match = cargoLock.match(
+      new RegExp(`\\[\\[package\\]\\]\\r?\\nname = "${name}"\\r?\\nversion = "([^"]+)"`),
+    );
+    assert.ok(match, `Missing crate ${name} in src-tauri/Cargo.lock`);
+    return match[1];
+  };
+  const majorMinor = (v) => v.split(".").slice(0, 2).join(".");
+  const pairs = [
+    ["@tauri-apps/api", "tauri"],
+    ["@tauri-apps/plugin-opener", "tauri-plugin-opener"],
+    ["@tauri-apps/plugin-process", "tauri-plugin-process"],
+    ["@tauri-apps/plugin-updater", "tauri-plugin-updater"],
+  ];
+  for (const [npmPkg, crate] of pairs) {
+    const jsVer = pkgLock.packages[`node_modules/${npmPkg}`]?.version;
+    assert.ok(jsVer, `Missing ${npmPkg} in package-lock.json`);
+    const rsVer = cargoVersion(crate);
+    assert.equal(
+      majorMinor(jsVer),
+      majorMinor(rsVer),
+      `Tauri version mismatch: ${crate} (${rsVer}) vs ${npmPkg} (${jsVer})`,
+    );
+  }
 });
 
 function buildSyntheticElf64WithUpdInfo(updInfoString) {

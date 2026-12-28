@@ -883,7 +883,16 @@ export default function HistoryGraph({ branchMenuItems, onStashAction, stashDisa
     if (!results.length) return;
     const next = results[hit < 0 ? step > 0 ? 0 : results.length - 1 : (hit + step + results.length) % results.length];
     onSelect(next.id);
-    requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`tr[data-node="${next.id}"]`)?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => {
+      const row = panel.current?.querySelector<HTMLElement>(`tr[data-node="${next.id}"]`);
+      if (row) { row.scrollIntoView({ block: "nearest" }); return; }
+      const scroller = panel.current?.querySelector<HTMLElement>(".graph-scroll");
+      const commitIndex = history?.commits.findIndex((commit) => commit.id === next.id) ?? -1;
+      if (!scroller || commitIndex < 0) return;
+      const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
+      const lead = history?.wip && history.wip.files > 0 ? 1 : 0;
+      scroller.scrollTop = Math.max(0, (commitIndex + lead) * rowHeight - scroller.clientHeight / 2);
+    });
   };
 
   return <section ref={panel} className="history-panel" aria-labelledby={`${historyId}-title`} aria-busy={busy}>
@@ -896,7 +905,7 @@ export default function HistoryGraph({ branchMenuItems, onStashAction, stashDisa
       <button type="button" className="icon-button" disabled={!results.length} aria-label={t("graph.search.nextResult")} title={t("graph.search.nextResultShortcut")} onClick={() => jump(1)}><Icon name="chevron-down" size={14} /></button>
       <button type="button" className="commit-search-advanced" aria-pressed={advanced} onClick={() => { setAdvanced(!advanced); setResults([]); }}>{t("graph.search.advancedShort")}</button>
       <button type="button" className="icon-button" aria-label={t("graph.search.close")} title={t("graph.search.closeEsc")} onClick={() => setSearchOpen(false)}><Icon name="x" size={14} /></button></div>
-      {advanced && <div className="search-filters" role="group" aria-label={t("graph.search.advanced")}>{([["author", "graph.column.author"], ["message", "graph.search.message"], ["path", "graph.search.fileOrFolder"], ["code", "diff.view.code"]] as const).map(([key, label]) => <label key={key}><span>{t(label)}</span><input type="text" autoCorrect="off" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={1000} placeholder={key === "code" ? t("graph.search.textAddedOrRemoved") : undefined} value={filters[key]} onChange={(event) => { setFilters({ ...filters, [key]: event.target.value }); setResults([]); }} /></label>)}
+      {advanced && <div className="search-filters" role="group" aria-label={t("graph.search.advanced")}>{([["author", "graph.column.author"], ["message", "graph.search.message"], ["path", "graph.search.fileOrFolder"], ["code", "diff.view.code"]] as const).map(([key, label]) => <label key={key}><span>{t(label)}</span><input type="text" autoCorrect="off" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={1000} placeholder={key === "code" ? t("graph.search.textAddedOrRemoved") : undefined} data-tour-field={key} value={filters[key]} onChange={(event) => { setFilters({ ...filters, [key]: event.target.value }); setResults([]); }} /></label>)}
         <div className="search-filter-dates"><label><span>{t("graph.from")}</span><input type="date" value={filters.since} onChange={(event) => { setFilters({ ...filters, since: event.target.value }); setResults([]); }} /></label>
         <label><span>{t("graph.to")}</span><input type="date" value={filters.until} onChange={(event) => { setFilters({ ...filters, until: event.target.value }); setResults([]); }} /></label></div>
         <label><span>{t("graph.ref.branch")}</span><select value={filters.branch} onChange={(event) => { setFilters({ ...filters, branch: event.target.value }); setResults([]); }}><option value="">{t("graph.allBranches")}</option>{history?.refs.filter((ref) => (ref.kind === "local" || ref.kind === "remote") && !ref.name.endsWith("/HEAD")).map((ref) => <option key={`${ref.kind}:${ref.name}`} value={ref.kind === "remote" ? `refs/remotes/${ref.name}` : `refs/heads/${ref.name}`}>{ref.name}</option>)}</select></label>

@@ -39,6 +39,15 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .ref-badge { --lane-border: color-mix(in srgb, var(--lane, var(--border)) 70%, transparent); }
 :root { --graph-overlay: color-mix(in srgb, var(--bg) 92%, transparent); }
 
+.diff-table.split {
+  --diff-add-ribbon: color-mix(in srgb, var(--green) 14%, transparent);
+  --diff-add-ribbon-hover: color-mix(in srgb, var(--green) 24%, transparent);
+  --diff-del-ribbon: color-mix(in srgb, var(--red) 14%, transparent);
+  --diff-del-ribbon-hover: color-mix(in srgb, var(--red) 24%, transparent);
+  --diff-mod-ribbon: color-mix(in srgb, var(--blue) 13%, transparent);
+  --diff-mod-ribbon-hover: color-mix(in srgb, var(--blue) 22%, transparent);
+  --diff-mod-border: color-mix(in srgb, var(--blue) 42%, var(--border));
+}
 .diff-table.split .diff-code:is(.added, .removed) {
   --diff-word-bg: color-mix(in srgb, var(--change-color) 17%, transparent);
   --diff-hover-bg: color-mix(in srgb, var(--change-color) 19%, var(--bg));

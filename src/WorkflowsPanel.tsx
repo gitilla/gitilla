@@ -651,7 +651,7 @@ export default function WorkflowsPanel({
                               <button
                                 type="button"
                                 className="workflows-btn primary sm"
-                                onClick={() => void openPreflight(wf.id)}
+                                data-tour="preflight" onClick={() => void openPreflight(wf.id)}
                               >
                                 <Icon name="play" size={11} />
                                 <span>{t("workflows.run")}</span>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { StartTour } from "./FeatureTour";
+import { useContext, useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import BrandMark from "./BrandMark";
 import { Icon } from "./WorkspaceControls";
@@ -47,6 +48,7 @@ function detectPlatformLabel(): string {
 }
 
 export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () => void }) {
+  const startTour = useContext(StartTour);
   const { t, locale } = useI18n();
   const appUpdate = useAppUpdate();
   const showWhatsNew = useShowWhatsNewOnUpdate();
@@ -115,6 +117,7 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
             <div className="about-hero-links">
               <span className="about-license">{t("settings.about.license")}</span>
               <span className="about-link-sep" aria-hidden="true">·</span>
+              <button type="button" className="about-link-button" onClick={startTour}>{t("tour.start")}</button>
               {onOpenWhatsNew && (
                 <button type="button" className="about-link-button" onClick={onOpenWhatsNew}>
                   <Icon name="sparkles" size={12} />

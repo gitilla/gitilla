@@ -29,6 +29,17 @@ impl Forgejo {
     pub fn new() -> Self {
         Self::default()
     }
+
+    pub(crate) fn image_auth(&self, raw_instance: &str) -> (Option<Url>, Option<(&'static str, String)>) {
+        let Ok(instance) = instance_url(raw_instance) else {
+            return (None, None);
+        };
+        let header = cached_token(self, &instance)
+            .ok()
+            .flatten()
+            .map(|tok| ("Authorization", format!("token {tok}")));
+        (Some(instance), header)
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

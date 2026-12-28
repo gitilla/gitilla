@@ -2051,6 +2051,7 @@ pub fn run() {
         .manage(github::GitHub::new())
         .manage(gitlab::GitLab::new())
         .manage(forgejo::Forgejo::new())
+        .manage(issues::IssueImages::default())
         .manage(undo::Journal::default())
         .manage(std::sync::Arc::new(workflows::WorkflowRunner::default()))
         .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
@@ -2109,6 +2110,7 @@ pub fn run() {
             forgejo::forgejo_pull_requests,
             forgejo::forgejo_issues,
             forgejo::forgejo_issue_detail,
+            issues::fetch_issue_image,
             forgejo_checkout_pull,
             forgejo::forgejo_runs,
             forgejo::forgejo_run_jobs,

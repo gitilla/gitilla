@@ -21,6 +21,8 @@
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp;
+  <a href="https://codeberg.org/gitilla/gitilla">Codeberg Mirror</a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/gitilla/gitilla/issues">Report a Bug</a>
 </p>
 
@@ -75,6 +77,8 @@ curl -fsSL https://raw.githubusercontent.com/gitilla/gitilla/main/install.sh | s
 | **macOS (Intel)** | `.dmg` (`x64`) | ~5.5 MB | [Download page](https://gitilla.github.io/#download-macos) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
 | **Windows (x64)** | `-setup.exe`, `.msi` | ~3.9–5.4 MB | [Download page](https://gitilla.github.io/#download-windows) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
 | **Linux (x64)** | `.deb`, `.rpm` / `.AppImage` | ~6.0 MB / ~84 MB | [Download page](https://gitilla.github.io/#download-linux) · [GitHub Releases](https://github.com/gitilla/gitilla/releases/latest) |
+
+On Linux, `install.sh` downloads the AppImage. If your distribution reports a missing GLIBC version or Gitilla opens a blank window when rendering emoji, try the native `.deb` or `.rpm` package for your distribution. These packages use the system's WebKitGTK.
 
 Once installed, Gitilla checks GitHub Releases on your chosen schedule (Settings → **About**), verifies the cryptographic signature of each update package before installation, and lets you update in-app.
 

@@ -1,4 +1,5 @@
 import { useI18n } from "./i18n";
+import { FeatureTour, TourInvite, StartTour, shouldInvite, dismissTour } from "./FeatureTour";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
@@ -116,6 +117,24 @@ function App() {
     return () => window.removeEventListener("keydown", keys, true);
   }, []);
   const [preferences] = useState(loadRepositoryPreferences);
+  const [tour, setTour] = useState<"invite" | "active" | null>(() =>
+    !preferences.recent.length && !preferences.session.paths.length && shouldInvite() ? "invite" : null);
+  const tourRef = useRef(tour);
+  tourRef.current = tour;
+  const tourReturnFocus = useRef<HTMLElement | null>(null);
+  const startTour = useCallback(() => {
+    tourReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSettingsOpen(false);
+    setWhatsNew(null);
+    setTour("active");
+  }, []);
+  const closeTour = useCallback(() => {
+    dismissTour();
+    setTour(null);
+    const target = tourReturnFocus.current;
+    tourReturnFocus.current = null;
+    if (target) requestAnimationFrame(() => { if (target.isConnected) target.focus({ preventScroll: true }); });
+  }, []);
   const [session, setSession] = useState<RepositoryTabsState>({ tabs: [], activePath: null });
   const [recent, setRecent] = useState(preferences.recent);
   const [restoring, setRestoring] = useState(desktop && preferences.session.paths.length > 0);
@@ -403,7 +422,7 @@ function App() {
   /** ⌘W / Ctrl+W: closes the active tab; closing the last one shows the repository picker. */
   const closeActiveTab = useRef(() => {});
   closeActiveTab.current = () => {
-    if (busy || document.querySelector("dialog[open]")) return;
+    if (busy || tourRef.current === "active" || document.querySelector("dialog[open]")) return;
     if (showOpen) { if (session.activePath) setShowOpen(false); return; }
     if (session.activePath) closeTab(session.activePath);
   };
@@ -427,7 +446,7 @@ function App() {
       const mac = modifierKey === "⌘";
       if (event.defaultPrevented || event.altKey || event.shiftKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "n") return;
       event.preventDefault(); event.stopPropagation();
-      if (busy || event.repeat || document.querySelector("dialog[open]")) return;
+      if (busy || event.repeat || tourRef.current === "active" || document.querySelector("dialog[open]")) return;
       setShowOpen(true);
     };
     window.addEventListener("keydown", keys, true);
@@ -684,7 +703,7 @@ function App() {
       if (decision.nextLastSeenVersion) {
         saveLastSeenVersion(decision.nextLastSeenVersion);
       }
-      if (decision.shouldShow && !settingsOpenRef.current) {
+      if (decision.shouldShow && !settingsOpenRef.current && tourRef.current !== "active") {
         setWhatsNew({ fromVersion: decision.fromVersion, afterUpdate: true });
       }
     });
@@ -755,6 +774,7 @@ function App() {
     ...groups.groups.filter((group) => group.id !== groups.activeId).map((group) => ({ id: `group:${group.id}`, label: t("groups.switchTo", { name: group.name }), group: t("groups.title"), icon: "layers", disabled: busy, run: () => void switchGroup(group.id) })),
     ...session.tabs.filter((tab) => tab.repository.path !== session.activePath).map((tab) => ({ id: `switch:${tab.repository.path}`, label: t("tabs.switchTo", { name: tab.repository.name }), group: t("menu.goTo"), icon: "folder-git-2", shortcut: ["Ctrl", "Tab"], disabled: busy, run: () => activate(tab.repository.path) })),
     updateCommand,
+    { id: "feature-tour", label: t("tour.start"), group: viewGroup, icon: "sparkles", run: startTour },
     { id: "app-whats-new", label: t("whatsNew.command"), group: viewGroup, icon: "sparkles", run: openWhatsNew },
     ...diagnosticsCommands,
   ];
@@ -770,16 +790,17 @@ function App() {
     { id: "start-clone", label: t("clone.repositoryEllipsis"), group: repositoryGroup, icon: "arrow-down-to-line", disabled: busy, run: () => setOpenMode("clone") },
     { id: "start-init", label: t("init.repositoryEllipsis"), group: repositoryGroup, icon: "file-plus", disabled: busy, run: () => setOpenMode("init") },
     ...(repository ? [{ id: "start-return", label: t("repository.returnToName", { name: repository.name }), group: t("menu.goTo"), icon: "arrow-left", disabled: busy, run: () => setShowOpen(false) }] : []),
-    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|app-update$|app-whats-new$|diagnostics-)/.test(command.id)),
+    ...paletteCommands.filter((command) => /^(zoom-|theme$|switch:|group-new|group-edit|group:|app-update$|feature-tour$|app-whats-new$|diagnostics-)/.test(command.id)),
     { id: "settings", label: t("settings.title"), icon: "settings-2", run: () => openSettings() },
   ];
 
   // On macOS the window has no title bar: tabs and actions share one row beside the traffic lights.
   const macTitleBar = desktop && typeof navigator !== "undefined" && /Mac/.test(navigator.platform || navigator.userAgent);
   return (
+    <StartTour.Provider value={startTour}>
     <div className={`app-shell ${repository ? "workspace-shell" : ""}${macTitleBar ? " mac-title-bar" : ""}`}>
       {(settingsOpen || typeof document === "undefined") && <ThemeSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} selected={theme} onChange={setTheme} editorPreferences={editorPreferences} onEditorPreferencesChange={setEditorPreferences} panelPreferences={panelPreferences} onPanelPreferencesChange={setPanelPreferences} gitAccounts={gitAccounts} onGitAccountsChange={setGitAccounts} currentGitAccount={repository && !showOpen ? repositoryAccounts[repository.path] ?? null : null} repositoryPaths={[...new Set([...session.tabs.map((tab) => tab.repository.path), ...recent.map((entry) => entry.path)])]} initialSection={settingsSection} zoom={zoom} onZoomChange={setZoom} onOpenWhatsNew={openWhatsNew} />}
-      <header className="app-header" data-tauri-drag-region>
+      <header className="app-header" data-tauri-drag-region inert={tour === "active"}>
         {(session.tabs.length > 0 || groups.groups.length > 0) && <GroupSwitcher state={groups} tabs={session.tabs} busy={busy} onSwitch={(id) => void switchGroup(id)} onSelectTab={activate} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} />}
         {tabs.length ? <RepositoryTabs tabs={tabs} status={tabStatus} activePath={session.activePath} showOpen={showOpen} busy={busy} busyPaths={busyPaths} onSelect={activate} onClose={closeTab} onFetch={(paths) => void fetchRepositories(paths)} groupWorktrees={panelPreferences.groupWorktreeTabs} onGroupWorktreesChange={(groupWorktreeTabs) => setPanelPreferences((current) => ({ ...current, groupWorktreeTabs }))} /> : <strong className="app-wordmark">gitilla</strong>}
         {activeClone && (
@@ -824,7 +845,7 @@ function App() {
         )}
         {(!repository || showOpen) && <button className="icon-button" aria-label={t("settings.title")} title={t("settings.title")} onClick={() => openSettings()}><Icon name="settings-2" />{(appUpdate.phase === "available" || appUpdate.phase === "ready") && <span className={`update-indicator-dot${appUpdate.phase === "ready" ? " is-ready" : ""}`} aria-hidden="true" />}</button>}
       </header>
-      <main className={repository ? "has-repository" : undefined}>
+      <main className={repository ? "has-repository" : undefined} inert={tour === "active"}>
         {restoreFailures.length > 0 && <ToastSlot><aside className="session-warning" role="alert"><div><strong>{t("session.someRepositoriesUnavailable")}</strong><ul>{restoreFailures.map((failure) => <li key={failure.path}><code>{failure.path}</code><p>{message(failure.error)}</p></li>)}</ul></div><button className="icon-button" aria-label={t("common.close")} title={t("common.close")} onClick={() => setRestoreFailures([])}><Icon name="x" size={14} /></button></aside></ToastSlot>}
         {showOpen && <section className={`open-panel${dropping ? " open-panel-dropping" : ""}`} aria-labelledby="open-title" aria-busy={busy}>
           <div className={`start-header${openMode !== "open" ? " is-form" : ""}`}>
@@ -869,7 +890,8 @@ function App() {
         {session.tabs.length > 0 && <FileViewProvider repositoryPath={session.activePath ?? session.tabs[0].repository.path}>
         {session.tabs.map((tab, index) => { const familyKey = tabKeyFor(tab, index); return <div id={`repository-panel-${index}`} key={familyKey} className="repository-workspace" role="tabpanel" aria-labelledby={`repository-tab-${index}`} hidden={showOpen || session.activePath !== tab.repository.path}>
           <Suspense fallback={<div role="status">{t("common.loading")}</div>}>
-            <RepositoryWorkspace familyKey={familyKey} groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && session.activePath === tab.repository.path} onOperationChange={reportOperation} onStatusChange={reportStatus} onBranchChange={reportBranchChange} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onSplitConnectorsChange={(splitConnectors) => setEditorPreferences((current) => ({ ...current, splitConnectors }))} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.rootName ?? tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={(target) => selectGroupRepository(target, true)} onOpenRepositoryInPlace={(target) => void openRecentInTab(target)} onSwitchWorktree={(target) => void switchWorktreeInTab(tab.repository.path, target)} onWorktreeRemoved={(removedPath, switchToPath) => void handleWorktreeRemoved(tab.repository.path, removedPath, switchToPath)} pipelineJump={pipelineJump?.repositoryPath === tab.repository.path ? pipelineJump : null} onPipelineJumpHandled={clearPipelineJump} />
+            <RepositoryWorkspace familyKey={familyKey} groupViewOpen={groupViewOpen} onGroupViewChange={setGroupViewOpen} groupView={!showOpen && session.activePath === tab.repository.path ? <GroupPanel state={groups} tabs={session.tabs} activePath={session.activePath} busyPaths={busyPaths} revision={tab.revision} onSelect={selectGroupRepository} onSwitch={(id) => void switchGroup(id)} onNew={() => setGroupDialog({ group: null })} onEdit={(group) => setGroupDialog({ group })} onDelete={deleteGroup} onOperation={reportOperation} onRefreshPath={refreshRepository} /> : null} onTerminalStateChange={reportTerminals} active={!showOpen && tour !== "active" && session.activePath === tab.repository.path} onOperationChange={reportOperation} onStatusChange={reportStatus} onBranchChange={reportBranchChange} paletteCommands={paletteCommands} onAccountStateChange={reportAccountState} onSettings={openSettings} editorPreferences={editorPreferences} onSplitConnectorsChange={(splitConnectors) => setEditorPreferences((current) => ({ ...current, splitConnectors }))} onWordWrapChange={(wordWrap) => setEditorPreferences((current) => ({ ...current, wordWrap }))} commitPanelInMenu={panelPreferences.commitPanelInMenu} compactGraph={panelPreferences.compactGraph} headerToolbar={panelPreferences.singleRowHeader} gitAccounts={gitAccounts} repositoryPath={tab.repository.path} repositoryName={tab.rootName ?? tab.repository.name} initialBranch={tab.repository.branch} gitDir={tab.repository.gitDir} bare={tab.repository.bare} refreshRevision={tab.revision} onRefresh={() => refreshRepository(tab.repository.path)} onOpen={() => setShowOpen(true)} onOpenRepository={(target) => selectGroupRepository(target, true)} onOpenRepositoryInPlace={(target) => void openRecentInTab(target)} onSwitchWorktree={(target) => void switchWorktreeInTab(tab.repository.path, target)} onWorktreeRemoved={(removedPath, switchToPath) => void handleWorktreeRemoved(tab.repository.path, removedPath, switchToPath)} pipelineJump={pipelineJump?.repositoryPath === tab.repository.path ? pipelineJump : null} onPipelineJumpHandled={clearPipelineJump} />
+            {tour === "invite" && session.activePath === tab.repository.path && !showOpen && !restoring && !settingsOpen && !whatsNew && <TourInvite start={startTour} dismiss={closeTour} />}
           </Suspense>
         </div>; })}
         </FileViewProvider>}
@@ -878,9 +900,11 @@ function App() {
       </main>
       {pendingClose && <ConfirmDialog title={t("window.terminateTerminalsTitle")} description={t("window.terminateTerminalsDescription")} confirm={t("window.terminateAndClose")} busy={busy || (pendingClose.path ? busyPaths.has(pendingClose.path) : busyPaths.size > 0)} onConfirm={() => void confirmClose()} onClose={() => setPendingClose(null)} />}
       {whatsNew && <WhatsNewDialog currentVersion={appUpdate.currentVersion} fromVersion={whatsNew.fromVersion} afterUpdate={whatsNew.afterUpdate} onClose={() => setWhatsNew(null)} />}
-      <CommandPalette active={(showOpen || !repository) && !restoring} commands={buildStartCommands} />
+      <CommandPalette active={(showOpen || !repository) && !restoring && tour !== "active"} commands={buildStartCommands} />
       <Toasts />
+      {tour === "active" && <FeatureTour dismiss={closeTour} />}
     </div>
+    </StartTour.Provider>
   );
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseInline, parseMarkdown, safeMarkdownHref } from "./markdown.ts";
+import { parseInline, parseMarkdown, resolveMarkdownImageUrl, safeMarkdownHref } from "./markdown.ts";
 
 test("parses headings, task lists, blockquotes, horizontal rules and fenced code blocks", () => {
   const md = [
@@ -56,7 +56,7 @@ test("parses inline links, images, bare URLs, strikethrough, emphasis and keeps 
       { text: "See " },
       { text: "docs", href: "https://en.wikipedia.org/wiki/Git_(software)" },
       { text: ", " },
-      { text: "[shot]", href: "https://example.com/a.png" },
+      { text: "shot", imageSrc: "https://example.com/a.png", imageAlt: "shot" },
       { text: ", " },
       { text: "old", strike: true },
       { text: " " },
@@ -71,6 +71,98 @@ test("parses inline links, images, bare URLs, strikethrough, emphasis and keeps 
 
   // Unsafe links fall back to plain label text without href.
   assert.deepEqual(parseInline("[click](javascript:alert(1))"), [{ text: "click" }]);
+});
+
+test("parses HTML img tags, linked images, picture wrappers and avoids swallowing quotes on bare URLs", () => {
+  const githubTag =
+    '<img width="2940" height="1016" alt="image" src="https://github.com/user-attachments/assets/c45dd99c-4326-40b4-8668-70ab5ce5f0ce" />';
+  assert.deepEqual(parseInline(githubTag), [
+    {
+      text: "image",
+      imageSrc: "https://github.com/user-attachments/assets/c45dd99c-4326-40b4-8668-70ab5ce5f0ce",
+      imageAlt: "image",
+      imageWidth: 2940,
+      imageHeight: 1016,
+    },
+  ]);
+
+  // Decodes HTML entities inside src/alt and supports linked HTML + Markdown images.
+  assert.deepEqual(
+    parseInline('<a href="https://example.com/run"><img alt="CI &amp; Tests" src="https://example.com/badge.svg?a=1&amp;b=2"></a>'),
+    [
+      {
+        text: "CI & Tests",
+        imageSrc: "https://example.com/badge.svg?a=1&b=2",
+        imageAlt: "CI & Tests",
+        href: "https://example.com/run",
+      },
+    ],
+  );
+  assert.deepEqual(
+    parseInline('[![build](https://img.shields.io/badge/ci-ok-green.svg "status")](https://github.com/gitilla/gitilla)'),
+    [
+      {
+        text: "build",
+        imageSrc: "https://img.shields.io/badge/ci-ok-green.svg",
+        imageAlt: "build",
+        href: "https://github.com/gitilla/gitilla",
+      },
+    ],
+  );
+
+  // <picture> and <source> wrappers are stripped outside backticks so the fallback <img> renders.
+  assert.deepEqual(
+    parseMarkdown('<picture><source media="(prefers-color-scheme: dark)" srcset="https://example.com/dark.png"><img alt="Graph" src="https://example.com/light.png" /></picture>'),
+    [{ kind: "paragraph", text: '<img alt="Graph" src="https://example.com/light.png" />' }],
+  );
+
+  // Inline code keeps HTML img literal.
+  assert.deepEqual(parseInline('Use `<img src="https://example.com/a.png" />` here.'), [
+    { text: "Use " },
+    { text: '<img src="https://example.com/a.png" />', code: true },
+    { text: " here." },
+  ]);
+
+  // Bare URLs inside quotes do not include the closing quote.
+  assert.deepEqual(parseInline('src="https://example.com/a.png"'), [
+    { text: 'src="' },
+    { text: "https://example.com/a.png", href: "https://example.com/a.png" },
+    { text: '"' },
+  ]);
+
+  // Unsafe img src falls back to plain alt text without imageSrc.
+  assert.deepEqual(parseInline('<img alt="bad" src="javascript:alert(1)" />'), [{ text: "bad" }]);
+});
+
+test("resolves relative forge image URLs for GitLab and Forgejo", () => {
+  assert.equal(
+    resolveMarkdownImageUrl("/uploads/abc123/shot.png", {
+      forgeProvider: "gitlab",
+      imageBaseUrl: "https://gitlab.example.com/group/sub/repo/-/issues/42",
+    }),
+    "https://gitlab.example.com/group/sub/repo/uploads/abc123/shot.png",
+  );
+  assert.equal(
+    resolveMarkdownImageUrl("/attachments/uuid-1", {
+      forgeProvider: "forgejo",
+      forgeInstance: "https://git.example.com/code/",
+    }),
+    "https://git.example.com/code/attachments/uuid-1",
+  );
+  assert.equal(
+    resolveMarkdownImageUrl("/code/attachments/uuid-2", {
+      forgeProvider: "forgejo",
+      forgeInstance: "https://git.example.com/code/",
+    }),
+    "https://git.example.com/code/attachments/uuid-2",
+  );
+  assert.equal(
+    resolveMarkdownImageUrl("data:image/png;base64,AAAA", {
+      forgeProvider: "github",
+      imageBaseUrl: "https://github.com/gitilla/gitilla/issues/17",
+    }),
+    null,
+  );
 });
 
 test("inline link regex completes in linear time on pathological unclosed parentheses", () => {

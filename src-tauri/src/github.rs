@@ -30,6 +30,17 @@ impl GitHub {
             ..Self::default()
         }
     }
+
+    pub(crate) fn image_auth(&self, raw_instance: &str) -> (Option<Url>, Option<(&'static str, String)>) {
+        let Ok(instance) = instance_url(raw_instance) else {
+            return (None, None);
+        };
+        let header = token(self, &instance)
+            .ok()
+            .flatten()
+            .map(|tok| ("Authorization", format!("Bearer {tok}")));
+        (Some(instance), header)
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

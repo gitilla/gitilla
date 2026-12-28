@@ -448,6 +448,38 @@ fn is_date(value: &str) -> bool {
         && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
+fn search_pathspecs(raw: &str) -> Vec<String> {
+    let normalized = raw.replace('\\', "/");
+    let mut trimmed = normalized.trim();
+    if trimmed.starts_with(":(") {
+        return vec![trimmed.to_owned()];
+    }
+    while let Some(rest) = trimmed.strip_prefix("./") {
+        trimmed = rest;
+    }
+    trimmed = trimmed.trim_matches('/');
+    if trimmed.is_empty() || trimmed == "." {
+        return vec![];
+    }
+    if trimmed.contains('*') || trimmed.contains('?') {
+        return vec![
+            format!(":(icase,glob)**/{trimmed}"),
+            format!(":(icase,glob)**/{trimmed}/**"),
+        ];
+    }
+    let mut escaped = String::with_capacity(trimmed.len());
+    for ch in trimmed.chars() {
+        if matches!(ch, '\\' | '[' | ']') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    vec![
+        format!(":(icase,glob)**/*{escaped}*"),
+        format!(":(icase,glob)**/*{escaped}*/**"),
+    ]
+}
+
 pub fn search_commits_filtered(
     path: &Path,
     query: &str,
@@ -562,9 +594,8 @@ pub fn search_commits_filtered(
             args.extend(revisions.iter().map(String::as_str));
         }
         args.push("--");
-        if !file.is_empty() {
-            args.push(&file);
-        }
+        let pathspecs = search_pathspecs(&file);
+        args.extend(pathspecs.iter().map(String::as_str));
         let raw = output(root, &args)?;
         let mut fields: Vec<_> = raw.split(|b| *b == 0).collect();
         if fields.last() == Some(&&b""[..]) {
@@ -666,6 +697,15 @@ mod search_tests {
         main_fixes.branch = "main".into();
         assert_eq!(ids("", main_fixes), sorted(vec![&alpha, &beta]));
         assert_eq!(ids("", by(|f| &mut f.path, "a.txt")), [alpha.clone()]);
+        std::fs::create_dir_all(f.0.join("src/components")).unwrap();
+        f.write("src/components/App.tsx", "export default function App() {}\n");
+        let nested = f.commit("add nested app");
+        assert_eq!(ids("", by(|f| &mut f.path, "app.tsx")), [nested.clone()]);
+        assert_eq!(ids("", by(|f| &mut f.path, "src/components")), [nested.clone()]);
+        assert_eq!(ids("", by(|f| &mut f.path, "./src")), [nested.clone()]);
+        assert_eq!(ids("", by(|f| &mut f.path, "./src/components/App.tsx")), [nested.clone()]);
+        assert_eq!(ids("", by(|f| &mut f.path, "components")), [nested.clone()]);
+        assert_eq!(ids("", by(|f| &mut f.path, "*.tsx")), [nested.clone()]);
         assert_eq!(ids("", by(|f| &mut f.code, "needle")), [alpha.clone()]);
         assert_eq!(ids("beta", by(|f| &mut f.author, "mario")), [beta.clone()]);
         assert!(ids("alpha", by(|f| &mut f.author, "mario")).is_empty());
@@ -677,7 +717,7 @@ mod search_tests {
         );
         assert!(ids("", by(|f| &mut f.since, "2099-01-01")).is_empty());
         assert!(ids("", by(|f| &mut f.until, "2000-01-01")).is_empty());
-        assert_eq!(ids("", by(|f| &mut f.since, "2000-01-01")).len(), 4);
+        assert_eq!(ids("", by(|f| &mut f.since, "2000-01-01")).len(), 5);
         for filters in [
             by(|f| &mut f.since, "ieri"),
             by(|f| &mut f.branch, "-x"),

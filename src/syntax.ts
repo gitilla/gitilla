@@ -23,6 +23,43 @@ const extensions: Record<string, string> = {
   java: "java", c: "cpp", h: "cpp", cc: "cpp", cpp: "cpp", hpp: "cpp", go: "go", yaml: "yaml", yml: "yaml", md: "markdown", markdown: "markdown", sql: "sql",
 };
 
+const fenceAliases: Record<string, string> = {
+  ...extensions,
+  javascript: "javascript",
+  typescript: "typescript",
+  rust: "rust",
+  python: "python",
+  shell: "bash",
+  console: "bash",
+  sh: "bash",
+  zsh: "bash",
+  "c++": "cpp",
+  cxx: "cpp",
+  golang: "go",
+  jsonc: "json",
+  plist: "xml",
+  xaml: "xml",
+};
+
+export function languageForFence(language?: string | null, source?: string): string | null {
+  const token = language?.trim().split(/[\s,{]/, 1)[0]?.toLowerCase() ?? "";
+  if (token) {
+    return Object.prototype.hasOwnProperty.call(fenceAliases, token) ? fenceAliases[token] : null;
+  }
+  const trimmed = source?.trimStart() ?? "";
+  if (!trimmed) return null;
+  if (trimmed.startsWith("<?xml") || /^<(!DOCTYPE|fontconfig|svg|html)\b/i.test(trimmed)) return "xml";
+  if (/^(?:\$\s+)?(?:sh|bash|zsh|git|brew|npm|pnpm|yarn|cargo|curl|sudo|export)\s+/.test(trimmed)) return "bash";
+  return null;
+}
+
+export function highlightCodeBlock(source: string, language?: string | null): string | null {
+  if (!source || source.length > 100_000) return null;
+  const resolved = languageForFence(language, source);
+  if (!resolved) return null;
+  return hljs.highlight(source, { language: resolved, ignoreIllegals: true }).value;
+}
+
 export function languageForPath(path: string): string | null {
   const name = path.split("/").pop()?.toLowerCase() ?? "";
   if ([".bashrc", ".zshrc", ".bash_profile"].includes(name)) return "bash";
