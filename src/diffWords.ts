@@ -10,6 +10,15 @@ export function reviewBlocks(hunks: DiffHunk[]) {
 }
 export type ReviewBlock = ReturnType<typeof reviewBlocks>[number][number];
 
+export function ribbonGeometry(width: number, y1a: number, y1b: number, y2a: number, y2b: number) {
+  const c1 = width * 0.45;
+  const c2 = width * 0.55;
+  const top = `M0 ${y1a}C${c1} ${y1a} ${c2} ${y2a} ${width} ${y2a}`;
+  const bottom = `M0 ${y1b}C${c1} ${y1b} ${c2} ${y2b} ${width} ${y2b}`;
+  const fill = `${top}L${width} ${y2b}C${c2} ${y2b} ${c1} ${y1b} 0 ${y1b}Z`;
+  return { fill, edges: `${top}${bottom}` };
+}
+
 function tokens(text: string) {
   return Array.from(text.matchAll(/\d+(?:\.\d+)?|[\p{L}_$][\p{L}\p{M}\d_$]*|[!=<>]=|\S/gu),
     m => ({ text: m[0], start: m.index!, end: m.index! + m[0].length }));

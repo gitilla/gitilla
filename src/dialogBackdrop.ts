@@ -11,6 +11,6 @@ document.addEventListener("mousedown", (event) => {
 }, true);
 document.addEventListener("click", (event) => {
   const dialog = event.target;
-  if (!(dialog instanceof HTMLDialogElement) || !dialog.open || pressed !== dialog || !outside(dialog, event)) return;
+  if (!(dialog instanceof HTMLDialogElement) || !dialog.open || dialog.hasAttribute?.("data-no-backdrop-close") || pressed !== dialog || !outside(dialog, event)) return;
   if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) dialog.close();
 });

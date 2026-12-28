@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePatch } from './diff.ts';
-import { reviewBlocks, highlightEdits } from './diffWords.ts';
+import { reviewBlocks, highlightEdits, ribbonGeometry } from './diffWords.ts';
 
 function compare(patch, syntax = { old: new Map(), new: new Map() }) {
   return highlightEdits(reviewBlocks(parsePatch('@@ -1,2 +1,2 @@\n' + patch)), syntax);
@@ -32,4 +32,10 @@ test('skips unrelated lines, whitespace and very long lines', () => {
     const result = compare(patch);
     assert.deepEqual([result.old.size, result.new.size], [0, 0]);
   }
+});
+
+test('ribbonGeometry builds closed bezier ribbons strictly inside the central gutter', () => {
+  const { fill, edges } = ribbonGeometry(32, 39.25, 40.75, 40, 80);
+  assert.match(fill, /^M0 39\.25C14\.4 39\.25 17\.6 40 32 40L32 80C17\.6 80 14\.4 40\.75 0 40\.75Z$/);
+  assert.equal(edges, 'M0 39.25C14.4 39.25 17.6 40 32 40M0 40.75C14.4 40.75 17.6 80 32 80');
 });

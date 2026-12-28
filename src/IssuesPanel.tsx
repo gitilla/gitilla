@@ -879,7 +879,7 @@ export default function IssuesPanel({
                     <button
                       type="button"
                       className="issue-action-btn"
-                      disabled={worktreeActionDisabled}
+                      data-tour="issue-worktree" disabled={worktreeActionDisabled}
                       title={worktreeActionTitle ?? t("issues.actions.createWorktreeHint", { name: suggestedBranch })}
                       onClick={() => onCreateWorktree(suggestedBranch)}
                     >

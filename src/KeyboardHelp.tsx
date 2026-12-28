@@ -1,5 +1,6 @@
+import { StartTour } from "./FeatureTour";
 import { useI18n } from "./i18n";
-import { useEffect, useId, useRef } from "react";
+import { useContext, useEffect, useId, useRef } from "react";
 import { altKey, controlKey, ignoresShortcuts, isMac, modifierKey } from "./keyboard";
 import { Icon } from "./WorkspaceControls";
 import "./KeyboardHelp.css";
@@ -7,6 +8,7 @@ import "./KeyboardHelp.css";
 type Shortcut = [keys: string, description: string];
 
 export default function KeyboardHelp() {
+  const startTour = useContext(StartTour);
   const { t } = useI18n();
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -62,7 +64,7 @@ export default function KeyboardHelp() {
       [`${mod}Shift + M`, t("shortcuts.focusCommitSummary")],
     ]],
   ];
-  return <><button ref={trigger} className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("shortcuts.title")} title={t("shortcuts.titleWithKey")}><Icon name="keyboard" size={20} /></button><dialog className="keyboard-help" ref={dialog} aria-labelledby={titleId}><header><h2 id={titleId}>{t("shortcuts.title")}</h2><form method="dialog"><button aria-label={t("shortcuts.close")} title={t("shortcuts.close")}><Icon name="x" size={14} /></button></form></header><p>{t("shortcuts.intro")}</p>
+  return <><button ref={trigger} className="keyboard-help-trigger" onClick={() => dialog.current?.showModal()} aria-label={t("shortcuts.title")} title={t("shortcuts.titleWithKey")}><Icon name="keyboard" size={20} /></button><dialog className="keyboard-help" ref={dialog} aria-labelledby={titleId}><header><h2 id={titleId}>{t("shortcuts.title")}</h2><button className="tour-launch" onClick={() => { dialog.current?.close(); startTour(); }}>{t("tour.start")}</button><form method="dialog"><button aria-label={t("shortcuts.close")} title={t("shortcuts.close")}><Icon name="x" size={14} /></button></form></header><p>{t("shortcuts.intro")}</p>
     <div className="keyboard-help-groups">{groups.map(([title, shortcuts]) => <section key={title} className="keyboard-help-group"><h3>{title}</h3><dl>
       {shortcuts.map(([keys, description]) => <div key={description}><dt>{keys}</dt><dd>{description}</dd></div>)}
     </dl></section>)}</div>

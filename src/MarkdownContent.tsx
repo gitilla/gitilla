@@ -1,6 +1,7 @@
 import { Fragment, memo, useMemo } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseInline, parseMarkdown } from "./markdown";
+import { highlightCodeBlock } from "./syntax";
 import { showToast } from "./Toasts";
 import { useI18n } from "./i18n";
 import "./MarkdownContent.css";
@@ -82,12 +83,14 @@ const MarkdownContent = memo(function MarkdownContent({
               ? <ol key={index}>{items}</ol>
               : <ul key={index} className={hasTasks ? "md-task-list" : undefined}>{items}</ul>;
           }
-          case "code":
+          case "code": {
+            const highlighted = highlightCodeBlock(block.text, block.language);
             return (
               <pre key={index} data-language={block.language}>
-                <code>{block.text}</code>
+                {highlighted ? <code dangerouslySetInnerHTML={{ __html: highlighted }} /> : <code>{block.text}</code>}
               </pre>
             );
+          }
           default:
             return block.lines ? (
               <p key={index}>
