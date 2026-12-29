@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Local SSH agent in Git accounts**: an account can use the keys held by 1Password, ssh-agent or another SSH agent instead of a private key file, with an optional choice of which key to use. On macOS and Linux, 1Password's agent is found even when `SSH_AUTH_SOCK` is not set.
+
 ## [0.11.1] - 2026-12-28
 
 ### Added

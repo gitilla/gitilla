@@ -21,6 +21,17 @@ test('selected account badge requires the saved identity and key to match the re
   assert.equal(isActiveGitAccount({ ...account, sshKeyPath: '', sshForHttps: true }, { ...account, sshKeyPath: null }), true);
 });
 
+test('an account on the SSH agent matches by agent key and ignores the key file', () => {
+  const account = { id: 'agent', name: 'A', email: 'a@example.test', sshKeyPath: '', sshAgent: true, sshAgentKey: 'ssh-ed25519 AAAA' };
+  const current = { ...account, sshKeyPath: null };
+  assert.equal(isActiveGitAccount(account, current), true);
+  assert.equal(isActiveGitAccount({ ...account, sshAgentKey: undefined }, current), false);
+  assert.equal(isActiveGitAccount({ ...account, sshAgentKey: undefined }, { ...current, sshAgentKey: null }), true);
+  assert.equal(isActiveGitAccount(account, { ...current, sshAgent: false }), false);
+  assert.equal(isActiveGitAccount({ ...account, sshForHttps: true }, { ...current, sshForHttps: true }), true);
+  assert.deepEqual(readGitAccounts(JSON.stringify([account, { ...account, sshAgent: 'yes' }])).map((entry) => [entry.sshAgent, entry.sshAgentKey]), [[true, 'ssh-ed25519 AAAA'], [undefined, undefined]]);
+});
+
 test('the SSH for HTTPS option is kept only when it is on', () => {
   const saved = [{ id: 'a', name: 'A', email: 'a@example.test', sshKeyPath: '/k', sshForHttps: true }, { id: 'b', name: 'B', email: 'b@example.test', sshKeyPath: '/k', sshForHttps: 'yes' }];
   assert.deepEqual(readGitAccounts(JSON.stringify(saved)).map((account) => account.sshForHttps), [true, undefined]);

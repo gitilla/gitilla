@@ -6,7 +6,7 @@ use std::{
     process::Command,
 };
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitAccount {
     pub id: String,
@@ -16,6 +16,12 @@ pub struct GitAccount {
     /// Reach the HTTPS remotes of the repository over SSH too, with the same key.
     #[serde(default)]
     pub ssh_for_https: bool,
+    /// Sign in with the keys of the local SSH agent instead of `ssh_key_path`.
+    #[serde(default)]
+    pub ssh_agent: bool,
+    /// Public key to use among those of the agent; empty to let `ssh` try them all.
+    #[serde(default)]
+    pub ssh_agent_key: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -67,18 +73,25 @@ fn set_value(scope: &[&str], key: &str, value: Option<&str>) -> Result<(), Strin
     }
 }
 
-fn ssh_command(path: &str) -> String {
-    format!(
-        "ssh -i '{}' -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=30",
-        path.replace('\'', "'\\''")
-    )
+/// With the agent, `key` is the public half of the one to use, if any was chosen.
+fn ssh_command(key: Option<&str>, agent: bool) -> String {
+    let program = if agent { crate::ssh_agent::program("ssh") } else { "ssh".to_owned() };
+    let identity = key.map_or_else(String::new, |path| {
+        format!(" -i '{}' -o IdentitiesOnly=yes", path.replace('\'', "'\\''"))
+    });
+    format!("{program}{identity} -o BatchMode=yes -o ConnectTimeout=30")
 }
 
 pub fn prepare_ssh_command(path: &Path, command: &mut Command) -> Result<(), String> {
-    if let Some(key) = local_value(path, "gitilla.accountSshKey")? {
+    let key = local_value(path, "gitilla.accountSshKey")?;
+    let agent = local_value(path, "gitilla.accountSshAgent")?.as_deref() == Some("true");
+    if key.is_some() || agent {
         command
-            .env("GIT_SSH_COMMAND", ssh_command(&key))
+            .env("GIT_SSH_COMMAND", ssh_command(key.as_deref(), agent))
             .env("GIT_SSH_VARIANT", "ssh");
+        if agent {
+            crate::ssh_agent::use_agent(command);
+        }
         if local_value(path, "gitilla.accountSshForHttps")?.as_deref() == Some("true") {
             for (ssh, https) in ssh_rewrites(&remote_urls(path)?) {
                 crate::credentials::add_config(command, &format!("url.{ssh}.insteadOf"), &https);
@@ -124,21 +137,27 @@ pub struct RepositoryGitAccount {
     pub email: Option<String>,
     pub ssh_key_path: Option<String>,
     pub ssh_for_https: bool,
+    pub ssh_agent: bool,
+    pub ssh_agent_key: Option<String>,
 }
 
 pub fn repository_account(path: &Path) -> Result<RepositoryGitAccount, String> {
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
+    let ssh_agent = local_value(root, "gitilla.accountSshAgent")?.as_deref() == Some("true");
     Ok(RepositoryGitAccount {
         id: local_value(root, "gitilla.accountId")?,
         name: repository_value(root, "user.name", false)?,
         email: repository_value(root, "user.email", false)?,
-        ssh_key_path: local_value(root, "gitilla.accountSshKey")?,
+        ssh_key_path: if ssh_agent { None } else { local_value(root, "gitilla.accountSshKey")? },
         ssh_for_https: local_value(root, "gitilla.accountSshForHttps")?.as_deref() == Some("true"),
+        ssh_agent,
+        ssh_agent_key: local_value(root, "gitilla.accountSshAgentKey")?,
     })
 }
 
-pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), String> {
+/// `agent_keys` is the folder for the public keys chosen among those of the SSH agent.
+pub fn apply_account(path: &Path, account: Option<&GitAccount>, agent_keys: &Path) -> Result<(), String> {
     let repository = inspect_repository(path)?;
     let root = Path::new(&repository.path);
     crate::repository::ensure_idle(root)?;
@@ -153,7 +172,11 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
             return Err(app_error!("identity.error.invalidNameEmail"));
         }
         let key = account.ssh_key_path.as_str();
-        if !key.is_empty()
+        if account.ssh_agent {
+            if !account.ssh_agent_key.is_empty() && !crate::ssh_agent::is_public_key(&account.ssh_agent_key) {
+                return Err(app_error!("identity.error.agentKeyInvalid"));
+            }
+        } else if !key.is_empty()
             && (!Path::new(key).is_absolute()
                 || !Path::new(key).is_file()
                 || key.ends_with(".pub")
@@ -217,7 +240,16 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>) -> Result<(), St
             .to_str()
             .ok_or_else(|| app_error!("identity.error.configPathNotUtf8"))?,
     ];
-    apply_config(&scope, account)?;
+    let key = match account {
+        Some(account) if account.ssh_agent => (!account.ssh_agent_key.is_empty())
+            .then(|| crate::ssh_agent::save_public_key(agent_keys, &account.ssh_agent_key))
+            .transpose()?
+            .map(|path| path.to_str().map(str::to_owned).ok_or_else(|| app_error!("identity.error.configPathNotUtf8")))
+            .transpose()?,
+        Some(account) => Some(account.ssh_key_path.clone()).filter(|key| !key.is_empty()),
+        None => None,
+    };
+    apply_config(&scope, account, key.as_deref())?;
     fs::rename(&lock.0, &location).map_err(|error| error.to_string())
 }
 
@@ -245,7 +277,7 @@ impl Drop for ConfigLock {
     }
 }
 
-fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), String> {
+fn apply_config(scope: &[&str], account: Option<&GitAccount>, key: Option<&str>) -> Result<(), String> {
     // Keep the original local settings so returning to Git's configuration is reversible.
     let original = value(scope, "gitilla.accountOriginal")?
         .map(|value| serde_json::from_str::<RepositoryIdentity>(&value))
@@ -258,12 +290,14 @@ fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), Stri
             set_value(scope, "core.sshCommand", original.ssh_command.as_deref())?;
             set_value(scope, "gitilla.accountSshKey", None)?;
             set_value(scope, "gitilla.accountSshForHttps", None)?;
+            set_value(scope, "gitilla.accountSshAgent", None)?;
+            set_value(scope, "gitilla.accountSshAgentKey", None)?;
             set_value(scope, "gitilla.accountId", None)?;
             set_value(scope, "gitilla.accountOriginal", None)?;
         }
         return Ok(());
     };
-    let key = account.ssh_key_path.as_str();
+    let agent = account.ssh_agent;
     let original = match original {
         Some(original) => original,
         None => {
@@ -279,21 +313,23 @@ fn apply_config(scope: &[&str], account: Option<&GitAccount>) -> Result<(), Stri
     };
     set_value(scope, "user.name", Some(account.name.trim()))?;
     set_value(scope, "user.email", Some(account.email.trim()))?;
-    let ssh = if key.is_empty() {
-        original.ssh_command
+    let ssh = if key.is_some() || agent {
+        Some(ssh_command(key, agent))
     } else {
-        Some(ssh_command(key))
+        original.ssh_command
     };
     set_value(scope, "core.sshCommand", ssh.as_deref())?;
+    set_value(scope, "gitilla.accountSshKey", key)?;
+    set_value(scope, "gitilla.accountSshAgent", agent.then_some("true"))?;
     set_value(
         scope,
-        "gitilla.accountSshKey",
-        if key.is_empty() { None } else { Some(key) },
+        "gitilla.accountSshAgentKey",
+        (agent && key.is_some()).then_some(account.ssh_agent_key.as_str()),
     )?;
     set_value(
         scope,
         "gitilla.accountSshForHttps",
-        (!key.is_empty() && account.ssh_for_https).then_some("true"),
+        ((key.is_some() || agent) && account.ssh_for_https).then_some("true"),
     )?;
     set_value(scope, "gitilla.accountId", Some(&account.id))
 }
@@ -327,6 +363,14 @@ fn value(scope: &[&str], key: &str) -> Result<Option<String>, String> {
 mod tests {
     use super::*;
 
+    fn agent_keys() -> PathBuf {
+        std::env::temp_dir().join("gitilla-test-agent-keys")
+    }
+
+    fn apply(path: &Path, account: Option<&GitAccount>) -> Result<(), String> {
+        apply_account(path, account, &agent_keys())
+    }
+
     #[test]
     fn https_remotes_are_rewritten_to_ssh_per_host() {
         let urls = [
@@ -359,8 +403,9 @@ mod tests {
             email: "personal@example.invalid".into(),
             ssh_key_path: personal.0.join("private-key").to_str().unwrap().into(),
             ssh_for_https: false,
+            ..Default::default()
         };
-        apply_account(&personal.0, Some(&account)).unwrap();
+        apply(&personal.0, Some(&account)).unwrap();
         assert_eq!(
             repository_account(&personal.0).unwrap().id.as_deref(),
             Some("personal")
@@ -383,15 +428,16 @@ mod tests {
             email: "work@example.invalid".into(),
             ssh_key_path: String::new(),
             ssh_for_https: false,
+            ..Default::default()
         };
-        apply_account(&personal.0, Some(&corporate)).unwrap();
+        apply(&personal.0, Some(&corporate)).unwrap();
         assert_eq!(personal.run(&["config", "core.sshCommand"]), "original-ssh");
         assert!(
             local_value(&personal.0, "gitilla.accountSshKey")
                 .unwrap()
                 .is_none()
         );
-        apply_account(&personal.0, None).unwrap();
+        apply(&personal.0, None).unwrap();
         assert_eq!(personal.run(&["config", "user.name"]), "Gitilla Test");
         assert_eq!(
             personal.run(&["config", "user.email"]),
@@ -411,8 +457,9 @@ mod tests {
             email: "email@example.invalid".into(),
             ssh_key_path: f.0.join("missing-key").to_str().unwrap().into(),
             ssh_for_https: false,
+            ..Default::default()
         };
-        assert!(apply_account(&f.0, Some(&account)).is_err());
+        assert!(apply(&f.0, Some(&account)).is_err());
         assert!(
             local_value(&f.0, "gitilla.accountOriginal")
                 .unwrap()
@@ -422,8 +469,8 @@ mod tests {
         f.run(&["config", "--unset", "user.name"]);
         f.run(&["config", "--unset", "user.email"]);
         account.ssh_key_path.clear();
-        apply_account(&f.0, Some(&account)).unwrap();
-        apply_account(&f.0, None).unwrap();
+        apply(&f.0, Some(&account)).unwrap();
+        apply(&f.0, None).unwrap();
         for key in [
             "user.name",
             "user.email",
@@ -443,15 +490,16 @@ mod tests {
             email: "email@example.invalid".into(),
             ssh_key_path: String::new(),
             ssh_for_https: false,
+            ..Default::default()
         };
         f.write(".git/config.lock", "another operation");
         let before = fs::read(f.0.join(".git/config")).unwrap();
-        assert!(apply_account(&f.0, Some(&account)).is_err());
+        assert!(apply(&f.0, Some(&account)).is_err());
         assert_eq!(fs::read(f.0.join(".git/config")).unwrap(), before);
         fs::remove_file(f.0.join(".git/config.lock")).unwrap();
         f.run(&["config", "gitilla.accountOriginal", "invalid JSON"]);
         let before = fs::read(f.0.join(".git/config")).unwrap();
-        assert!(apply_account(&f.0, Some(&account)).is_err());
+        assert!(apply(&f.0, Some(&account)).is_err());
         assert_eq!(fs::read(f.0.join(".git/config")).unwrap(), before);
         assert!(!f.0.join(".git/config.lock").exists());
     }
@@ -482,8 +530,9 @@ mod tests {
             email: "work@example.invalid".into(),
             ssh_key_path: String::new(),
             ssh_for_https: false,
+            ..Default::default()
         };
-        apply_account(&linked, Some(&account)).unwrap();
+        apply(&linked, Some(&account)).unwrap();
         assert_eq!(
             crate::repository::git(&linked, &["config", "--get", "user.email"])
                 .unwrap()
@@ -499,7 +548,7 @@ mod tests {
             Some("work")
         );
         assert!(repository_account(&f.0).unwrap().id.is_none());
-        apply_account(&linked, None).unwrap();
+        apply(&linked, None).unwrap();
         assert!(local_value(&linked, "user.email").unwrap().is_none());
     }
 
@@ -523,8 +572,9 @@ mod tests {
             email: "email@example.invalid".into(),
             ssh_key_path: key.to_str().unwrap().into(),
             ssh_for_https: false,
+            ..Default::default()
         };
-        apply_account(&f.0, Some(&account)).unwrap();
+        apply(&f.0, Some(&account)).unwrap();
         let captured = f.0.join("arguments");
         let mut command = crate::repository::git_command(&f.0);
         command
@@ -563,9 +613,10 @@ mod tests {
             email: "email@example.invalid".into(),
             ssh_key_path: key.to_str().unwrap().into(),
             ssh_for_https: true,
+            ..Default::default()
         };
         let run = |account: &GitAccount| {
-            apply_account(&f.0, Some(account)).unwrap();
+            apply(&f.0, Some(account)).unwrap();
             let captured = f.0.join("arguments");
             let _ = fs::remove_file(&captured);
             let mut command = crate::repository::git_command(&f.0);
@@ -585,5 +636,53 @@ mod tests {
         account.ssh_for_https = false;
         assert_eq!(run(&account), None);
         assert!(!repository_account(&f.0).unwrap().ssh_for_https);
+    }
+
+    #[test]
+    fn the_ssh_agent_replaces_the_key_file_and_switching_back_leaves_nothing_behind() {
+        let f = crate::test_support::Fixture::new("account-agent");
+        f.run(&["config", "core.sshCommand", "original-ssh"]);
+        let public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGitillaTest";
+        let mut account = GitAccount {
+            id: "agent".into(),
+            name: "Name".into(),
+            email: "email@example.invalid".into(),
+            // Ignored while the agent is on, even if it no longer exists.
+            ssh_key_path: "/missing/key".into(),
+            ssh_agent: true,
+            ssh_agent_key: public_key.into(),
+            ..Default::default()
+        };
+        let ssh_command = || {
+            let mut command = crate::repository::git_command(&f.0);
+            prepare_ssh_command(&f.0, &mut command).unwrap();
+            command
+                .get_envs()
+                .find(|(key, _)| *key == "GIT_SSH_COMMAND")
+                .and_then(|(_, value)| Some(value?.to_string_lossy().into_owned()))
+        };
+        apply(&f.0, Some(&account)).unwrap();
+        let current = repository_account(&f.0).unwrap();
+        assert!(current.ssh_agent && current.ssh_key_path.is_none());
+        assert_eq!(current.ssh_agent_key.as_deref(), Some(public_key));
+        let file = local_value(&f.0, "gitilla.accountSshKey").unwrap().unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), format!("{public_key}\n"));
+        let command = ssh_command().unwrap();
+        assert!(command.contains(&format!("-i '{file}' -o IdentitiesOnly=yes")), "{command}");
+        assert_eq!(f.run(&["config", "core.sshCommand"]), command);
+
+        // Without a chosen key, ssh offers every key of the agent.
+        account.ssh_agent_key.clear();
+        apply(&f.0, Some(&account)).unwrap();
+        assert!(!ssh_command().unwrap().contains("IdentitiesOnly"));
+        assert!(repository_account(&f.0).unwrap().ssh_agent_key.is_none());
+
+        account.ssh_agent_key = "ssh-ed25519 AAAA\n-oProxyCommand=x".into();
+        assert!(apply(&f.0, Some(&account)).is_err());
+
+        apply(&f.0, None).unwrap();
+        assert!(ssh_command().is_none());
+        assert!(!repository_account(&f.0).unwrap().ssh_agent);
+        assert_eq!(f.run(&["config", "core.sshCommand"]), "original-ssh");
     }
 }

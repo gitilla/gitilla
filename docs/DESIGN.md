@@ -110,7 +110,7 @@ Reference: `ThemeSettings.tsx`. Follows VS Code's settings layout so every prefe
   - *Repository* › **Editor and diff** (`editor`): syntax highlighting, line numbers, font, font size, tab width, word wrap.
   - *Git* › **Commit and push** (`git`): background fetch and prune, skip hooks, AI provider, model and reasoning, OpenRouter key, commit message and explanation prompts, explanation cache.
   - *Git* › **GitLab** (`gitlab`): `GitLabSettings`.
-  - *Git* › **Git accounts** (`accounts`): `GitAccountSettings`.
+  - *Git* › **Git accounts** (`accounts`): `GitAccountSettings`. "Use local SSH agent" in the account editor replaces the key file picker with the list of the agent's keys; it is per account, so personal and work repositories can use different keys.
   - *Git* › **HTTPS credentials** (`credentials`): `GitCredentialSettings` (saved credentials: show, edit, remove).
   Sections with their own manager (GitLab, accounts, credentials) also appear as one row in the search results with a button that opens the section.
   Rows inside a section go from the broadest effect to the most specific (graph: row height, then time separators, hover, label links, merged labels). A new section or row must fit this order rather than being appended at the end.

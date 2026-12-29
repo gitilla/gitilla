@@ -39,6 +39,7 @@ mod remotes;
 mod reword;
 mod sequencer;
 mod squash;
+mod ssh_agent;
 mod staging;
 mod stash;
 mod tags;
@@ -1503,12 +1504,21 @@ async fn repository_git_account(
 }
 
 #[tauri::command]
+async fn ssh_agent_keys() -> Result<Vec<ssh_agent::AgentKey>, String> {
+    tauri::async_runtime::spawn_blocking(ssh_agent::keys)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn repository_apply_git_account(
+    app: tauri::AppHandle,
     path: String,
     account: Option<git_identity::GitAccount>,
 ) -> Result<(), String> {
+    let agent_keys = app.path().app_config_dir().map_err(|e| e.to_string())?.join("ssh-agent-keys");
     tauri::async_runtime::spawn_blocking(move || {
-        git_identity::apply_account(std::path::Path::new(&path), account.as_ref())
+        git_identity::apply_account(std::path::Path::new(&path), account.as_ref(), &agent_keys)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -2228,6 +2238,7 @@ pub fn run() {
             repository_stash_remove_file,
             repository_git_account,
             repository_apply_git_account,
+            ssh_agent_keys,
             relaunch_app,
             workflows_list,
             workflows_save,
