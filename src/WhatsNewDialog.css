@@ -1,6 +1,6 @@
 .whats-new-dialog {
-  width: min(700px, calc(100vw - 32px));
-  height: min(520px, calc(100vh - 48px));
+  width: min(860px, calc(100vw - 40px));
+  height: min(640px, calc(100vh - 64px));
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -16,7 +16,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
+  grid-template-columns: 204px minmax(0, 1fr);
 }
 
 /* Left release index */
@@ -27,14 +27,14 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 12px 8px;
+  padding: 14px 10px;
 }
 
 .whats-new-nav-heading {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--muted);
-  padding: 2px 8px 8px;
+  padding: 2px 10px 10px;
   flex: none;
 }
 
@@ -52,7 +52,7 @@
 .git-dialog button.whats-new-ver-btn {
   width: 100%;
   height: auto;
-  padding: 7px 9px;
+  padding: 8px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-s);
   background: transparent;
@@ -61,7 +61,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 2px;
+  gap: 3px;
   cursor: pointer;
 }
 
@@ -89,12 +89,12 @@
 }
 
 .whats-new-ver-row strong {
-  font: 600 12px var(--mono);
+  font: 600 13px var(--mono);
   color: inherit;
 }
 
 .whats-new-ver-btn small {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 400;
   color: var(--muted);
   white-space: nowrap;
@@ -103,8 +103,8 @@
 }
 
 .whats-new-ver-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex: none;
 }
@@ -132,7 +132,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px 13px;
+  padding: 18px 24px 14px;
   border-bottom: 1px solid var(--divider);
   flex: none;
 }
@@ -143,15 +143,15 @@
 
 .whats-new-dialog h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
 }
 
 .whats-new-subtitle {
-  margin: 3px 0 0;
-  font-size: 11.5px;
+  margin: 4px 0 0;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -177,7 +177,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 6px 20px 16px;
+  padding: 8px 24px 20px;
   scrollbar-width: thin;
 }
 
@@ -188,8 +188,8 @@
   border-radius: var(--radius-s);
   background: var(--red-bg);
   color: var(--red);
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -200,9 +200,9 @@
 
 .whats-new-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px 0;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 16px;
+  padding: 15px 0;
   border-bottom: 1px solid var(--divider);
   align-items: baseline;
 }
@@ -212,7 +212,7 @@
 }
 
 .whats-new-row-tag {
-  font: 500 10.5px var(--mono);
+  font: 600 11.5px var(--mono);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -240,7 +240,7 @@
 
 .whats-new-row-title {
   display: block;
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 600;
   line-height: 1.4;
   color: var(--text);
@@ -248,14 +248,14 @@
 }
 
 .whats-new-row-title code {
-  font: 600 11.5px var(--mono);
+  font: 600 13px var(--mono);
 }
 
 .whats-new-row-body {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--muted);
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
   overflow-wrap: anywhere;
 }
 
@@ -267,7 +267,7 @@
 
 .whats-new-row-body code,
 .whats-new-sublist code {
-  font: 11px var(--mono);
+  font: 12.5px var(--mono);
   color: var(--text);
 }
 
@@ -287,17 +287,17 @@
 }
 
 .whats-new-sublist {
-  margin: 6px 0 0;
-  padding-left: 16px;
+  margin: 8px 0 0;
+  padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .whats-new-sublist li {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
 }
 
 .whats-new-empty-box {
@@ -311,8 +311,8 @@
 .whats-new-empty {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .git-dialog button.whats-new-link-inline {
@@ -324,7 +324,7 @@
 
 .whats-new-footer {
   margin: 0 !important;
-  padding: 10px 18px;
+  padding: 12px 20px;
   border-top: 1px solid var(--divider);
   background: var(--chrome);
   display: flex;
@@ -336,8 +336,8 @@
 .git-dialog label.whats-new-auto-toggle {
   flex-direction: row;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 7px;
+  font-size: 12.5px;
   color: var(--muted);
   cursor: pointer;
   user-select: none;
@@ -345,8 +345,8 @@
 }
 
 .git-dialog label.whats-new-auto-toggle input {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   accent-color: var(--accent);
 }
@@ -373,7 +373,7 @@
   background: color-mix(in srgb, var(--green) 22%, var(--bg));
 }
 
-@media (max-width: 580px) {
+@media (max-width: 640px) {
   .whats-new-shell {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
