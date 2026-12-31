@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **GitHub Sponsors**: support Gitilla from Settings → About or the website.
+
 ### Fixed
 
 - **Markdown backslash escapes**: `\(`, `\+`, `\_` and similar now show the plain character in issues, pull requests, and comments, and no longer break links.

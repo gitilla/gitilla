@@ -2115,6 +2115,7 @@
   "settings.about.environmentDesktop": "Desktop app · Signed updates enabled",
   "settings.about.environmentWeb": "Browser preview",
   "settings.about.github": "GitHub",
+  "settings.about.sponsor": "Support Gitilla",
   "settings.about.keywords": "about version info license github changelog update release",
   "settings.about.label": "About",
   "settings.about.license": "Apache License 2.0",

@@ -5,6 +5,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Update } from "@tauri-apps/plugin-updater";
 
 export const REPO_URL = "https://github.com/gitilla/gitilla";
+export const SPONSORS_URL = "https://github.com/sponsors/gitilla";
 export const CHANGELOG_URL = "https://github.com/gitilla/gitilla/blob/main/CHANGELOG.md";
 export const RELEASES_URL = "https://github.com/gitilla/gitilla/releases";
 
