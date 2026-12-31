@@ -15,6 +15,7 @@ import {
   DEFAULT_UPDATE_CHECK_INTERVAL,
   RELEASES_URL,
   REPO_URL,
+  SPONSORS_URL,
   UPDATE_CHECK_INTERVALS,
   checkForUpdate,
   downloadAndInstallUpdate,
@@ -127,6 +128,11 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
               <button type="button" className="about-link-button" onClick={() => void openExternalUrl(REPO_URL)}>
                 <Icon name="github" size={12} />
                 <span>{t("settings.about.github")}</span>
+                <Icon name="square-arrow-out-up-right" size={11} />
+              </button>
+              <button type="button" className="about-link-button" onClick={() => void openExternalUrl(SPONSORS_URL)}>
+                <span aria-hidden="true">♡</span>
+                <span>{t("settings.about.sponsor")}</span>
                 <Icon name="square-arrow-out-up-right" size={11} />
               </button>
               <button type="button" className="about-link-button" onClick={() => void openExternalUrl(CHANGELOG_URL)}>

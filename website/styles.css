@@ -1479,6 +1479,40 @@ html.js-tabs .panel-heading {
   }
 }
 
+/* Project support */
+.project-support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-block: 36px;
+  scroll-margin-top: 64px;
+}
+
+.project-support h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.project-support p {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--muted);
+}
+
+.project-support .btn span {
+  color: var(--lane-6);
+  font-size: 20px;
+  line-height: 1;
+}
+
+@media (max-width: 1080px) {
+  .header-nav .support-nav {
+    display: none;
+  }
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--divider);
@@ -1530,7 +1564,7 @@ html.js-tabs .panel-heading {
 
 @media (max-width: 640px) {
   .container {
-    padding: 0 16px;
+    padding-inline: 16px;
   }
   .header-nav,
   .header-actions .version-pill,

@@ -33,6 +33,9 @@
   <a href="https://github.com/gitilla/gitilla/releases">
     <img src="https://img.shields.io/github/v/release/gitilla/gitilla" alt="Latest Release" />
   </a>
+  <a href="https://github.com/sponsors/gitilla">
+    <img src="https://img.shields.io/badge/Sponsor-Gitilla-ea4aaa?logo=githubsponsors" alt="Sponsor Gitilla on GitHub" />
+  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0" />
   </a>
@@ -244,6 +247,10 @@ npm run check                               # Run all of the above
 - [Themes Guide](docs/themes.md)
 - [Security Policy](SECURITY.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
+
+## Support Gitilla
+
+We build Gitilla in our spare time. [Sponsor Gitilla on GitHub](https://github.com/sponsors/gitilla) to help cover the costs of testing, signing, and distributing releases for macOS, Windows, and Linux. Every feature remains free for everyone.
 
 ## License
 
