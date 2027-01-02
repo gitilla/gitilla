@@ -4190,7 +4190,7 @@ test("the graph menu explains one commit or the whole selection", async () => {
   assert.match(withExplain, /class="commit-subject commit-select" aria-haspopup="menu"/);
   // The multi-select hint appears even when cherry-pick is not offered.
   assert.match(withExplain, /class="commit-selection-hint"/);
-  const source = readFileSync(new URL("./HistoryGraph.tsx", import.meta.url), "utf8").replace(
+  const source = readFileSync(new URL("./CommitGraph.tsx", import.meta.url), "utf8").replace(
     /\s+/g,
     " ",
   );

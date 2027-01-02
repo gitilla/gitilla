@@ -13,7 +13,7 @@ import { onLaneVar } from "./themes";
 import { type MenuOptions } from "@tauri-apps/api/menu";
 import { branchVisibilityKeys, type GraphVisibility } from "./graph";
 import { Icon } from "./WorkspaceControls";
-import type { GitRef } from "./HistoryGraph";
+import type { GitRef } from "./historyTypes";
 
 const refIcons: Record<string, string> = {
   tag: "tag",

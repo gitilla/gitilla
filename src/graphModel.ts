@@ -1,7 +1,7 @@
 import { aheadBehind, type RefSync } from "./refLabels";
 import { worktreeNodeId, type Worktree } from "./worktrees";
 import { layoutGraph, firstParentIds, strandNames, remoteBranchName } from "./graph";
-import type { GitRef, History } from "./HistoryGraph";
+import type { GitRef, History } from "./historyTypes";
 
 type GraphDisplayOptions = {
   hiddenBranches: string[];
