@@ -74,7 +74,6 @@ import { openInExternalEditor, openInExternalTerminal, openWithDefaultApp } from
 import { remoteWebUrl, type RemoteLocation } from "./remoteWeb";
 import { branchDragHandlers } from "./branchDrag";
 import { sortTagNames } from "./tagOrder";
-import type { WorkflowDefinition, WorkflowRunSnapshot } from "./workflows";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
 import {
   setPipelinesViewVisible,
@@ -87,6 +86,8 @@ import { initialOverlayState, reduceOverlays, type WorkspaceOverlay } from "./wo
 import { useBranchOperations } from "./useBranchOperations";
 import { useFetchClock, useSyncStatus, useRepositoryFetch } from "./useRepositoryFetch";
 import { WorkspaceStatus } from "./WorkspaceStatus";
+import { WorkflowQuickMenu } from "./WorkflowQuickMenu";
+import { useWorkspaceWorkflows } from "./useWorkspaceWorkflows";
 
 const loadDiffPanel = () => import("./DiffPanel");
 const loadGitLabPipelines = () => import("./GitLabPipelines");
@@ -265,27 +266,9 @@ function RepositoryWorkspaceContent({
     }, 150);
     return () => window.clearTimeout(timer);
   }, [preloadOverlays]);
-  const [workflowList, setWorkflowList] = useState<WorkflowDefinition[]>([]);
+  const { workflowList, setWorkflowList, activeWorkflowRun, setActiveWorkflowRun } =
+    useWorkspaceWorkflows(repositoryPath, bare, refreshRevision);
   const [launchWorkflowId, setLaunchWorkflowId] = useState<string | null>(null);
-  const [activeWorkflowRun, setActiveWorkflowRun] = useState<WorkflowRunSnapshot | null>(null);
-  const quickRunMenu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (bare) return;
-    let cancelled = false;
-    void Promise.all([
-      invoke<WorkflowDefinition[]>("workflows_list", { path: repositoryPath }).catch(() => []),
-      invoke<WorkflowRunSnapshot | null>("workflows_active_run", { path: repositoryPath }).catch(
-        () => null,
-      ),
-    ]).then(([list, activeRun]) => {
-      if (cancelled) return;
-      setWorkflowList(list);
-      setActiveWorkflowRun(activeRun);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [repositoryPath, bare, refreshRevision]);
   const showPipelines = () => dispatchOverlay({ type: "toggle", panel: "pipelines" });
   const showIssues = () => dispatchOverlay({ type: "toggle", panel: "issues" });
   const showPullRequests = () => dispatchOverlay({ type: "toggle", panel: "pullRequests" });
@@ -2086,73 +2069,14 @@ function RepositoryWorkspaceContent({
           />
         </div>
         {stash.toolbar}
-        {!bare &&
-          (workflowList.some((wf) => wf.favorite) ||
-            activeWorkflowRun?.status === "pausedConflict") && (
-            <details
-              ref={quickRunMenu}
-              className={`workflows-quick-menu${activeWorkflowRun?.status === "pausedConflict" ? " has-paused" : ""}`}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  quickRunMenu.current!.open = false;
-                  quickRunMenu.current?.querySelector<HTMLElement>("summary")?.focus();
-                }
-              }}
-            >
-              <summary aria-label={t("workflows.quickRun")} title={t("workflows.quickRun")}>
-                <Icon name="zap" size={14} />
-                <Icon name="chevron-down" size={11} />
-              </summary>
-              <div className="workflows-quick-popover">
-                {activeWorkflowRun?.status === "pausedConflict" && (
-                  <>
-                    <button
-                      type="button"
-                      className="workflows-quick-item"
-                      onClick={() => {
-                        quickRunMenu.current!.open = false;
-                        showWorkflows();
-                      }}
-                    >
-                      <span>⚠ {activeWorkflowRun.workflowName}</span>
-                      <small>{t("workflows.resume")}</small>
-                    </button>
-                    <div className="workflows-quick-sep" />
-                  </>
-                )}
-                {workflowList
-                  .filter((wf) => wf.favorite)
-                  .map((wf) => (
-                    <button
-                      key={wf.id}
-                      type="button"
-                      className="workflows-quick-item"
-                      onClick={() => {
-                        quickRunMenu.current!.open = false;
-                        openWorkflowRun(wf.id);
-                      }}
-                    >
-                      <span>{wf.name}</span>
-                      <Icon name="play" size={11} />
-                    </button>
-                  ))}
-                <div className="workflows-quick-sep" />
-                <button
-                  type="button"
-                  className="workflows-quick-item"
-                  onClick={() => {
-                    quickRunMenu.current!.open = false;
-                    showWorkflows();
-                  }}
-                >
-                  <span>{t("workflows.manageAll")}</span>
-                  <Icon name="zap" size={12} />
-                </button>
-              </div>
-            </details>
-          )}
+        {!bare && (
+          <WorkflowQuickMenu
+            workflowList={workflowList}
+            activeWorkflowRun={activeWorkflowRun}
+            onShow={showWorkflows}
+            onRun={openWorkflowRun}
+          />
+        )}
         <GitAccountSelector
           accounts={gitAccounts}
           current={gitAccount}
