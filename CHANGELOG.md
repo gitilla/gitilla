@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Bitbucket Cloud pull requests**: connect an API token (stored in the OS keychain) in Settings → Pipelines → Bitbucket to browse and filter pull requests, read their descriptions and comments, and check out their branches. Writing comments and checking out pull requests from forks are not supported yet.
+- **Bitbucket Pipelines**: browse pipelines by branch or status, with their steps and step logs. The API token also needs the `read:pipeline:bitbucket` scope.
 
 ### Fixed
 

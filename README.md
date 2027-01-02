@@ -182,7 +182,7 @@ Turn multi-branch release trains (such as `dev → staging → main + Tag`) into
   - **GitHub Issues, Actions & PRs:** install [GitHub CLI (`gh`)](https://cli.github.com/), authenticate with `gh auth login`, and link your host (`github.com` or GitHub Enterprise Server) in **Settings → Pipelines**.
   - **GitLab Issues, CI & merge requests:** install [GitLab CLI (`glab`)](https://docs.gitlab.com/cli/), authenticate with `glab auth login`, and link your instance in **Settings → Pipelines**.
   - **Self-hosted Forgejo & Gitea (and Codeberg):** add your instance URL (HTTPS, local HTTP, custom ports, or sub-paths) and a personal access token (stored in your OS keychain) in **Settings → Pipelines → Forgejo / Gitea** — no external CLI required.
-  - **Bitbucket Cloud (pull requests only, read-only):** add an Atlassian API token with the `read:user:bitbucket` and `read:pullrequest:bitbucket` scopes (stored in your OS keychain) in **Settings → Pipelines → Bitbucket**.
+  - **Bitbucket Cloud (pull requests and pipelines):** add an Atlassian API token with the `read:user:bitbucket`, `read:pullrequest:bitbucket`, and `read:pipeline:bitbucket` scopes (stored in your OS keychain) in **Settings → Pipelines → Bitbucket**.
 - **AI commit tools:** configure your preferred provider in **Settings → Commit and push**:
   - **OpenRouter:** paste an API key (saved in your OS keychain) or set `OPENROUTER_API_KEY`.
   - **Codex:** install the Codex CLI and run `codex login`.

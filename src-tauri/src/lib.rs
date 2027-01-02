@@ -2138,8 +2138,8 @@ pub fn run() {
         .manage(github::GitHub::new())
         .manage(gitlab::GitLab::new())
         .manage(forgejo::Forgejo::new())
-        .manage(issues::IssueImages::default())
         .manage(bitbucket::Bitbucket::default())
+        .manage(issues::IssueImages::default())
         .manage(undo::Journal::default())
         .manage(std::sync::Arc::new(workflows::WorkflowRunner::default()))
         .manage(std::sync::Arc::new(commit_message::CommitMessages::default()))
@@ -2213,6 +2213,10 @@ pub fn run() {
             bitbucket::bitbucket_remotes,
             bitbucket::bitbucket_pr_list,
             bitbucket::bitbucket_pr_detail,
+            bitbucket::bitbucket_run,
+            bitbucket::bitbucket_runs,
+            bitbucket::bitbucket_steps,
+            bitbucket::bitbucket_step_log,
             forgejo::forgejo_connect,
             forgejo::forgejo_repositories,
             forgejo::forgejo_verify,

@@ -1,6 +1,6 @@
 use crate::forgejo::{
-    ApiError, ConnectedUser, ParsedRemote, Response, Result, decode, delete_token_in,
-    load_token_in, new_http_agent, read_limited, read_raw_remotes, retry_after_seconds,
+    ApiError, ConnectedUser, JobLog, Page, ParsedRemote, Response, Result, commit_subject, decode,
+    delete_token_in, load_token_in, new_http_agent, read_limited, read_raw_remotes, retry_after_seconds,
     save_token_in, valid_repo, valid_token,
 };
 use crate::issues::IssueUser;
@@ -31,6 +31,13 @@ const COMMENT_FIELDS: &str = "next,values.id,values.content.raw,values.created_o
 values.updated_on,values.deleted,values.pending,values.parent.id,\
 values.inline.path,values.inline.from,values.inline.to,\
 values.user.display_name,values.user.nickname,values.user.account_id";
+const RUN_FIELDS: &str = "next,values.uuid,values.build_number,values.created_on,\
+values.completed_on,values.duration_in_seconds,values.trigger.name,values.state.name,\
+values.state.stage.name,values.state.result.name,values.target.ref_name,values.target.source,\
+values.target.commit.hash,values.target.selector.type,values.target.selector.pattern,\
+values.target.pullrequest.title";
+const STEP_FIELDS: &str = "values.uuid,values.name,values.state.name,values.state.stage.name,\
+values.state.result.name,values.started_on,values.completed_on,values.duration_in_seconds";
 
 #[derive(Default)]
 pub struct Bitbucket {
@@ -50,6 +57,33 @@ pub struct Target {
 pub struct Remote {
     name: String,
     project: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Run {
+    uuid: String,
+    number: u64,
+    status: String,
+    title: Option<String>,
+    /// Name of a custom pipeline, which runs on demand or on a schedule.
+    pipeline: Option<String>,
+    #[serde(rename = "ref")]
+    reference: String,
+    sha: String,
+    trigger: Option<String>,
+    created_at: String,
+    duration: Option<u64>,
+    html_url: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Step {
+    uuid: String,
+    name: Option<String>,
+    status: String,
+    started_at: Option<String>,
+    duration: Option<u64>,
+    html_url: String,
 }
 
 #[derive(Deserialize)]
@@ -195,6 +229,125 @@ struct ApiPage<T> {
     next: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct ApiState {
+    name: String,
+    #[serde(default)]
+    stage: Option<Named>,
+    #[serde(default)]
+    result: Option<Named>,
+}
+
+#[derive(Deserialize)]
+struct ApiSelector {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    pattern: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ApiTitle {
+    title: String,
+}
+
+#[derive(Deserialize)]
+struct ApiTarget {
+    #[serde(default)]
+    ref_name: Option<String>,
+    // The source branch, when a pull request started the pipeline.
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    commit: Option<ApiCommit>,
+    #[serde(default)]
+    selector: Option<ApiSelector>,
+    #[serde(default)]
+    pullrequest: Option<ApiTitle>,
+}
+
+#[derive(Deserialize)]
+struct ApiRun {
+    uuid: String,
+    build_number: u64,
+    state: ApiState,
+    target: ApiTarget,
+    #[serde(default)]
+    trigger: Option<Named>,
+    created_on: String,
+    #[serde(default)]
+    completed_on: Option<String>,
+    #[serde(default)]
+    duration_in_seconds: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ApiStep {
+    uuid: String,
+    #[serde(default)]
+    name: Option<String>,
+    state: ApiState,
+    #[serde(default)]
+    started_on: Option<String>,
+    #[serde(default)]
+    completed_on: Option<String>,
+    #[serde(default)]
+    duration_in_seconds: Option<u64>,
+}
+
+/// Maps Bitbucket's state, stage and result to the statuses every provider shares.
+fn status(state: &ApiState) -> String {
+    let stage = state.stage.as_ref().map(|stage| stage.name.as_str());
+    let result = state.result.as_ref().map(|result| result.name.as_str());
+    match (state.name.as_str(), stage, result) {
+        // Waiting for someone to start a manual step or free a deployment environment.
+        ("PENDING" | "IN_PROGRESS", Some("PAUSED" | "HALTED"), _) => "manual",
+        ("PENDING" | "READY" | "PARSING", ..) => "pending",
+        ("IN_PROGRESS" | "BUILDING", ..) => "running",
+        ("COMPLETED", _, Some("SUCCESSFUL")) => "success",
+        ("COMPLETED", _, Some("FAILED" | "ERROR" | "EXPIRED")) => "failed",
+        ("COMPLETED", _, Some("STOPPED")) => "canceled",
+        ("COMPLETED", _, Some("NOT_RUN")) => "skipped",
+        // Shown as is, and not polled as if it were still running.
+        (name, _, result) => return result.unwrap_or(name).to_lowercase(),
+    }
+    .to_owned()
+}
+
+fn web_url(project: &str, tail: &[&str]) -> String {
+    let mut url = Url::parse(&format!("https://bitbucket.org/{project}")).expect("valid repo path");
+    url.path_segments_mut()
+        .expect("HTTPS URL")
+        .extend(["pipelines", "results"])
+        .extend(tail);
+    url.to_string()
+}
+
+fn run_row(run: ApiRun, project: &str) -> Run {
+    let target = run.target;
+    Run {
+        status: status(&run.state),
+        title: target.pullrequest.map(|pull| pull.title),
+        pipeline: target
+            .selector
+            .filter(|selector| selector.kind == "custom")
+            .and_then(|selector| selector.pattern),
+        reference: target.ref_name.or(target.source).unwrap_or_default(),
+        sha: target.commit.map(|commit| commit.hash).unwrap_or_default(),
+        trigger: run.trigger.map(|trigger| trigger.name.to_lowercase()),
+        created_at: run.created_on,
+        duration: run.completed_on.and(run.duration_in_seconds),
+        html_url: web_url(project, &[&run.build_number.to_string()]),
+        number: run.build_number,
+        uuid: run.uuid,
+    }
+}
+
 fn project(remote: &ParsedRemote) -> Option<&str> {
     // SSH remotes can also use a subdomain, such as ssh.bitbucket.org or altssh.bitbucket.org.
     ((remote.host == "bitbucket.org" || remote.host.ends_with(".bitbucket.org"))
@@ -315,17 +468,24 @@ fn discussions(
     threads
 }
 
-/// Redirects come back as an error, so the token is never forwarded.
-fn get(state: &Bitbucket, url: &Url, token: &str) -> Result<Response> {
-    let mut response = state
+/// Sends one request. Redirects come back as they are, so the token is never forwarded.
+fn send(state: &Bitbucket, url: &Url, token: Option<&str>) -> Result<(u16, Response)> {
+    let mut request = state
         .http
         .get_or_init(new_http_agent)
         .get(url.as_str())
-        .header("Authorization", &format!("Bearer {token}"))
-        .header("Accept", "application/json")
-        .header("User-Agent", "Gitilla")
-        .call()
-        .map_err(|_| ApiError::new("network"))?;
+        .header("Accept", "application/json, */*;q=0.8")
+        .header("User-Agent", "Gitilla");
+    if let Some(token) = token {
+        request = request.header("Authorization", &format!("Bearer {token}"));
+    }
+    read_response(request.call())
+}
+
+fn read_response(
+    answer: std::result::Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<(u16, Response)> {
+    let mut response = answer.map_err(|_| ApiError::new("network"))?;
     let status = response.status().as_u16();
     let headers: HashMap<String, String> = response
         .headers()
@@ -334,14 +494,19 @@ fn get(state: &Bitbucket, url: &Url, token: &str) -> Result<Response> {
         .collect();
     let (body, truncated) =
         read_limited(response.body_mut().as_reader()).map_err(|_| ApiError::new("network"))?;
+    Ok((
+        status,
+        Response {
+            headers,
+            body,
+            truncated,
+        },
+    ))
+}
+
+fn check((status, response): (u16, Response)) -> Result<Response> {
     let code = match status {
-        200..=299 => {
-            return Ok(Response {
-                headers,
-                body,
-                truncated,
-            });
-        }
+        200..=299 => return Ok(response),
         300..=399 => "redirect",
         401 => "unauthorized",
         403 => "forbidden",
@@ -352,7 +517,7 @@ fn get(state: &Bitbucket, url: &Url, token: &str) -> Result<Response> {
     };
     let mut error = ApiError::new(code);
     if status == 429 {
-        error.retry_after = retry_after_seconds(&headers);
+        error.retry_after = retry_after_seconds(&response.headers);
     }
     Err(error)
 }
@@ -392,7 +557,7 @@ impl<'a> RepoApi<'a> {
         })
     }
 
-    fn get<T: DeserializeOwned>(&self, tail: &[&str], query: &[(&str, &str)]) -> Result<T> {
+    fn url(&self, tail: &[&str], query: &[(&str, &str)]) -> Result<Url> {
         let mut url = Url::parse(&format!("{}repositories/{}", self.base, self.project))
             .map_err(|_| ApiError::new("invalid_remote"))?;
         url.path_segments_mut()
@@ -401,7 +566,11 @@ impl<'a> RepoApi<'a> {
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }
-        let response = get(self.state, &url, &self.token)?;
+        Ok(url)
+    }
+
+    fn get<T: DeserializeOwned>(&self, tail: &[&str], query: &[(&str, &str)]) -> Result<T> {
+        let response = check(send(self.state, &self.url(tail, query)?, Some(&self.token))?)?;
         // The middle was cut out, and what is left can still parse with comments missing.
         if response.truncated {
             return Err(ApiError::new("invalid_response"));
@@ -495,6 +664,87 @@ impl<'a> RepoApi<'a> {
             pull_request: pull_summary(pull, &self.project),
         })
     }
+
+    fn runs(&self, page_number: u32, branch: &str, filter: &str) -> Result<Page<Run>> {
+        let number = page_number.max(1).to_string();
+        let mut query = vec![
+            ("sort", "-created_on"),
+            ("pagelen", "20"),
+            ("page", number.as_str()),
+            ("fields", RUN_FIELDS),
+        ];
+        if !branch.is_empty() {
+            // Unlike `target.ref_name`, this also finds pipelines started by a pull request.
+            query.push(("target.branch", branch));
+        }
+        let statuses: &[&str] = match filter {
+            "running" => &["PARSING", "PENDING", "BUILDING"],
+            "failed" => &["FAILED", "ERROR"],
+            _ => &[],
+        };
+        query.extend(statuses.iter().map(|status| ("status", *status)));
+        let page: ApiPage<ApiRun> = self.get(&["pipelines"], &query)?;
+        Ok(Page {
+            next_page: page.next.map(|_| page_number.max(1) + 1),
+            items: page
+                .values
+                .into_iter()
+                .map(|run| run_row(run, &self.project))
+                .collect(),
+        })
+    }
+
+    fn run(&self, number: u64) -> Result<Run> {
+        let fields = RUN_FIELDS.replace("values.", "");
+        let run = self.get(&["pipelines", &number.to_string()], &[("fields", &fields)])?;
+        Ok(run_row(run, &self.project))
+    }
+
+    fn steps(&self, run: &str, number: u64) -> Result<Vec<Step>> {
+        let page: ApiPage<ApiStep> = self.get(
+            &["pipelines", run, "steps"],
+            &[("pagelen", "100"), ("fields", STEP_FIELDS)],
+        )?;
+        let number = number.to_string();
+        Ok(page
+            .values
+            .into_iter()
+            .map(|step| Step {
+                status: status(&step.state),
+                name: step.name,
+                started_at: step.started_on,
+                duration: step.completed_on.and(step.duration_in_seconds),
+                html_url: web_url(&self.project, &[&number, "steps", &step.uuid]),
+                uuid: step.uuid,
+            })
+            .collect())
+    }
+
+    fn step_log(&self, run: &str, step: &str) -> Result<JobLog> {
+        let url = self.url(&["pipelines", run, "steps", step, "log"], &[])?;
+        let mut answer = send(self.state, &url, Some(&self.token))?;
+        if (300..400).contains(&answer.0) {
+            // Finished logs live in separate storage behind a signed link, which must not see the token.
+            let location = answer
+                .1
+                .headers
+                .get("location")
+                .and_then(|raw| Url::parse(raw).ok())
+                .filter(|url| url.scheme() == "https" || cfg!(test))
+                .ok_or_else(|| ApiError::new("redirect"))?;
+            answer = send(self.state, &location, None)?;
+        }
+        let response = check(answer).map_err(|mut error| {
+            if error.code == "not_found" {
+                error.code = "log_unavailable".into();
+            }
+            error
+        })?;
+        Ok(JobLog {
+            text: String::from_utf8_lossy(&response.body).into_owned(),
+            truncated: response.truncated,
+        })
+    }
 }
 
 #[tauri::command]
@@ -510,7 +760,7 @@ pub async fn bitbucket_connect(app: tauri::AppHandle, token: String) -> Result<C
         // Held while Bitbucket checks the token, so a disconnect made meanwhile comes after it and wins.
         let mut cached = state.token.lock().map_err(|_| ApiError::new("internal"))?;
         // Saved only after Bitbucket accepted it.
-        let user: ApiAccount = decode(get(&state, &url, &token)?)?;
+        let user: ApiAccount = decode(check(send(&state, &url, Some(&token))?)?)?;
         save_token_in(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, &token)?;
         *cached = Some(Some(token));
         let username = user.connected_username().to_owned();
@@ -584,6 +834,76 @@ pub async fn bitbucket_pr_detail(
     .map_err(|_| ApiError::new("internal"))?
 }
 
+#[tauri::command]
+pub async fn bitbucket_runs(
+    app: tauri::AppHandle,
+    target: Target,
+    page_number: u32,
+    reference: String,
+    status: String,
+) -> Result<Page<Run>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<Bitbucket>();
+        let mut page = RepoApi::new(&state, &target)?.runs(page_number, &reference, &status)?;
+        for run in &mut page.items {
+            if run.title.is_none() {
+                run.title = commit_subject(&target.path, &run.sha);
+            }
+        }
+        Ok(page)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[tauri::command]
+pub async fn bitbucket_run(app: tauri::AppHandle, target: Target, number: u64) -> Result<Run> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<Bitbucket>();
+        let mut run = RepoApi::new(&state, &target)?.run(number)?;
+        if run.title.is_none() {
+            run.title = commit_subject(&target.path, &run.sha);
+        }
+        Ok(run)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[tauri::command]
+pub async fn bitbucket_steps(
+    app: tauri::AppHandle,
+    target: Target,
+    run: String,
+    number: u64,
+) -> Result<Vec<Step>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<Bitbucket>();
+        RepoApi::new(&state, &target)?.steps(&run, number)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
+#[tauri::command]
+pub async fn bitbucket_step_log(
+    app: tauri::AppHandle,
+    target: Target,
+    run: String,
+    step: String,
+) -> Result<JobLog> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<Bitbucket>();
+        RepoApi::new(&state, &target)?.step_log(&run, &step)
+    })
+    .await
+    .map_err(|_| ApiError::new("internal"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -646,6 +966,11 @@ mod tests {
             requests
         });
         (base, handle)
+    }
+
+    fn serve_one(status: &'static str, body: &str) -> (String, thread::JoinHandle<String>) {
+        let (base, server) = serve(status, vec![("", body.into())]);
+        (base, thread::spawn(move || server.join().unwrap().remove(0)))
     }
 
     #[test]
@@ -815,5 +1140,99 @@ mod tests {
         assert_eq!(account.handle(), "Team Bot");
         assert_eq!(account.connected_username(), "Team Bot");
         assert_eq!(IssueUser::from(account).username, "Team Bot");
+    }
+
+    #[test]
+    fn maps_pipeline_states() {
+        for (raw, expected) in [
+            (r#"{"name":"PENDING"}"#, "pending"),
+            (r#"{"name":"PENDING","stage":{"name":"PAUSED"}}"#, "manual"),
+            (r#"{"name":"IN_PROGRESS","stage":{"name":"RUNNING"}}"#, "running"),
+            (r#"{"name":"IN_PROGRESS","stage":{"name":"PAUSED"}}"#, "manual"),
+            (r#"{"name":"COMPLETED","result":{"name":"SUCCESSFUL"}}"#, "success"),
+            (r#"{"name":"COMPLETED","result":{"name":"ERROR"}}"#, "failed"),
+            (r#"{"name":"COMPLETED","result":{"name":"STOPPED"}}"#, "canceled"),
+            (r#"{"name":"COMPLETED","result":{"name":"NOT_RUN"}}"#, "skipped"),
+            (r#"{"name":"COMPLETED","result":{"name":"NEW_ONE"}}"#, "new_one"),
+        ] {
+            assert_eq!(status(&serde_json::from_str(raw).unwrap()), expected, "{raw}");
+        }
+    }
+
+    #[test]
+    fn lists_pipelines_with_filters_and_pages() {
+        let (base, server) = serve_one(
+            "200 OK",
+            r#"{"next":"https://api.bitbucket.org/next","values":[
+            {"uuid":"{a}","build_number":12,"created_on":"2026-12-09T08:52:34Z",
+             "completed_on":"2026-12-09T08:54:42Z","duration_in_seconds":115,"trigger":{"name":"PUSH"},
+             "state":{"name":"COMPLETED","result":{"name":"FAILED"}},
+             "target":{"source":"feat/x","commit":{"hash":"f4e5696"},
+                       "selector":{"type":"pull-requests","pattern":"**"},"pullrequest":{"title":"Fix"}}},
+            {"uuid":"{b}","build_number":11,"created_on":"2026-12-09T08:52:34Z","duration_in_seconds":0,
+             "state":{"name":"IN_PROGRESS"},
+             "target":{"ref_name":"main","selector":{"type":"custom","pattern":"nightly"}}}]}"#,
+        );
+        let page = api(&Bitbucket::default(), &base).runs(2, "feat/x", "failed").unwrap();
+        let request = server.join().unwrap();
+        for part in ["page=2&", "target.branch=feat%2Fx", "status=FAILED&status=ERROR"] {
+            assert!(request.contains(part), "{part}: {request}");
+        }
+        assert_eq!(page.next_page, Some(3));
+        assert_eq!(
+            page.items[0],
+            Run {
+                uuid: "{a}".into(),
+                number: 12,
+                status: "failed".into(),
+                title: Some("Fix".into()),
+                pipeline: None,
+                reference: "feat/x".into(),
+                sha: "f4e5696".into(),
+                trigger: Some("push".into()),
+                created_at: "2026-12-09T08:52:34Z".into(),
+                duration: Some(115),
+                html_url: "https://bitbucket.org/team/app/pipelines/results/12".into(),
+            }
+        );
+        let running = &page.items[1];
+        assert_eq!((running.status.as_str(), running.duration), ("running", None));
+        assert_eq!(running.pipeline.as_deref(), Some("nightly"));
+    }
+
+    #[test]
+    fn loads_one_pipeline_by_number() {
+        let (base, server) = serve_one(
+            "200 OK",
+            r#"{"uuid":"{a}","build_number":12,"created_on":"2026-12-09T08:52:34Z",
+             "state":{"name":"IN_PROGRESS","stage":{"name":"PAUSED"}},"target":{"ref_name":"main"}}"#,
+        );
+        let run = api(&Bitbucket::default(), &base).run(12).unwrap();
+        assert_eq!((run.number, run.status.as_str(), run.reference.as_str()), (12, "manual", "main"));
+        let request = server.join().unwrap();
+        assert!(request.starts_with("GET /2.0/repositories/team/app/pipelines/12?fields="));
+        assert!(!request.contains("values."), "{request}");
+    }
+
+    #[test]
+    fn follows_the_log_redirect_without_the_token() {
+        let (storage, storage_server) = serve_one("200 OK", "+ npm test");
+        let headers: &'static str =
+            Box::leak(format!("307 Temporary Redirect\r\nLocation: {storage}signed").into_boxed_str());
+        let (base, server) = serve_one(headers, "");
+        let log = api(&Bitbucket::default(), &base).step_log("{a}", "{b}").unwrap();
+        assert_eq!(log.text, "+ npm test");
+        let request = server.join().unwrap().to_ascii_lowercase();
+        assert!(request.starts_with("get /2.0/repositories/team/app/pipelines/%7ba%7d/steps/%7bb%7d/log "));
+        assert!(request.contains("authorization: bearer secret-token"));
+        assert!(!storage_server.join().unwrap().to_ascii_lowercase().contains("authorization"));
+    }
+
+    #[test]
+    fn a_missing_log_is_reported_as_unavailable() {
+        let (base, server) = serve_one("404 Not Found", "");
+        let error = api(&Bitbucket::default(), &base).step_log("{a}", "{b}").unwrap_err();
+        assert_eq!(error.code, "log_unavailable");
+        server.join().unwrap();
     }
 }

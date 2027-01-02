@@ -66,7 +66,7 @@ export function Status({ status, compact = false, size }: { status: string; comp
 }
 
 export function ProviderBadge({ provider }: { provider: PipelineProvider }) {
-  const title = provider === "github" ? "GitHub Actions" : provider === "forgejo" ? "Forgejo / Gitea Actions" : provider === "bitbucket" ? "Bitbucket" : "GitLab CI";
+  const title = provider === "github" ? "GitHub Actions" : provider === "forgejo" ? "Forgejo / Gitea Actions" : provider === "bitbucket" ? "Bitbucket Pipelines" : "GitLab CI";
   const label = provider === "github" ? "GH" : provider === "forgejo" ? "FJ" : provider === "bitbucket" ? "BB" : "GL";
   return (
     <span className="pipeline-provider-badge" data-provider={provider} title={title}>
@@ -92,7 +92,7 @@ export function ProviderLink({
   const safe = url
     ? (provider === "github"
       ? safeGitHubUrl(url, instance)
-      : provider === "forgejo"
+      : provider === "forgejo" || provider === "bitbucket"
         ? safeForgejoUrl(url, instance)
         : safeGitLabUrl(url, instance))
     : null;

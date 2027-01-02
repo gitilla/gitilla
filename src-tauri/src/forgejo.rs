@@ -1045,7 +1045,7 @@ fn workflow_label(workflow_id: Option<&serde_json::Value>, fallback_name: &str) 
     }
 }
 
-fn commit_subject(repo_path: &str, sha: &str) -> Option<String> {
+pub(crate) fn commit_subject(repo_path: &str, sha: &str) -> Option<String> {
     if sha.len() < 7 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }

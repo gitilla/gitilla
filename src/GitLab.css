@@ -282,7 +282,7 @@
 .pipelines-connect-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pipelines-connect-meta code { font: var(--fs-xs) var(--mono); color: var(--text); }
 .pipelines-connect-hint { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
-.pipelines-connect-segments { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pipelines-connect-segments { width: 100%; display: grid; grid-auto-flow: column; }
 .pipelines-connect-segments button { height: 28px; padding: 0 10px; font-size: var(--fs-sm); gap: 6px; }
 .pipelines-detected-pill { padding: 1px 6px; border-radius: 999px; background: var(--selected); color: var(--accent); font: 600 var(--fs-2xs)/1.3 var(--sans); }
 .pipelines-connect-field { display: flex; flex-direction: column; gap: 5px; margin: 0; font-size: var(--fs-xs); color: var(--muted); }
