@@ -5,9 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
-  type SetStateAction,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -20,16 +18,9 @@ import { useLayoutValue } from "./LayoutPreferences";
 import { showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
 import { nextItemIndex } from "./keyboard";
-import { ProviderBadge, type PipelineProvider, type UnifiedRemote } from "./PipelineShared";
+import { type PipelineProvider } from "./PipelineShared";
 import { setPreferredPipelineSettingsProvider } from "./PipelineSettings";
-import { useGitHubPreferences } from "./githubPreferences";
-import { useGitLabPreferences } from "./gitlabPreferences";
-import { useForgejoPreferences } from "./forgejoPreferences";
-import { useBitbucketAccount } from "./bitbucketPreferences";
-import { gitLabError, type GitLabRemote } from "./gitlab";
-import { type GitHubRemote } from "./github";
-import { type ForgejoRemote } from "./forgejo";
-import { bitbucketInstance, usableRemotes, type BitbucketRemote } from "./bitbucket";
+import { gitLabError } from "./gitlab";
 import { gitPreferences } from "./gitPreferences";
 import type { RemoteInfo } from "./RemoteDialog";
 import MarkdownContent from "./MarkdownContent";
@@ -66,13 +57,11 @@ import {
 } from "./pullRequests";
 import "./GitLab.css";
 import "./PullRequestsPanel.css";
+import { usePullRequestRemotes } from "./usePullRequestRemotes";
+import { PullRequestRow, PrStateGlyph, prVisualState } from "./PullRequestRow";
+import { PullRequestsHeader } from "./PullRequestsHeader";
 
-const selectionStorageKey = "gitilla.pullRequestsSelection";
 const MAX_CACHED_DETAILS = 30;
-
-function setIfJsonChanged<T>(setter: Dispatch<SetStateAction<T | null>>, next: NoInfer<T>) {
-  setter((prev) => (prev !== null && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-}
 
 function sameStringArray(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -97,38 +86,6 @@ function freeName(base: string, taken: string[]) {
   if (!taken.includes(clean)) return clean;
   for (let index = 2; ; index++)
     if (!taken.includes(`${clean}-${index}`)) return `${clean}-${index}`;
-}
-
-function isProvider(value: unknown): value is PipelineProvider {
-  return value === "github" || value === "gitlab" || value === "forgejo" || value === "bitbucket";
-}
-
-function readSavedSelection(
-  repositoryPath: string,
-): { provider: PipelineProvider; remote: string } | null {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "null");
-    const entry = parsed?.[repositoryPath];
-    if (entry && isProvider(entry.provider) && typeof entry.remote === "string") {
-      return entry;
-    }
-  } catch {
-    /* ignore */
-  }
-  return null;
-}
-
-function saveSelection(repositoryPath: string, provider: PipelineProvider, remote: string) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "{}");
-    const next =
-      parsed && typeof parsed === "object"
-        ? { ...parsed, [repositoryPath]: { provider, remote } }
-        : { [repositoryPath]: { provider, remote } };
-    localStorage.setItem(selectionStorageKey, JSON.stringify(next));
-  } catch {
-    /* ignore */
-  }
 }
 
 function setBoundedDetail(
@@ -176,30 +133,19 @@ function formatAssociation(raw: string | null | undefined): string | null {
   return normalized.replace(/_/g, " ");
 }
 
-function prVisualState(
-  item: Pick<PullRequestSummary, "state" | "draft">,
-): "open" | "draft" | "merged" | "closed" {
-  if (item.state === "merged") return "merged";
-  if (item.state === "closed") return "closed";
-  return item.draft ? "draft" : "open";
-}
-
-function PrStateGlyph({
-  state,
-  draft,
-  size = 14,
-}: {
-  state: string;
-  draft: boolean;
-  size?: number;
-}) {
-  const visual = prVisualState({ state, draft });
-  return (
-    <span className="pr-state-glyph" data-state={visual} aria-hidden="true">
-      <Icon name={visual === "merged" ? "git-merge" : "git-pull-request"} size={size} />
-    </span>
-  );
-}
+type PullRequestsPanelProps = {
+  repositoryPath: string;
+  remotes: RemoteInfo[];
+  bare: boolean;
+  busy: boolean;
+  operation: { current: boolean };
+  visible: boolean;
+  refreshRevision: number;
+  onBusyChange: (busy: boolean) => void;
+  onRefresh: () => void;
+  onSettings: () => void;
+  onClose: () => void;
+};
 
 export default function PullRequestsPanel({
   repositoryPath,
@@ -213,37 +159,9 @@ export default function PullRequestsPanel({
   onRefresh,
   onSettings,
   onClose,
-}: {
-  repositoryPath: string;
-  remotes: RemoteInfo[];
-  bare: boolean;
-  busy: boolean;
-  operation: { current: boolean };
-  visible: boolean;
-  refreshRevision: number;
-  onBusyChange: (busy: boolean) => void;
-  onRefresh: () => void;
-  onSettings: () => void;
-  onClose: () => void;
-}) {
+}: PullRequestsPanelProps) {
   const { t, locale, message } = useI18n();
-  const glPreferences = useGitLabPreferences();
-  const ghPreferences = useGitHubPreferences();
-  const fjPreferences = useForgejoPreferences();
-  // A new object on every connect, so the effects below also retry after a token is replaced for the same user.
-  const bbAccount = useBitbucketAccount();
-  const bbUsername = bbAccount?.username ?? "";
   const [listSize, setListSize] = useLayoutValue("pullRequestsListSize");
-  const [pickedRemote, setPickedRemote] = useState<{
-    provider: PipelineProvider;
-    remote: string;
-  } | null>(() => readSavedSelection(repositoryPath));
-  const [glRemotes, setGlRemotes] = useState<GitLabRemote[] | null>(null);
-  const [ghRemotes, setGhRemotes] = useState<GitHubRemote[] | null>(null);
-  const [fjRemotes, setFjRemotes] = useState<ForgejoRemote[] | null>(null);
-  const [bbRemotes, setBbRemotes] = useState<BitbucketRemote[] | null>(null);
-  const [discoveryError, setDiscoveryError] = useState<ForgePullRequestError | null>(null);
-
   const [stateFilter, setStateFilter] = useState<PullRequestStateFilter>("open");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -297,7 +215,6 @@ export default function PullRequestsPanel({
   const [checkoutBusy, setCheckoutBusy] = useState(false);
 
   const detailCache = useRef(new Map<string, PullRequestDetail>());
-  const discoveredKeyRef = useRef("");
   const lastFetchedListSig = useRef("");
   const lastFetchedDetailSig = useRef("");
   const prevScopeRef = useRef<{ repo: string; remoteKey: string } | null>(null);
@@ -309,10 +226,6 @@ export default function PullRequestsPanel({
     remoteKey: "",
     selectedNumber: null,
   });
-
-  const savedGl = glPreferences.repositories[repositoryPath];
-  const savedGh = ghPreferences.repositories[repositoryPath];
-  const savedFj = fjPreferences.repositories[repositoryPath];
 
   useEffect(() => {
     const next = searchInput.trim();
@@ -331,8 +244,9 @@ export default function PullRequestsPanel({
         event.key !== "Escape" ||
         event.defaultPrevented ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       if (document.activeElement === searchInputRef.current && searchInput) {
         event.preventDefault();
         setSearchInput("");
@@ -384,163 +298,20 @@ export default function PullRequestsPanel({
     checkoutBusy,
   ]);
 
-  const glInstancesKey = JSON.stringify(glPreferences.connections.map((c) => c.instance));
-  const ghInstancesKey = JSON.stringify(ghPreferences.connections.map((c) => c.instance));
-  const fjInstancesKey = JSON.stringify(fjPreferences.connections.map((c) => c.instance));
-  const discoveryKey = `${repositoryPath}|${glInstancesKey}|${ghInstancesKey}|${fjInstancesKey}|${refreshRevision}`;
-
-  useEffect(() => {
-    if (!visible || discoveredKeyRef.current === discoveryKey) return;
-    let active = true;
-    Promise.allSettled([
-      invoke<GitLabRemote[]>("gitlab_remotes", {
-        path: repositoryPath,
-        instances: JSON.parse(glInstancesKey),
-      }),
-      invoke<GitHubRemote[]>("github_remotes", {
-        path: repositoryPath,
-        instances: JSON.parse(ghInstancesKey),
-      }),
-      invoke<ForgejoRemote[]>("forgejo_remotes", {
-        path: repositoryPath,
-        instances: JSON.parse(fjInstancesKey),
-      }),
-      invoke<BitbucketRemote[]>("bitbucket_remotes", { path: repositoryPath }),
-    ]).then(([glRes, ghRes, fjRes, bbRes]) => {
-      if (!active) return;
-      if (glRes.status === "fulfilled") setIfJsonChanged(setGlRemotes, glRes.value);
-      if (ghRes.status === "fulfilled") setIfJsonChanged(setGhRemotes, ghRes.value);
-      if (fjRes.status === "fulfilled") setIfJsonChanged(setFjRemotes, fjRes.value);
-      if (bbRes.status === "fulfilled") setIfJsonChanged(setBbRemotes, bbRes.value);
-      if (
-        glRes.status === "rejected" &&
-        ghRes.status === "rejected" &&
-        fjRes.status === "rejected" &&
-        bbRes.status === "rejected"
-      ) {
-        setDiscoveryError(forgePullRequestError(ghRes.reason));
-      } else {
-        discoveredKeyRef.current = discoveryKey;
-        setDiscoveryError((prev) => (prev ? null : prev));
-        if (glRes.status === "rejected") setIfJsonChanged(setGlRemotes, []);
-        if (ghRes.status === "rejected") setIfJsonChanged(setGhRemotes, []);
-        if (fjRes.status === "rejected") setIfJsonChanged(setFjRemotes, []);
-        if (bbRes.status === "rejected") setIfJsonChanged(setBbRemotes, []);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [repositoryPath, visible, glInstancesKey, ghInstancesKey, fjInstancesKey, discoveryKey]);
-
-  const remotesLoaded =
-    glRemotes !== null && ghRemotes !== null && fjRemotes !== null && bbRemotes !== null;
-
-  const unifiedRemotes = useMemo<UnifiedRemote[]>(() => {
-    const list: UnifiedRemote[] = [];
-    for (const r of glRemotes ?? []) {
-      const inst = savedGl?.bindings[r.name] ?? r.instance;
-      if (inst)
-        list.push({
-          provider: "gitlab",
-          name: r.name,
-          host: r.host,
-          project: r.project,
-          instance: inst,
-        });
-    }
-    for (const r of ghRemotes ?? []) {
-      const inst = savedGh?.bindings[r.name] ?? r.instance;
-      if (inst && !list.some((u) => u.name === r.name && u.provider === "github")) {
-        list.push({
-          provider: "github",
-          name: r.name,
-          host: r.host,
-          project: r.project,
-          instance: inst,
-        });
-      }
-    }
-    for (const r of fjRemotes ?? []) {
-      const inst = savedFj?.bindings[r.name] ?? r.instance;
-      if (inst && !list.some((u) => u.name === r.name && u.provider === "forgejo")) {
-        list.push({
-          provider: "forgejo",
-          name: r.name,
-          host: r.host,
-          project: r.project,
-          instance: inst,
-        });
-      }
-    }
-    if (bbUsername) {
-      for (const r of bbRemotes ?? []) {
-        list.push({
-          provider: "bitbucket",
-          name: r.name,
-          host: "bitbucket.org",
-          project: r.project,
-          instance: bitbucketInstance,
-        });
-      }
-    }
-    return list;
-  }, [glRemotes, ghRemotes, fjRemotes, bbRemotes, bbUsername, savedGl, savedGh, savedFj]);
-
-  const activeRemote = useMemo<UnifiedRemote | undefined>(() => {
-    if (pickedRemote) {
-      const exact = unifiedRemotes.find(
-        (u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote,
-      );
-      if (exact) return exact;
-    }
-    if (savedGl?.remote) {
-      const match = unifiedRemotes.find(
-        (u) => u.provider === "gitlab" && u.name === savedGl.remote,
-      );
-      if (match) return match;
-    }
-    if (savedGh?.remote) {
-      const match = unifiedRemotes.find(
-        (u) => u.provider === "github" && u.name === savedGh.remote,
-      );
-      if (match) return match;
-    }
-    if (savedFj?.remote) {
-      const match = unifiedRemotes.find(
-        (u) => u.provider === "forgejo" && u.name === savedFj.remote,
-      );
-      if (match) return match;
-    }
-    const candidates = usableRemotes(unifiedRemotes, !!bbUsername);
-    return candidates.find((u) => u.name === "origin") ?? candidates[0];
-  }, [unifiedRemotes, pickedRemote, savedGl, savedGh, savedFj, bbUsername]);
-
-  const connectedUsername = useMemo(() => {
-    // Without a name to match, every comment control stays hidden: Bitbucket is read-only here.
-    if (!activeRemote || activeRemote.provider === "bitbucket") return null;
-    if (activeRemote.provider === "gitlab") {
-      return (
-        glPreferences.connections.find((c) => c.instance === activeRemote.instance)?.username ??
-        null
-      );
-    }
-    if (activeRemote.provider === "github") {
-      return (
-        ghPreferences.connections.find((c) => c.instance === activeRemote.instance)?.username ??
-        null
-      );
-    }
-    return (
-      fjPreferences.connections.find((c) => c.instance === activeRemote.instance)?.username ?? null
-    );
-  }, [
+  const {
     activeRemote,
-    glPreferences.connections,
-    ghPreferences.connections,
-    fjPreferences.connections,
-  ]);
-
+    connectedUsername,
+    unifiedRemotes,
+    remotesLoaded,
+    discoveryError,
+    selectRemote,
+    glInstancesKey,
+    ghInstancesKey,
+    fjInstancesKey,
+    bbUsername,
+    bbAccount,
+    bbRemotes,
+  } = usePullRequestRemotes(repositoryPath, visible, refreshRevision);
   const activeProvider = activeRemote?.provider ?? null;
   const activeRemoteName = activeRemote?.name ?? "";
   const activeInstance = activeRemote?.instance ?? "";
@@ -851,8 +622,9 @@ export default function PullRequestsPanel({
             !prev ||
             prev.key !== targetRemoteKey ||
             prev.value.pullRequest.number !== targetNumber
-          )
+          ) {
             return prev;
+          }
           const next = updatedFromCache ?? updater(prev.value);
           return { key: targetRemoteKey, value: next };
         });
@@ -896,7 +668,9 @@ export default function PullRequestsPanel({
   };
 
   const selectedSummary: PullRequestSummary | null = useMemo(() => {
-    if (detail && detail.pullRequest.number === selectedNumber) return detail.pullRequest;
+    if (detail && detail.pullRequest.number === selectedNumber) {
+      return detail.pullRequest;
+    }
     return visibleItems.find((item) => item.number === selectedNumber) ?? null;
   }, [detail, visibleItems, selectedNumber]);
 
@@ -936,8 +710,9 @@ export default function PullRequestsPanel({
       busy ||
       checkoutBusy ||
       operation.current
-    )
+    ) {
       return;
+    }
     const target = {
       path: repositoryPath,
       remote: activeRemote.name,
@@ -989,8 +764,9 @@ export default function PullRequestsPanel({
             sameRepository(item.fetchUrl, url),
           ),
         );
-        if (existing) remote = existing.name;
-        else {
+        if (existing) {
+          remote = existing.name;
+        } else {
           remote = freeName(
             source.namespace.path,
             remotes.map((item) => item.name),
@@ -1335,9 +1111,12 @@ export default function PullRequestsPanel({
   }
 
   const handleListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!visibleItems.length || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)
+    if (!visibleItems.length || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) {
       return;
+    }
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+      return;
+    }
     event.preventDefault();
     const index = visibleItems.findIndex((item) => item.number === selectedNumber);
     const next = nextItemIndex(index, visibleItems.length, event.key === "ArrowUp");
@@ -1369,7 +1148,9 @@ export default function PullRequestsPanel({
     const add = (user: { username: string; name?: string | null } | null | undefined) => {
       if (!user?.username) return;
       const key = user.username.toLowerCase();
-      if (!map.has(key)) map.set(key, { username: user.username, name: user.name ?? null });
+      if (!map.has(key)) {
+        map.set(key, { username: user.username, name: user.name ?? null });
+      }
     };
     add(detail?.pullRequest.author);
     for (const r of detail?.pullRequest.reviewers ?? []) add(r);
@@ -1418,8 +1199,11 @@ export default function PullRequestsPanel({
         : undefined;
 
   const openForgeSettings = useCallback(() => {
-    if (activeRemote) setPreferredPipelineSettingsProvider(activeRemote.provider);
-    else if (bbRemotes && bbRemotes.length > 0) setPreferredPipelineSettingsProvider("bitbucket");
+    if (activeRemote) {
+      setPreferredPipelineSettingsProvider(activeRemote.provider);
+    } else if (bbRemotes && bbRemotes.length > 0) {
+      setPreferredPipelineSettingsProvider("bitbucket");
+    }
     onSettings();
   }, [activeRemote, bbRemotes, onSettings]);
 
@@ -1482,62 +1266,17 @@ export default function PullRequestsPanel({
 
   return (
     <section className="pr-view" aria-label={panelTitle} hidden={!visible}>
-      <header className="pr-bar">
-        <div className="pr-bar-left">
-          <button type="button" className="pr-back" onClick={onClose}>
-            <Icon name="arrow-left" size={14} />
-            <span>{t("pullRequests.back")}</span>
-            <kbd>Esc</kbd>
-          </button>
-          <span className="pr-divider" aria-hidden="true" />
-          <div className="pr-breadcrumb">
-            <h2>{panelTitle}</h2>
-            {activeRemote && (
-              <>
-                <span className="pr-slash" aria-hidden="true">
-                  /
-                </span>
-                <span className="pr-project" title={`${activeRemote.host}/${activeRemote.project}`}>
-                  {activeRemote.project}
-                </span>
-                <ProviderBadge provider={activeRemote.provider} />
-              </>
-            )}
-          </div>
-        </div>
-        <div className="pr-bar-actions">
-          {activeRemote && (
-            <span className="pr-sync-pill" role="status">
-              <span
-                className={`pr-sync-dot${listLoading || listPending || detailLoading ? " is-busy" : ""}`}
-                aria-hidden="true"
-              />
-              {listLoading || listPending
-                ? t("common.loading")
-                : t("pullRequests.countSummary", { count: visibleItems.length })}
-            </span>
-          )}
-          <button
-            type="button"
-            className="pr-bar-icon"
-            disabled={!activeRemote || listLoading}
-            aria-label={t("pullRequests.refresh")}
-            title={listLoading ? t("common.loading") : t("pullRequests.refresh")}
-            onClick={handleRefresh}
-          >
-            <Icon name="refresh-cw" size={14} />
-          </button>
-          <button
-            type="button"
-            className="pr-bar-icon"
-            aria-label={t("pullRequests.settings")}
-            title={t("pullRequests.settings")}
-            onClick={openForgeSettings}
-          >
-            <Icon name="settings-2" size={14} />
-          </button>
-        </div>
-      </header>
+      <PullRequestsHeader
+        panelTitle={panelTitle}
+        activeRemote={activeRemote}
+        listLoading={listLoading}
+        listPending={listPending}
+        detailLoading={detailLoading}
+        count={visibleItems.length}
+        onClose={onClose}
+        onRefresh={handleRefresh}
+        onSettings={openForgeSettings}
+      />
 
       {!remotesLoaded ? (
         <div className="pipelines-empty-stage">
@@ -1743,61 +1482,15 @@ export default function PullRequestsPanel({
                   </p>
                 </div>
               ) : (
-                visibleItems.map((item) => {
-                  const updatedMs = Date.parse(item.updatedAt ?? item.createdAt);
-                  const selected = item.number === selectedNumber;
-                  return (
-                    <button
-                      key={item.number}
-                      type="button"
-                      className="pr-row"
-                      data-pr-number={item.number}
-                      aria-pressed={selected}
-                      onClick={() => setSelectedNumber(item.number)}
-                    >
-                      <PrStateGlyph state={item.state} draft={item.draft} size={14} />
-                      <div className="pr-row-body">
-                        <span className="pr-row-title">
-                          {item.draft && (
-                            <span className="pr-draft-tag">{t("gitlabRemotes.draft")}</span>
-                          )}
-                          {item.title}
-                        </span>
-                        {(item.sourceBranch || item.targetBranch) && (
-                          <span
-                            className="pr-row-branches"
-                            title={`${item.sourceBranch} → ${item.targetBranch}`}
-                          >
-                            {item.sourceBranch} → {item.targetBranch}
-                          </span>
-                        )}
-                        <div className="pr-row-meta">
-                          <span className="pr-row-num">
-                            {refPrefix}
-                            {item.number}
-                          </span>
-                          {item.author && (
-                            <span className="pr-row-author">@{item.author.username}</span>
-                          )}
-                          {Number.isFinite(updatedMs) && (
-                            <span className="pr-row-time">
-                              · {formatRelativeTime(updatedMs, locale)}
-                            </span>
-                          )}
-                          {item.commentsCount > 0 && (
-                            <span
-                              className="pr-row-comments"
-                              title={t("pullRequests.commentsCount", { count: item.commentsCount })}
-                            >
-                              <Icon name="message-square" size={11} />
-                              <span>{item.commentsCount}</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })
+                visibleItems.map((item) => (
+                  <PullRequestRow
+                    key={item.number}
+                    item={item}
+                    selected={item.number === selectedNumber}
+                    refPrefix={refPrefix}
+                    onSelect={setSelectedNumber}
+                  />
+                ))
               )}
             </div>
 
@@ -1830,12 +1523,7 @@ export default function PullRequestsPanel({
                     aria-label={t("pullRequests.selectRemote")}
                     value={`${activeRemote.provider}:${activeRemote.name}`}
                     onChange={(event) => {
-                      const [provider, ...rest] = event.target.value.split(":");
-                      const name = rest.join(":");
-                      if (isProvider(provider)) {
-                        setPickedRemote({ provider, remote: name });
-                        saveSelection(repositoryPath, provider, name);
-                      }
+                      selectRemote(event.target.value);
                     }}
                   >
                     {unifiedRemotes.map((entry) => (
