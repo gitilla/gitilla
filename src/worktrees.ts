@@ -1,7 +1,14 @@
 /** A linked worktree as `repository_worktrees` lists it (`git worktree list` plus state). */
 export type Worktree = {
-  path: string; head: string; branch: string | null; main: boolean; current: boolean; bare: boolean;
-  locked: string | null; prunable: boolean; changes: number | null;
+  path: string;
+  head: string;
+  branch: string | null;
+  main: boolean;
+  current: boolean;
+  bare: boolean;
+  locked: string | null;
+  prunable: boolean;
+  changes: number | null;
 };
 
 export type WorktreePathPreset = "sibling-dir" | "inside" | "flat";
@@ -39,7 +46,8 @@ export function parseCopyPatterns(raw: string): string[] {
 }
 
 export function readWorktreePreferences(raw: string | null): WorktreePreferences {
-  if (!raw) return { ...defaultWorktreePreferences, copyPatterns: [...DEFAULT_WORKTREE_COPY_PATTERNS] };
+  if (!raw)
+    return { ...defaultWorktreePreferences, copyPatterns: [...DEFAULT_WORKTREE_COPY_PATTERNS] };
   try {
     const parsed = JSON.parse(raw);
     const preset: WorktreePathPreset =
@@ -48,7 +56,13 @@ export function readWorktreePreferences(raw: string | null): WorktreePreferences
         : "sibling-dir";
     const copyIgnored = typeof parsed?.copyIgnored === "boolean" ? parsed.copyIgnored : true;
     const copyPatterns = Array.isArray(parsed?.copyPatterns)
-      ? [...new Set<string>(parsed.copyPatterns.filter((item: unknown): item is string => typeof item === "string" && !!item.trim()).map((item: string) => item.trim()))].slice(0, 32)
+      ? [
+          ...new Set<string>(
+            parsed.copyPatterns
+              .filter((item: unknown): item is string => typeof item === "string" && !!item.trim())
+              .map((item: string) => item.trim()),
+          ),
+        ].slice(0, 32)
       : [...DEFAULT_WORKTREE_COPY_PATTERNS];
     return { preset, copyIgnored, copyPatterns };
   } catch {
@@ -59,7 +73,9 @@ export function readWorktreePreferences(raw: string | null): WorktreePreferences
 export function saveWorktreePreferences(prefs: WorktreePreferences) {
   try {
     localStorage.setItem(WORKTREE_PREFS_KEY, JSON.stringify(prefs));
-  } catch { /* Preferences remain usable for the session without storage. */ }
+  } catch {
+    /* Preferences remain usable for the session without storage. */
+  }
 }
 
 /** Last folder of a path, for both separators so Windows paths read the same. */
@@ -74,7 +90,14 @@ export function staleWorktrees(worktrees: readonly Worktree[]): Worktree[] {
 
 /** Linked worktrees with local changes, drawn as their own WIP rows in the graph above the commit they are on. */
 export function worktreeWips(worktrees: readonly Worktree[]): Worktree[] {
-  return worktrees.filter((worktree) => !worktree.current && !worktree.prunable && !worktree.bare && !!worktree.changes && !!worktree.head);
+  return worktrees.filter(
+    (worktree) =>
+      !worktree.current &&
+      !worktree.prunable &&
+      !worktree.bare &&
+      !!worktree.changes &&
+      !!worktree.head,
+  );
 }
 
 export const worktreeNodeId = (path: string) => `worktree:${path}`;
@@ -88,10 +111,14 @@ export function worktreeFamily(gitDir: string): string {
   return linked ? linked[1] : normalized;
 }
 
-export const isLinkedWorktree = (gitDir: string) => worktreeFamily(gitDir) !== gitDir.replace(/\\/g, "/").replace(/\/+$/, "");
+export const isLinkedWorktree = (gitDir: string) =>
+  worktreeFamily(gitDir) !== gitDir.replace(/\\/g, "/").replace(/\/+$/, "");
 
 /** Returns one tab per repository family so bulk fetches never run concurrently against the same `.git`. */
-export function deduplicateByWorktreeFamily<T>(tabs: readonly T[], gitDir: (tab: T) => string): T[] {
+export function deduplicateByWorktreeFamily<T>(
+  tabs: readonly T[],
+  gitDir: (tab: T) => string,
+): T[] {
   const seen = new Set<string>();
   const result: T[] = [];
   for (const tab of tabs) {
@@ -105,7 +132,10 @@ export function deduplicateByWorktreeFamily<T>(tabs: readonly T[], gitDir: (tab:
 
 /** Gathers the tabs of one repository where its first tab is, the main worktree leading and linked worktrees after it;
  * repositories keep their order. `attached` marks the tabs drawn as part of the group before them. */
-export function groupWorktreeTabs<T>(tabs: readonly T[], gitDir: (tab: T) => string): { tab: T; attached: boolean }[] {
+export function groupWorktreeTabs<T>(
+  tabs: readonly T[],
+  gitDir: (tab: T) => string,
+): { tab: T; attached: boolean }[] {
   const families = tabs.map((tab) => worktreeFamily(gitDir(tab)));
   const seen = new Set<string>();
   const result: { tab: T; attached: boolean }[] = [];
@@ -113,7 +143,10 @@ export function groupWorktreeTabs<T>(tabs: readonly T[], gitDir: (tab: T) => str
     if (seen.has(family)) return;
     seen.add(family);
     const members = tabs.filter((_, index) => families[index] === family);
-    const ordered = [...members.filter((tab) => !isLinkedWorktree(gitDir(tab))), ...members.filter((tab) => isLinkedWorktree(gitDir(tab)))];
+    const ordered = [
+      ...members.filter((tab) => !isLinkedWorktree(gitDir(tab))),
+      ...members.filter((tab) => isLinkedWorktree(gitDir(tab))),
+    ];
     ordered.forEach((tab, index) => result.push({ tab, attached: index > 0 }));
   });
   return result;

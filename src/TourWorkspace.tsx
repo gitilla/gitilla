@@ -13,7 +13,10 @@ import "./themes.css";
 const frame = window.frameElement!;
 const noop = () => {};
 applyTheme(savedTheme());
-localStorage.setItem("gitilla.layout:" + REPO_MAIN, JSON.stringify({ authorPhotos: false, sections: { "refs:local": true } }));
+localStorage.setItem(
+  "gitilla.layout:" + REPO_MAIN,
+  JSON.stringify({ authorPhotos: false, sections: { "refs:local": true } }),
+);
 
 // Preload all lazy workspace panels as soon as the tour boots so switching steps
 // never pauses on a blank Suspense screen.
@@ -117,7 +120,12 @@ type StepInteraction = {
 
 const stepInteractions: Record<string, StepInteraction> = {
   search: {
-    clickable: ['[data-tour-field="code"]', '[data-tour-field="path"]', ".commit-search-prev", ".commit-search-prev + button"],
+    clickable: [
+      '[data-tour-field="code"]',
+      '[data-tour-field="path"]',
+      ".commit-search-prev",
+      ".commit-search-prev + button",
+    ],
     allow: [".commit-select", ".search-filters-reset"],
     scroll: [".graph-scroll"],
   },
@@ -150,14 +158,23 @@ const stepInteractions: Record<string, StepInteraction> = {
     scroll: [".workflows-panel", ".runner-body"],
   },
   pipelines: {
-    clickable: [".pipelines-bell-trigger", ".pipelines-bell-popover button", '.pipeline-job[data-status="failed"]'],
+    clickable: [
+      ".pipelines-bell-trigger",
+      ".pipelines-bell-popover button",
+      '.pipeline-job[data-status="failed"]',
+    ],
     allow: [".gitlab-job-log .icon-button", ".toast .icon-button"],
     scroll: [".gitlab-job-log", ".gitlab-stage-board"],
   },
 };
 
 function syncInteractiveMarks(step: string) {
-  const attrs = ["data-tour-clickable", "data-tour-allow", "data-tour-gutter", "data-tour-scroll"] as const;
+  const attrs = [
+    "data-tour-clickable",
+    "data-tour-allow",
+    "data-tour-gutter",
+    "data-tour-scroll",
+  ] as const;
   for (const attr of attrs) {
     document.querySelectorAll(`[${attr}]`).forEach((el) => el.removeAttribute(attr));
   }
@@ -188,7 +205,9 @@ function setFilter(field: string, value: string) {
 }
 
 function dismissVisibleToasts() {
-  document.querySelectorAll<HTMLButtonElement>(".toast .icon-button").forEach((button) => button.click());
+  document
+    .querySelectorAll<HTMLButtonElement>(".toast .icon-button")
+    .forEach((button) => button.click());
 }
 
 function closeOpenDialogs() {
@@ -198,13 +217,18 @@ function closeOpenDialogs() {
 }
 
 function closeGraphSearch() {
-  document.querySelector<HTMLButtonElement>(".commit-search .commit-search-bar > button:last-child")?.click();
+  document
+    .querySelector<HTMLButtonElement>(".commit-search .commit-search-bar > button:last-child")
+    ?.click();
 }
 
 function closeOverlays() {
-  if (document.querySelector(".issues-open")) document.querySelector<HTMLButtonElement>('[data-rail-item="issues"]')?.click();
-  if (document.querySelector(".workflows-open")) document.querySelector<HTMLButtonElement>('[data-rail-item="workflows"]')?.click();
-  if (document.querySelector(".pipelines-open")) document.querySelector<HTMLButtonElement>('[data-rail-item="pipelines"]')?.click();
+  if (document.querySelector(".issues-open"))
+    document.querySelector<HTMLButtonElement>('[data-rail-item="issues"]')?.click();
+  if (document.querySelector(".workflows-open"))
+    document.querySelector<HTMLButtonElement>('[data-rail-item="workflows"]')?.click();
+  if (document.querySelector(".pipelines-open"))
+    document.querySelector<HTMLButtonElement>('[data-rail-item="pipelines"]')?.click();
 }
 
 function isVisibleElement(el: Element | null): el is HTMLElement {
@@ -213,9 +237,16 @@ function isVisibleElement(el: Element | null): el is HTMLElement {
   return rect.width > 0 && rect.height > 0;
 }
 
-type TourRequest = { step: string; changed: boolean; layoutLeft: boolean; dir: "forward" | "back" | "none"; seq: number };
+type TourRequest = {
+  step: string;
+  changed: boolean;
+  layoutLeft: boolean;
+  dir: "forward" | "back" | "none";
+  seq: number;
+};
 
-const scrollCopySelectors = ".graph-scroll, .diff-scroll, .merge-scroll, .issues-rows, .issues-detail, .workflows-panel, .gitlab-stage-board, .sidebar-scroll";
+const scrollCopySelectors =
+  ".graph-scroll, .diff-scroll, .merge-scroll, .issues-rows, .issues-detail, .workflows-panel, .gitlab-stage-board, .sidebar-scroll";
 
 let activeSnapshot: { el: HTMLDivElement; cleanupTimer?: number; fading: boolean } | null = null;
 
@@ -293,9 +324,7 @@ function Demo({ request }: { request: TourRequest }) {
     lastStepRef.current = request.step;
     lastLayoutRef.current = request.layoutLeft;
     const needsDataRefresh =
-      prevStep === "conflicts" ||
-      request.step === "conflicts" ||
-      request.step === "pipelines";
+      prevStep === "conflicts" || request.step === "conflicts" || request.step === "pipelines";
     if (prevStep === null) {
       setActive(request);
       return;
@@ -324,7 +353,12 @@ function Demo({ request }: { request: TourRequest }) {
       });
     };
     const observer = new MutationObserver(schedule);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "open", "class"] });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "open", "class"],
+    });
     syncInteractiveMarks(step);
     return () => {
       observer.disconnect();
@@ -350,15 +384,24 @@ function Demo({ request }: { request: TourRequest }) {
       requestAnimationFrame(() => {
         if (cancelled) return;
         dissolveSnapshot();
-        window.parent?.postMessage({ type: "tour-step-ready", seq, step, changed, layoutLeft }, "*");
+        window.parent?.postMessage(
+          { type: "tour-step-ready", seq, step, changed, layoutLeft },
+          "*",
+        );
       });
     }
 
     function advance() {
       if (cancelled || paused) return;
       const action = actions[0];
-      if (!action) { notifyReady(); return; }
-      const element = typeof action[0] === "function" ? action[0]() : document.querySelector<HTMLElement>(action[0]);
+      if (!action) {
+        notifyReady();
+        return;
+      }
+      const element =
+        typeof action[0] === "function"
+          ? action[0]()
+          : document.querySelector<HTMLElement>(action[0]);
       if (!element || element.matches(":disabled")) return;
       actions.shift();
       action[1](element);
@@ -393,42 +436,66 @@ function Demo({ request }: { request: TourRequest }) {
       actions.push(['.commit-search-count[aria-busy="false"]', () => {}]);
       actions.push([".commit-search-prev + button", click]);
     } else if (step === "layout") {
-      if (document.querySelector(".workspace-root.diff-open") || document.querySelector(".workspace-worktree[hidden]")) {
+      if (
+        document.querySelector(".workspace-root.diff-open") ||
+        document.querySelector(".workspace-worktree[hidden]")
+      ) {
         actions.push([".wip-select:not(.worktree-wip-select)", click]);
       }
       actions.push([
         () => {
-          const target = document.querySelector(layoutLeft ? '[data-rail-item="commit"]' : '.workspace-worktree:not([hidden])');
+          const target = document.querySelector(
+            layoutLeft ? '[data-rail-item="commit"]' : ".workspace-worktree:not([hidden])",
+          );
           return isVisibleElement(target) ? target : null;
         },
         () => {},
       ]);
     } else if (step === "staging") {
       if (!document.querySelector(".diff-table.split")) {
-        if (!document.querySelector('.workspace-worktree:not([hidden]) [data-file-path="src/checkout/tax.ts"]')) {
+        if (
+          !document.querySelector(
+            '.workspace-worktree:not([hidden]) [data-file-path="src/checkout/tax.ts"]',
+          )
+        ) {
           actions.push([".wip-select:not(.worktree-wip-select)", click]);
         }
         actions.push(
           ['.workspace-worktree:not([hidden]) [data-file-path="src/checkout/tax.ts"]', click],
-          [".diff-mode button:nth-child(2)", (button) => {
-            if (button.getAttribute("aria-pressed") !== "true") button.click();
-          }],
+          [
+            ".diff-mode button:nth-child(2)",
+            (button) => {
+              if (button.getAttribute("aria-pressed") !== "true") button.click();
+            },
+          ],
         );
       }
-      actions.push([".diff-table.split .diff-line-toggle", () => {
-        const lines = Array.from(document.querySelectorAll<HTMLButtonElement>(".diff-table.split .diff-line-toggle"));
-        for (const line of lines.slice(3, 6)) {
-          if ((line.getAttribute("aria-pressed") === "true") !== changed) line.click();
-        }
-        const scroller = document.querySelector<HTMLElement>(".diff-scroll");
-        if (scroller) scroller.scrollTop = 0;
-      }]);
+      actions.push([
+        ".diff-table.split .diff-line-toggle",
+        () => {
+          const lines = Array.from(
+            document.querySelectorAll<HTMLButtonElement>(".diff-table.split .diff-line-toggle"),
+          );
+          for (const line of lines.slice(3, 6)) {
+            if ((line.getAttribute("aria-pressed") === "true") !== changed) line.click();
+          }
+          const scroller = document.querySelector<HTMLElement>(".diff-scroll");
+          if (scroller) scroller.scrollTop = 0;
+        },
+      ]);
     } else if (step === "conflicts") {
       if (!document.querySelector(".merge-view")) {
-        if (!document.querySelector('.workspace-worktree:not([hidden]) [data-file-path="src/checkout/pricing.ts"]')) {
+        if (
+          !document.querySelector(
+            '.workspace-worktree:not([hidden]) [data-file-path="src/checkout/pricing.ts"]',
+          )
+        ) {
           actions.push([".wip-select:not(.worktree-wip-select)", click]);
         }
-        actions.push(['.workspace-worktree:not([hidden]) [data-file-path="src/checkout/pricing.ts"]', click]);
+        actions.push([
+          '.workspace-worktree:not([hidden]) [data-file-path="src/checkout/pricing.ts"]',
+          click,
+        ]);
       }
       actions.push([
         '.merge-hunk-bar[data-conflict="1"] .merge-hunk-half:nth-child(2) .merge-block-pick input',
@@ -450,14 +517,20 @@ function Demo({ request }: { request: TourRequest }) {
         const redo = document.querySelector<HTMLButtonElement>(".undo-trigger.undo-redo");
         if (redo && !redo.disabled) {
           redo.click();
-          actions.push([".undo-trigger:not(.undo-redo):not(:disabled)", () => {
-            dismissVisibleToasts();
-          }]);
+          actions.push([
+            ".undo-trigger:not(.undo-redo):not(:disabled)",
+            () => {
+              dismissVisibleToasts();
+            },
+          ]);
         } else {
           dismissVisibleToasts();
         }
         actions.push([
-          () => Array.from(document.querySelectorAll<HTMLButtonElement>(".commit-select")).find((row) => row.textContent?.includes("fix/webhook-retry")) ?? null,
+          () =>
+            Array.from(document.querySelectorAll<HTMLButtonElement>(".commit-select")).find((row) =>
+              row.textContent?.includes("fix/webhook-retry"),
+            ) ?? null,
           click,
         ]);
       }
@@ -501,10 +574,17 @@ function Demo({ request }: { request: TourRequest }) {
       }
       if (changed) {
         document.querySelector<HTMLButtonElement>(".pipelines-bell-close")?.click();
-        actions.push(['.pipeline-job[data-status="failed"]', (element) => {
-          element.click();
-          alertId = showToast({ error: true, title: t("pipelines.notify.failedTitle", { id: 914 }), text: "Demo · integration-tests" });
-        }]);
+        actions.push([
+          '.pipeline-job[data-status="failed"]',
+          (element) => {
+            element.click();
+            alertId = showToast({
+              error: true,
+              title: t("pipelines.notify.failedTitle", { id: 914 }),
+              text: "Demo · integration-tests",
+            });
+          },
+        ]);
         actions.push([".gitlab-job-log", () => {}]);
       } else {
         document.querySelector<HTMLButtonElement>(".gitlab-job-log .icon-button")?.click();
@@ -515,7 +595,12 @@ function Demo({ request }: { request: TourRequest }) {
       }
     }
 
-    wait.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-busy", "open", "hidden", "class"] });
+    wait.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "aria-busy", "open", "hidden", "class"],
+    });
     // Safety net: never leave the stage hidden if an expected selector fails to appear.
     const safetyTimer = window.setTimeout(notifyReady, 650);
     advance();
@@ -531,7 +616,12 @@ function Demo({ request }: { request: TourRequest }) {
     };
   }, [step, changed, layoutLeft, seq, t]);
 
-  useEffect(() => () => { dismissVisibleToasts(); }, [step]);
+  useEffect(
+    () => () => {
+      dismissVisibleToasts();
+    },
+    [step],
+  );
 
   return (
     <div ref={stageRef} className="tour-stage">
@@ -575,5 +665,8 @@ function render() {
     </I18nProvider>,
   );
 }
-new MutationObserver(render).observe(frame, { attributes: true, attributeFilter: ["data-step", "data-changed", "data-layout", "data-dir", "data-seq"] });
+new MutationObserver(render).observe(frame, {
+  attributes: true,
+  attributeFilter: ["data-step", "data-changed", "data-layout", "data-dir", "data-seq"],
+});
 render();

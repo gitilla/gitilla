@@ -11,7 +11,11 @@ export function invoke<T>(command: string, args?: InvokeArgs, options?: InvokeOp
   return withCredentials(() => timedInvoke<T>(command, args, options));
 }
 
-async function timedInvoke<T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+async function timedInvoke<T>(
+  command: string,
+  args?: InvokeArgs,
+  options?: InvokeOptions,
+): Promise<T> {
   const started = performance.now();
   try {
     const value = await tauriInvoke<T>(command, args, options);

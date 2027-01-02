@@ -25,13 +25,19 @@ for (const [directory, pkg] of Object.entries(packages)) {
   include(directory, `${name}@${pkg.version}`, pkg.license, pkg.resolved);
 }
 
-const metadata = execFileSync("cargo", [
-  "metadata", "--locked", "--format-version", "1", "--manifest-path", "src-tauri/Cargo.toml",
-], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+const metadata = execFileSync(
+  "cargo",
+  ["metadata", "--locked", "--format-version", "1", "--manifest-path", "src-tauri/Cargo.toml"],
+  { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+);
 for (const pkg of JSON.parse(metadata).packages) {
   if (!pkg.source) continue;
-  include(dirname(pkg.manifest_path), `${pkg.name} ${pkg.version}`, pkg.license,
-    `https://crates.io/api/v1/crates/${pkg.name}/${pkg.version}/download`);
+  include(
+    dirname(pkg.manifest_path),
+    `${pkg.name} ${pkg.version}`,
+    pkg.license,
+    `https://crates.io/api/v1/crates/${pkg.name}/${pkg.version}/download`,
+  );
 }
 
 const sections = [

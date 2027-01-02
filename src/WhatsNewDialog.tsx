@@ -1,7 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "./WorkspaceControls";
 import { useI18n } from "./i18n";
-import { CHANGELOG_URL, RELEASES_URL, formatVersion, openExternalUrl, type UpdateState } from "./appUpdater";
+import {
+  CHANGELOG_URL,
+  RELEASES_URL,
+  formatVersion,
+  openExternalUrl,
+  type UpdateState,
+} from "./appUpdater";
 import { getBundledChangelog } from "./changelogData";
 import {
   formatReleaseDate,
@@ -18,14 +24,24 @@ import {
 import "./RepositoryDialogs.css";
 import "./WhatsNewDialog.css";
 
-function shortTagLabel(kind: ChangelogSectionKind, fallback: string, t: (key: string) => string): string {
+function shortTagLabel(
+  kind: ChangelogSectionKind,
+  fallback: string,
+  t: (key: string) => string,
+): string {
   switch (kind) {
-    case "added": return t("whatsNew.tag.added");
-    case "changed": return t("whatsNew.tag.changed");
-    case "fixed": return t("whatsNew.tag.fixed");
-    case "removed": return t("whatsNew.tag.removed");
-    case "security": return t("whatsNew.tag.security");
-    default: return fallback || t("whatsNew.tag.other");
+    case "added":
+      return t("whatsNew.tag.added");
+    case "changed":
+      return t("whatsNew.tag.changed");
+    case "fixed":
+      return t("whatsNew.tag.fixed");
+    case "removed":
+      return t("whatsNew.tag.removed");
+    case "security":
+      return t("whatsNew.tag.security");
+    default:
+      return fallback || t("whatsNew.tag.other");
   }
 }
 
@@ -34,9 +50,11 @@ function InlineBoldText({ text }: { text: string }) {
   return (
     <>
       {parts.map((part, index) =>
-        part.startsWith("`") && part.endsWith("`") && part.length > 2
-          ? <code key={index}>{part.slice(1, -1)}</code>
-          : <span key={index}>{part}</span>,
+        part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+          <code key={index}>{part.slice(1, -1)}</code>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
       )}
     </>
   );
@@ -50,7 +68,11 @@ function InlineChangelogText({ text }: { text: string }) {
           case "code":
             return <code key={index}>{token.text}</code>;
           case "bold":
-            return <strong key={index}><InlineBoldText text={token.text} /></strong>;
+            return (
+              <strong key={index}>
+                <InlineBoldText text={token.text} />
+              </strong>
+            );
           case "italic":
             return <em key={index}>{token.text}</em>;
           case "link":
@@ -104,12 +126,12 @@ export default function WhatsNewDialog({
   const showOnUpdate = useShowWhatsNewOnUpdate();
 
   const hasPendingUpdate = Boolean(
-    updateState
-    && updateState.version
-    && (updateState.phase === "available"
-      || updateState.phase === "downloading"
-      || updateState.phase === "ready"
-      || updateState.phase === "error"),
+    updateState &&
+      updateState.version &&
+      (updateState.phase === "available" ||
+        updateState.phase === "downloading" ||
+        updateState.phase === "ready" ||
+        updateState.phase === "error"),
   );
 
   const incomingRelease = useMemo(() => {
@@ -122,10 +144,7 @@ export default function WhatsNewDialog({
     () => selectWhatsNewReleases(allReleases, { currentVersion, fromVersion }),
     [allReleases, currentVersion, fromVersion],
   );
-  const bundledReleases = useMemo(
-    () => [...highlighted, ...earlier],
-    [highlighted, earlier],
-  );
+  const bundledReleases = useMemo(() => [...highlighted, ...earlier], [highlighted, earlier]);
   const availableReleases = useMemo(() => {
     if (!incomingRelease) return bundledReleases;
     const withoutDup = bundledReleases.filter((entry) => entry.version !== incomingRelease.version);
@@ -144,7 +163,10 @@ export default function WhatsNewDialog({
   });
 
   const activeRelease = useMemo(
-    () => availableReleases.find((entry) => entry.version === selectedVersion) ?? availableReleases[0] ?? null,
+    () =>
+      availableReleases.find((entry) => entry.version === selectedVersion) ??
+      availableReleases[0] ??
+      null,
     [availableReleases, selectedVersion],
   );
 
@@ -170,14 +192,17 @@ export default function WhatsNewDialog({
     );
   }, [activeRelease, t]);
 
-  const isIncomingSelected = Boolean(incomingRelease && activeRelease?.version === incomingRelease.version);
+  const isIncomingSelected = Boolean(
+    incomingRelease && activeRelease?.version === incomingRelease.version,
+  );
   const isCurrentSelected = Boolean(
-    activeRelease
-    && !isIncomingSelected
-    && (activeRelease.version === cleanCurrent || activeRelease.version === highlighted[0]?.version),
+    activeRelease &&
+      !isIncomingSelected &&
+      (activeRelease.version === cleanCurrent || activeRelease.version === highlighted[0]?.version),
   );
   const activeDate = activeRelease ? formatReleaseDate(activeRelease.date, locale) : "";
-  const displayVersion = activeRelease?.tag ?? (currentVersion ? formatVersion(currentVersion) : "");
+  const displayVersion =
+    activeRelease?.tag ?? (currentVersion ? formatVersion(currentVersion) : "");
   const headerTitle = activeRelease ? `Gitilla ${activeRelease.version}` : t("whatsNew.title");
 
   const subtitle = (() => {
@@ -239,12 +264,16 @@ export default function WhatsNewDialog({
     if (isInc && updateState) {
       if (updateState.phase === "ready") return t("whatsNew.statusReady");
       if (updateState.phase === "downloading") {
-        return updateState.percent !== null ? `${updateState.percent}%` : t("updates.downloadingShort");
+        return updateState.percent !== null
+          ? `${updateState.percent}%`
+          : t("updates.downloadingShort");
       }
       return t("whatsNew.statusAvailable");
     }
     const date = formatReleaseDate(entry.date, locale);
-    const isCur = Boolean(cleanCurrent && entry.version === cleanCurrent) || (!cleanCurrent && entry.version === highlighted[0]?.version);
+    const isCur =
+      Boolean(cleanCurrent && entry.version === cleanCurrent) ||
+      (!cleanCurrent && entry.version === highlighted[0]?.version);
     if (afterUpdate && highlighted.length > 1 && highlightedVersions.has(entry.version)) {
       return date ? `${t("whatsNew.newBadge")} · ${date}` : t("whatsNew.newBadge");
     }
@@ -276,7 +305,10 @@ export default function WhatsNewDialog({
           <div className="whats-new-nav-list">
             {availableReleases.map((entry) => {
               const isInc = Boolean(incomingRelease && entry.version === incomingRelease.version);
-              const isCur = !isInc && (Boolean(cleanCurrent && entry.version === cleanCurrent) || (!cleanCurrent && entry.version === highlighted[0]?.version));
+              const isCur =
+                !isInc &&
+                (Boolean(cleanCurrent && entry.version === cleanCurrent) ||
+                  (!cleanCurrent && entry.version === highlighted[0]?.version));
               const isSelected = activeRelease?.version === entry.version;
               return (
                 <button
@@ -295,9 +327,7 @@ export default function WhatsNewDialog({
                         aria-hidden="true"
                       />
                     )}
-                    {isCur && (
-                      <span className="whats-new-ver-dot is-current" aria-hidden="true" />
-                    )}
+                    {isCur && <span className="whats-new-ver-dot is-current" aria-hidden="true" />}
                   </span>
                   <small>{renderReleaseCaption(entry)}</small>
                 </button>
@@ -365,9 +395,13 @@ export default function WhatsNewDialog({
                 <button
                   type="button"
                   className="whats-new-link-inline"
-                  onClick={() => void openExternalUrl(isIncomingSelected ? RELEASES_URL : CHANGELOG_URL)}
+                  onClick={() =>
+                    void openExternalUrl(isIncomingSelected ? RELEASES_URL : CHANGELOG_URL)
+                  }
                 >
-                  <span>{t(isIncomingSelected ? "updates.openReleases" : "whatsNew.fullChangelog")}</span>
+                  <span>
+                    {t(isIncomingSelected ? "updates.openReleases" : "whatsNew.fullChangelog")}
+                  </span>
                   <Icon name="square-arrow-out-up-right" size={11} />
                 </button>
               </div>
@@ -387,9 +421,13 @@ export default function WhatsNewDialog({
             <button
               type="button"
               className="whats-new-releases-btn"
-              onClick={() => void openExternalUrl(isIncomingSelected ? RELEASES_URL : CHANGELOG_URL)}
+              onClick={() =>
+                void openExternalUrl(isIncomingSelected ? RELEASES_URL : CHANGELOG_URL)
+              }
             >
-              <span>{t(isIncomingSelected ? "settings.about.github" : "whatsNew.fullChangelog")}</span>
+              <span>
+                {t(isIncomingSelected ? "settings.about.github" : "whatsNew.fullChangelog")}
+              </span>
               <Icon name="square-arrow-out-up-right" size={11} />
             </button>
             <button type="button" onClick={onClose}>
@@ -408,12 +446,14 @@ export default function WhatsNewDialog({
                   : t("updates.downloading")}
               </button>
             )}
-            {hasPendingUpdate && (updateState?.phase === "available" || updateState?.phase === "error") && onDownloadUpdate && (
-              <button type="button" className="primary" onClick={onDownloadUpdate}>
-                <Icon name="arrow-down-to-line" size={12} />
-                <span>{t("updates.downloadAndInstall")}</span>
-              </button>
-            )}
+            {hasPendingUpdate &&
+              (updateState?.phase === "available" || updateState?.phase === "error") &&
+              onDownloadUpdate && (
+                <button type="button" className="primary" onClick={onDownloadUpdate}>
+                  <Icon name="arrow-down-to-line" size={12} />
+                  <span>{t("updates.downloadAndInstall")}</span>
+                </button>
+              )}
           </footer>
         </div>
       </div>

@@ -7,14 +7,25 @@ const minBadge = badgeChrome + 10 * refCharWidth; // Room for a couple of letter
 const tailLength = 10;
 
 // Where a local branch stands against its copy on a remote: same commit, commits apart, or never pushed.
-export type RefSync = { state: "synced"; remote: string } | { state: "diverged"; remote: string; ahead: number; behind: number } | { state: "unpublished" };
+export type RefSync =
+  | { state: "synced"; remote: string }
+  | { state: "diverged"; remote: string; ahead: number; behind: number }
+  | { state: "unpublished" };
 
 export function syncText(sync: Extract<RefSync, { state: "diverged" }>) {
-  return [sync.ahead ? `↑${sync.ahead}` : "", sync.behind ? `↓${sync.behind}` : ""].filter(Boolean).join(" ");
+  return [sync.ahead ? `↑${sync.ahead}` : "", sync.behind ? `↓${sync.behind}` : ""]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function refBadgeWidth(name: string, sync?: RefSync) {
-  const state = !sync ? 0 : sync.state === "synced" ? 5 + 12 : sync.state === "unpublished" ? 5 + 11 : 5 + syncText(sync).length * refCharWidth;
+  const state = !sync
+    ? 0
+    : sync.state === "synced"
+      ? 5 + 12
+      : sync.state === "unpublished"
+        ? 5 + 11
+        : 5 + syncText(sync).length * refCharWidth;
   return badgeChrome + name.length * refCharWidth + state;
 }
 
@@ -24,7 +35,7 @@ const syncCounts = new WeakMap<readonly Node[], Map<string, [number, number] | n
 
 function reachable(parents: Map<string, string[]>, start: string) {
   const seen = new Set<string>();
-  for (const stack = [start]; stack.length;) {
+  for (const stack = [start]; stack.length; ) {
     const id = stack.pop()!;
     if (seen.has(id) || !parents.has(id)) continue;
     seen.add(id);
@@ -34,17 +45,27 @@ function reachable(parents: Map<string, string[]>, start: string) {
 }
 
 // Commits only the local tip reaches and commits only the remote tip reaches, within the loaded history; null when a tip is not loaded.
-export function aheadBehind(commits: readonly Node[], local: string, remote: string): [number, number] | null {
+export function aheadBehind(
+  commits: readonly Node[],
+  local: string,
+  remote: string,
+): [number, number] | null {
   let parents = parentMaps.get(commits);
-  if (!parents) parentMaps.set(commits, parents = new Map(commits.map((commit) => [commit.id, commit.parents])));
+  if (!parents)
+    parentMaps.set(
+      commits,
+      (parents = new Map(commits.map((commit) => [commit.id, commit.parents]))),
+    );
   let cache = syncCounts.get(commits);
-  if (!cache) syncCounts.set(commits, cache = new Map());
+  if (!cache) syncCounts.set(commits, (cache = new Map()));
   const key = `${local}:${remote}`;
   if (!cache.has(key)) {
     if (!parents.has(local) || !parents.has(remote)) cache.set(key, null);
     else {
-      const ours = reachable(parents, local), theirs = reachable(parents, remote);
-      let ahead = 0, behind = 0;
+      const ours = reachable(parents, local),
+        theirs = reachable(parents, remote);
+      let ahead = 0,
+        behind = 0;
       for (const id of ours) if (!theirs.has(id)) ahead++;
       for (const id of theirs) if (!ours.has(id)) behind++;
       cache.set(key, [ahead, behind]);
@@ -60,7 +81,8 @@ export function moreChipWidth(hidden: number) {
 // Cut long names in the middle and keep the last words: they tell feat/stash-menu-style from feat/stash-menu-icons.
 export function splitRefName(name: string): [string, string] {
   if (name.length <= 14) return [name, ""];
-  for (let start = name.length - tailLength; start < name.length - 2; start++) if ("/-_.".includes(name[start - 1])) return [name.slice(0, start), name.slice(start)];
+  for (let start = name.length - tailLength; start < name.length - 2; start++)
+    if ("/-_.".includes(name[start - 1])) return [name.slice(0, start), name.slice(start)];
   return [name.slice(0, -6), name.slice(-6)];
 }
 
@@ -79,5 +101,15 @@ export function fittingRefs(widths: number[], available: number) {
 
 // Width that shows every label of the busiest row in full (double-click on the column border).
 export function refsFitWidth(rows: number[][], cellPadding = 6) {
-  return Math.ceil(Math.max(0, ...rows.map((widths) => widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1) * badgeGap)) + cellPadding + 2);
+  return Math.ceil(
+    Math.max(
+      0,
+      ...rows.map(
+        (widths) =>
+          widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1) * badgeGap,
+      ),
+    ) +
+      cellPadding +
+      2,
+  );
 }

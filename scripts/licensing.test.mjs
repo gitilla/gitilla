@@ -16,7 +16,11 @@ test("the app, package managers and public pages agree on the software license",
     const home = read(`${root}/index.html`);
     assert.match(home, /BRANDING\.md/);
     const data = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
-    assert.ok(data.some(([, body]) => JSON.stringify(JSON.parse(body)).includes("apache.org/licenses/LICENSE-2.0")));
+    assert.ok(
+      data.some(([, body]) =>
+        JSON.stringify(JSON.parse(body)).includes("apache.org/licenses/LICENSE-2.0"),
+      ),
+    );
     assert.match(read(`${root}/compare/index.html`), /Apache 2\.0/);
   }
 });

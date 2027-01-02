@@ -74,11 +74,17 @@ export function readLinkedFolders(raw: string | null): LinkedFolder[] {
     if (seen.has(path)) continue;
     seen.add(path);
     const rawName = (entry as { name?: unknown }).name;
-    const name = typeof rawName === "string" && rawName.trim() ? rawName.trim() : folderBaseName(path);
+    const name =
+      typeof rawName === "string" && rawName.trim() ? rawName.trim() : folderBaseName(path);
     const collapsed = (entry as { collapsed?: unknown }).collapsed === true;
     const rawSort = (entry as { sort?: unknown }).sort;
     const sort = validSort(rawSort) && rawSort !== "name" ? rawSort : undefined;
-    result.push({ path, name, ...(collapsed ? { collapsed: true } : {}), ...(sort ? { sort } : {}) });
+    result.push({
+      path,
+      name,
+      ...(collapsed ? { collapsed: true } : {}),
+      ...(sort ? { sort } : {}),
+    });
   }
   return result;
 }
@@ -99,14 +105,20 @@ export function saveLinkedFolders(folders: LinkedFolder[]): void {
   }
 }
 
-export function addLinkedFolder(folders: LinkedFolder[], rawPath: string, customName?: string): LinkedFolder[] {
+export function addLinkedFolder(
+  folders: LinkedFolder[],
+  rawPath: string,
+  customName?: string,
+): LinkedFolder[] {
   const path = normalizeFolderPath(rawPath);
   if (!path) return folders;
   const existing = folders.find((entry) => entry.path === path);
   if (existing) {
     const nextName = customName?.trim() || existing.name;
     return folders.map((entry) =>
-      entry.path === path ? { path: entry.path, name: nextName, ...(entry.sort ? { sort: entry.sort } : {}) } : entry,
+      entry.path === path
+        ? { path: entry.path, name: nextName, ...(entry.sort ? { sort: entry.sort } : {}) }
+        : entry,
     );
   }
   const name = customName?.trim() || folderBaseName(path);
@@ -118,7 +130,10 @@ export function removeLinkedFolder(folders: LinkedFolder[], rawPath: string): Li
   return folders.filter((entry) => entry.path !== path);
 }
 
-export function toggleLinkedFolderCollapsed(folders: LinkedFolder[], rawPath: string): LinkedFolder[] {
+export function toggleLinkedFolderCollapsed(
+  folders: LinkedFolder[],
+  rawPath: string,
+): LinkedFolder[] {
   const path = normalizeFolderPath(rawPath);
   return folders.map((entry) =>
     entry.path === path
@@ -129,11 +144,19 @@ export function toggleLinkedFolderCollapsed(folders: LinkedFolder[], rawPath: st
   );
 }
 
-export function setLinkedFolderSort(folders: LinkedFolder[], rawPath: string, sort: FolderSortMode): LinkedFolder[] {
+export function setLinkedFolderSort(
+  folders: LinkedFolder[],
+  rawPath: string,
+  sort: FolderSortMode,
+): LinkedFolder[] {
   const path = normalizeFolderPath(rawPath);
   return folders.map((entry) => {
     if (entry.path !== path) return entry;
-    const next: LinkedFolder = { path: entry.path, name: entry.name, ...(entry.collapsed ? { collapsed: true } : {}) };
+    const next: LinkedFolder = {
+      path: entry.path,
+      name: entry.name,
+      ...(entry.collapsed ? { collapsed: true } : {}),
+    };
     if (sort !== "name") next.sort = sort;
     return next;
   });
@@ -185,7 +208,11 @@ export function sortProjectRepositories(
   });
 }
 
-export function moveLinkedFolder(folders: LinkedFolder[], rawPath: string, delta: -1 | 1): LinkedFolder[] {
+export function moveLinkedFolder(
+  folders: LinkedFolder[],
+  rawPath: string,
+  delta: -1 | 1,
+): LinkedFolder[] {
   const path = normalizeFolderPath(rawPath);
   const index = folders.findIndex((entry) => entry.path === path);
   const target = index + delta;

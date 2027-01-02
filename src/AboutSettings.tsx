@@ -30,11 +30,16 @@ import {
 
 function intervalLabelKey(interval: UpdateCheckInterval): string {
   switch (interval) {
-    case "15m": return "settings.updates.intervalOption15m";
-    case "30m": return "settings.updates.intervalOption30m";
-    case "1h": return "settings.updates.intervalOption1h";
-    case "6h": return "settings.updates.intervalOption6h";
-    case "manual": return "settings.updates.intervalOptionManual";
+    case "15m":
+      return "settings.updates.intervalOption15m";
+    case "30m":
+      return "settings.updates.intervalOption30m";
+    case "1h":
+      return "settings.updates.intervalOption1h";
+    case "6h":
+      return "settings.updates.intervalOption6h";
+    case "manual":
+      return "settings.updates.intervalOptionManual";
   }
 }
 
@@ -89,10 +94,13 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
       `Platform: ${platformLabel} (${desktop ? "Desktop" : "Browser"})`,
       `Updater: ${appUpdate.checkInterval}`,
     ].join("\n");
-    void navigator.clipboard?.writeText(info).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    }).catch(() => {});
+    void navigator.clipboard
+      ?.writeText(info)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      })
+      .catch(() => {});
   };
 
   const intervalModified = appUpdate.checkInterval !== DEFAULT_UPDATE_CHECK_INTERVAL;
@@ -116,24 +124,40 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
             <p className="about-hero-tagline">{t("settings.about.tagline")}</p>
             <div className="about-hero-links">
               <span className="about-license">{t("settings.about.license")}</span>
-              <span className="about-link-sep" aria-hidden="true">·</span>
-              <button type="button" className="about-link-button" onClick={startTour}>{t("tour.start")}</button>
+              <span className="about-link-sep" aria-hidden="true">
+                ·
+              </span>
+              <button type="button" className="about-link-button" onClick={startTour}>
+                {t("tour.start")}
+              </button>
               {onOpenWhatsNew && (
                 <button type="button" className="about-link-button" onClick={onOpenWhatsNew}>
                   <Icon name="sparkles" size={12} />
                   <span>{t("whatsNew.command")}</span>
                 </button>
               )}
-              <button type="button" className="about-link-button" onClick={() => void openExternalUrl(REPO_URL)}>
+              <button
+                type="button"
+                className="about-link-button"
+                onClick={() => void openExternalUrl(REPO_URL)}
+              >
                 <Icon name="github" size={12} />
                 <span>{t("settings.about.github")}</span>
                 <Icon name="square-arrow-out-up-right" size={11} />
               </button>
-              <button type="button" className="about-link-button" onClick={() => void openExternalUrl(CHANGELOG_URL)}>
+              <button
+                type="button"
+                className="about-link-button"
+                onClick={() => void openExternalUrl(CHANGELOG_URL)}
+              >
                 <span>{t("settings.about.changelog")}</span>
                 <Icon name="square-arrow-out-up-right" size={11} />
               </button>
-              <button type="button" className="about-link-button" onClick={() => void openExternalUrl(RELEASES_URL)}>
+              <button
+                type="button"
+                className="about-link-button"
+                onClick={() => void openExternalUrl(RELEASES_URL)}
+              >
                 <span>{t("settings.about.releases")}</span>
                 <Icon name="square-arrow-out-up-right" size={11} />
               </button>
@@ -146,23 +170,37 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
         <div className="setting-row setting-row-wide" data-setting="app-updates">
           <span className="setting-text">
             <strong>{t("settings.updates.label")}</strong>
-            <small>{statusHeadline} · {lastCheckedText}</small>
+            <small>
+              {statusHeadline} · {lastCheckedText}
+            </small>
           </span>
           <span className="setting-control">
             <span className="setting-stack about-update-stack">
               <span className="openrouter-key-row">
                 {appUpdate.phase === "ready" ? (
-                  <button type="button" className="settings-button primary" onClick={() => void restartToUpdate()}>
+                  <button
+                    type="button"
+                    className="settings-button primary"
+                    onClick={() => void restartToUpdate()}
+                  >
                     <Icon name="refresh-cw" size={12} />
                     <span>{t("updates.restartToUpdate")}</span>
                   </button>
                 ) : appUpdate.phase === "available" && appUpdate.version ? (
                   <>
-                    <button type="button" className="settings-button primary" onClick={() => void downloadAndInstallUpdate()}>
+                    <button
+                      type="button"
+                      className="settings-button primary"
+                      onClick={() => void downloadAndInstallUpdate()}
+                    >
                       <Icon name="arrow-down-to-line" size={12} />
                       <span>{t("updates.downloadAndInstall")}</span>
                     </button>
-                    <button type="button" className="settings-button" onClick={() => void checkForUpdate({ silent: false })}>
+                    <button
+                      type="button"
+                      className="settings-button"
+                      onClick={() => void checkForUpdate({ silent: false })}
+                    >
                       {t("updates.checkNow")}
                     </button>
                   </>
@@ -170,28 +208,43 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
                   <button
                     type="button"
                     className="settings-button"
-                    disabled={!desktop || appUpdate.phase === "checking" || appUpdate.phase === "downloading"}
+                    disabled={
+                      !desktop ||
+                      appUpdate.phase === "checking" ||
+                      appUpdate.phase === "downloading"
+                    }
                     onClick={() => void checkForUpdate({ silent: false })}
                   >
                     {appUpdate.phase === "checking"
                       ? t("updates.checking")
                       : appUpdate.phase === "downloading"
-                        ? (appUpdate.percent !== null ? t("updates.downloadingPercent", { percent: appUpdate.percent }) : t("updates.downloading"))
+                        ? appUpdate.percent !== null
+                          ? t("updates.downloadingPercent", { percent: appUpdate.percent })
+                          : t("updates.downloading")
                         : t("updates.checkForUpdates")}
                   </button>
                 )}
-                <button type="button" className="settings-button" onClick={() => void openReleasesPage()}>
+                <button
+                  type="button"
+                  className="settings-button"
+                  onClick={() => void openReleasesPage()}
+                >
                   {t("updates.openReleases")}
                 </button>
               </span>
               {appUpdate.phase === "error" && appUpdate.error && (
-                <small className="setting-error" role="alert">{appUpdate.error}</small>
+                <small className="setting-error" role="alert">
+                  {appUpdate.error}
+                </small>
               )}
             </span>
           </span>
         </div>
 
-        <div className={`setting-row${intervalModified ? " is-modified" : ""}`} data-setting="update-check-interval">
+        <div
+          className={`setting-row${intervalModified ? " is-modified" : ""}`}
+          data-setting="update-check-interval"
+        >
           <span className="setting-text">
             <strong>{t("settings.updates.interval")}</strong>
             <small>{t("settings.updates.intervalDescription")}</small>
@@ -202,7 +255,9 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
                 type="button"
                 className="icon-button setting-reset"
                 onClick={() => setUpdateCheckInterval(DEFAULT_UPDATE_CHECK_INTERVAL)}
-                aria-label={t("settings.resetNamedToDefault", { name: t("settings.updates.interval") })}
+                aria-label={t("settings.resetNamedToDefault", {
+                  name: t("settings.updates.interval"),
+                })}
                 title={t("settings.resetToDefault")}
               >
                 <Icon name="undo-2" size={13} />
@@ -212,16 +267,23 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
               className="settings-select"
               aria-label={t("settings.updates.interval")}
               value={appUpdate.checkInterval}
-              onChange={(event) => setUpdateCheckInterval(event.target.value as UpdateCheckInterval)}
+              onChange={(event) =>
+                setUpdateCheckInterval(event.target.value as UpdateCheckInterval)
+              }
             >
               {UPDATE_CHECK_INTERVALS.map((interval) => (
-                <option key={interval} value={interval}>{t(intervalLabelKey(interval))}</option>
+                <option key={interval} value={interval}>
+                  {t(intervalLabelKey(interval))}
+                </option>
               ))}
             </select>
           </span>
         </div>
 
-        <div className={`setting-row${whatsNewModified ? " is-modified" : ""}`} data-setting="whats-new-on-update">
+        <div
+          className={`setting-row${whatsNewModified ? " is-modified" : ""}`}
+          data-setting="whats-new-on-update"
+        >
           <span className="setting-text">
             <strong>{t("settings.updates.showWhatsNew")}</strong>
             <small>{t("settings.updates.showWhatsNewDescription")}</small>
@@ -232,7 +294,9 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
                 type="button"
                 className="icon-button setting-reset"
                 onClick={() => setShowWhatsNewOnUpdate(DEFAULT_SHOW_WHATS_NEW)}
-                aria-label={t("settings.resetNamedToDefault", { name: t("settings.updates.showWhatsNew") })}
+                aria-label={t("settings.resetNamedToDefault", {
+                  name: t("settings.updates.showWhatsNew"),
+                })}
                 title={t("settings.resetToDefault")}
               >
                 <Icon name="undo-2" size={13} />
@@ -252,7 +316,10 @@ export default function AboutSettings({ onOpenWhatsNew }: { onOpenWhatsNew?: () 
             <strong>{t("settings.about.environment")}</strong>
             <small className="about-env-line">
               {desktop && <Icon name="shield-check" size={12} />}
-              <span>{platformLabel} · {t(desktop ? "settings.about.environmentDesktop" : "settings.about.environmentWeb")}</span>
+              <span>
+                {platformLabel} ·{" "}
+                {t(desktop ? "settings.about.environmentDesktop" : "settings.about.environmentWeb")}
+              </span>
             </small>
           </span>
           <span className="setting-control">

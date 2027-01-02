@@ -78,12 +78,28 @@ export function sliceGapLines(
 ): GapSlice {
   const total = lines.length;
   if (total === 0) {
-    return { topLines: [], hiddenCount: 0, hiddenStartOld: null, hiddenEndOld: null, hiddenStartNew: null, hiddenEndNew: null, bottomLines: [] };
+    return {
+      topLines: [],
+      hiddenCount: 0,
+      hiddenStartOld: null,
+      hiddenEndOld: null,
+      hiddenStartNew: null,
+      hiddenEndNew: null,
+      bottomLines: [],
+    };
   }
   const top = Math.min(total, expansion?.top ?? 0);
   const bottom = Math.min(total - top, expansion?.bottom ?? 0);
   if (total <= threshold || expansion?.all || top + bottom >= total) {
-    return { topLines: lines, hiddenCount: 0, hiddenStartOld: null, hiddenEndOld: null, hiddenStartNew: null, hiddenEndNew: null, bottomLines: [] };
+    return {
+      topLines: lines,
+      hiddenCount: 0,
+      hiddenStartOld: null,
+      hiddenEndOld: null,
+      hiddenStartNew: null,
+      hiddenEndNew: null,
+      bottomLines: [],
+    };
   }
   const hiddenStart = top;
   const hiddenEnd = total - bottom - 1;
@@ -99,7 +115,14 @@ export function sliceGapLines(
 }
 
 export type DiffVirtualItem =
-  | { kind: "hunk"; id: string; hunkIndex: number; hunk: ExpandedHunk; following: boolean; estimatedHeight: number }
+  | {
+      kind: "hunk";
+      id: string;
+      hunkIndex: number;
+      hunk: ExpandedHunk;
+      following: boolean;
+      estimatedHeight: number;
+    }
   | { kind: "line"; id: string; line: DiffLine; hunkIndex?: number; estimatedHeight: number }
   | {
       kind: "gap";
@@ -164,7 +187,12 @@ export function buildDiffItems({
     if (!lines.length) return;
     const sliced = sliceGapLines(lines, gapExpansions[gapId]);
     for (let i = 0; i < sliced.topLines.length; i++) {
-      items.push({ kind: "line", id: `${gapId}-t-${i}`, line: sliced.topLines[i], estimatedHeight: lineHeight });
+      items.push({
+        kind: "line",
+        id: `${gapId}-t-${i}`,
+        line: sliced.topLines[i],
+        estimatedHeight: lineHeight,
+      });
     }
     if (sliced.hiddenCount > 0) {
       items.push({
@@ -182,7 +210,12 @@ export function buildDiffItems({
     }
     const bottomOffset = lines.length - sliced.bottomLines.length;
     for (let i = 0; i < sliced.bottomLines.length; i++) {
-      items.push({ kind: "line", id: `${gapId}-b-${bottomOffset + i}`, line: sliced.bottomLines[i], estimatedHeight: lineHeight });
+      items.push({
+        kind: "line",
+        id: `${gapId}-b-${bottomOffset + i}`,
+        line: sliced.bottomLines[i],
+        estimatedHeight: lineHeight,
+      });
     }
   };
 
@@ -284,7 +317,10 @@ export function buildDiffItems({
   return { items, hunkItemIndices, changeItemIndices };
 }
 
-export function buildOffsets(items: DiffVirtualItem[], measuredHeights: ReadonlyMap<string, number>): Float64Array {
+export function buildOffsets(
+  items: DiffVirtualItem[],
+  measuredHeights: ReadonlyMap<string, number>,
+): Float64Array {
   const offsets = new Float64Array(items.length + 1);
   let y = 0;
   for (let i = 0; i < items.length; i++) {
@@ -366,7 +402,11 @@ export function buildRulerBuckets(
     const itemIndex = changeItemIndices[change.index] ?? 0;
     const top = offsets[itemIndex] ?? 0;
     const next = offsets[itemIndex + 1] ?? top + 24;
-    const kind: RulerBucket["kind"] = !change.left.length ? "added" : !change.right.length ? "removed" : "modified";
+    const kind: RulerBucket["kind"] = !change.left.length
+      ? "added"
+      : !change.right.length
+        ? "removed"
+        : "modified";
     return {
       index: change.index,
       topPercent: (top / totalHeight) * 100,
@@ -403,7 +443,10 @@ export function buildRulerBuckets(
       });
     } else {
       existing.count += 1;
-      const bottom = Math.max(existing.topPercent + existing.heightPercent, item.topPercent + item.heightPercent);
+      const bottom = Math.max(
+        existing.topPercent + existing.heightPercent,
+        item.topPercent + item.heightPercent,
+      );
       existing.heightPercent = bottom - existing.topPercent;
       if (existing.kind !== item.kind) existing.kind = "modified";
     }
@@ -419,7 +462,11 @@ export type ModelSearchMatch = {
   length: number;
 };
 
-export function searchDiffItems(items: DiffVirtualItem[], query: string, maxMatches = 10_000): ModelSearchMatch[] {
+export function searchDiffItems(
+  items: DiffVirtualItem[],
+  query: string,
+  maxMatches = 10_000,
+): ModelSearchMatch[] {
   if (!query) return [];
   const matches: ModelSearchMatch[] = [];
   const pushLine = (itemIndex: number, itemId: string, cellId: string, text: string) => {
@@ -432,7 +479,8 @@ export function searchDiffItems(items: DiffVirtualItem[], query: string, maxMatc
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (item.kind === "line") {
-      if (item.line.kind !== "note" && pushLine(i, item.id, item.id, item.line.text)) return matches;
+      if (item.line.kind !== "note" && pushLine(i, item.id, item.id, item.line.text))
+        return matches;
     } else if (item.kind === "split-context") {
       if (pushLine(i, item.id, `${item.id}:old`, item.line.text)) return matches;
       if (pushLine(i, item.id, `${item.id}:new`, item.line.text)) return matches;
@@ -451,10 +499,12 @@ export function searchDiffItems(items: DiffVirtualItem[], query: string, maxMatc
           if (pushLine(i, item.id, `${item.id}:${b}:new`, block.line.text)) return matches;
         } else {
           for (let j = 0; j < block.left.length; j++) {
-            if (pushLine(i, item.id, `${item.id}:${b}:old:${j}`, block.left[j].text)) return matches;
+            if (pushLine(i, item.id, `${item.id}:${b}:old:${j}`, block.left[j].text))
+              return matches;
           }
           for (let j = 0; j < block.right.length; j++) {
-            if (pushLine(i, item.id, `${item.id}:${b}:new:${j}`, block.right[j].text)) return matches;
+            if (pushLine(i, item.id, `${item.id}:${b}:new:${j}`, block.right[j].text))
+              return matches;
           }
         }
       }

@@ -16,12 +16,21 @@ function LogText({ span }: { span: LogSpan }) {
     style.dim && "log-dim",
     style.italic && "log-italic",
     style.underline && "log-underline",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
   const inline: CSSProperties = {
     color: typeof style.fg === "string" ? style.fg : undefined,
     backgroundColor: typeof style.bg === "string" ? style.bg : undefined,
   };
-  return <span className={classes || undefined} style={inline.color || inline.backgroundColor ? inline : undefined}>{span.text}</span>;
+  return (
+    <span
+      className={classes || undefined}
+      style={inline.color || inline.backgroundColor ? inline : undefined}
+    >
+      {span.text}
+    </span>
+  );
 }
 
 function sectionDuration(seconds: number) {
@@ -64,7 +73,9 @@ export default function GitLabJobLog({
   const output = useRef<HTMLPreElement>(null);
   const lines = useMemo(() => (log ? parseJobLog(log.text) : []), [log?.text]);
   const collapsed = new Set(
-    lines.flatMap((line) => (line.header && line.header.collapsed !== toggled.has(line.header.id) ? [line.header.id] : [])),
+    lines.flatMap((line) =>
+      line.header && line.header.collapsed !== toggled.has(line.header.id) ? [line.header.id] : [],
+    ),
   );
   useEffect(() => {
     if (follow && output.current) output.current.scrollTop = output.current.scrollHeight;
@@ -81,13 +92,24 @@ export default function GitLabJobLog({
     if (!output.current || !lines.length) return;
     const needle = step.name.trim().toLowerCase();
     if (!needle) return;
-    let targetIndex = lines.findIndex((line) => line.header && line.header.name.toLowerCase().includes(needle));
+    let targetIndex = lines.findIndex(
+      (line) => line.header && line.header.name.toLowerCase().includes(needle),
+    );
     if (targetIndex < 0) {
-      targetIndex = lines.findIndex((line) => line.spans.map((s) => s.text).join("").toLowerCase().includes(needle));
+      targetIndex = lines.findIndex((line) =>
+        line.spans
+          .map((s) => s.text)
+          .join("")
+          .toLowerCase()
+          .includes(needle),
+      );
     }
     if (targetIndex < 0) return;
     const targetLine = lines[targetIndex];
-    const toExpand = [...targetLine.sections, ...(targetLine.header ? [targetLine.header.id] : [])].filter((id) => collapsed.has(id));
+    const toExpand = [
+      ...targetLine.sections,
+      ...(targetLine.header ? [targetLine.header.id] : []),
+    ].filter((id) => collapsed.has(id));
     if (toExpand.length) {
       setToggled((current) => {
         const next = new Set(current);
@@ -99,7 +121,9 @@ export default function GitLabJobLog({
     }
     setFollow(false);
     requestAnimationFrame(() => {
-      const element = output.current?.querySelector<HTMLElement>(`[data-line="${targetIndex + 1}"]`);
+      const element = output.current?.querySelector<HTMLElement>(
+        `[data-line="${targetIndex + 1}"]`,
+      );
       element?.scrollIntoView({ block: "start", behavior: "smooth" });
     });
   }
@@ -114,7 +138,9 @@ export default function GitLabJobLog({
     }
   }
 
-  const showLiveSteps = Boolean(steps && steps.length > 0 && !log && (live || error?.code === "log_unavailable"));
+  const showLiveSteps = Boolean(
+    steps && steps.length > 0 && !log && (live || error?.code === "log_unavailable"),
+  );
   const showError = Boolean(error && !(showLiveSteps && error.code === "log_unavailable"));
 
   return (
@@ -137,10 +163,20 @@ export default function GitLabJobLog({
           {!showLiveSteps && (
             <>
               <label className="job-log-follow">
-                <input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={follow}
+                  onChange={(event) => setFollow(event.target.checked)}
+                />
                 {t("jobLog.follow")}
               </label>
-              <button type="button" className="job-log-btn" disabled={!lines.length} onClick={() => void copyLog()} title={t("jobLog.copy")}>
+              <button
+                type="button"
+                className="job-log-btn"
+                disabled={!lines.length}
+                onClick={() => void copyLog()}
+                title={t("jobLog.copy")}
+              >
                 <Icon name="copy" size={11} />
                 {t("jobLog.copy")}
               </button>
@@ -150,13 +186,28 @@ export default function GitLabJobLog({
             <Icon name="refresh-cw" size={11} />
             {t("jobLog.refresh")}
           </button>
-          <button type="button" className="icon-button job-log-close" onClick={onClose} aria-label={t("jobLog.close")} title={t("jobLog.close")}>
+          <button
+            type="button"
+            className="icon-button job-log-close"
+            onClick={onClose}
+            aria-label={t("jobLog.close")}
+            title={t("jobLog.close")}
+          >
             <Icon name="x" size={12} />
           </button>
         </div>
       </header>
-      {showError && error && <p className="gitlab-error" role="alert">{t(`${errorPrefix}.error.${error.code}`)}</p>}
-      {log?.truncated && <p className="job-log-notice"><Icon name="info" size={12} />{t("jobLog.truncated")}</p>}
+      {showError && error && (
+        <p className="gitlab-error" role="alert">
+          {t(`${errorPrefix}.error.${error.code}`)}
+        </p>
+      )}
+      {log?.truncated && (
+        <p className="job-log-notice">
+          <Icon name="info" size={12} />
+          {t("jobLog.truncated")}
+        </p>
+      )}
       {showLiveSteps && steps ? (
         <div className="job-live-steps" aria-busy={busy}>
           <p className="job-live-steps-note">
@@ -175,7 +226,11 @@ export default function GitLabJobLog({
                   <span className="job-live-step-num">{step.number}.</span>
                   <span className="job-live-step-name">{step.name}</span>
                   <span className="job-live-step-dur">
-                    {secs !== null ? formatDuration(secs) : stepStatus === "pending" ? t("gitlab.status.pending") : ""}
+                    {secs !== null
+                      ? formatDuration(secs)
+                      : stepStatus === "pending"
+                        ? t("gitlab.status.pending")
+                        : ""}
                   </span>
                 </li>
               );
@@ -202,7 +257,9 @@ export default function GitLabJobLog({
                       <StatusGlyph status={stepStatus} size={11} />
                     </span>
                     <span className="job-step-chip-name">{step.name}</span>
-                    {secs !== null && <span className="job-step-chip-dur">{formatDuration(secs)}</span>}
+                    {secs !== null && (
+                      <span className="job-step-chip-dur">{formatDuration(secs)}</span>
+                    )}
                   </button>
                 );
               })}
@@ -214,7 +271,13 @@ export default function GitLabJobLog({
             aria-label={t("jobLog.output")}
             aria-busy={busy}
             onKeyDown={(event) => {
-              if (event.key !== "a" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+              if (
+                event.key !== "a" ||
+                !(event.metaKey || event.ctrlKey) ||
+                event.altKey ||
+                event.shiftKey
+              )
+                return;
               event.preventDefault();
               event.stopPropagation();
               window.getSelection()?.selectAllChildren(event.currentTarget);
@@ -230,21 +293,33 @@ export default function GitLabJobLog({
                   const section = line.header;
                   const closed = section ? collapsed.has(section.id) : false;
                   return (
-                    <span key={index} className={section ? "log-line log-section-header" : "log-line"} data-line={index + 1}>
+                    <span
+                      key={index}
+                      className={section ? "log-line log-section-header" : "log-line"}
+                      data-line={index + 1}
+                    >
                       {section && (
                         <button
                           type="button"
                           className="log-section-toggle"
                           aria-expanded={!closed}
-                          aria-label={t(closed ? "jobLog.expandSection" : "jobLog.collapseSection", { name: section.name })}
+                          aria-label={t(
+                            closed ? "jobLog.expandSection" : "jobLog.collapseSection",
+                            { name: section.name },
+                          )}
                           onClick={() => toggle(section.id)}
                         >
                           <Icon name="chevron-down" size={11} />
                         </button>
                       )}
-                      {line.spans.map((span, position) => <LogText key={position} span={span} />)}
+                      {line.spans.map((span, position) => (
+                        <LogText key={position} span={span} />
+                      ))}
                       {section?.end != null && (
-                        <span className="log-section-duration" data-duration={sectionDuration(Math.max(0, section.end - section.start))} />
+                        <span
+                          className="log-section-duration"
+                          data-duration={sectionDuration(Math.max(0, section.end - section.start))}
+                        />
                       )}
                       {"\n"}
                     </span>

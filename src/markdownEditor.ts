@@ -19,11 +19,11 @@ export function applyWrap(
 
   // Toggle off if the selection is already immediately surrounded by before/after.
   if (
-    before
-    && after
-    && from >= before.length
-    && value.slice(from - before.length, from) === before
-    && value.slice(to, to + after.length) === after
+    before &&
+    after &&
+    from >= before.length &&
+    value.slice(from - before.length, from) === before &&
+    value.slice(to, to + after.length) === after
   ) {
     const next = value.slice(0, from - before.length) + selected + value.slice(to + after.length);
     return {

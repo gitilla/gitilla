@@ -111,10 +111,14 @@ export default function CloneForm({
   const [browsing, setBrowsing] = useState(false);
   const [editingParent, setEditingParent] = useState(false);
   const sources = useCloneSources();
-  const [sourceId, setSourceId] = useState(() => draft.remote?.sourceId ?? (draft.url ? "" : sources[0]?.id));
+  const [sourceId, setSourceId] = useState(
+    () => draft.remote?.sourceId ?? (draft.url ? "" : sources[0]?.id),
+  );
   const source = sources.find((item) => item.id === sourceId);
   const manualUrl = useRef(draft.remote ? "" : draft.url);
-  const preferredProtocol = useRef(draft.remote && draft.url === draft.remote.sshUrl ? "SSH" : "HTTPS");
+  const preferredProtocol = useRef(
+    draft.remote && draft.url === draft.remote.sshUrl ? "SSH" : "HTTPS",
+  );
   const [initializing, setInitializing] = useState(false);
   const [initError, setInitError] = useState("");
   const [destCheck, setDestCheck] = useState<DestinationCheck | null>(null);
@@ -123,7 +127,11 @@ export default function CloneForm({
   const logRef = useRef<HTMLDivElement>(null);
 
   const savedParent = useMemo(() => {
-    try { return localStorage.getItem("gitilla.lastCloneParent"); } catch { return null; }
+    try {
+      return localStorage.getItem("gitilla.lastCloneParent");
+    } catch {
+      return null;
+    }
   }, []);
   const parentSuggestions = useMemo(
     () => recentParentFolders(recentPaths, savedParent, 4),
@@ -133,7 +141,9 @@ export default function CloneForm({
   // Pre-fill destination folder from last used or most recent repo parent when empty.
   useEffect(() => {
     if (!draft.parent && parentSuggestions.length > 0) {
-      onDraftChange((current) => current.parent ? current : { ...current, parent: parentSuggestions[0] });
+      onDraftChange((current) =>
+        current.parent ? current : { ...current, parent: parentSuggestions[0] },
+      );
     }
   }, [draft.parent, parentSuggestions, onDraftChange]);
 
@@ -168,10 +178,17 @@ export default function CloneForm({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void invoke<DestinationCheck>("check_clone_destination", { parent, name })
-        .then((result) => { if (!cancelled) setDestCheck(result); })
-        .catch(() => { if (!cancelled) setDestCheck(null); });
+        .then((result) => {
+          if (!cancelled) setDestCheck(result);
+        })
+        .catch(() => {
+          if (!cancelled) setDestCheck(null);
+        });
     }, 150);
-    return () => { cancelled = true; window.clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [desktop, mode, activeClone, draft.parent, draft.name]);
 
   async function browse() {
@@ -180,7 +197,9 @@ export default function CloneForm({
     clearError();
     setInitError("");
     try {
-      const path = await invoke<string | null>("select_clone_directory", { defaultPath: draft.parent || null });
+      const path = await invoke<string | null>("select_clone_directory", {
+        defaultPath: draft.parent || null,
+      });
       if (path) onDraftChange((current) => ({ ...current, parent: path }));
     } catch (cause) {
       setInitError(String(cause));
@@ -196,8 +215,11 @@ export default function CloneForm({
       activeClone.percent !== null ? `${activeClone.percent}%` : null,
       activeClone.received,
       activeClone.speed,
-    ].filter(Boolean).join(" · ");
-    const showLiveLine = activeClone.detail && activeClone.logs[activeClone.logs.length - 1] !== activeClone.detail;
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const showLiveLine =
+      activeClone.detail && activeClone.logs[activeClone.logs.length - 1] !== activeClone.detail;
 
     return (
       <div className="clone-shell">
@@ -233,7 +255,9 @@ export default function CloneForm({
             >
               <div
                 className="clone-bar-fill"
-                style={activeClone.percent !== null ? { width: `${activeClone.percent}%` } : undefined}
+                style={
+                  activeClone.percent !== null ? { width: `${activeClone.percent}%` } : undefined
+                }
               />
             </div>
             <div className="clone-steps">
@@ -270,7 +294,9 @@ export default function CloneForm({
                 ) : (
                   <>
                     {activeClone.logs.map((line, index) => (
-                      <div key={index} className="clone-log-line">{line}</div>
+                      <div key={index} className="clone-log-line">
+                        {line}
+                      </div>
                     ))}
                     {showLiveLine && (
                       <div className="clone-log-line live">{activeClone.detail}</div>
@@ -312,8 +338,11 @@ export default function CloneForm({
   function setUrl(url: string, remote?: CloneDraft["remote"]) {
     clearError();
     onDraftChange((current) => ({
-      ...current, url, remote,
-      name: !current.name || current.name === cloneName(current.url) ? cloneName(url) : current.name,
+      ...current,
+      url,
+      remote,
+      name:
+        !current.name || current.name === cloneName(current.url) ? cloneName(url) : current.name,
     }));
   }
   function selectRepository(repo?: RemoteRepository) {
@@ -322,7 +351,8 @@ export default function CloneForm({
       return;
     }
     const options = cloneProtocols(repo);
-    const protocol = options.find((option) => option.label === preferredProtocol.current) ?? options[0];
+    const protocol =
+      options.find((option) => option.label === preferredProtocol.current) ?? options[0];
     if (protocol) setUrl(protocol.url, { ...repo, sourceId: source.id });
   }
   function changeSource(id: string) {
@@ -332,19 +362,21 @@ export default function CloneForm({
     setUrl(id ? "" : manualUrl.current);
   }
   const destBlocked = destCheck?.status === "exists" || destCheck?.status === "invalidName";
-  const destClass = destCheck?.status === "exists" || destCheck?.status === "invalidName"
-    ? " is-error"
-    : destCheck?.status === "parentMissing"
-      ? " is-warning"
-      : "";
-  const canSubmit = desktop
-    && !busy
-    && !initializing
-    && !browsing
-    && !destBlocked
-    && Boolean(draft.parent.trim())
-    && Boolean(draft.name.trim())
-    && Boolean(mode === "init" ? draft.initBranch.trim() : (!source || remote) && draft.url.trim());
+  const destClass =
+    destCheck?.status === "exists" || destCheck?.status === "invalidName"
+      ? " is-error"
+      : destCheck?.status === "parentMissing"
+        ? " is-warning"
+        : "";
+  const canSubmit =
+    desktop &&
+    !busy &&
+    !initializing &&
+    !browsing &&
+    !destBlocked &&
+    Boolean(draft.parent.trim()) &&
+    Boolean(draft.name.trim()) &&
+    Boolean(mode === "init" ? draft.initBranch.trim() : (!source || remote) && draft.url.trim());
   const visibleError = mode === "clone" ? error || initError : initError;
   const normalizedParent = draft.parent.trim().replace(/[\\/]+$/, "");
 
@@ -372,7 +404,11 @@ export default function CloneForm({
           }
           setInitializing(true);
           try {
-            try { localStorage.setItem("gitilla.lastCloneParent", draft.parent.trim()); } catch { /* ignore */ }
+            try {
+              localStorage.setItem("gitilla.lastCloneParent", draft.parent.trim());
+            } catch {
+              /* ignore */
+            }
             const repository = await invoke<Repository>("init_repository", {
               parent: draft.parent.trim(),
               name: draft.name.trim(),
@@ -390,21 +426,44 @@ export default function CloneForm({
           {mode === "clone" && (
             <fieldset disabled={busy || !desktop} className="clone-browser">
               <div className="clone-sources" role="group" aria-label={t("clone.source")}>
-                <button type="button" aria-pressed={!source} title={t("clone.fromUrl")} onClick={() => changeSource("")}>
-                  <Icon name="terminal" size={16} />URL
+                <button
+                  type="button"
+                  aria-pressed={!source}
+                  title={t("clone.fromUrl")}
+                  onClick={() => changeSource("")}
+                >
+                  <Icon name="terminal" size={16} />
+                  URL
                 </button>
                 {sources.map((item) => (
-                  <button type="button" key={item.id} aria-pressed={source?.id === item.id}
-                    title={item.title} onClick={() => changeSource(item.id)}>
-                    <Icon name={item.icon} size={16} /><span>{item.label}</span>
+                  <button
+                    type="button"
+                    key={item.id}
+                    aria-pressed={source?.id === item.id}
+                    title={item.title}
+                    onClick={() => changeSource(item.id)}
+                  >
+                    <Icon name={item.icon} size={16} />
+                    <span>{item.label}</span>
                   </button>
                 ))}
-                <button type="button" title={t("clone.connectProvider")} aria-label={t("clone.connectProvider")} onClick={onProviderSettings}>
-                  <Icon name="plus" size={15} />{!sources.length && t("clone.connectProvider")}
+                <button
+                  type="button"
+                  title={t("clone.connectProvider")}
+                  aria-label={t("clone.connectProvider")}
+                  onClick={onProviderSettings}
+                >
+                  <Icon name="plus" size={15} />
+                  {!sources.length && t("clone.connectProvider")}
                 </button>
               </div>
               {source ? (
-                <CloneBrowser key={source.id} {...source} selected={remote} onSelect={selectRepository} />
+                <CloneBrowser
+                  key={source.id}
+                  {...source}
+                  selected={remote}
+                  onSelect={selectRepository}
+                />
               ) : (
                 <div className="clone-field clone-manual">
                   <div className="clone-field-head">
@@ -416,9 +475,17 @@ export default function CloneForm({
                       </span>
                     )}
                   </div>
-                  <input id="clone-url" type="text" required autoFocus value={draft.url}
-                    placeholder="https://… / ssh://git@… / git@…" spellCheck={false} autoComplete="off"
-                    onChange={(event) => setUrl(event.target.value)} />
+                  <input
+                    id="clone-url"
+                    type="text"
+                    required
+                    autoFocus
+                    value={draft.url}
+                    placeholder="https://… / ssh://git@… / git@…"
+                    spellCheck={false}
+                    autoComplete="off"
+                    onChange={(event) => setUrl(event.target.value)}
+                  />
                 </div>
               )}
             </fieldset>
@@ -426,10 +493,18 @@ export default function CloneForm({
           <fieldset disabled={busy || initializing || !desktop} className="clone-options">
             {mode === "clone" && (
               <div className="clone-selection" aria-live="polite">
-                <span><Icon name={source?.icon ?? "terminal"} size={18} /></span>
+                <span>
+                  <Icon name={source?.icon ?? "terminal"} size={18} />
+                </span>
                 <div>
-                  <small>{source ? source.label : badge?.host ?? "URL"}{separator >= 0 && ` / ${selectedName.slice(0, separator)}`}</small>
-                  <strong>{selectedName.slice(separator + 1) || t(source ? "clone.choose" : "clone.repositoryUrl")}</strong>
+                  <small>
+                    {source ? source.label : (badge?.host ?? "URL")}
+                    {separator >= 0 && ` / ${selectedName.slice(0, separator)}`}
+                  </small>
+                  <strong>
+                    {selectedName.slice(separator + 1) ||
+                      t(source ? "clone.choose" : "clone.repositoryUrl")}
+                  </strong>
                 </div>
               </div>
             )}
@@ -442,7 +517,11 @@ export default function CloneForm({
                     id="clone-parent"
                     type="text"
                     required
-                    value={mode === "clone" && !editingParent ? shortenHomePath(draft.parent) : draft.parent}
+                    value={
+                      mode === "clone" && !editingParent
+                        ? shortenHomePath(draft.parent)
+                        : draft.parent
+                    }
                     onFocus={() => setEditingParent(true)}
                     onBlur={() => setEditingParent(false)}
                     title={draft.parent}
@@ -454,21 +533,36 @@ export default function CloneForm({
                       onDraftChange((current) => ({ ...current, parent: event.target.value }));
                     }}
                   />
-                  <button type="button" disabled={browsing || !desktop} onClick={() => void browse()}
-                    title={t("repository.browseFolders")} aria-label={t("repository.browseFolders")}>
+                  <button
+                    type="button"
+                    disabled={browsing || !desktop}
+                    onClick={() => void browse()}
+                    title={t("repository.browseFolders")}
+                    aria-label={t("repository.browseFolders")}
+                  >
                     <Icon name="folder-open" size={13} />
                     {mode === "init" && t("repository.browseFolders")}
                   </button>
                 </div>
                 {mode === "clone" && parentSuggestions.length > 0 && (
-                  <select className="clone-recent-select" aria-label={t("clone.recentFolders")} value=""
+                  <select
+                    className="clone-recent-select"
+                    aria-label={t("clone.recentFolders")}
+                    value=""
                     onChange={(event) => {
                       const parent = event.target.value;
                       clearError();
                       onDraftChange((current) => ({ ...current, parent }));
-                    }}>
-                    <option value="" disabled>{t("clone.recentFolders")}</option>
-                    {parentSuggestions.map((folder) => <option key={folder} value={folder}>{shortenHomePath(folder)}</option>)}
+                    }}
+                  >
+                    <option value="" disabled>
+                      {t("clone.recentFolders")}
+                    </option>
+                    {parentSuggestions.map((folder) => (
+                      <option key={folder} value={folder}>
+                        {shortenHomePath(folder)}
+                      </option>
+                    ))}
                   </select>
                 )}
                 {mode === "init" && parentSuggestions.length > 0 && (
@@ -497,7 +591,9 @@ export default function CloneForm({
               </div>
 
               <div className="clone-field">
-                <label htmlFor="clone-name">{t(mode === "init" ? "init.projectName" : "clone.folderName")}</label>
+                <label htmlFor="clone-name">
+                  {t(mode === "init" ? "init.projectName" : "clone.folderName")}
+                </label>
                 <input
                   id="clone-name"
                   type="text"
@@ -523,11 +619,15 @@ export default function CloneForm({
                   type="text"
                   required
                   value={draft.initBranch}
-                  onChange={(event) => onDraftChange((current) => ({ ...current, initBranch: event.target.value }))}
+                  onChange={(event) =>
+                    onDraftChange((current) => ({ ...current, initBranch: event.target.value }))
+                  }
                   autoComplete="off"
                   spellCheck={false}
                 />
-                <p className="hint" style={{ marginTop: 2 }}>{t("init.description")}</p>
+                <p className="hint" style={{ marginTop: 2 }}>
+                  {t("init.description")}
+                </p>
               </div>
             )}
 
@@ -536,13 +636,20 @@ export default function CloneForm({
                 {mode === "init" && (
                   <span className="clone-dest-path">
                     {normalizedParent && draft.name.trim() ? (
-                      <>{shortenHomePath(normalizedParent)}/<strong>{draft.name.trim()}</strong></>
-                    ) : t("init.chooseLocation")}
+                      <>
+                        {shortenHomePath(normalizedParent)}/<strong>{draft.name.trim()}</strong>
+                      </>
+                    ) : (
+                      t("init.chooseLocation")
+                    )}
                   </span>
                 )}
                 {destCheck && (
                   <span role="status" className={`clone-dest-status ${destCheck.status}`}>
-                    <Icon name={destCheck.status === "available" ? "check" : "triangle-alert"} size={12} />
+                    <Icon
+                      name={destCheck.status === "available" ? "check" : "triangle-alert"}
+                      size={12}
+                    />
                     {t(
                       destCheck.status === "available"
                         ? "clone.destinationAvailable"
@@ -562,11 +669,18 @@ export default function CloneForm({
                 <span>{t("clone.protocol")}</span>
                 <div className="mode-switch" role="group" aria-label={t("clone.protocol")}>
                   {protocols.map(({ label, url }) => (
-                    <button key={label} type="button" title={url} aria-pressed={draft.url === url}
+                    <button
+                      key={label}
+                      type="button"
+                      title={url}
+                      aria-pressed={draft.url === url}
                       onClick={() => {
                         preferredProtocol.current = label;
                         setUrl(url, remote);
-                      }}>{label}</button>
+                      }}
+                    >
+                      {label}
+                    </button>
                   ))}
                 </div>
               </div>
@@ -575,13 +689,21 @@ export default function CloneForm({
             {mode === "clone" && (
               <div className="clone-field">
                 <label htmlFor="clone-account">{t("clone.gitAccount")}</label>
-                <select id="clone-account" value={account?.id ?? ""} onChange={(event) => {
-                  const accountId = event.target.value;
-                  clearError();
-                  onDraftChange((current) => ({ ...current, accountId }));
-                }}>
+                <select
+                  id="clone-account"
+                  value={account?.id ?? ""}
+                  onChange={(event) => {
+                    const accountId = event.target.value;
+                    clearError();
+                    onDraftChange((current) => ({ ...current, accountId }));
+                  }}
+                >
                   <option value="">{t("identity.default")}</option>
-                  {gitAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.email}</option>)}
+                  {gitAccounts.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {item.email}
+                    </option>
+                  ))}
                 </select>
               </div>
             )}
@@ -602,14 +724,18 @@ export default function CloneForm({
                       placeholder={t("clone.branchPlaceholder")}
                       autoComplete="off"
                       spellCheck={false}
-                      onChange={(event) => onDraftChange((current) => ({ ...current, branch: event.target.value }))}
+                      onChange={(event) =>
+                        onDraftChange((current) => ({ ...current, branch: event.target.value }))
+                      }
                     />
                   </div>
                   <label className="clone-checkbox">
                     <input
                       type="checkbox"
                       checked={draft.shallow}
-                      onChange={(event) => onDraftChange((current) => ({ ...current, shallow: event.target.checked }))}
+                      onChange={(event) =>
+                        onDraftChange((current) => ({ ...current, shallow: event.target.checked }))
+                      }
                     />
                     <span>{t("clone.shallowClone")}</span>
                   </label>
@@ -617,7 +743,12 @@ export default function CloneForm({
                     <input
                       type="checkbox"
                       checked={draft.recurseSubmodules}
-                      onChange={(event) => onDraftChange((current) => ({ ...current, recurseSubmodules: event.target.checked }))}
+                      onChange={(event) =>
+                        onDraftChange((current) => ({
+                          ...current,
+                          recurseSubmodules: event.target.checked,
+                        }))
+                      }
                     />
                     <span>{t("clone.recurseSubmodules")}</span>
                   </label>
@@ -626,20 +757,30 @@ export default function CloneForm({
             )}
 
             <div className="clone-footer">
-              {mode === "init" && <span className="clone-footer-note">{t("clone.opensInNewTab")}</span>}
+              {mode === "init" && (
+                <span className="clone-footer-note">{t("clone.opensInNewTab")}</span>
+              )}
               <div className="clone-footer-actions">
-                <button type="button" onClick={onBack}>{t("common.cancel")}</button>
+                <button type="button" onClick={onBack}>
+                  {t("common.cancel")}
+                </button>
                 <button className="primary" type="submit" disabled={!canSubmit}>
                   <Icon name={mode === "init" ? "file-plus" : "arrow-down-to-line"} size={14} />
                   {mode === "init"
-                    ? initializing ? t("init.initializing") : t("init.createRepository")
+                    ? initializing
+                      ? t("init.initializing")
+                      : t("init.createRepository")
                     : t("start.clone")}
                 </button>
               </div>
             </div>
           </fieldset>
         </div>
-        {visibleError && <p className="error" role="alert">{message(visibleError)}</p>}
+        {visibleError && (
+          <p className="error" role="alert">
+            {message(visibleError)}
+          </p>
+        )}
       </form>
     </div>
   );

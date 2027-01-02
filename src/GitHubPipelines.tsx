@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
@@ -92,13 +100,20 @@ type Loaded = {
 
 type Connector = { d: string; x1: number; y1: number; x2: number; y2: number; status: string };
 
-function jobStepSummary(job: GitHubJob, t: (key: string, params?: Record<string, string | number>) => string) {
+function jobStepSummary(
+  job: GitHubJob,
+  t: (key: string, params?: Record<string, string | number>) => string,
+) {
   const status = normalizeGitHubStatus(job.status, job.conclusion);
   const secs = durationSeconds(job.started_at, job.completed_at);
   const dur = secs !== null ? formatDuration(secs) : null;
   if (job.steps.length > 0) {
-    const done = job.steps.filter((s) => normalizeGitHubStatus(s.status, s.conclusion) === "success").length;
-    const active = job.steps.find((s) => normalizeGitHubStatus(s.status, s.conclusion) === "running");
+    const done = job.steps.filter(
+      (s) => normalizeGitHubStatus(s.status, s.conclusion) === "success",
+    ).length;
+    const active = job.steps.find(
+      (s) => normalizeGitHubStatus(s.status, s.conclusion) === "running",
+    );
     if (status === "running" && active) {
       return t("github.jobStepRunning", { current: active.number, total: job.steps.length });
     }
@@ -176,7 +191,10 @@ function GitHubStagesDag({
   const [connectors, setConnectors] = useState<Connector[]>([]);
   const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const stageSignature = stages
-    .map(([name, jobs]) => `${name}:${jobs.map((j) => `${j.id}:${j.status}:${j.conclusion ?? ""}`).join(",")}`)
+    .map(
+      ([name, jobs]) =>
+        `${name}:${jobs.map((j) => `${j.id}:${j.status}:${j.conclusion ?? ""}`).join(",")}`,
+    )
     .join("|");
 
   useLayoutEffect(() => {
@@ -201,7 +219,14 @@ function GitHubStagesDag({
           const x2 = dr.left - base.left + canvas.scrollLeft;
           const y2 = dr.top + dr.height / 2 - base.top;
           const mx = (x1 + x2) / 2;
-          next.push({ d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`, x1, y1, x2, y2, status: src.dataset.status ?? "" });
+          next.push({
+            d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
+            x1,
+            y1,
+            x2,
+            y2,
+            status: src.dataset.status ?? "",
+          });
         }
       }
       setSvgSize({ w: canvas.scrollWidth, h: canvas.scrollHeight });
@@ -231,12 +256,16 @@ function GitHubStagesDag({
         </svg>
       )}
       {stages.map(([stage, jobs]) => {
-        const done = jobs.filter((job) => normalizeGitHubStatus(job.status, job.conclusion) === "success").length;
+        const done = jobs.filter(
+          (job) => normalizeGitHubStatus(job.status, job.conclusion) === "success",
+        ).length;
         return (
           <section className="pipeline-stage" key={stage} aria-label={stage}>
             <div className="pipeline-stage-head">
               <h4>{stage}</h4>
-              <span className="pipeline-stage-count">{done}/{jobs.length}</span>
+              <span className="pipeline-stage-count">
+                {done}/{jobs.length}
+              </span>
             </div>
             {jobs.map((job) => (
               <GitHubJobCard
@@ -284,12 +313,15 @@ function RunWorkflowDialog({
   const dispatchable = workflows.filter((w) => w.canDispatch);
   const available = dispatchable.length > 0 ? dispatchable : workflows;
   const [workflowId, setWorkflowId] = useState<number>(() => {
-    if (initialWorkflowId && available.some((w) => w.id === initialWorkflowId)) return initialWorkflowId;
+    if (initialWorkflowId && available.some((w) => w.id === initialWorkflowId))
+      return initialWorkflowId;
     return available[0]?.id ?? 0;
   });
   const activeWorkflow = available.find((w) => w.id === workflowId) ?? available[0] ?? null;
 
-  const [selected, setSelected] = useState(() => (refs.some((ref) => !ref.tag && ref.name === branch) ? `branch:${branch}` : ""));
+  const [selected, setSelected] = useState(() =>
+    refs.some((ref) => !ref.tag && ref.name === branch) ? `branch:${branch}` : "",
+  );
   const [filter, setFilter] = useState("");
   const picked = useRef(false);
   const reference = selected.slice(selected.indexOf(":") + 1);
@@ -309,12 +341,19 @@ function RunWorkflowDialog({
     invoke<PullInfo>("repository_pull_info", { path: repositoryPath })
       .then((info) => {
         const upstream = info.upstreamRemote === remote ? info.upstreamBranch : null;
-        if (current && !picked.current && upstream && refs.some((ref) => !ref.tag && ref.name === upstream)) {
+        if (
+          current &&
+          !picked.current &&
+          upstream &&
+          refs.some((ref) => !ref.tag && ref.name === upstream)
+        ) {
           setSelected(`branch:${upstream}`);
         }
       })
       .catch(() => undefined);
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Seed default input values when switching workflow.
@@ -324,7 +363,8 @@ function RunWorkflowDialog({
     for (const input of activeWorkflow.inputs) {
       if (input.default !== null) defaults[input.name] = input.default;
       else if (input.inputType === "boolean") defaults[input.name] = "false";
-      else if (input.inputType === "choice" && input.options[0]) defaults[input.name] = input.options[0];
+      else if (input.inputType === "choice" && input.options[0])
+        defaults[input.name] = input.options[0];
       else defaults[input.name] = "";
     }
     setInputValues(defaults);
@@ -336,9 +376,13 @@ function RunWorkflowDialog({
   });
   const selectedIndex = options.findIndex((ref) => pipelineRefKey(ref) === selected);
   useEffect(() => {
-    if (selectedIndex >= 0) document.getElementById(`${listId}-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
+    if (selectedIndex >= 0)
+      document.getElementById(`${listId}-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, listId]);
-  const pick = (key: string) => { picked.current = true; setSelected(key); };
+  const pick = (key: string) => {
+    picked.current = true;
+    setSelected(key);
+  };
 
   const missingRequired = (activeWorkflow?.inputs ?? []).some(
     (input) => input.required && !(inputValues[input.name] ?? "").trim(),
@@ -369,7 +413,9 @@ function RunWorkflowDialog({
         }}
       >
         <header className="dialog-header">
-          <span className="dialog-glyph"><Icon name="workflow" /></span>
+          <span className="dialog-glyph">
+            <Icon name="workflow" />
+          </span>
           <h2 id="run-workflow-title">{t("github.runWorkflow")}</h2>
         </header>
         <p>{t("github.runsRemoteCodeHint")}</p>
@@ -409,7 +455,9 @@ function RunWorkflowDialog({
                 aria-label={t("pipelines.remoteBranchOrTag")}
                 aria-expanded="true"
                 aria-controls={listId}
-                aria-activedescendant={selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined}
+                aria-activedescendant={
+                  selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined
+                }
                 placeholder={t("branch.searchPlaceholder")}
                 value={filter}
                 autoComplete="off"
@@ -422,17 +470,34 @@ function RunWorkflowDialog({
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
                   event.preventDefault();
-                  const next = nextItemIndex(selectedIndex, options.length, event.key === "ArrowUp");
+                  const next = nextItemIndex(
+                    selectedIndex,
+                    options.length,
+                    event.key === "ArrowUp",
+                  );
                   if (options[next]) pick(pipelineRefKey(options[next]));
                 }}
               />
             </label>
-            <div className="ref-list" id={listId} role="listbox" aria-label={t("pipelines.remoteBranchOrTag")}>
+            <div
+              className="ref-list"
+              id={listId}
+              role="listbox"
+              aria-label={t("pipelines.remoteBranchOrTag")}
+            >
               {[false, true].map(
                 (tag) =>
                   options.some((ref) => ref.tag === tag) && (
-                    <div role="group" aria-label={t(tag ? "pipelines.refGroup.tags" : "pipelines.refGroup.branches")} key={String(tag)}>
-                      <div className="ref-group" aria-hidden="true">{t(tag ? "pipelines.refGroup.tags" : "pipelines.refGroup.branches")}</div>
+                    <div
+                      role="group"
+                      aria-label={t(
+                        tag ? "pipelines.refGroup.tags" : "pipelines.refGroup.branches",
+                      )}
+                      key={String(tag)}
+                    >
+                      <div className="ref-group" aria-hidden="true">
+                        {t(tag ? "pipelines.refGroup.tags" : "pipelines.refGroup.branches")}
+                      </div>
                       {options.map(
                         (ref, index) =>
                           ref.tag === tag && (
@@ -442,7 +507,9 @@ function RunWorkflowDialog({
                               className="ref-option"
                               role="option"
                               aria-selected={pipelineRefKey(ref) === selected}
-                              onClick={() => { if (!busy) pick(pipelineRefKey(ref)); }}
+                              onClick={() => {
+                                if (!busy) pick(pipelineRefKey(ref));
+                              }}
                               onDoubleClick={(event) => {
                                 if (!busy) {
                                   pick(pipelineRefKey(ref));
@@ -450,10 +517,25 @@ function RunWorkflowDialog({
                                 }
                               }}
                             >
-                              {tag ? <Icon name="tag" size={12} /> : <span className="ref-dot" style={{ "--lane": `var(--lane-${branchColorIndex(ref.name)})` } as CSSProperties} />}
+                              {tag ? (
+                                <Icon name="tag" size={12} />
+                              ) : (
+                                <span
+                                  className="ref-dot"
+                                  style={
+                                    {
+                                      "--lane": `var(--lane-${branchColorIndex(ref.name)})`,
+                                    } as CSSProperties
+                                  }
+                                />
+                              )}
                               <span className="ref-name">
                                 {[...ref.name].map((char, position) =>
-                                  ref.match.marks.includes(position) ? <mark key={position}>{char}</mark> : char,
+                                  ref.match.marks.includes(position) ? (
+                                    <mark key={position}>{char}</mark>
+                                  ) : (
+                                    char
+                                  ),
                                 )}
                               </span>
                             </div>
@@ -464,7 +546,9 @@ function RunWorkflowDialog({
               )}
               {!options.length && (
                 <p className="ref-empty">
-                  {refs.length ? t("common.noResultsFor", { query: filter }) : t("pipelines.noRemoteRefs", { remote })}
+                  {refs.length
+                    ? t("common.noResultsFor", { query: filter })
+                    : t("pipelines.noRemoteRefs", { remote })}
                 </p>
               )}
             </div>
@@ -475,7 +559,8 @@ function RunWorkflowDialog({
               <span className="ref-picker-label">{t("github.inputs")}</span>
               {activeWorkflow.inputs.map((input) => {
                 const value = inputValues[input.name] ?? "";
-                const setVal = (next: string) => setInputValues((prev) => ({ ...prev, [input.name]: next }));
+                const setVal = (next: string) =>
+                  setInputValues((prev) => ({ ...prev, [input.name]: next }));
                 if (input.inputType === "boolean") {
                   return (
                     <label className="workflow-input-bool" key={input.name}>
@@ -501,7 +586,9 @@ function RunWorkflowDialog({
                       </span>
                       <select value={value} onChange={(event) => setVal(event.target.value)}>
                         {input.options.map((opt) => (
-                          <option key={opt} value={opt}>{opt}</option>
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
                         ))}
                       </select>
                     </label>
@@ -530,8 +617,14 @@ function RunWorkflowDialog({
           )}
         </fieldset>
         <footer>
-          <button type="button" disabled={busy} onClick={onClose}>{t("common.cancel")}</button>
-          <button className="primary" type="submit" disabled={busy || !activeWorkflow || !reference || missingRequired}>
+          <button type="button" disabled={busy} onClick={onClose}>
+            {t("common.cancel")}
+          </button>
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || !activeWorkflow || !reference || missingRequired}
+          >
             {t(busy ? "pipelines.starting" : "github.runWorkflow")}
           </button>
         </footer>
@@ -572,7 +665,11 @@ export default function GitHubPipelines({
   const [search, setSearch] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [logSelection, setLogSelection] = useState<{ target: string; runId: number; job: GitHubJob } | null>(null);
+  const [logSelection, setLogSelection] = useState<{
+    target: string;
+    runId: number;
+    job: GitHubJob;
+  } | null>(null);
   const [project, setProject] = useState<{ key: string; value: GitHubProject } | null>(null);
   const [workflows, setWorkflows] = useState<{ key: string; items: GitHubWorkflow[] } | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -591,7 +688,9 @@ export default function GitHubPipelines({
   const finishedLogs = useRef(new Map<string, JobLog>());
   const force = useRef(false);
   const rows = useRef<HTMLDivElement>(null);
-  const lastList = useRef<{ key: string; tick: number; page: GitHubRunPage; updated: Date } | null>(null);
+  const lastList = useRef<{ key: string; tick: number; page: GitHubRunPage; updated: Date } | null>(
+    null,
+  );
   const lastDetail = useRef<{ key: string; tick: number; value: GitHubRunDetail } | null>(null);
   const dispatchFollowups = useRef<number[]>([]);
   const prevFocused = useRef(true);
@@ -617,7 +716,9 @@ export default function GitHubPipelines({
       setLoaded((old) => (old?.log ? { ...old, log: null } : old));
     }
   }, [visible]);
-  useEffect(() => { if (!branch && filter === "branch") setFilter("all"); }, [branch, filter]);
+  useEffect(() => {
+    if (!branch && filter === "branch") setFilter("all");
+  }, [branch, filter]);
   // Reset per-remote state when switching remote.
   useEffect(() => {
     setPageNumber(1);
@@ -629,7 +730,7 @@ export default function GitHubPipelines({
     retryAt.current = 0;
   }, [targetKey]);
 
-  const branchParam = filter === "branch" ? branch ?? "" : "";
+  const branchParam = filter === "branch" ? (branch ?? "") : "";
   const statusParam = filter === "running" || filter === "failed" ? filter : "";
   const listKey = JSON.stringify([targetKey, pageNumber, branchParam, statusParam, workflowFilter]);
   const list = loaded?.list.key === listKey ? loaded.list : null;
@@ -637,17 +738,20 @@ export default function GitHubPipelines({
   const visibleItems = (list?.page.items ?? []).filter((item) => {
     if (!searchTerm) return true;
     const idStr = String(item.run_number);
-    return (item.title?.toLowerCase().includes(searchTerm) ?? false)
-      || item.workflow_name.toLowerCase().includes(searchTerm)
-      || item.ref.toLowerCase().includes(searchTerm)
-      || item.sha.toLowerCase().includes(searchTerm)
-      || idStr.includes(searchTerm)
-      || `#${idStr}`.includes(searchTerm);
+    return (
+      (item.title?.toLowerCase().includes(searchTerm) ?? false) ||
+      item.workflow_name.toLowerCase().includes(searchTerm) ||
+      item.ref.toLowerCase().includes(searchTerm) ||
+      item.sha.toLowerCase().includes(searchTerm) ||
+      idStr.includes(searchTerm) ||
+      `#${idStr}`.includes(searchTerm)
+    );
   });
   const selected = chosen ?? list?.page.items[0]?.id ?? null;
   const detailKey = `${targetKey}|${selected}`;
   const detail = loaded?.detail?.key === detailKey ? loaded.detail.value : null;
-  const logJob = logSelection?.target === targetKey && logSelection.runId === selected ? logSelection.job : null;
+  const logJob =
+    logSelection?.target === targetKey && logSelection.runId === selected ? logSelection.job : null;
   const logKey = logJob ? `${targetKey}|${logJob.id}` : "";
   const log = logJob && loaded?.log?.key === logKey ? loaded.log : null;
   const repoWorkflows = workflows?.key === targetKey ? workflows.items : [];
@@ -673,13 +777,18 @@ export default function GitHubPipelines({
         async (current) => {
           let listed = lastList.current;
           const listDue =
-            forced
-            || listed?.key !== listKey
-            || listed.tick !== tick
-            || Date.now() - listed.updated.getTime() >= pollDelay(listed.page.items.some((r) => isGitHubActiveStatus(r.status, r.conclusion)));
+            forced ||
+            listed?.key !== listKey ||
+            listed.tick !== tick ||
+            Date.now() - listed.updated.getTime() >=
+              pollDelay(
+                listed.page.items.some((r) => isGitHubActiveStatus(r.status, r.conclusion)),
+              );
           const [projectValue, workflowsValue, page] = await Promise.all([
             project?.key !== targetKey ? invoke<GitHubProject>("github_project", { target }) : null,
-            workflows?.key !== targetKey ? invoke<GitHubWorkflow[]>("github_workflows", { target }).catch(() => []) : null,
+            workflows?.key !== targetKey
+              ? invoke<GitHubWorkflow[]>("github_workflows", { target }).catch(() => [])
+              : null,
             listDue
               ? invoke<GitHubRunPage>("github_runs", {
                   target,
@@ -694,8 +803,15 @@ export default function GitHubPipelines({
           if (projectValue) setProject({ key: targetKey, value: projectValue });
           if (workflowsValue) setWorkflows({ key: targetKey, items: workflowsValue });
           if (page) {
-            const fresh = (listed = lastList.current = { key: listKey, tick, page, updated: new Date() });
-            setLoaded((old) => ({ list: fresh, detail: old?.detail ?? null, log: old?.log ?? null }));
+            const fresh =
+              (listed =
+              lastList.current =
+                { key: listKey, tick, page, updated: new Date() });
+            setLoaded((old) => ({
+              list: fresh,
+              detail: old?.detail ?? null,
+              log: old?.log ?? null,
+            }));
           }
           if (!listed) return null;
 
@@ -706,19 +822,28 @@ export default function GitHubPipelines({
             const key = `${targetKey}|${id}`;
             const cached = touchLru(finishedDetails.current, key);
             const summary = listed.page.items.find((r) => r.id === id);
-            const recent = lastDetail.current?.key === key && lastDetail.current.tick === tick ? lastDetail.current.value : null;
+            const recent =
+              lastDetail.current?.key === key && lastDetail.current.tick === tick
+                ? lastDetail.current.value
+                : null;
             if (
-              cached
-              && !forced
-              && (!summary || (summary.status === cached.run.status && summary.conclusion === cached.run.conclusion))
+              cached &&
+              !forced &&
+              (!summary ||
+                (summary.status === cached.run.status &&
+                  summary.conclusion === cached.run.conclusion))
             ) {
               detailResult = { key, value: cached };
             } else if (recent && !forced) {
               detailResult = { key, value: recent };
             } else {
               try {
-                const value = await invoke<GitHubRunDetail>("github_run_detail", { target, runId: id });
-                if (isGitHubActiveStatus(value.run.status, value.run.conclusion)) finishedDetails.current.delete(key);
+                const value = await invoke<GitHubRunDetail>("github_run_detail", {
+                  target,
+                  runId: id,
+                });
+                if (isGitHubActiveStatus(value.run.status, value.run.conclusion))
+                  finishedDetails.current.delete(key);
                 else setBoundedDetails(finishedDetails.current, key, value);
                 lastDetail.current = { key, tick, value };
                 detailResult = { key, value };
@@ -754,8 +879,15 @@ export default function GitHubPipelines({
           if (!value) return;
           setLoaded((old) => ({
             list: value.list,
-            detail: value.detail ?? (old?.detail?.key === `${targetKey}|${chosen ?? value.list.page.items[0]?.id}` ? old.detail : null),
-            log: value.log?.error && old?.log?.key === value.log.key && old.log.value ? { ...old.log, error: value.log.error } : value.log,
+            detail:
+              value.detail ??
+              (old?.detail?.key === `${targetKey}|${chosen ?? value.list.page.items[0]?.id}`
+                ? old.detail
+                : null),
+            log:
+              value.log?.error && old?.log?.key === value.log.key && old.log.value
+                ? { ...old.log, error: value.log.error }
+                : value.log,
           }));
           if (value.detailError) receiveError(value.detailError);
           else setError(null);
@@ -775,20 +907,22 @@ export default function GitHubPipelines({
   }, [enabled, targetKey, listKey, chosen, logKey, tick]);
 
   const anyActive =
-    !!list?.page.items.some((r) => isGitHubActiveStatus(r.status, r.conclusion))
-    || (!!detail && isGitHubActiveStatus(detail.run.status, detail.run.conclusion));
+    !!list?.page.items.some((r) => isGitHubActiveStatus(r.status, r.conclusion)) ||
+    (!!detail && isGitHubActiveStatus(detail.run.status, detail.run.conclusion));
   const watchingLiveJob = Boolean(
-    logJob && isGitHubActiveStatus(
-      (detail?.jobs.find((j) => j.id === logJob.id) ?? logJob).status,
-      (detail?.jobs.find((j) => j.id === logJob.id) ?? logJob).conclusion,
-    ),
+    logJob &&
+      isGitHubActiveStatus(
+        (detail?.jobs.find((j) => j.id === logJob.id) ?? logJob).status,
+        (detail?.jobs.find((j) => j.id === logJob.id) ?? logJob).conclusion,
+      ),
   );
 
   // Refresh immediately when the window regains focus after >= 5 s, or when the local repo changes (push/fetch).
   useEffect(() => {
     const regained = focused && !prevFocused.current;
     prevFocused.current = focused;
-    if (!regained || !visible || writing.current || readBusy || Date.now() < retryAt.current) return;
+    if (!regained || !visible || writing.current || readBusy || Date.now() < retryAt.current)
+      return;
     const age = lastList.current ? Date.now() - lastList.current.updated.getTime() : Infinity;
     if (age >= 5000) {
       force.current = true;
@@ -835,10 +969,14 @@ export default function GitHubPipelines({
     const keys = (event: KeyboardEvent) => {
       const focus = document.activeElement;
       if (
-        ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
-        && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented
-        && (!focus || focus === document.body || rows.current?.contains(focus))
-        && !document.querySelector("dialog[open]")
+        ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.defaultPrevented &&
+        (!focus || focus === document.body || rows.current?.contains(focus)) &&
+        !document.querySelector("dialog[open]")
       ) {
         if (!visibleItems.length) return;
         event.preventDefault();
@@ -849,15 +987,27 @@ export default function GitHubPipelines({
             ? 0
             : event.key === "End"
               ? visibleItems.length - 1
-              : Math.max(0, Math.min(visibleItems.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+              : Math.max(
+                  0,
+                  Math.min(visibleItems.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)),
+                );
         if (next !== index) {
           setChosen(visibleItems[next].id);
           setLogSelection(null);
         }
-        rows.current?.querySelectorAll<HTMLButtonElement>(".pipeline-row")[next]?.scrollIntoView({ block: "nearest" });
+        rows.current
+          ?.querySelectorAll<HTMLButtonElement>(".pipeline-row")
+          [next]?.scrollIntoView({ block: "nearest" });
         return;
       }
-      if (event.key !== "Escape" || event.defaultPrevented || dispatchOpen || cancelRun || document.querySelector("dialog[open]")) return;
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        dispatchOpen ||
+        cancelRun ||
+        document.querySelector("dialog[open]")
+      )
+        return;
       event.preventDefault();
       if (logJob) setLogSelection(null);
       else onClose();
@@ -868,7 +1018,12 @@ export default function GitHubPipelines({
 
   async function actRun(
     action: "cancel" | "rerun" | "rerun_failed" | "dispatch",
-    opts: { runId?: number; workflowId?: number; reference?: string; inputs?: Record<string, string> } = {},
+    opts: {
+      runId?: number;
+      workflowId?: number;
+      reference?: string;
+      inputs?: Record<string, string>;
+    } = {},
   ) {
     if (writing.current || readBusy || (action === "dispatch" && uncertain)) return;
     writing.current = true;
@@ -940,7 +1095,11 @@ export default function GitHubPipelines({
     setError(null);
     setActionError(null);
     try {
-      await invoke("github_job_action", { target: JSON.parse(targetKey), action: "rerun", jobId: job.id });
+      await invoke("github_job_action", {
+        target: JSON.parse(targetKey),
+        action: "rerun",
+        jobId: job.id,
+      });
       if (!mounted.current) return;
       finishedDetails.current.delete(`${targetKey}|${selected}`);
       finishedLogs.current.delete(`${targetKey}|${job.id}`);
@@ -974,13 +1133,20 @@ export default function GitHubPipelines({
   const stageEntries = [...stagesMap];
   const singleStage = stageEntries.length === 1;
 
-  const allJobStatuses = (detail?.jobs ?? []).map((j) => normalizeGitHubStatus(j.status, j.conclusion));
+  const allJobStatuses = (detail?.jobs ?? []).map((j) =>
+    normalizeGitHubStatus(j.status, j.conclusion),
+  );
   const totalJobs = allJobStatuses.length;
   const successCount = allJobStatuses.filter((s) => s === "success").length;
   const failedCount = allJobStatuses.filter((s) => s === "failed").length;
   const runningCount = allJobStatuses.filter((s) => s === "running").length;
-  const pendingCount = allJobStatuses.filter((s) => ["pending", "created", "preparing", "waiting_for_resource"].includes(s)).length;
-  const otherCount = Math.max(0, totalJobs - successCount - failedCount - runningCount - pendingCount);
+  const pendingCount = allJobStatuses.filter((s) =>
+    ["pending", "created", "preparing", "waiting_for_resource"].includes(s),
+  ).length;
+  const otherCount = Math.max(
+    0,
+    totalJobs - successCount - failedCount - runningCount - pendingCount,
+  );
   const progressText =
     failedCount > 0
       ? t("pipelines.progressFailed", { count: failedCount, done: successCount, total: totalJobs })
@@ -989,15 +1155,20 @@ export default function GitHubPipelines({
         : t("pipelines.progressCompleted", { done: successCount, total: totalJobs });
 
   const focusJob =
-    (detail?.jobs ?? []).find((j) => normalizeGitHubStatus(j.status, j.conclusion) === "failed")
-    ?? (detail?.jobs ?? []).find((j) => normalizeGitHubStatus(j.status, j.conclusion) === "running")
-    ?? detail?.jobs[0]
-    ?? null;
+    (detail?.jobs ?? []).find((j) => normalizeGitHubStatus(j.status, j.conclusion) === "failed") ??
+    (detail?.jobs ?? []).find((j) => normalizeGitHubStatus(j.status, j.conclusion) === "running") ??
+    detail?.jobs[0] ??
+    null;
 
-  const currentLogJob = logJob ? detail?.jobs.find((j) => j.id === logJob.id) ?? logJob : null;
-  const currentLogStatus = currentLogJob ? normalizeGitHubStatus(currentLogJob.status, currentLogJob.conclusion) : "";
+  const currentLogJob = logJob ? (detail?.jobs.find((j) => j.id === logJob.id) ?? logJob) : null;
+  const currentLogStatus = currentLogJob
+    ? normalizeGitHubStatus(currentLogJob.status, currentLogJob.conclusion)
+    : "";
   const runDuration = run
-    ? durationSeconds(run.run_started_at ?? run.created_at, isGitHubActiveStatus(run.status, run.conclusion) ? null : run.updated_at)
+    ? durationSeconds(
+        run.run_started_at ?? run.created_at,
+        isGitHubActiveStatus(run.status, run.conclusion) ? null : run.updated_at,
+      )
     : null;
   const projectLabel = project?.key === targetKey ? project.value.full_name : remoteProject;
 
@@ -1005,7 +1176,12 @@ export default function GitHubPipelines({
     <section className="gitlab-pipelines" aria-label={t("github.actionsTitle")} hidden={!visible}>
       <header className="pipelines-bar">
         <div className="pipelines-bar-left">
-          <button type="button" className="pipelines-back" onClick={onClose} title={t("pipelines.returnToGraph")}>
+          <button
+            type="button"
+            className="pipelines-back"
+            onClick={onClose}
+            title={t("pipelines.returnToGraph")}
+          >
             <Icon name="arrow-left" size={14} />
             {t("common.graph")}
             <kbd>Esc</kbd>
@@ -1016,8 +1192,12 @@ export default function GitHubPipelines({
             <ProviderBadge provider="github" />
             {projectLabel && (
               <>
-                <span className="pipelines-slash" aria-hidden="true">/</span>
-                <span className="pipelines-project" title={projectLabel}>{projectLabel}</span>
+                <span className="pipelines-slash" aria-hidden="true">
+                  /
+                </span>
+                <span className="pipelines-project" title={projectLabel}>
+                  {projectLabel}
+                </span>
               </>
             )}
           </div>
@@ -1027,10 +1207,24 @@ export default function GitHubPipelines({
             <span
               className="pipelines-sync-pill"
               role="status"
-              title={list && !readBusy ? t("pipelines.updatedAt", { time: list.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }) : undefined}
+              title={
+                list && !readBusy
+                  ? t("pipelines.updatedAt", {
+                      time: list.updated.toLocaleTimeString(locale, {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }),
+                    })
+                  : undefined
+              }
             >
-              <span className={readBusy ? "pipelines-sync-dot is-busy" : "pipelines-sync-dot"} aria-hidden="true" />
-              {readBusy ? t("common.refreshing") : list?.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+              <span
+                className={readBusy ? "pipelines-sync-dot is-busy" : "pipelines-sync-dot"}
+                aria-hidden="true"
+              />
+              {readBusy
+                ? t("common.refreshing")
+                : list?.updated.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
             </span>
           )}
           <button
@@ -1047,8 +1241,17 @@ export default function GitHubPipelines({
             type="button"
             className="primary pipelines-new-btn"
             disabled={busy || uncertain || rateLimited || repoWorkflows.length === 0}
-            title={uncertain ? t("pipelines.refreshBeforeStarting") : repoWorkflows.length === 0 ? t("github.noWorkflowsFound") : undefined}
-            onClick={() => { setActionError(null); setDispatchOpen(true); }}
+            title={
+              uncertain
+                ? t("pipelines.refreshBeforeStarting")
+                : repoWorkflows.length === 0
+                  ? t("github.noWorkflowsFound")
+                  : undefined
+            }
+            onClick={() => {
+              setActionError(null);
+              setDispatchOpen(true);
+            }}
           >
             <Icon name="plus" size={13} />
             {t("github.runWorkflow")}
@@ -1059,16 +1262,34 @@ export default function GitHubPipelines({
       {displayedError && (
         <div className="gitlab-error" role="alert">
           {t(`github.error.${displayedError.code}`)}
-          {displayedError.retryAfter ? ` ${t("pipelines.retryInSeconds", { seconds: displayedError.retryAfter })}` : ""}
+          {displayedError.retryAfter
+            ? ` ${t("pipelines.retryInSeconds", { seconds: displayedError.retryAfter })}`
+            : ""}
           {displayedError.reason && <pre>{displayedError.reason}</pre>}
-          <button type="button" className="icon-button" aria-label={t("common.dismissError")} onClick={() => { setError(null); setActionError(null); }}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("common.dismissError")}
+            onClick={() => {
+              setError(null);
+              setActionError(null);
+            }}
+          >
             <Icon name="x" size={12} />
           </button>
         </div>
       )}
-      {uncertain && <p className="gitlab-error" role="alert">{t("pipelines.startUncertain")}</p>}
+      {uncertain && (
+        <p className="gitlab-error" role="alert">
+          {t("pipelines.startUncertain")}
+        </p>
+      )}
 
-      <div className="pipelines-body" aria-busy={readBusy} style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}>
+      <div
+        className="pipelines-body"
+        aria-busy={readBusy}
+        style={{ "--pipeline-list-size": `${listSize}%` } as CSSProperties}
+      >
         <nav className="pipelines-list" aria-label={t("pipelines.list")}>
           <div className="pipelines-sidebar-controls">
             <div className="pipelines-filter" role="group" aria-label={t("pipelines.filter.label")}>
@@ -1078,7 +1299,13 @@ export default function GitHubPipelines({
                   key={value}
                   aria-pressed={filter === value}
                   disabled={writeBusy || (value === "branch" && !branch)}
-                  title={value === "branch" ? (branch ? `${t("pipelines.filter.currentBranch")} (${branch})` : t("pipelines.filter.currentBranch")) : t(label)}
+                  title={
+                    value === "branch"
+                      ? branch
+                        ? `${t("pipelines.filter.currentBranch")} (${branch})`
+                        : t("pipelines.filter.currentBranch")
+                      : t(label)
+                  }
                   onClick={() => chooseFilter(value)}
                 >
                   {t(label)}
@@ -1099,9 +1326,13 @@ export default function GitHubPipelines({
                   setLogSelection(null);
                 }}
               >
-                <option value="">{t("github.allWorkflows", { count: repoWorkflows.length })}</option>
+                <option value="">
+                  {t("github.allWorkflows", { count: repoWorkflows.length })}
+                </option>
                 {repoWorkflows.map((wf) => (
-                  <option key={wf.id} value={wf.id}>{wf.name}</option>
+                  <option key={wf.id} value={wf.id}>
+                    {wf.name}
+                  </option>
                 ))}
               </select>
             )}
@@ -1134,7 +1365,10 @@ export default function GitHubPipelines({
             {!list && readBusy && <Skeleton rows={6} label={t("pipelines.loading")} />}
             {visibleItems.map((item) => {
               const itemStatus = normalizeGitHubStatus(item.status, item.conclusion);
-              const cachedDetail = detail?.run.id === item.id ? detail : finishedDetails.current.get(`${targetKey}|${item.id}`);
+              const cachedDetail =
+                detail?.run.id === item.id
+                  ? detail
+                  : finishedDetails.current.get(`${targetKey}|${item.id}`);
               const rowJobs = cachedDetail ? cachedDetail.jobs.slice(0, 12) : null;
               return (
                 <button
@@ -1143,25 +1377,41 @@ export default function GitHubPipelines({
                   key={item.id}
                   aria-pressed={selected === item.id}
                   disabled={writeBusy}
-                  onClick={() => { setChosen(item.id); setLogSelection(null); }}
+                  onClick={() => {
+                    setChosen(item.id);
+                    setLogSelection(null);
+                  }}
                 >
-                  <span className="pipeline-row-status"><Status status={itemStatus} compact size={14} /></span>
+                  <span className="pipeline-row-status">
+                    <Status status={itemStatus} compact size={14} />
+                  </span>
                   <span className="pipeline-row-text">
-                    <span className="pipeline-row-title" title={item.title ?? item.workflow_name}>{item.title ?? item.workflow_name}</span>
+                    <span className="pipeline-row-title" title={item.title ?? item.workflow_name}>
+                      {item.title ?? item.workflow_name}
+                    </span>
                     <small>
                       <span className="pipeline-row-meta">
-                        <span className="pipeline-workflow-tag" title={item.workflow_name}>{item.workflow_name}</span>
+                        <span className="pipeline-workflow-tag" title={item.workflow_name}>
+                          {item.workflow_name}
+                        </span>
                         {item.ref && <code className="pipeline-ref-tag">{item.ref}</code>}
                         <span className="pipeline-row-id">#{item.run_number}</span>
                       </span>
-                      <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(locale)}>
+                      <time
+                        dateTime={item.created_at}
+                        title={new Date(item.created_at).toLocaleString(locale)}
+                      >
                         {formatRelativeTime(Date.parse(item.created_at), locale)}
                       </time>
                     </small>
                     {rowJobs && rowJobs.length > 0 && (
                       <span className="pipeline-row-pips" aria-hidden="true">
                         {rowJobs.map((j) => (
-                          <span key={j.id} className="pipeline-row-pip" data-status={normalizeGitHubStatus(j.status, j.conclusion)} />
+                          <span
+                            key={j.id}
+                            className="pipeline-row-pip"
+                            data-status={normalizeGitHubStatus(j.status, j.conclusion)}
+                          />
                         ))}
                       </span>
                     )}
@@ -1171,14 +1421,24 @@ export default function GitHubPipelines({
             })}
             {list && !list.page.items.length && (
               <div className="pipelines-empty">
-                <p>{filter === "branch" && branch ? t("pipelines.noneOnBranch", { branch }) : t("pipelines.noneForFilters")}</p>
-                {filter !== "all" && <button type="button" onClick={() => chooseFilter("all")}>{t("common.showAll")}</button>}
+                <p>
+                  {filter === "branch" && branch
+                    ? t("pipelines.noneOnBranch", { branch })
+                    : t("pipelines.noneForFilters")}
+                </p>
+                {filter !== "all" && (
+                  <button type="button" onClick={() => chooseFilter("all")}>
+                    {t("common.showAll")}
+                  </button>
+                )}
               </div>
             )}
             {list && list.page.items.length > 0 && !visibleItems.length && (
               <div className="pipelines-empty">
                 <p>{t("common.noResultsFor", { query: search })}</p>
-                <button type="button" onClick={() => setSearch("")}>{t("pipelines.searchClear")}</button>
+                <button type="button" onClick={() => setSearch("")}>
+                  {t("pipelines.searchClear")}
+                </button>
               </div>
             )}
           </div>
@@ -1189,7 +1449,11 @@ export default function GitHubPipelines({
                 <button
                   type="button"
                   disabled={busy || pageNumber <= 1}
-                  onClick={() => { setPageNumber((v) => v - 1); setChosen(null); setLogSelection(null); }}
+                  onClick={() => {
+                    setPageNumber((v) => v - 1);
+                    setChosen(null);
+                    setLogSelection(null);
+                  }}
                 >
                   {t("common.previous")}
                 </button>
@@ -1197,7 +1461,11 @@ export default function GitHubPipelines({
                 <button
                   type="button"
                   disabled={busy || !list?.page.nextPage}
-                  onClick={() => { setPageNumber(list!.page.nextPage!); setChosen(null); setLogSelection(null); }}
+                  onClick={() => {
+                    setPageNumber(list!.page.nextPage!);
+                    setChosen(null);
+                    setLogSelection(null);
+                  }}
                 >
                   {t("common.next")}
                 </button>
@@ -1207,7 +1475,15 @@ export default function GitHubPipelines({
           </footer>
         </nav>
 
-        <ResizeHandle className="pipelines-resizer" label={t("layout.pipelineListWidth")} orientation="vertical" value={listSize} min={15} max={50} onChange={setListSize} />
+        <ResizeHandle
+          className="pipelines-resizer"
+          label={t("layout.pipelineListWidth")}
+          orientation="vertical"
+          value={listSize}
+          min={15}
+          max={50}
+          onChange={setListSize}
+        />
 
         <div className="pipeline-detail" aria-label={t("pipelines.details")}>
           {!selected && list && (
@@ -1216,16 +1492,24 @@ export default function GitHubPipelines({
               <p>{t("pipelines.selectPipeline")}</p>
             </div>
           )}
-          {selected && !run && readBusy && <Skeleton rows={5} label={t("pipelines.loadingDetails")} />}
+          {selected && !run && readBusy && (
+            <Skeleton rows={5} label={t("pipelines.loadingDetails")} />
+          )}
           {run && (
             <>
               <header className="pipeline-summary">
                 <div className="pipeline-summary-top">
                   <div className="pipeline-summary-heading">
                     <div className="pipeline-summary-kicker">
-                      <span className="pipeline-summary-num">{run.workflow_name} #{run.run_number}</span>
+                      <span className="pipeline-summary-num">
+                        {run.workflow_name} #{run.run_number}
+                      </span>
                       <Status status={runStatus} />
-                      {run.event && <span className="pipeline-meta-chip"><code>{run.event}</code></span>}
+                      {run.event && (
+                        <span className="pipeline-meta-chip">
+                          <code>{run.event}</code>
+                        </span>
+                      )}
                     </div>
                     <h3 className="pipeline-summary-title" title={run.title ?? run.workflow_name}>
                       {run.title ?? run.workflow_name}
@@ -1233,34 +1517,65 @@ export default function GitHubPipelines({
                   </div>
                   <div className="pipeline-actions">
                     {canCancelGitHubRun(run.status, run.conclusion) && (
-                      <button type="button" className="pipeline-action-btn is-danger" disabled={busy || rateLimited} onClick={() => setCancelRun(run)}>
+                      <button
+                        type="button"
+                        className="pipeline-action-btn is-danger"
+                        disabled={busy || rateLimited}
+                        onClick={() => setCancelRun(run)}
+                      >
                         <Icon name="x" size={12} />
                         {t("pipelines.cancel")}
                       </button>
                     )}
                     {canRerunFailedGitHubRun(run.status, run.conclusion) && (
-                      <button type="button" className="pipeline-action-btn" disabled={busy || rateLimited} onClick={() => void actRun("rerun_failed", { runId: run.id })}>
+                      <button
+                        type="button"
+                        className="pipeline-action-btn"
+                        disabled={busy || rateLimited}
+                        onClick={() => void actRun("rerun_failed", { runId: run.id })}
+                      >
                         <Icon name="refresh-cw" size={12} />
                         {t("pipelines.retryFailedJobs")}
                       </button>
                     )}
                     {canRerunGitHubRun(run.status, run.conclusion) && (
-                      <button type="button" className="pipeline-action-btn" disabled={busy || rateLimited} onClick={() => void actRun("rerun", { runId: run.id })}>
+                      <button
+                        type="button"
+                        className="pipeline-action-btn"
+                        disabled={busy || rateLimited}
+                        onClick={() => void actRun("rerun", { runId: run.id })}
+                      >
                         <Icon name="refresh-cw" size={12} />
                         {t("github.rerunAll")}
                       </button>
                     )}
-                    <ProviderLink provider="github" instance={instance} url={run.html_url} className="pipeline-action-btn">
+                    <ProviderLink
+                      provider="github"
+                      instance={instance}
+                      url={run.html_url}
+                      className="pipeline-action-btn"
+                    >
                       {t("github.openInGithub")}
                     </ProviderLink>
                   </div>
                 </div>
                 <div className="pipeline-meta-chips">
-                  {run.ref && <span className="pipeline-meta-chip"><Icon name="git-branch" size={11} /><code>{run.ref}</code></span>}
-                  <span className="pipeline-meta-chip"><code>{run.sha.slice(0, 8)}</code></span>
+                  {run.ref && (
+                    <span className="pipeline-meta-chip">
+                      <Icon name="git-branch" size={11} />
+                      <code>{run.ref}</code>
+                    </span>
+                  )}
+                  <span className="pipeline-meta-chip">
+                    <code>{run.sha.slice(0, 8)}</code>
+                  </span>
                   {run.actor && <span className="pipeline-meta-text">@{run.actor}</span>}
                   <span className="pipeline-meta-text">
-                    · <time dateTime={run.created_at} title={new Date(run.created_at).toLocaleString(locale)}>
+                    ·{" "}
+                    <time
+                      dateTime={run.created_at}
+                      title={new Date(run.created_at).toLocaleString(locale)}
+                    >
                       {formatRelativeTime(Date.parse(run.created_at), locale)}
                     </time>
                   </span>
@@ -1268,11 +1583,41 @@ export default function GitHubPipelines({
                 {detail && totalJobs > 0 && (
                   <div className="pipeline-progress">
                     <div className="pipeline-progress-track" aria-hidden="true">
-                      {successCount > 0 && <span className="pipeline-progress-seg" data-status="success" style={{ width: `${(successCount / totalJobs) * 100}%` }} />}
-                      {failedCount > 0 && <span className="pipeline-progress-seg" data-status="failed" style={{ width: `${(failedCount / totalJobs) * 100}%` }} />}
-                      {runningCount > 0 && <span className="pipeline-progress-seg" data-status="running" style={{ width: `${(runningCount / totalJobs) * 100}%` }} />}
-                      {pendingCount > 0 && <span className="pipeline-progress-seg" data-status="pending" style={{ width: `${(pendingCount / totalJobs) * 100}%` }} />}
-                      {otherCount > 0 && <span className="pipeline-progress-seg" data-status="skipped" style={{ width: `${(otherCount / totalJobs) * 100}%` }} />}
+                      {successCount > 0 && (
+                        <span
+                          className="pipeline-progress-seg"
+                          data-status="success"
+                          style={{ width: `${(successCount / totalJobs) * 100}%` }}
+                        />
+                      )}
+                      {failedCount > 0 && (
+                        <span
+                          className="pipeline-progress-seg"
+                          data-status="failed"
+                          style={{ width: `${(failedCount / totalJobs) * 100}%` }}
+                        />
+                      )}
+                      {runningCount > 0 && (
+                        <span
+                          className="pipeline-progress-seg"
+                          data-status="running"
+                          style={{ width: `${(runningCount / totalJobs) * 100}%` }}
+                        />
+                      )}
+                      {pendingCount > 0 && (
+                        <span
+                          className="pipeline-progress-seg"
+                          data-status="pending"
+                          style={{ width: `${(pendingCount / totalJobs) * 100}%` }}
+                        />
+                      )}
+                      {otherCount > 0 && (
+                        <span
+                          className="pipeline-progress-seg"
+                          data-status="skipped"
+                          style={{ width: `${(otherCount / totalJobs) * 100}%` }}
+                        />
+                      )}
                     </div>
                     <span className="pipeline-progress-label">
                       {progressText}
@@ -1286,7 +1631,10 @@ export default function GitHubPipelines({
                 <Skeleton rows={3} label={t("pipelines.loadingDetails")} />
               ) : (
                 <>
-                  <section className="pipeline-dag-section" aria-label={t("pipelines.stagesAndJobs")}>
+                  <section
+                    className="pipeline-dag-section"
+                    aria-label={t("pipelines.stagesAndJobs")}
+                  >
                     {stageEntries.length > 0 && totalJobs > 0 ? (
                       <>
                         <div className="pipeline-dag-header">
@@ -1295,7 +1643,9 @@ export default function GitHubPipelines({
                               ? t("github.jobsCount", { count: totalJobs })
                               : t("pipelines.stageFlow", { count: stageEntries.length })}
                           </span>
-                          <span className="pipeline-dag-hint">{t(logJob ? "pipelines.closeJobHint" : "pipelines.selectJob")}</span>
+                          <span className="pipeline-dag-hint">
+                            {t(logJob ? "pipelines.closeJobHint" : "pipelines.selectJob")}
+                          </span>
                         </div>
                         {singleStage ? (
                           <div className="pipeline-jobs-grid">
@@ -1305,7 +1655,13 @@ export default function GitHubPipelines({
                                 job={job}
                                 selected={logJob?.id === job.id}
                                 disabled={busy || rateLimited}
-                                onSelect={() => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, runId: run.id, job })}
+                                onSelect={() =>
+                                  setLogSelection(
+                                    logJob?.id === job.id
+                                      ? null
+                                      : { target: targetKey, runId: run.id, job },
+                                  )
+                                }
                                 onRerun={() => void rerunJob(job)}
                               />
                             ))}
@@ -1315,7 +1671,13 @@ export default function GitHubPipelines({
                             stages={stageEntries}
                             logJobId={logJob?.id ?? null}
                             disabled={busy || rateLimited}
-                            onSelectJob={(job) => setLogSelection(logJob?.id === job.id ? null : { target: targetKey, runId: run.id, job })}
+                            onSelectJob={(job) =>
+                              setLogSelection(
+                                logJob?.id === job.id
+                                  ? null
+                                  : { target: targetKey, runId: run.id, job },
+                              )
+                            }
                             onRerunJob={(job) => void rerunJob(job)}
                           />
                         )}
@@ -1329,11 +1691,17 @@ export default function GitHubPipelines({
                     <GitLabJobLog
                       key={currentLogJob.id}
                       name={currentLogJob.name}
-                      stage={singleStage ? (currentLogJob.runner_name ?? undefined) : currentLogJob.stage}
+                      stage={
+                        singleStage ? (currentLogJob.runner_name ?? undefined) : currentLogJob.stage
+                      }
                       live={isGitHubActiveStatus(currentLogJob.status, currentLogJob.conclusion)}
                       status={<Status status={currentLogStatus} compact size={13} />}
                       jobLink={
-                        <ProviderLink provider="github" instance={instance} url={currentLogJob.html_url}>
+                        <ProviderLink
+                          provider="github"
+                          instance={instance}
+                          url={currentLogJob.html_url}
+                        >
                           {t("github.openJobInGithub")}
                         </ProviderLink>
                       }
@@ -1361,14 +1729,18 @@ export default function GitHubPipelines({
                   ) : (
                     totalJobs > 0 && (
                       <div className="pipeline-log-empty">
-                        <div className="pipeline-log-empty-icon"><Icon name="terminal" size={16} /></div>
+                        <div className="pipeline-log-empty-icon">
+                          <Icon name="terminal" size={16} />
+                        </div>
                         <h4>{t("pipelines.noLogOpen")}</h4>
                         <p>{t("pipelines.selectJob")}</p>
                         {focusJob && (
                           <button
                             type="button"
                             className="pipeline-action-btn"
-                            onClick={() => setLogSelection({ target: targetKey, runId: run.id, job: focusJob })}
+                            onClick={() =>
+                              setLogSelection({ target: targetKey, runId: run.id, job: focusJob })
+                            }
                           >
                             {t("pipelines.openJobLog", { name: focusJob.name })}
                           </button>
@@ -1394,13 +1766,18 @@ export default function GitHubPipelines({
           busy={busy}
           error={actionError}
           onClose={() => setDispatchOpen(false)}
-          onRun={(wfId, ref, inputs) => void actRun("dispatch", { workflowId: wfId, reference: ref, inputs })}
+          onRun={(wfId, ref, inputs) =>
+            void actRun("dispatch", { workflowId: wfId, reference: ref, inputs })
+          }
         />
       )}
       {cancelRun && (
         <ConfirmDialog
           title={t("pipelines.cancel")}
-          description={t("pipelines.cancelConfirm", { id: cancelRun.run_number, ref: cancelRun.ref || cancelRun.sha.slice(0, 7) })}
+          description={t("pipelines.cancelConfirm", {
+            id: cancelRun.run_number,
+            ref: cancelRun.ref || cancelRun.sha.slice(0, 7),
+          })}
           confirm={t("pipelines.cancel")}
           busy={busy}
           onClose={() => setCancelRun(null)}

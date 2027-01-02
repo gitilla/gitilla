@@ -5,7 +5,13 @@ import { useGitHubPreferences } from "./githubPreferences";
 import { useGitLabPreferences } from "./gitlabPreferences";
 import { useForgejoPreferences } from "./forgejoPreferences";
 import { Icon } from "./WorkspaceControls";
-import { cloneProtocols, filterRepositories, matchesRepository, repositoryVisibility, type RemoteRepository } from "./cloneHelpers";
+import {
+  cloneProtocols,
+  filterRepositories,
+  matchesRepository,
+  repositoryVisibility,
+  type RemoteRepository,
+} from "./cloneHelpers";
 
 type Page = { items: RemoteRepository[]; nextPage: number | null };
 type Connection = { provider: keyof typeof names; instance: string; username: string };
@@ -22,20 +28,32 @@ export function useCloneSources() {
     const host = instance.replace(/^https?:\/\//, "").replace(/\/$/, "");
     const multiple = connections.some((c) => c.provider === provider && c.instance !== instance);
     return {
-      provider, instance, username, id: [provider, instance, username].join(" "),
-      icon: icons[provider], label: multiple ? host : names[provider],
+      provider,
+      instance,
+      username,
+      id: [provider, instance, username].join(" "),
+      icon: icons[provider],
+      label: multiple ? host : names[provider],
       title: `${names[provider]} · ${host} · @${username}`,
     };
   });
 }
 
-export default function CloneBrowser({ provider, instance, selected, onSelect }: Connection & {
+export default function CloneBrowser({
+  provider,
+  instance,
+  selected,
+  onSelect,
+}: Connection & {
   selected?: RemoteRepository;
   onSelect: (repo?: RemoteRepository) => void;
 }) {
   const { t, locale } = useI18n();
   const [filters, setFilters] = useState({
-    search: "", visibility: "", recent: true, membership: new URL(instance).hostname === "gitlab.com",
+    search: "",
+    visibility: "",
+    recent: true,
+    membership: new URL(instance).hostname === "gitlab.com",
   });
   const { search, visibility, recent, membership } = filters;
   const [items, setItems] = useState<RemoteRepository[]>([]);
@@ -72,7 +90,9 @@ export default function CloneBrowser({ provider, instance, selected, onSelect }:
       let page = request.page;
       try {
         while (!cancelled) {
-          const args = serverFilters ? { instance, pageNumber: page, ...serverFilters } : { instance, page };
+          const args = serverFilters
+            ? { instance, pageNumber: page, ...serverFilters }
+            : { instance, page };
           const result = await invoke<Page>(provider + "_repositories", args);
           if (cancelled) return;
           setItems((previous) => {
@@ -89,7 +109,8 @@ export default function CloneBrowser({ provider, instance, selected, onSelect }:
         }
       } catch (error) {
         if (cancelled) return;
-        const code = error && typeof error === "object" && "code" in error ? error.code : "internal";
+        const code =
+          error && typeof error === "object" && "code" in error ? error.code : "internal";
         setFailure(provider + ".error." + code);
         setNext(page);
       } finally {
@@ -97,12 +118,20 @@ export default function CloneBrowser({ provider, instance, selected, onSelect }:
       }
     }
     const timer = window.setTimeout(load, gitlab && request.page === 1 ? 250 : 0);
-    return () => { cancelled = true; window.clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [provider, instance, serverFilters, gitlab, request]);
 
-  const results = useMemo(() => gitlab ? items : filterRepositories(items, search, visibility, recent),
-    [gitlab, items, search, visibility, recent]);
-  const date = useMemo(() => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }), [locale]);
+  const results = useMemo(
+    () => (gitlab ? items : filterRepositories(items, search, visibility, recent)),
+    [gitlab, items, search, visibility, recent],
+  );
+  const date = useMemo(
+    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
+    [locale],
+  );
   const today = new Date().toDateString();
   const visible = results.slice(0, limit);
 
@@ -118,24 +147,50 @@ export default function CloneBrowser({ provider, instance, selected, onSelect }:
       <div className="clone-filters">
         <div className="clone-search">
           <Icon name="search" size={15} />
-          <input type="text" autoFocus autoComplete="off" spellCheck={false} aria-label={t("clone.search")}
-            placeholder={t("clone.search")} value={search} onChange={(e) => changeFilters({ search: e.target.value })}
+          <input
+            type="text"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t("clone.search")}
+            placeholder={t("clone.search")}
+            value={search}
+            onChange={(e) => changeFilters({ search: e.target.value })}
             onKeyDown={(event) => {
               if (event.key === "Enter") event.preventDefault();
-            }} />
+            }}
+          />
         </div>
-        <select aria-label={t("clone.visibility")} value={visibility} onChange={(e) => changeFilters({ visibility: e.target.value })}>
+        <select
+          aria-label={t("clone.visibility")}
+          value={visibility}
+          onChange={(e) => changeFilters({ visibility: e.target.value })}
+        >
           <option value="">{t("clone.all")}</option>
-          {["public", "internal", "private"].map((v) => <option key={v} value={v}>{t(`clone.${v}`)}</option>)}
+          {["public", "internal", "private"].map((v) => (
+            <option key={v} value={v}>
+              {t(`clone.${v}`)}
+            </option>
+          ))}
         </select>
-        <select aria-label={t("clone.sort")} value={recent ? "updated" : "name"} onChange={(e) => changeFilters({ recent: e.target.value === "updated" })}>
+        <select
+          aria-label={t("clone.sort")}
+          value={recent ? "updated" : "name"}
+          onChange={(e) => changeFilters({ recent: e.target.value === "updated" })}
+        >
           <option value="updated">{t("clone.recent")}</option>
           <option value="name">{t("clone.byName")}</option>
         </select>
-        {gitlab && <label className="clone-checkbox">
-          <input type="checkbox" checked={membership} onChange={(e) => changeFilters({ membership: e.target.checked })} />
-          {t("clone.membership")}
-        </label>}
+        {gitlab && (
+          <label className="clone-checkbox">
+            <input
+              type="checkbox"
+              checked={membership}
+              onChange={(e) => changeFilters({ membership: e.target.checked })}
+            />
+            {t("clone.membership")}
+          </label>
+        )}
       </div>
       <div className="clone-results" aria-busy={loading}>
         {visible.map((repo) => {
@@ -145,30 +200,59 @@ export default function CloneBrowser({ provider, instance, selected, onSelect }:
           const separator = repo.fullName.lastIndexOf("/");
           const label = `${repo.fullName} · ${t(`clone.${access}`)}`;
           return (
-            <button type="button" key={repo.fullName} disabled={!available} aria-pressed={selected?.fullName === repo.fullName}
-              title={available ? label : t("clone.noProtocol")} aria-label={label} onClick={() => onSelect(repo)}>
+            <button
+              type="button"
+              key={repo.fullName}
+              disabled={!available}
+              aria-pressed={selected?.fullName === repo.fullName}
+              title={available ? label : t("clone.noProtocol")}
+              aria-label={label}
+              onClick={() => onSelect(repo)}
+            >
               <Icon name="folder-git-2" size={15} />
               <span className="clone-repo-name">
                 <strong>{repo.fullName.slice(separator + 1)}</strong>
                 {separator >= 0 && <small>{repo.fullName.slice(0, separator)}</small>}
               </span>
-              {!available ? <small>{t("clone.noProtocol")}</small> : access === "private" ? (
+              {!available ? (
+                <small>{t("clone.noProtocol")}</small>
+              ) : access === "private" ? (
                 <Icon name="lock" size={12} />
-              ) : access !== "public" && <small>{t(`clone.${access}`)}</small>}
+              ) : (
+                access !== "public" && <small>{t(`clone.${access}`)}</small>
+              )}
               {repo.updatedAt && Number.isFinite(updated.getTime()) && (
                 <time dateTime={repo.updatedAt} title={updated.toLocaleString(locale)}>
-                  {updated.toDateString() === today ? t("graph.period.today") : date.format(updated)}
+                  {updated.toDateString() === today
+                    ? t("graph.period.today")
+                    : date.format(updated)}
                 </time>
               )}
             </button>
           );
         })}
         {loading && <span role="status">{t("common.loading")}</span>}
-        {!loading && !failure && !results.length && <span role="status">{t("clone.noResults")}</span>}
-        {failure && <span role="alert">{t(failure) === failure ? t(provider + ".error.internal") : t(failure)}</span>}
-        {results.length > limit && <button type="button" onClick={() => setLimit(limit + 50)}>{t("clone.more")}</button>}
+        {!loading && !failure && !results.length && (
+          <span role="status">{t("clone.noResults")}</span>
+        )}
+        {failure && (
+          <span role="alert">
+            {t(failure) === failure ? t(provider + ".error.internal") : t(failure)}
+          </span>
+        )}
+        {results.length > limit && (
+          <button type="button" onClick={() => setLimit(limit + 50)}>
+            {t("clone.more")}
+          </button>
+        )}
         {next && results.length <= limit && (
-          <button type="button" onClick={() => { setLimit(limit + 50); setRequest({ page: next }); }}>
+          <button
+            type="button"
+            onClick={() => {
+              setLimit(limit + 50);
+              setRequest({ page: next });
+            }}
+          >
             {t(failure ? "common.retry" : "clone.more")}
           </button>
         )}

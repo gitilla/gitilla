@@ -1,10 +1,16 @@
 import type { GitLabRemote } from "./gitlab";
 
-export type RemoteLocation = Pick<GitLabRemote, "host" | "project" | "instance"> & { origin?: string | null };
+export type RemoteLocation = Pick<GitLabRemote, "host" | "project" | "instance"> & {
+  origin?: string | null;
+};
 
 // The repository's page on its hosting service: an HTTPS remote keeps its own origin (port and URL prefix included), SSH falls back to HTTPS on the same host.
 export function remoteWebUrl(remote: RemoteLocation, branch?: string | null): string | null {
-  const base = remote.origin ?? (/^[a-z0-9.-]+$/.test(remote.host) && remote.host.includes(".") ? `https://${remote.host}` : null);
+  const base =
+    remote.origin ??
+    (/^[a-z0-9.-]+$/.test(remote.host) && remote.host.includes(".")
+      ? `https://${remote.host}`
+      : null);
   if (!base?.startsWith("https://")) return null;
   const project = remote.project.split("/").map(encodeURIComponent).join("/");
   const page = `${base}/${project}`;

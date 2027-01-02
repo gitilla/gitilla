@@ -13,15 +13,21 @@ const server = await createServer({
 after(() => server.close());
 
 test("a terminal session uses the interactive controls and respects the busy state", async () => {
-  const { CommitOperationProgress } = await server.ssrLoadModule("/src/CommitOperationControls.tsx");
+  const { CommitOperationProgress } = await server.ssrLoadModule(
+    "/src/CommitOperationControls.tsx",
+  );
   const { I18nProvider } = await server.ssrLoadModule("/src/i18n.tsx");
   const session = { good: "old", bad: "new", current: "1234567890", result: [] };
   for (const busy of [false, true]) {
     const progress = createElement(CommitOperationProgress, {
-      busy, changesShown: true, bisectControls: {},
+      busy,
+      changesShown: true,
+      bisectControls: {},
       state: { kind: "bisect", active: true, bisect: session },
     });
-    const markup = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: "en" }, progress));
+    const markup = renderToStaticMarkup(
+      createElement(I18nProvider, { initialLanguage: "en" }, progress),
+    );
     const button = markup.match(/<button[^>]*>End bisect<\/button>/)?.[0];
     assert.ok(button, markup);
     assert.equal(button.includes("disabled"), busy);
@@ -45,21 +51,38 @@ test("recovery messages have no auto-dismiss timer", async () => {
   }
 });
 
-test('interactive bisect distinguishes testing, a single result and skipped candidates', async () => {
-  const { BisectBar } = await server.ssrLoadModule('/src/BisectControls.tsx');
-  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
-  const render = (updates) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'it' }, createElement(BisectBar, {
-    busy: false, changesShown: true, controls: {}, session: {
-      good: 'good', bad: 'bad', current: '0123456789abcdef', result: [], hasGood: true, hasBad: true, ...updates,
-    },
-  })));
+test("interactive bisect distinguishes testing, a single result and skipped candidates", async () => {
+  const { BisectBar } = await server.ssrLoadModule("/src/BisectControls.tsx");
+  const { I18nProvider } = await server.ssrLoadModule("/src/i18n.tsx");
+  const render = (updates) =>
+    renderToStaticMarkup(
+      createElement(
+        I18nProvider,
+        { initialLanguage: "it" },
+        createElement(BisectBar, {
+          busy: false,
+          changesShown: true,
+          controls: {},
+          session: {
+            good: "good",
+            bad: "bad",
+            current: "0123456789abcdef",
+            result: [],
+            hasGood: true,
+            hasBad: true,
+            ...updates,
+          },
+        }),
+      ),
+    );
   const running = render({});
-  for (const label of ['Good', 'Bad', 'Salta', 'Dettagli', 'Termina bisect']) assert.ok(running.includes('>' + label + '<'));
+  for (const label of ["Good", "Bad", "Salta", "Dettagli", "Termina bisect"])
+    assert.ok(running.includes(">" + label + "<"));
   assert.match(render({ hasBad: false }), /Indica|Scegli una revisione bad/);
   assert.match(render({ noCheckout: true }), /BISECT_HEAD/);
-  const done = render({ result: ['abcdef012345'] });
+  const done = render({ result: ["abcdef012345"] });
   assert.match(done, /Primo commit bad/);
   assert.match(done, /abcdef0123/);
   assert.doesNotMatch(done, />Good<|>Bad<|>Salta</);
-  assert.match(render({ result: ['abc', 'def'] }), /2 possibili/);
+  assert.match(render({ result: ["abc", "def"] }), /2 possibili/);
 });

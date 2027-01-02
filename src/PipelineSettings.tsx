@@ -28,28 +28,45 @@ function GitHubSettingsPanel() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   let login = "";
   try {
     const url = new URL(normalizeInstance(instance));
     login = `gh auth login --hostname '${url.hostname}' --web`;
-  } catch { /* The form explains invalid instance URLs. */ }
+  } catch {
+    /* The form explains invalid instance URLs. */
+  }
 
   async function verify(raw: string) {
     if (busy) return;
     let url: string;
-    try { url = normalizeInstance(raw); } catch { setFeedback({ error: true, text: "github.error.invalid_instance" }); return; }
-    setBusy(true); setFeedback(null);
+    try {
+      url = normalizeInstance(raw);
+    } catch {
+      setFeedback({ error: true, text: "github.error.invalid_instance" });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
     try {
       const user = await invoke<GitHubUser>("github_connection", { instance: url });
       updateGitHubPreferences((value) => ({
         ...value,
-        connections: [...value.connections.filter((c) => c.instance !== url), { instance: url, ...user }],
+        connections: [
+          ...value.connections.filter((c) => c.instance !== url),
+          { instance: url, ...user },
+        ],
       }));
       if (mounted.current) setFeedback({ error: false, text: "githubSettings.verified" });
     } catch (error) {
-      if (mounted.current) setFeedback({ error: true, text: `github.error.${gitHubError(error).code}` });
+      if (mounted.current)
+        setFeedback({ error: true, text: `github.error.${gitHubError(error).code}` });
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -67,61 +84,73 @@ function GitHubSettingsPanel() {
     }
   }
 
-  return <>
-    <p>{t("githubSettings.ghLoginExplanation")}</p>
-    <form onSubmit={(event) => { event.preventDefault(); void verify(instance); }}>
-      <fieldset disabled={busy}>
-        <label>
-          {t("githubSettings.instanceUrl")}
-          <input
-            type="url"
-            required
-            value={instance}
-            onChange={(event) => setInstance(event.target.value)}
-            placeholder="https://github.com"
-            autoComplete="off"
-          />
-          <small>{t("pipelines.enterpriseHintGithub")}</small>
-        </label>
-        {login && (
-          <div className="gitlab-login-command">
-            <code>{login}</code>
-            <CopyButton value={login} label={t("githubSettings.copyLoginCommand")} />
+  return (
+    <>
+      <p>{t("githubSettings.ghLoginExplanation")}</p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void verify(instance);
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            {t("githubSettings.instanceUrl")}
+            <input
+              type="url"
+              required
+              value={instance}
+              onChange={(event) => setInstance(event.target.value)}
+              placeholder="https://github.com"
+              autoComplete="off"
+            />
+            <small>{t("pipelines.enterpriseHintGithub")}</small>
+          </label>
+          {login && (
+            <div className="gitlab-login-command">
+              <code>{login}</code>
+              <CopyButton value={login} label={t("githubSettings.copyLoginCommand")} />
+            </div>
+          )}
+          <p>{t("githubSettings.loginInstructions")}</p>
+          <button type="submit" className="primary">
+            {t(busy ? "githubSettings.connecting" : "githubSettings.verifyAndConnect")}
+          </button>
+        </fieldset>
+      </form>
+      {feedback && (
+        <p
+          role={feedback.error ? "alert" : "status"}
+          className={feedback.error ? "gitlab-error" : "gitlab-feedback"}
+        >
+          {t(feedback.text)}
+        </p>
+      )}
+      <p>{t("githubSettings.disconnectHint")}</p>
+      <div className="gitlab-connections">
+        {connections.map((connection) => (
+          <div className="gitlab-connection" key={connection.instance}>
+            <Icon name="workflow" />
+            <div>
+              <strong>{connection.instance}</strong>
+              <small>
+                {connection.name} · @{connection.username}
+              </small>
+            </div>
+            <button type="button" disabled={busy} onClick={() => setInstance(connection.instance)}>
+              {t("githubSettings.configureLogin")}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>
+              {t("githubSettings.verify")}
+            </button>
+            <button type="button" disabled={busy} onClick={() => disconnect(connection.instance)}>
+              {t("githubSettings.disconnect")}
+            </button>
           </div>
-        )}
-        <p>{t("githubSettings.loginInstructions")}</p>
-        <button type="submit" className="primary">
-          {t(busy ? "githubSettings.connecting" : "githubSettings.verifyAndConnect")}
-        </button>
-      </fieldset>
-    </form>
-    {feedback && (
-      <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "gitlab-error" : "gitlab-feedback"}>
-        {t(feedback.text)}
-      </p>
-    )}
-    <p>{t("githubSettings.disconnectHint")}</p>
-    <div className="gitlab-connections">
-      {connections.map((connection) => (
-        <div className="gitlab-connection" key={connection.instance}>
-          <Icon name="workflow" />
-          <div>
-            <strong>{connection.instance}</strong>
-            <small>{connection.name} · @{connection.username}</small>
-          </div>
-          <button type="button" disabled={busy} onClick={() => setInstance(connection.instance)}>
-            {t("githubSettings.configureLogin")}
-          </button>
-          <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>
-            {t("githubSettings.verify")}
-          </button>
-          <button type="button" disabled={busy} onClick={() => disconnect(connection.instance)}>
-            {t("githubSettings.disconnect")}
-          </button>
-        </div>
-      ))}
-    </div>
-  </>;
+        ))}
+      </div>
+    </>
+  );
 }
 
 function ForgejoSettingsPanel() {
@@ -132,26 +161,47 @@ function ForgejoSettingsPanel() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function connect(rawInstance: string, rawToken: string) {
     if (busy) return;
     let url: string;
-    try { url = normalizeForgejoInstance(rawInstance); } catch { setFeedback({ error: true, text: "forgejo.error.invalid_instance" }); return; }
-    if (!rawToken.trim()) { setFeedback({ error: true, text: "forgejo.error.invalid_token" }); return; }
-    setBusy(true); setFeedback(null);
     try {
-      const user = await invoke<ForgejoUser>("forgejo_connect", { instance: url, token: rawToken.trim() });
+      url = normalizeForgejoInstance(rawInstance);
+    } catch {
+      setFeedback({ error: true, text: "forgejo.error.invalid_instance" });
+      return;
+    }
+    if (!rawToken.trim()) {
+      setFeedback({ error: true, text: "forgejo.error.invalid_token" });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const user = await invoke<ForgejoUser>("forgejo_connect", {
+        instance: url,
+        token: rawToken.trim(),
+      });
       updateForgejoPreferences((value) => ({
         ...value,
-        connections: [...value.connections.filter((c) => c.instance !== url), { instance: url, ...user }],
+        connections: [
+          ...value.connections.filter((c) => c.instance !== url),
+          { instance: url, ...user },
+        ],
       }));
       if (mounted.current) {
         setToken("");
         setFeedback({ error: false, text: "forgejoSettings.verified" });
       }
     } catch (error) {
-      if (mounted.current) setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
+      if (mounted.current)
+        setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -160,17 +210,27 @@ function ForgejoSettingsPanel() {
   async function verify(rawInstance: string) {
     if (busy) return;
     let url: string;
-    try { url = normalizeForgejoInstance(rawInstance); } catch { setFeedback({ error: true, text: "forgejo.error.invalid_instance" }); return; }
-    setBusy(true); setFeedback(null);
+    try {
+      url = normalizeForgejoInstance(rawInstance);
+    } catch {
+      setFeedback({ error: true, text: "forgejo.error.invalid_instance" });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
     try {
       const user = await invoke<ForgejoUser>("forgejo_verify", { instance: url });
       updateForgejoPreferences((value) => ({
         ...value,
-        connections: [...value.connections.filter((c) => c.instance !== url), { instance: url, ...user }],
+        connections: [
+          ...value.connections.filter((c) => c.instance !== url),
+          { instance: url, ...user },
+        ],
       }));
       if (mounted.current) setFeedback({ error: false, text: "forgejoSettings.verified" });
     } catch (error) {
-      if (mounted.current) setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
+      if (mounted.current)
+        setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -178,7 +238,8 @@ function ForgejoSettingsPanel() {
 
   async function disconnect(url: string) {
     if (busy) return;
-    setBusy(true); setFeedback(null);
+    setBusy(true);
+    setFeedback(null);
     try {
       await invoke("forgejo_disconnect", { instance: url });
       updateForgejoPreferences((value) => ({
@@ -187,73 +248,97 @@ function ForgejoSettingsPanel() {
       }));
       if (mounted.current) setFeedback({ error: false, text: "forgejoSettings.disconnected" });
     } catch (error) {
-      if (mounted.current) setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
+      if (mounted.current)
+        setFeedback({ error: true, text: `forgejo.error.${forgejoError(error).code}` });
     } finally {
       if (mounted.current) setBusy(false);
     }
   }
 
-  return <>
-    <p>{t("forgejoSettings.explanation")}</p>
-    <form onSubmit={(event) => { event.preventDefault(); void connect(instance, token); }}>
-      <fieldset disabled={busy}>
-        <label>
-          {t("forgejoSettings.instanceUrl")}
-          <input
-            type="url"
-            required
-            value={instance}
-            onChange={(event) => setInstance(event.target.value)}
-            placeholder="https://forgejo.example.com"
-            autoComplete="off"
-          />
-          <small>{t("forgejoSettings.instanceHint")}</small>
-        </label>
-        <label>
-          {t("forgejoSettings.tokenLabel")}
-          <input
-            type="password"
-            required
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            placeholder={t("forgejoSettings.tokenPlaceholder")}
-            autoComplete="new-password"
-            spellCheck={false}
-          />
-          <small>{t("forgejoSettings.tokenHint")}</small>
-        </label>
-        <button type="submit" className="primary">
-          {t(busy ? "forgejoSettings.connecting" : "forgejoSettings.verifyAndConnect")}
-        </button>
-      </fieldset>
-    </form>
-    {feedback && (
-      <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "gitlab-error" : "gitlab-feedback"}>
-        {t(feedback.text)}
-      </p>
-    )}
-    <p>{t("forgejoSettings.keychainNote")}</p>
-    <div className="gitlab-connections">
-      {connections.map((connection) => (
-        <div className="gitlab-connection" key={connection.instance}>
-          <Icon name="workflow" />
-          <div>
-            <strong>{connection.instance}</strong>
-            <small>{connection.name} · @{connection.username}</small>
+  return (
+    <>
+      <p>{t("forgejoSettings.explanation")}</p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void connect(instance, token);
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            {t("forgejoSettings.instanceUrl")}
+            <input
+              type="url"
+              required
+              value={instance}
+              onChange={(event) => setInstance(event.target.value)}
+              placeholder="https://forgejo.example.com"
+              autoComplete="off"
+            />
+            <small>{t("forgejoSettings.instanceHint")}</small>
+          </label>
+          <label>
+            {t("forgejoSettings.tokenLabel")}
+            <input
+              type="password"
+              required
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              placeholder={t("forgejoSettings.tokenPlaceholder")}
+              autoComplete="new-password"
+              spellCheck={false}
+            />
+            <small>{t("forgejoSettings.tokenHint")}</small>
+          </label>
+          <button type="submit" className="primary">
+            {t(busy ? "forgejoSettings.connecting" : "forgejoSettings.verifyAndConnect")}
+          </button>
+        </fieldset>
+      </form>
+      {feedback && (
+        <p
+          role={feedback.error ? "alert" : "status"}
+          className={feedback.error ? "gitlab-error" : "gitlab-feedback"}
+        >
+          {t(feedback.text)}
+        </p>
+      )}
+      <p>{t("forgejoSettings.keychainNote")}</p>
+      <div className="gitlab-connections">
+        {connections.map((connection) => (
+          <div className="gitlab-connection" key={connection.instance}>
+            <Icon name="workflow" />
+            <div>
+              <strong>{connection.instance}</strong>
+              <small>
+                {connection.name} · @{connection.username}
+              </small>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setInstance(connection.instance.replace(/\/+$/, ""));
+                setToken("");
+              }}
+            >
+              {t("forgejoSettings.updateToken")}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>
+              {t("forgejoSettings.verify")}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void disconnect(connection.instance)}
+            >
+              {t("forgejoSettings.disconnect")}
+            </button>
           </div>
-          <button type="button" disabled={busy} onClick={() => { setInstance(connection.instance.replace(/\/+$/, "")); setToken(""); }}>
-            {t("forgejoSettings.updateToken")}
-          </button>
-          <button type="button" disabled={busy} onClick={() => void verify(connection.instance)}>
-            {t("forgejoSettings.verify")}
-          </button>
-          <button type="button" disabled={busy} onClick={() => void disconnect(connection.instance)}>
-            {t("forgejoSettings.disconnect")}
-          </button>
-        </div>
-      ))}
-    </div>
-  </>;
+        ))}
+      </div>
+    </>
+  );
 }
 
 function BitbucketSettingsPanel() {
@@ -265,7 +350,8 @@ function BitbucketSettingsPanel() {
 
   async function run(action: () => Promise<void>, done: string) {
     if (busy) return;
-    setBusy(true); setFeedback(null);
+    setBusy(true);
+    setFeedback(null);
     try {
       await inOrder(action);
       setFeedback({ error: false, text: done });
@@ -275,59 +361,73 @@ function BitbucketSettingsPanel() {
       setBusy(false);
     }
   }
-  const connect = () => run(async () => {
-    const user = await invoke<BitbucketUser>("bitbucket_connect", { token: token.trim() });
-    setToken("");
-    setBitbucketAccount(user);
-  }, "bitbucketSettings.verified");
-  const disconnect = () => run(async () => {
-    await invoke("bitbucket_disconnect");
-    setToken("");
-    setBitbucketAccount(null);
-  }, "bitbucketSettings.disconnected");
+  const connect = () =>
+    run(async () => {
+      const user = await invoke<BitbucketUser>("bitbucket_connect", { token: token.trim() });
+      setToken("");
+      setBitbucketAccount(user);
+    }, "bitbucketSettings.verified");
+  const disconnect = () =>
+    run(async () => {
+      await invoke("bitbucket_disconnect");
+      setToken("");
+      setBitbucketAccount(null);
+    }, "bitbucketSettings.disconnected");
 
-  return <>
-    <p>{t("bitbucketSettings.explanation")}</p>
-    <form onSubmit={(event) => { event.preventDefault(); void connect(); }}>
-      <fieldset disabled={busy}>
-        <label>
-          {t("bitbucketSettings.tokenLabel")}
-          <input
-            type="password"
-            required
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            autoComplete="new-password"
-            spellCheck={false}
-          />
-          <small>{t("bitbucketSettings.tokenHint")}</small>
-        </label>
-        <button type="submit" className="primary">
-          {t(busy ? "forgejoSettings.connecting" : "forgejoSettings.verifyAndConnect")}
-        </button>
-      </fieldset>
-    </form>
-    {feedback && (
-      <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "gitlab-error" : "gitlab-feedback"}>
-        {t(feedback.text)}
-      </p>
-    )}
-    <p>{t("bitbucketSettings.keychainNote")}</p>
-    {account && (
-      <div className="gitlab-connections">
-        <div className="gitlab-connection">
-          <Icon name="git-pull-request" />
-          <div>
-            <strong>{bitbucketInstance}</strong>
-            <small>{account.name} · @{account.username}</small>
-          </div>
-          <button type="button" disabled={busy} onClick={() => void disconnect()}>
-            {t("forgejoSettings.disconnect")}
+  return (
+    <>
+      <p>{t("bitbucketSettings.explanation")}</p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void connect();
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            {t("bitbucketSettings.tokenLabel")}
+            <input
+              type="password"
+              required
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              autoComplete="new-password"
+              spellCheck={false}
+            />
+            <small>{t("bitbucketSettings.tokenHint")}</small>
+          </label>
+          <button type="submit" className="primary">
+            {t(busy ? "forgejoSettings.connecting" : "forgejoSettings.verifyAndConnect")}
           </button>
+        </fieldset>
+      </form>
+      {feedback && (
+        <p
+          role={feedback.error ? "alert" : "status"}
+          className={feedback.error ? "gitlab-error" : "gitlab-feedback"}
+        >
+          {t(feedback.text)}
+        </p>
+      )}
+      <p>{t("bitbucketSettings.keychainNote")}</p>
+      {account && (
+        <div className="gitlab-connections">
+          <div className="gitlab-connection">
+            <Icon name="git-pull-request" />
+            <div>
+              <strong>{bitbucketInstance}</strong>
+              <small>
+                {account.name} · @{account.username}
+              </small>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void disconnect()}>
+              {t("forgejoSettings.disconnect")}
+            </button>
+          </div>
         </div>
-      </div>
-    )}
-  </>;
+      )}
+    </>
+  );
 }
 
 export default function PipelineSettings() {
@@ -355,31 +455,59 @@ export default function PipelineSettings() {
         <h3>{t("settings.pipelines.label")}</h3>
         <p>{t("settings.pipelines.description")}</p>
       </div>
-      <div className="dialog-segments pipeline-provider-segments" role="group" aria-label={t("settings.pipelines.provider")}>
-        <button type="button" aria-pressed={provider === "github"} onClick={() => setProvider("github")}>
+      <div
+        className="dialog-segments pipeline-provider-segments"
+        role="group"
+        aria-label={t("settings.pipelines.provider")}
+      >
+        <button
+          type="button"
+          aria-pressed={provider === "github"}
+          onClick={() => setProvider("github")}
+        >
           <span>GitHub</span>
-          {ghConnections.length > 0 && <span className="pipeline-provider-dot" aria-hidden="true" />}
+          {ghConnections.length > 0 && (
+            <span className="pipeline-provider-dot" aria-hidden="true" />
+          )}
         </button>
-        <button type="button" aria-pressed={provider === "gitlab"} onClick={() => setProvider("gitlab")}>
+        <button
+          type="button"
+          aria-pressed={provider === "gitlab"}
+          onClick={() => setProvider("gitlab")}
+        >
           <span>GitLab</span>
-          {glConnections.length > 0 && <span className="pipeline-provider-dot" aria-hidden="true" />}
+          {glConnections.length > 0 && (
+            <span className="pipeline-provider-dot" aria-hidden="true" />
+          )}
         </button>
-        <button type="button" aria-pressed={provider === "forgejo"} onClick={() => setProvider("forgejo")}>
+        <button
+          type="button"
+          aria-pressed={provider === "forgejo"}
+          onClick={() => setProvider("forgejo")}
+        >
           <span>Forgejo / Gitea</span>
-          {fjConnections.length > 0 && <span className="pipeline-provider-dot" aria-hidden="true" />}
+          {fjConnections.length > 0 && (
+            <span className="pipeline-provider-dot" aria-hidden="true" />
+          )}
         </button>
-        <button type="button" aria-pressed={provider === "bitbucket"} onClick={() => setProvider("bitbucket")}>
+        <button
+          type="button"
+          aria-pressed={provider === "bitbucket"}
+          onClick={() => setProvider("bitbucket")}
+        >
           <span>Bitbucket</span>
           {bbAccount && <span className="pipeline-provider-dot" aria-hidden="true" />}
         </button>
       </div>
-      {provider === "github"
-        ? <GitHubSettingsPanel />
-        : provider === "forgejo"
-          ? <ForgejoSettingsPanel />
-          : provider === "bitbucket"
-            ? <BitbucketSettingsPanel />
-            : <GitLabSettings embedded />}
+      {provider === "github" ? (
+        <GitHubSettingsPanel />
+      ) : provider === "forgejo" ? (
+        <ForgejoSettingsPanel />
+      ) : provider === "bitbucket" ? (
+        <BitbucketSettingsPanel />
+      ) : (
+        <GitLabSettings embedded />
+      )}
     </div>
   );
 }

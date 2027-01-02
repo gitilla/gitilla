@@ -43,7 +43,15 @@ const PHASE_ORDER: Record<string, number> = {
 };
 
 export function cloneName(url: string): string {
-  return url.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split(/[/:]/).pop()?.replace(/\.git$/, "") ?? "";
+  return (
+    url
+      .trim()
+      .replace(/[?#].*$/, "")
+      .replace(/\/+$/, "")
+      .split(/[/:]/)
+      .pop()
+      ?.replace(/\.git$/, "") ?? ""
+  );
 }
 
 export function parseCloneUrlBadge(raw: string): CloneProtocolBadge | null {
@@ -53,9 +61,12 @@ export function parseCloneUrlBadge(raw: string): CloneProtocolBadge | null {
   if (schemeMatch) {
     const scheme = schemeMatch[1].toLowerCase();
     const authority = schemeMatch[2];
-    const host = authority.includes("@") ? authority.slice(authority.lastIndexOf("@") + 1) : authority;
+    const host = authority.includes("@")
+      ? authority.slice(authority.lastIndexOf("@") + 1)
+      : authority;
     if (scheme === "file") return { protocol: "Local", host: null };
-    const protocol = scheme === "ssh" ? "SSH" : scheme === "https" ? "HTTPS" : scheme === "http" ? "HTTP" : "Git";
+    const protocol =
+      scheme === "ssh" ? "SSH" : scheme === "https" ? "HTTPS" : scheme === "http" ? "HTTP" : "Git";
     return { protocol, host: host || null };
   }
   const scpMatch = url.match(/^[\w.-]+@([\w.-]+):(.+)$/);
@@ -84,7 +95,11 @@ export function folderBasename(path: string): string {
   return index >= 0 ? trimmed.slice(index + 1) || trimmed : trimmed;
 }
 
-export function recentParentFolders(recentPaths: string[], savedParent: string | null, limit = 4): string[] {
+export function recentParentFolders(
+  recentPaths: string[],
+  savedParent: string | null,
+  limit = 4,
+): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   const add = (candidate: string | null | undefined) => {
@@ -110,18 +125,22 @@ export function formatElapsed(ms: number): string {
 
 export function applyCloneProgress(job: ActiveCloneJob, event: CloneProgressEvent): ActiveCloneJob {
   const order = PHASE_ORDER[event.phase];
-  const nextOrder = order !== undefined ? Math.max(job.reachedPhaseOrder, order) : job.reachedPhaseOrder;
+  const nextOrder =
+    order !== undefined ? Math.max(job.reachedPhaseOrder, order) : job.reachedPhaseOrder;
   const phase = event.phase === "output" ? job.phase : event.phase;
-  const percent = event.phase === "output"
-    ? job.percent
-    : event.phase !== job.phase
-      ? event.percent
-      : event.percent ?? job.percent;
-  const received = event.received ?? (event.phase === "receiving" ? job.received : event.phase === "output" ? job.received : null);
-  const speed = event.speed ?? (event.phase === "receiving" ? job.speed : event.phase === "output" ? job.speed : null);
-  const logs = event.line
-    ? [...job.logs.slice(-79), event.line]
-    : job.logs;
+  const percent =
+    event.phase === "output"
+      ? job.percent
+      : event.phase !== job.phase
+        ? event.percent
+        : (event.percent ?? job.percent);
+  const received =
+    event.received ??
+    (event.phase === "receiving" ? job.received : event.phase === "output" ? job.received : null);
+  const speed =
+    event.speed ??
+    (event.phase === "receiving" ? job.speed : event.phase === "output" ? job.speed : null);
+  const logs = event.line ? [...job.logs.slice(-79), event.line] : job.logs;
   return {
     ...job,
     phase,
@@ -159,12 +178,20 @@ export function repositoryVisibility(repo: RemoteRepository) {
 }
 
 export function matchesRepository(repo: RemoteRepository, query: string, visibility: string) {
-  return (!visibility || visibility === repositoryVisibility(repo))
-    && repo.fullName.toLowerCase().includes(query.trim().toLowerCase());
+  return (
+    (!visibility || visibility === repositoryVisibility(repo)) &&
+    repo.fullName.toLowerCase().includes(query.trim().toLowerCase())
+  );
 }
 
-export function filterRepositories(items: RemoteRepository[], query: string, visibility: string, recent: boolean) {
-  return items.filter((repo) => matchesRepository(repo, query, visibility))
+export function filterRepositories(
+  items: RemoteRepository[],
+  query: string,
+  visibility: string,
+  recent: boolean,
+) {
+  return items
+    .filter((repo) => matchesRepository(repo, query, visibility))
     .sort((a, b) => {
       if (recent) {
         const delta = (Date.parse(b.updatedAt ?? "") || 0) - (Date.parse(a.updatedAt ?? "") || 0);
@@ -177,7 +204,10 @@ export function filterRepositories(items: RemoteRepository[], query: string, vis
 // A provider may advertise a separate SSH server or port. Never accept local paths or embedded secrets.
 export function cloneProtocols(repo: RemoteRepository) {
   const urls: { label: string; url: string }[] = [];
-  for (const [scheme, url] of [["https:", repo.cloneUrl], ["ssh:", repo.sshUrl]] as const) {
+  for (const [scheme, url] of [
+    ["https:", repo.cloneUrl],
+    ["ssh:", repo.sshUrl],
+  ] as const) {
     if (!url || /[\s\\?#]/.test(url)) continue;
     if (scheme === "ssh:" && /^[\w.-]+@[\w.-]+:[^:]+$/.test(url)) {
       urls.push({ label: "SSH", url });
@@ -185,7 +215,11 @@ export function cloneProtocols(repo: RemoteRepository) {
     }
     if (!url.startsWith(scheme + "//")) continue;
     let parsed: URL;
-    try { parsed = new URL(url); } catch { continue; }
+    try {
+      parsed = new URL(url);
+    } catch {
+      continue;
+    }
     if (!parsed.hostname || parsed.password || (scheme === "https:" && parsed.username)) continue;
     urls.push({ label: scheme === "ssh:" ? "SSH" : "HTTPS", url });
   }

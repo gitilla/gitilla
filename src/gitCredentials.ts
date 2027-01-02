@@ -10,10 +10,21 @@ export function credentialRequest(error: unknown, depth = 0): CredentialRequest 
   if (depth > 8) return null;
   for (const match of String(error).matchAll(codedMessages)) {
     let value: { key?: unknown; params?: Record<string, unknown> };
-    try { value = JSON.parse(match[1]); } catch { continue; }
+    try {
+      value = JSON.parse(match[1]);
+    } catch {
+      continue;
+    }
     const params = value.params && typeof value.params === "object" ? value.params : {};
-    if ((value.key === "credentials.error.required" || value.key === "credentials.error.rejected") && params.origin) {
-      return { origin: String(params.origin), username: String(params.username ?? ""), rejected: value.key === "credentials.error.rejected" };
+    if (
+      (value.key === "credentials.error.required" || value.key === "credentials.error.rejected") &&
+      params.origin
+    ) {
+      return {
+        origin: String(params.origin),
+        username: String(params.username ?? ""),
+        rejected: value.key === "credentials.error.rejected",
+      };
     }
     for (const param of Object.values(params)) {
       const found = credentialRequest(param, depth + 1);
@@ -28,18 +39,23 @@ let prompt: Prompt | null = null;
 let pending: Promise<boolean> | null = null;
 
 /** Registers the dialog that asks for credentials; `null` when it unmounts. */
-export function setCredentialPrompt(next: Prompt | null) { prompt = next; }
+export function setCredentialPrompt(next: Prompt | null) {
+  prompt = next;
+}
 
 const maxAttempts = 5;
 
 /** Runs `command`, asking for credentials and running it again while Git needs them. */
 export async function withCredentials<T>(command: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    try { return await command(); }
-    catch (error) {
+    try {
+      return await command();
+    } catch (error) {
       const request = attempt < maxAttempts ? credentialRequest(error) : null;
       if (!request || !prompt) throw error;
-      pending ??= prompt(request).finally(() => { pending = null; });
+      pending ??= prompt(request).finally(() => {
+        pending = null;
+      });
       // Cancelled: the original error explains what failed.
       if (!(await pending)) throw error;
     }

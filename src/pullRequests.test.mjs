@@ -72,27 +72,53 @@ test("prRefPrefix and prCommands match each provider", () => {
 
 test("filterPullRequestsLocally filters by search, author, reviewer, and branch", () => {
   assert.equal(
-    filterPullRequestsLocally(sampleItems, { search: "!142", author: "", reviewer: "", branch: "" }).length,
+    filterPullRequestsLocally(sampleItems, { search: "!142", author: "", reviewer: "", branch: "" })
+      .length,
     1,
   );
   assert.equal(
-    filterPullRequestsLocally(sampleItems, { search: "fix/uploads", author: "", reviewer: "", branch: "" })[0]?.number,
+    filterPullRequestsLocally(sampleItems, {
+      search: "fix/uploads",
+      author: "",
+      reviewer: "",
+      branch: "",
+    })[0]?.number,
     139,
   );
   assert.equal(
-    filterPullRequestsLocally(sampleItems, { search: "", author: "ELENA", reviewer: "", branch: "" })[0]?.number,
+    filterPullRequestsLocally(sampleItems, {
+      search: "",
+      author: "ELENA",
+      reviewer: "",
+      branch: "",
+    })[0]?.number,
     139,
   );
   assert.equal(
-    filterPullRequestsLocally(sampleItems, { search: "", author: "", reviewer: "elena", branch: "" })[0]?.number,
+    filterPullRequestsLocally(sampleItems, {
+      search: "",
+      author: "",
+      reviewer: "elena",
+      branch: "",
+    })[0]?.number,
     142,
   );
   assert.equal(
-    filterPullRequestsLocally(sampleItems, { search: "", author: "", reviewer: NO_REVIEWER_FILTER, branch: "" })[0]?.number,
+    filterPullRequestsLocally(sampleItems, {
+      search: "",
+      author: "",
+      reviewer: NO_REVIEWER_FILTER,
+      branch: "",
+    })[0]?.number,
     139,
   );
   assert.equal(
-    filterPullRequestsLocally(sampleItems, { search: "", author: "", reviewer: "", branch: "target:release/0.11" })[0]?.number,
+    filterPullRequestsLocally(sampleItems, {
+      search: "",
+      author: "",
+      reviewer: "",
+      branch: "target:release/0.11",
+    })[0]?.number,
     139,
   );
   assert.equal(matchesBranchFilter(sampleItems[0], "source:feat/mr-comments"), true);
@@ -169,7 +195,12 @@ test("detail discussion mutations append, reply, update, and remove comments cle
   assert.equal(detail.pullRequest.commentsCount, 2);
 
   // Duplicate comment ID is a no-op and does not inflate commentsCount
-  const afterDup = appendCommentToDetail(detail, detail.discussions[0].notes[1], "gitlab", "disc-1");
+  const afterDup = appendCommentToDetail(
+    detail,
+    detail.discussions[0].notes[1],
+    "gitlab",
+    "disc-1",
+  );
   assert.equal(afterDup.pullRequest.commentsCount, 2);
   assert.equal(afterDup.discussions[0].notes.length, 2);
 
@@ -196,8 +227,12 @@ test("draft storage persists and clears drafts across retries", () => {
   const map = new Map();
   const fakeStorage = {
     getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => { map.set(k, v); },
-    removeItem: (k) => { map.delete(k); },
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
   };
   const key = prDraftKey("gitlab", "https://gitlab.com/", "origin", 142, "new");
   writePrDraft(key, "Unsent comment draft", fakeStorage);
@@ -208,15 +243,27 @@ test("draft storage persists and clears drafts across retries", () => {
 
 test("safePullRequestUrl enforces protocol and instance origin", () => {
   assert.equal(
-    safePullRequestUrl("gitlab", "https://gitlab.com/org/repo/-/merge_requests/1", "https://gitlab.com/"),
+    safePullRequestUrl(
+      "gitlab",
+      "https://gitlab.com/org/repo/-/merge_requests/1",
+      "https://gitlab.com/",
+    ),
     "https://gitlab.com/org/repo/-/merge_requests/1",
   );
   assert.equal(
-    safePullRequestUrl("gitlab", "https://evil.example/org/repo/-/merge_requests/1", "https://gitlab.com/"),
+    safePullRequestUrl(
+      "gitlab",
+      "https://evil.example/org/repo/-/merge_requests/1",
+      "https://gitlab.com/",
+    ),
     null,
   );
   assert.equal(
-    safePullRequestUrl("forgejo", "http://forgejo.local:3000/org/repo/pulls/1", "http://forgejo.local:3000/"),
+    safePullRequestUrl(
+      "forgejo",
+      "http://forgejo.local:3000/org/repo/pulls/1",
+      "http://forgejo.local:3000/",
+    ),
     "http://forgejo.local:3000/org/repo/pulls/1",
   );
   assert.equal(

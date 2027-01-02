@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyCode, applyLinePrefix, applyLink, applyWrap, insertSnippet } from "./markdownEditor.ts";
+import {
+  applyCode,
+  applyLinePrefix,
+  applyLink,
+  applyWrap,
+  insertSnippet,
+} from "./markdownEditor.ts";
 
 test("applyWrap wraps, selects placeholder, and toggles off when already wrapped", () => {
   const wrapped = applyWrap("hello world", 6, 11, "**");

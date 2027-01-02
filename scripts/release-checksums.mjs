@@ -106,9 +106,13 @@ export function normalizeReleaseAssetName(filePath, target = "", version = "") {
     if (base.endsWith(ext)) {
       const arch = TARGET_ARCH_MAP[target];
       if (!arch) {
-        throw new Error(`Cannot determine macOS updater arch for "${base}" with target "${target}"`);
+        throw new Error(
+          `Cannot determine macOS updater arch for "${base}" with target "${target}"`,
+        );
       }
-      const normalizedVersion = String(version ?? "").trim().replace(/^v/i, "");
+      const normalizedVersion = String(version ?? "")
+        .trim()
+        .replace(/^v/i, "");
       if (!normalizedVersion) {
         throw new Error(`Cannot determine macOS updater version for "${base}" (pass --version)`);
       }
@@ -255,7 +259,9 @@ export async function generateChecksumsFromPaths(
  * Parses a SHA256SUMS.txt manifest into a Map<filename, lowercaseSha256>.
  */
 export function parseChecksums(content) {
-  const lines = String(content ?? "").replace(/\r\n/g, "\n").split("\n");
+  const lines = String(content ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
   const parsed = new Map();
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -335,7 +341,9 @@ export function buildLatestJson({
   notes = "",
   pubDate = new Date().toISOString(),
 }) {
-  const version = String(tag ?? "").trim().replace(/^v/i, "");
+  const version = String(tag ?? "")
+    .trim()
+    .replace(/^v/i, "");
   if (!version) {
     throw new Error(`Invalid release tag for latest.json: "${tag}"`);
   }
@@ -414,7 +422,9 @@ export function validateLatestJson(
   try {
     data = JSON.parse(String(rawJson ?? ""));
   } catch (error) {
-    throw new Error(`latest.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(
+      `latest.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 
   const expectedVersion = String(tag ?? "").replace(/^v/i, "");
@@ -422,7 +432,11 @@ export function validateLatestJson(
     throw new Error(`latest.json version "${data?.version}" does not match release tag "${tag}"`);
   }
 
-  if (!data.platforms || typeof data.platforms !== "object" || Object.keys(data.platforms).length === 0) {
+  if (
+    !data.platforms ||
+    typeof data.platforms !== "object" ||
+    Object.keys(data.platforms).length === 0
+  ) {
     throw new Error("latest.json contains no platform entries");
   }
 
@@ -446,20 +460,28 @@ export function validateLatestJson(
       throw new Error(`latest.json entry "${platformKey}" is missing url or signature`);
     }
     if (!entry.url.startsWith(expectedPrefix)) {
-      throw new Error(`latest.json URL for "${platformKey}" does not point to ${expectedPrefix}: ${entry.url}`);
+      throw new Error(
+        `latest.json URL for "${platformKey}" does not point to ${expectedPrefix}: ${entry.url}`,
+      );
     }
     const filename = entry.url.slice(expectedPrefix.length);
     if (!isSafeAssetFilename(filename) || !assetSet.has(filename)) {
-      throw new Error(`latest.json URL for "${platformKey}" references unverified asset "${filename}"`);
+      throw new Error(
+        `latest.json URL for "${platformKey}" references unverified asset "${filename}"`,
+      );
     }
     if (!matchesPlatformAsset(platformKey, filename)) {
-      throw new Error(`latest.json platform "${platformKey}" points to mismatched asset "${filename}"`);
+      throw new Error(
+        `latest.json platform "${platformKey}" points to mismatched asset "${filename}"`,
+      );
     }
 
     if (assetsDir) {
       const sigName = `${filename}.sig`;
       if (!assetSet.has(sigName)) {
-        throw new Error(`latest.json entry "${platformKey}" has no verified signature asset "${sigName}"`);
+        throw new Error(
+          `latest.json entry "${platformKey}" has no verified signature asset "${sigName}"`,
+        );
       }
       const sigPath = join(assetsDir, sigName);
       const sigStat = lstatSync(sigPath, { throwIfNoEntry: false });
@@ -468,7 +490,9 @@ export function validateLatestJson(
       }
       const expectedSig = readFileSync(sigPath, "utf8").trim();
       if (entry.signature.trim() !== expectedSig) {
-        throw new Error(`latest.json signature for "${platformKey}" does not match verified "${sigName}"`);
+        throw new Error(
+          `latest.json signature for "${platformKey}" does not match verified "${sigName}"`,
+        );
       }
     }
   }
@@ -593,7 +617,9 @@ function parseCliArgs(argv) {
       }
     }
     if (Boolean(opts.pathsJson) === Boolean(opts.pathsEnv)) {
-      throw new Error("from-paths requires exactly one of --paths-json <json-array> or --paths-env <ENV_VAR>");
+      throw new Error(
+        "from-paths requires exactly one of --paths-json <json-array> or --paths-env <ENV_VAR>",
+      );
     }
     return opts;
   }
@@ -655,7 +681,9 @@ async function runCli(argv) {
     try {
       parsedPaths = JSON.parse(rawJson);
     } catch (error) {
-      throw new Error(`Invalid JSON for artifact paths: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Invalid JSON for artifact paths: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
     if (!Array.isArray(parsedPaths)) {
       throw new Error("Artifact paths JSON must be an array");

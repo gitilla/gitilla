@@ -16,7 +16,8 @@ export const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const LAST_CHECK_KEY = "gitilla.lastUpdateCheck";
 const CHECK_INTERVAL_KEY = "gitilla.updateCheckInterval";
 
-export type UpdatePhase = "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "error";
+export type UpdatePhase =
+  "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "error";
 
 export type UpdateState = {
   phase: UpdatePhase;
@@ -38,11 +39,16 @@ export function parseUpdateCheckInterval(raw: string | null | undefined): Update
 
 export function updateIntervalMs(interval: UpdateCheckInterval): number | null {
   switch (interval) {
-    case "15m": return 15 * 60 * 1000;
-    case "30m": return 30 * 60 * 1000;
-    case "1h": return 60 * 60 * 1000;
-    case "6h": return 6 * 60 * 60 * 1000;
-    case "manual": return null;
+    case "15m":
+      return 15 * 60 * 1000;
+    case "30m":
+      return 30 * 60 * 1000;
+    case "1h":
+      return 60 * 60 * 1000;
+    case "6h":
+      return 6 * 60 * 60 * 1000;
+    case "manual":
+      return null;
   }
 }
 
@@ -106,13 +112,20 @@ function setState(patch: Partial<UpdateState>) {
 }
 
 /** Computes a clamped 0..100 download percentage, or null when total length is unknown. */
-export function computeDownloadPercent(downloaded: number, total: number | null | undefined): number | null {
+export function computeDownloadPercent(
+  downloaded: number,
+  total: number | null | undefined,
+): number | null {
   if (!total || total <= 0 || !Number.isFinite(total)) return null;
   return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
 }
 
 /** Returns true when enough time has elapsed since the previous automatic check. */
-export function shouldAutoCheck(lastCheckedAt: number | null, now: number, intervalMs = AUTO_CHECK_INTERVAL_MS): boolean {
+export function shouldAutoCheck(
+  lastCheckedAt: number | null,
+  now: number,
+  intervalMs = AUTO_CHECK_INTERVAL_MS,
+): boolean {
   if (lastCheckedAt === null) return true;
   return now - lastCheckedAt >= intervalMs;
 }
@@ -174,7 +187,8 @@ export async function openReleasesPage(): Promise<void> {
 export async function checkForUpdate(options: { silent?: boolean } = {}): Promise<UpdateState> {
   const silent = options.silent ?? false;
   if (!isTauri()) return state;
-  if (state.phase === "checking" || state.phase === "downloading" || state.phase === "ready") return state;
+  if (state.phase === "checking" || state.phase === "downloading" || state.phase === "ready")
+    return state;
 
   await loadCurrentVersion();
   if (!silent) setState({ phase: "checking", error: null });

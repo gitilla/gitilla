@@ -1,18 +1,27 @@
 import type { HighlightedDiff } from "./syntax.ts";
-import { computeDiffHighlighting, type DiffHighlightRequest, type DiffHighlightResponse } from "./diffHighlight.worker.ts";
+import {
+  computeDiffHighlighting,
+  type DiffHighlightRequest,
+  type DiffHighlightResponse,
+} from "./diffHighlight.worker.ts";
 
 export const SYNC_HIGHLIGHT_LINE_LIMIT = 250;
 
 let sharedWorker: Worker | null = null;
 let workerUnavailable = false;
 let nextRequestId = 1;
-const pending = new Map<number, { resolve: (value: HighlightedDiff) => void; reject: (reason: unknown) => void }>();
+const pending = new Map<
+  number,
+  { resolve: (value: HighlightedDiff) => void; reject: (reason: unknown) => void }
+>();
 
 function getWorker(): Worker | null {
   if (workerUnavailable || typeof Worker === "undefined") return null;
   if (!sharedWorker) {
     try {
-      sharedWorker = new Worker(new URL("./diffHighlight.worker.ts", import.meta.url), { type: "module" });
+      sharedWorker = new Worker(new URL("./diffHighlight.worker.ts", import.meta.url), {
+        type: "module",
+      });
       sharedWorker.onmessage = (event: MessageEvent<DiffHighlightResponse>) => {
         const { id, oldEntries, newEntries } = event.data;
         const entry = pending.get(id);

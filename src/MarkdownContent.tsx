@@ -1,7 +1,12 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { parseInline, parseMarkdown, type MarkdownBlock, type ParseInlineOptions } from "./markdown";
+import {
+  parseInline,
+  parseMarkdown,
+  type MarkdownBlock,
+  type ParseInlineOptions,
+} from "./markdown";
 import { highlightCodeBlock } from "./syntax";
 import { showToast } from "./Toasts";
 import { useI18n } from "./i18n";
@@ -97,7 +102,7 @@ function MarkdownImage({
 }) {
   const { t } = useI18n();
   const key = imageCacheKey(src, imageContext);
-  const initialCached = !isTauri() ? src : resolvedImageCache.get(key) ?? null;
+  const initialCached = !isTauri() ? src : (resolvedImageCache.get(key) ?? null);
   const [dataUrl, setDataUrl] = useState<string | null>(initialCached);
   const [failed, setFailed] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -146,7 +151,9 @@ function MarkdownImage({
   const label = alt.trim() || t("issues.image.defaultAlt");
 
   const openTarget = () => {
-    void openUrl(targetUrl).catch(() => showToast({ error: true, text: t("issues.error.openFailed") }));
+    void openUrl(targetUrl).catch(() =>
+      showToast({ error: true, text: t("issues.error.openFailed") }),
+    );
   };
 
   if (failed) {
@@ -229,13 +236,11 @@ function MarkdownImage({
           }}
         >
           <div className="md-image-lightbox-bar">
-            <span className="md-image-lightbox-title" title={label}>{label}</span>
+            <span className="md-image-lightbox-title" title={label}>
+              {label}
+            </span>
             <div className="md-image-lightbox-actions">
-              <button
-                type="button"
-                className="md-image-lightbox-btn"
-                onClick={openTarget}
-              >
+              <button type="button" className="md-image-lightbox-btn" onClick={openTarget}>
                 {t("issues.actions.openInBrowser")}
               </button>
               <button
@@ -300,7 +305,9 @@ function Inline({ text, imageContext }: { text: string; imageContext?: MarkdownI
               rel="noreferrer"
               onClick={(event) => {
                 event.preventDefault();
-                void openUrl(href).catch(() => showToast({ error: true, text: t("issues.error.openFailed") }));
+                void openUrl(href).catch(() =>
+                  showToast({ error: true, text: t("issues.error.openFailed") }),
+                );
               }}
             >
               {node}
@@ -325,15 +332,23 @@ function MarkdownBlocks({
       {blocks.map((block, index) => {
         switch (block.kind) {
           case "heading":
-            return block.level <= 2
-              ? <h3 key={index}><Inline text={block.text} imageContext={imageContext} /></h3>
-              : <h4 key={index}><Inline text={block.text} imageContext={imageContext} /></h4>;
+            return block.level <= 2 ? (
+              <h3 key={index}>
+                <Inline text={block.text} imageContext={imageContext} />
+              </h3>
+            ) : (
+              <h4 key={index}>
+                <Inline text={block.text} imageContext={imageContext} />
+              </h4>
+            );
           case "blockquote":
             return (
               <blockquote key={index}>
-                {block.blocks?.length
-                  ? <MarkdownBlocks blocks={block.blocks} imageContext={imageContext} />
-                  : <Inline text={block.text} imageContext={imageContext} />}
+                {block.blocks?.length ? (
+                  <MarkdownBlocks blocks={block.blocks} imageContext={imageContext} />
+                ) : (
+                  <Inline text={block.text} imageContext={imageContext} />
+                )}
               </blockquote>
             );
           case "details":
@@ -355,7 +370,9 @@ function MarkdownBlocks({
                     <thead>
                       <tr>
                         {block.headers.map((cell, ci) => (
-                          <th key={ci}><Inline text={cell} imageContext={imageContext} /></th>
+                          <th key={ci}>
+                            <Inline text={cell} imageContext={imageContext} />
+                          </th>
                         ))}
                       </tr>
                     </thead>
@@ -364,7 +381,9 @@ function MarkdownBlocks({
                     {block.rows.map((row, ri) => (
                       <tr key={ri}>
                         {row.map((cell, ci) => (
-                          <td key={ci}><Inline text={cell} imageContext={imageContext} /></td>
+                          <td key={ci}>
+                            <Inline text={cell} imageContext={imageContext} />
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -384,21 +403,35 @@ function MarkdownBlocks({
                     <span className={`md-task-box${check ? " is-checked" : ""}`} aria-hidden="true">
                       {check ? "✓" : ""}
                     </span>
-                    <span><Inline text={item} imageContext={imageContext} /></span>
+                    <span>
+                      <Inline text={item} imageContext={imageContext} />
+                    </span>
                   </li>
                 );
               }
-              return <li key={itemIndex}><Inline text={item} imageContext={imageContext} /></li>;
+              return (
+                <li key={itemIndex}>
+                  <Inline text={item} imageContext={imageContext} />
+                </li>
+              );
             });
-            return block.ordered
-              ? <ol key={index}>{items}</ol>
-              : <ul key={index} className={hasTasks ? "md-task-list" : undefined}>{items}</ul>;
+            return block.ordered ? (
+              <ol key={index}>{items}</ol>
+            ) : (
+              <ul key={index} className={hasTasks ? "md-task-list" : undefined}>
+                {items}
+              </ul>
+            );
           }
           case "code": {
             const highlighted = highlightCodeBlock(block.text, block.language);
             return (
               <pre key={index} data-language={block.language}>
-                {highlighted ? <code dangerouslySetInnerHTML={{ __html: highlighted }} /> : <code>{block.text}</code>}
+                {highlighted ? (
+                  <code dangerouslySetInnerHTML={{ __html: highlighted }} />
+                ) : (
+                  <code>{block.text}</code>
+                )}
               </pre>
             );
           }
@@ -413,7 +446,9 @@ function MarkdownBlocks({
                 ))}
               </p>
             ) : (
-              <p key={index}><Inline text={block.text} imageContext={imageContext} /></p>
+              <p key={index}>
+                <Inline text={block.text} imageContext={imageContext} />
+              </p>
             );
         }
       })}

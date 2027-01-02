@@ -85,16 +85,29 @@ export function normalizeGitHubReleasePayload(rel) {
       if (a && typeof a.name === "string" && typeof a.browser_download_url === "string") {
         const safeUrl = sanitizeGitHubUrl(a.browser_download_url, "");
         if (safeUrl) {
-          byName.set(a.name, { name: a.name, url: safeUrl, size: typeof a.size === "number" ? a.size : null });
+          byName.set(a.name, {
+            name: a.name,
+            url: safeUrl,
+            size: typeof a.size === "number" ? a.size : null,
+          });
         }
       }
     }
   } else if (rel.assets && typeof rel.assets === "object") {
     for (const item of Object.values(rel.assets)) {
-      if (item && typeof item.name === "string" && typeof item.url === "string" && item.available !== false) {
+      if (
+        item &&
+        typeof item.name === "string" &&
+        typeof item.url === "string" &&
+        item.available !== false
+      ) {
         const safeUrl = sanitizeGitHubUrl(item.url, "");
         if (safeUrl) {
-          byName.set(item.name, { name: item.name, url: safeUrl, size: typeof item.size === "number" ? item.size : null });
+          byName.set(item.name, {
+            name: item.name,
+            url: safeUrl,
+            size: typeof item.size === "number" ? item.size : null,
+          });
         }
       }
     }

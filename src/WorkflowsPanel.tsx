@@ -121,7 +121,11 @@ export default function WorkflowsPanel({
       if (!snap || snap.repoPath !== repositoryPath) return;
       setRunSnapshot(snap);
       onRunStateChange?.(snap);
-      if (snap.status === "completed" || snap.status === "aborted" || snap.status === "pausedConflict") {
+      if (
+        snap.status === "completed" ||
+        snap.status === "aborted" ||
+        snap.status === "pausedConflict"
+      ) {
         onRefresh();
       }
     }).then((fn) => {
@@ -368,11 +372,7 @@ export default function WorkflowsPanel({
     (preflight.untrustedCommands.length === 0 || commandsApproved);
 
   return (
-    <section
-      className="workflows-view"
-      hidden={!visible}
-      aria-label={t("workflows.title")}
-    >
+    <section className="workflows-view" hidden={!visible} aria-label={t("workflows.title")}>
       <datalist id={branchListId}>
         {branchNames.map((name) => (
           <option key={name} value={name} />
@@ -399,7 +399,7 @@ export default function WorkflowsPanel({
                 {mode === "builder"
                   ? t("workflows.editorTitle")
                   : mode === "runner"
-                    ? preflight?.workflowName ?? runSnapshot?.workflowName ?? t("workflows.title")
+                    ? (preflight?.workflowName ?? runSnapshot?.workflowName ?? t("workflows.title"))
                     : t("workflows.title")}
               </span>
             </h2>
@@ -416,7 +416,11 @@ export default function WorkflowsPanel({
 
         <div className="workflows-bar-actions">
           {mode === "list" && (
-            <button type="button" className="workflows-btn primary" onClick={() => openNewWorkflow()}>
+            <button
+              type="button"
+              className="workflows-btn primary"
+              onClick={() => openNewWorkflow()}
+            >
               <Icon name="plus" size={13} />
               <span>{t("workflows.new")}</span>
             </button>
@@ -469,16 +473,11 @@ export default function WorkflowsPanel({
                     <div className="workflows-active-info">
                       <span className="workflows-active-title">
                         <Icon
-                          name={
-                            runSnapshot.status === "pausedConflict"
-                              ? "triangle-alert"
-                              : "zap"
-                          }
+                          name={runSnapshot.status === "pausedConflict" ? "triangle-alert" : "zap"}
                           size={14}
                         />
                         <span>
-                          {runSnapshot.workflowName} —{" "}
-                          {t(`workflows.status.${runSnapshot.status}`)}
+                          {runSnapshot.workflowName} — {t(`workflows.status.${runSnapshot.status}`)}
                         </span>
                       </span>
                       <span className="workflows-active-sub">
@@ -497,11 +496,7 @@ export default function WorkflowsPanel({
                     <div className="workflows-active-actions">
                       {runSnapshot.status === "pausedConflict" && (
                         <>
-                          <button
-                            type="button"
-                            className="workflows-btn"
-                            onClick={onOpenConflicts}
-                          >
+                          <button type="button" className="workflows-btn" onClick={onOpenConflicts}>
                             {t("workflows.openConflicts")}
                           </button>
                           <button
@@ -651,7 +646,8 @@ export default function WorkflowsPanel({
                               <button
                                 type="button"
                                 className="workflows-btn primary sm"
-                                data-tour="preflight" onClick={() => void openPreflight(wf.id)}
+                                data-tour="preflight"
+                                onClick={() => void openPreflight(wf.id)}
                               >
                                 <Icon name="play" size={11} />
                                 <span>{t("workflows.run")}</span>
@@ -662,13 +658,18 @@ export default function WorkflowsPanel({
                           {chain.length > 0 && (
                             <div className="workflow-chain">
                               {chain.map((node, idx) => (
-                                <span key={`${node.kind}-${node.label}-${idx}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                <span
+                                  key={`${node.kind}-${node.label}-${idx}`}
+                                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                                >
                                   {idx > 0 && <span className="workflow-arrow">→</span>}
                                   <span
                                     className={`workflow-node ${node.kind}`}
                                     style={
                                       node.kind === "branch"
-                                        ? ({ "--lane": `var(--lane-${branchColorIndex(node.label)})` } as CSSProperties)
+                                        ? ({
+                                            "--lane": `var(--lane-${branchColorIndex(node.label)})`,
+                                          } as CSSProperties)
                                         : undefined
                                     }
                                   >
@@ -738,9 +739,7 @@ export default function WorkflowsPanel({
                   <select
                     id="wf-scope"
                     value={draft.scope}
-                    onChange={(e) =>
-                      setDraft({ ...draft, scope: e.target.value as WorkflowScope })
-                    }
+                    onChange={(e) => setDraft({ ...draft, scope: e.target.value as WorkflowScope })}
                   >
                     <option value="repo">{t("workflows.scope.repo")}</option>
                     <option value="global">{t("workflows.scope.global")}</option>
@@ -911,9 +910,7 @@ export default function WorkflowsPanel({
                             list={branchListId}
                             value={step.branch}
                             placeholder="dev"
-                            onChange={(e) =>
-                              updateStep(index, { ...step, branch: e.target.value })
-                            }
+                            onChange={(e) => updateStep(index, { ...step, branch: e.target.value })}
                           />
                         </div>
                       </div>
@@ -928,9 +925,7 @@ export default function WorkflowsPanel({
                             list={branchListId}
                             value={step.source}
                             placeholder="dev"
-                            onChange={(e) =>
-                              updateStep(index, { ...step, source: e.target.value })
-                            }
+                            onChange={(e) => updateStep(index, { ...step, source: e.target.value })}
                           />
                         </div>
                         <div className="workflow-field">
@@ -1008,9 +1003,7 @@ export default function WorkflowsPanel({
                               type="text"
                               value={step.name}
                               placeholder="{{next_patch}}"
-                              onChange={(e) =>
-                                updateStep(index, { ...step, name: e.target.value })
-                              }
+                              onChange={(e) => updateStep(index, { ...step, name: e.target.value })}
                             />
                           </div>
                           <div className="workflow-field wide">
@@ -1109,19 +1102,35 @@ export default function WorkflowsPanel({
               </div>
 
               <div className="workflow-add-steps">
-                <button type="button" className="workflows-btn sm" onClick={() => addStep("promote")}>
+                <button
+                  type="button"
+                  className="workflows-btn sm"
+                  onClick={() => addStep("promote")}
+                >
                   + {t("workflows.stepType.promote")}
                 </button>
-                <button type="button" className="workflows-btn sm" onClick={() => addStep("createTag")}>
+                <button
+                  type="button"
+                  className="workflows-btn sm"
+                  onClick={() => addStep("createTag")}
+                >
                   + {t("workflows.stepType.createTag")}
                 </button>
-                <button type="button" className="workflows-btn sm" onClick={() => addStep("command")}>
+                <button
+                  type="button"
+                  className="workflows-btn sm"
+                  onClick={() => addStep("command")}
+                >
                   + {t("workflows.stepType.command")}
                 </button>
                 <button type="button" className="workflows-btn sm" onClick={() => addStep("fetch")}>
                   + {t("workflows.stepType.fetch")}
                 </button>
-                <button type="button" className="workflows-btn sm" onClick={() => addStep("checkout")}>
+                <button
+                  type="button"
+                  className="workflows-btn sm"
+                  onClick={() => addStep("checkout")}
+                >
                   + {t("workflows.stepType.checkout")}
                 </button>
                 <button type="button" className="workflows-btn sm" onClick={() => addStep("merge")}>
@@ -1167,13 +1176,17 @@ export default function WorkflowsPanel({
           {mode === "runner" && !showingLiveRun && (
             <>
               {preflightLoading && <p className="workflow-hint">{t("common.loading")}</p>}
-              {preflightError && <div className="workflow-error-inline">{message(preflightError)}</div>}
+              {preflightError && (
+                <div className="workflow-error-inline">{message(preflightError)}</div>
+              )}
 
               {preflight && (
                 <>
                   <div className="preflight-summary-grid">
                     <div className="preflight-stat">
-                      <span className="preflight-stat-label">{t("workflows.preflight.workingTree")}</span>
+                      <span className="preflight-stat-label">
+                        {t("workflows.preflight.workingTree")}
+                      </span>
                       <span
                         className={`preflight-stat-value ${
                           preflight.workingTreeClean ? "is-ok" : "is-warn"
@@ -1191,13 +1204,17 @@ export default function WorkflowsPanel({
                       </span>
                     </div>
                     <div className="preflight-stat">
-                      <span className="preflight-stat-label">{t("workflows.preflight.currentBranch")}</span>
+                      <span className="preflight-stat-label">
+                        {t("workflows.preflight.currentBranch")}
+                      </span>
                       <span className="preflight-stat-value">
                         {preflight.currentBranch ?? "HEAD"}
                       </span>
                     </div>
                     <div className="preflight-stat">
-                      <span className="preflight-stat-label">{t("workflows.preflight.latestTag")}</span>
+                      <span className="preflight-stat-label">
+                        {t("workflows.preflight.latestTag")}
+                      </span>
                       <span className="preflight-stat-value">
                         {preflight.latestTag ?? t("workflows.preflight.noTag")}
                       </span>
@@ -1289,9 +1306,11 @@ export default function WorkflowsPanel({
                                     }`}
                                 </div>
                               )}
-                              {step.detail && !step.commandPreview && step.commitsCount === null && (
-                                <div className="runner-step-detail">{message(step.detail)}</div>
-                              )}
+                              {step.detail &&
+                                !step.commandPreview &&
+                                step.commitsCount === null && (
+                                  <div className="runner-step-detail">{message(step.detail)}</div>
+                                )}
                               {step.warning && (
                                 <div className="runner-step-warning">⚠ {message(step.warning)}</div>
                               )}
@@ -1305,7 +1324,11 @@ export default function WorkflowsPanel({
                   <div className="runner-footer">
                     <span className="workflow-hint">{t("workflows.preflight.readyHint")}</span>
                     <div className="workflows-active-actions">
-                      <button type="button" className="workflows-btn" onClick={() => setMode("list")}>
+                      <button
+                        type="button"
+                        className="workflows-btn"
+                        onClick={() => setMode("list")}
+                      >
                         {t("common.cancel")}
                       </button>
                       <button
@@ -1350,7 +1373,9 @@ export default function WorkflowsPanel({
                           <div className="runner-step-title">
                             {step.index + 1}. {step.title}
                           </div>
-                          {step.detail && <div className="runner-step-detail">{message(step.detail)}</div>}
+                          {step.detail && (
+                            <div className="runner-step-detail">{message(step.detail)}</div>
+                          )}
                         </div>
                       </div>
                       {step.durationMs !== null && (
@@ -1432,11 +1457,7 @@ export default function WorkflowsPanel({
                     {t(`workflows.status.${runSnapshot.status}`)}
                   </span>
                   <div className="workflows-active-actions">
-                    <button
-                      type="button"
-                      className="workflows-btn"
-                      onClick={() => setMode("list")}
-                    >
+                    <button type="button" className="workflows-btn" onClick={() => setMode("list")}>
                       {t("workflows.backToList")}
                     </button>
                     <button type="button" className="workflows-btn primary" onClick={onClose}>

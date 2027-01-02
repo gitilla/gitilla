@@ -112,7 +112,9 @@ export function expectedZsyncFilename(appImageFilename) {
  * Parses keys from the `[Desktop Entry]` group of a freedesktop `.desktop` file.
  */
 export function parseDesktopEntry(content) {
-  const lines = String(content ?? "").replace(/\r\n/g, "\n").split("\n");
+  const lines = String(content ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
   const entries = new Map();
   let inDesktopEntry = false;
 
@@ -212,7 +214,9 @@ export function readElf64Section(filePath, sectionName) {
       throw new Error(`Unsupported ELF class (expected 64-bit ELFCLASS64): ${ehdr[4]}`);
     }
     if (ehdr[5] !== 1) {
-      throw new Error(`Unsupported ELF endianness (expected little-endian ELFDATA2LSB): ${ehdr[5]}`);
+      throw new Error(
+        `Unsupported ELF endianness (expected little-endian ELFDATA2LSB): ${ehdr[5]}`,
+      );
     }
 
     const eShoff = Number(ehdr.readBigUInt64LE(40));
@@ -374,7 +378,9 @@ export async function validateZsyncFile(zsyncPath, appImagePath, { expectedFilen
   const actualSha1 = await sha1File(appImagePath);
   const zsyncSha1 = (headers.get("SHA-1") ?? "").toLowerCase();
   if (zsyncSha1 !== actualSha1) {
-    throw new Error(`zsync SHA-1 mismatch: expected ${actualSha1}, got "${zsyncSha1 || "<missing>"}"`);
+    throw new Error(
+      `zsync SHA-1 mismatch: expected ${actualSha1}, got "${zsyncSha1 || "<missing>"}"`,
+    );
   }
   if (payloadByteLength <= 0) {
     throw new Error(`zsync file contains no block checksum payload: ${zsyncPath}`);
@@ -392,11 +398,9 @@ export async function generateZsyncFile(appImagePath, { outputPath = null } = {}
   const resolvedOut = resolve(outputPath ?? `${resolvedAppImage}.zsync`);
   mkdirSync(dirname(resolvedOut), { recursive: true });
 
-  const result = spawnSync(
-    "zsyncmake",
-    ["-u", assetName, "-o", resolvedOut, resolvedAppImage],
-    { encoding: "utf8" },
-  );
+  const result = spawnSync("zsyncmake", ["-u", assetName, "-o", resolvedOut, resolvedAppImage], {
+    encoding: "utf8",
+  });
   if (result.error) {
     throw new Error(`Failed to execute zsyncmake: ${result.error.message}`);
   }
@@ -413,7 +417,10 @@ export async function generateZsyncFile(appImagePath, { outputPath = null } = {}
 /**
  * Extracts the root `.desktop` file from a Type 2 AppImage (SquashFS payload) without requiring FUSE.
  */
-export function extractAppImageDesktopEntry(appImagePath, { productName = DEFAULT_PRODUCT_NAME } = {}) {
+export function extractAppImageDesktopEntry(
+  appImagePath,
+  { productName = DEFAULT_PRODUCT_NAME } = {},
+) {
   const resolvedAppImage = resolve(appImagePath);
   const tempDir = mkdtempSync(join(tmpdir(), "gitilla-appimage-verify-"));
   try {
@@ -455,10 +462,7 @@ export function extractAppImageDesktopEntry(appImagePath, { productName = DEFAUL
       extractedRoot = join(tempDir, "squashfs-root");
     }
 
-    const candidates = [
-      join(extractedRoot, desktopRelName),
-      join(extractedRoot, usrDesktopRel),
-    ];
+    const candidates = [join(extractedRoot, desktopRelName), join(extractedRoot, usrDesktopRel)];
 
     // Also inspect any *.desktop at root in case of case differences
     if (existsSync(extractedRoot)) {
@@ -673,9 +677,13 @@ async function runCli(argv) {
       channel: opts.channel,
     });
     console.log(`OK .upd_info: ${result.updateInfo}`);
-    console.log(`OK desktop (${result.desktopPath}): X-AppImage-Version=${result.desktopEntries.get("X-AppImage-Version")}`);
+    console.log(
+      `OK desktop (${result.desktopPath}): X-AppImage-Version=${result.desktopEntries.get("X-AppImage-Version")}`,
+    );
     if (result.zsync) {
-      console.log(`OK zsync: URL=${result.zsync.headers.get("URL")} Length=${result.zsync.length} SHA-1=${result.zsync.sha1}`);
+      console.log(
+        `OK zsync: URL=${result.zsync.headers.get("URL")} Length=${result.zsync.length} SHA-1=${result.zsync.sha1}`,
+      );
     }
   }
 }

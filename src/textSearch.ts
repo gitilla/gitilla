@@ -1,9 +1,15 @@
 // Plain, case-insensitive substring search used by the find bar of file views.
 export function findInText(text: string, query: string): number[] {
   if (!query) return [];
-  const haystack = text.toLowerCase(), needle = query.toLowerCase();
+  const haystack = text.toLowerCase(),
+    needle = query.toLowerCase();
   const starts: number[] = [];
-  for (let index = haystack.indexOf(needle); index !== -1; index = haystack.indexOf(needle, index + needle.length)) starts.push(index);
+  for (
+    let index = haystack.indexOf(needle);
+    index !== -1;
+    index = haystack.indexOf(needle, index + needle.length)
+  )
+    starts.push(index);
   return starts;
 }
 

@@ -15,12 +15,57 @@ import markdown from "highlight.js/lib/languages/markdown";
 import sql from "highlight.js/lib/languages/sql";
 import type { DiffHunk } from "./diff.ts";
 
-for (const [name, grammar] of Object.entries({ javascript, typescript, xml, css, json, rust, python, bash, java, cpp, go, yaml, markdown, sql })) hljs.registerLanguage(name, grammar);
+for (const [name, grammar] of Object.entries({
+  javascript,
+  typescript,
+  xml,
+  css,
+  json,
+  rust,
+  python,
+  bash,
+  java,
+  cpp,
+  go,
+  yaml,
+  markdown,
+  sql,
+}))
+  hljs.registerLanguage(name, grammar);
 
 const extensions: Record<string, string> = {
-  js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript", ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript",
-  html: "xml", htm: "xml", xml: "xml", svg: "xml", vue: "xml", css: "css", json: "json", rs: "rust", py: "python", sh: "bash", bash: "bash", zsh: "bash",
-  java: "java", c: "cpp", h: "cpp", cc: "cpp", cpp: "cpp", hpp: "cpp", go: "go", yaml: "yaml", yml: "yaml", md: "markdown", markdown: "markdown", sql: "sql",
+  js: "javascript",
+  jsx: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  ts: "typescript",
+  tsx: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  html: "xml",
+  htm: "xml",
+  xml: "xml",
+  svg: "xml",
+  vue: "xml",
+  css: "css",
+  json: "json",
+  rs: "rust",
+  py: "python",
+  sh: "bash",
+  bash: "bash",
+  zsh: "bash",
+  java: "java",
+  c: "cpp",
+  h: "cpp",
+  cc: "cpp",
+  cpp: "cpp",
+  hpp: "cpp",
+  go: "go",
+  yaml: "yaml",
+  yml: "yaml",
+  md: "markdown",
+  markdown: "markdown",
+  sql: "sql",
 };
 
 const fenceAliases: Record<string, string> = {
@@ -42,14 +87,20 @@ const fenceAliases: Record<string, string> = {
 };
 
 export function languageForFence(language?: string | null, source?: string): string | null {
-  const token = language?.trim().split(/[\s,{]/, 1)[0]?.toLowerCase() ?? "";
+  const token =
+    language
+      ?.trim()
+      .split(/[\s,{]/, 1)[0]
+      ?.toLowerCase() ?? "";
   if (token) {
     return Object.prototype.hasOwnProperty.call(fenceAliases, token) ? fenceAliases[token] : null;
   }
   const trimmed = source?.trimStart() ?? "";
   if (!trimmed) return null;
-  if (trimmed.startsWith("<?xml") || /^<(!DOCTYPE|fontconfig|svg|html)\b/i.test(trimmed)) return "xml";
-  if (/^(?:\$\s+)?(?:sh|bash|zsh|git|brew|npm|pnpm|yarn|cargo|curl|sudo|export)\s+/.test(trimmed)) return "bash";
+  if (trimmed.startsWith("<?xml") || /^<(!DOCTYPE|fontconfig|svg|html)\b/i.test(trimmed))
+    return "xml";
+  if (/^(?:\$\s+)?(?:sh|bash|zsh|git|brew|npm|pnpm|yarn|cargo|curl|sudo|export)\s+/.test(trimmed))
+    return "bash";
   return null;
 }
 
@@ -96,9 +147,11 @@ export function highlightDiff(
 
   for (const hunk of hunks) {
     for (const side of ["old", "new"] as const) {
-      const language = languageForPath(side === "old" ? originalPath ?? path : path);
+      const language = languageForPath(side === "old" ? (originalPath ?? path) : path);
       if (!language) continue;
-      const lines = hunk.lines.filter((line) => line.kind === "context" || line.kind === (side === "old" ? "removed" : "added"));
+      const lines = hunk.lines.filter(
+        (line) => line.kind === "context" || line.kind === (side === "old" ? "removed" : "added"),
+      );
       if (!lines.length || lines.some((line) => line.text.length > 10_000)) continue;
       const source = lines.map((line) => line.text).join("\n");
       if (!chunkLarge) {

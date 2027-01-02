@@ -1,6 +1,13 @@
 function normalizeGitHubInstance(raw: string): string {
   const url = new URL(raw.trim());
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname.includes("%")) {
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname.includes("%")
+  ) {
     throw new Error("invalid_instance");
   }
   url.pathname = `${url.pathname.replace(/\/+$/, "")}/`;
@@ -11,7 +18,13 @@ export type GitHubUser = { name: string; username: string };
 export type GitHubConnection = GitHubUser & { instance: string };
 export type GitHubRemote = { name: string; host: string; project: string; instance: string | null };
 export type GitHubTarget = { path: string; remote: string; instance: string };
-export type GitHubProject = { id: number; name: string; full_name: string; html_url: string; default_branch: string | null };
+export type GitHubProject = {
+  id: number;
+  name: string;
+  full_name: string;
+  html_url: string;
+  default_branch: string | null;
+};
 
 export type WorkflowInput = {
   name: string;
@@ -92,7 +105,10 @@ export type GitHubPreferences = {
 export type GitHubError = { code: string; retryAfter?: number | null; reason?: string | null };
 
 /** Maps GitHub's (status, conclusion) pair into Gitilla's shared semantic status tokens. */
-export function normalizeGitHubStatus(status: string, conclusion: string | null | undefined): string {
+export function normalizeGitHubStatus(
+  status: string,
+  conclusion: string | null | undefined,
+): string {
   const s = (status || "").toLowerCase();
   const c = (conclusion || "").toLowerCase();
   if (s === "completed") {
@@ -110,9 +126,14 @@ export function normalizeGitHubStatus(status: string, conclusion: string | null 
   return s || "pending";
 }
 
-export function isGitHubActiveStatus(status: string, conclusion: string | null | undefined): boolean {
+export function isGitHubActiveStatus(
+  status: string,
+  conclusion: string | null | undefined,
+): boolean {
   const normalized = normalizeGitHubStatus(status, conclusion);
-  return ["created", "waiting_for_resource", "preparing", "pending", "running"].includes(normalized);
+  return ["created", "waiting_for_resource", "preparing", "pending", "running"].includes(
+    normalized,
+  );
 }
 
 export function canCancelGitHubRun(status: string, conclusion: string | null | undefined): boolean {
@@ -123,7 +144,10 @@ export function canRerunGitHubRun(status: string, conclusion: string | null | un
   return !isGitHubActiveStatus(status, conclusion);
 }
 
-export function canRerunFailedGitHubRun(status: string, conclusion: string | null | undefined): boolean {
+export function canRerunFailedGitHubRun(
+  status: string,
+  conclusion: string | null | undefined,
+): boolean {
   const normalized = normalizeGitHubStatus(status, conclusion);
   return normalized === "failed" || normalized === "canceled";
 }
@@ -133,7 +157,10 @@ export function canRerunGitHubJob(status: string, conclusion: string | null | un
   return normalized === "failed" || normalized === "canceled" || normalized === "success";
 }
 
-export function durationSeconds(startIso: string | null | undefined, endIso: string | null | undefined): number | null {
+export function durationSeconds(
+  startIso: string | null | undefined,
+  endIso: string | null | undefined,
+): number | null {
   if (!startIso) return null;
   const start = Date.parse(startIso);
   if (!Number.isFinite(start)) return null;
@@ -149,18 +176,20 @@ export function gitHubError(error: unknown): GitHubError {
 }
 
 export function uncertainGitHubWrite(error: unknown): boolean {
-  return ["network", "server", "invalid_response", "internal", "gh_failed", "gh_timeout"].includes(gitHubError(error).code);
+  return ["network", "server", "invalid_response", "internal", "gh_failed", "gh_timeout"].includes(
+    gitHubError(error).code,
+  );
 }
 
 export function safeGitHubUrl(raw: string, instance: string): string | null {
   try {
     const url = new URL(raw);
     const base = new URL(instance);
-    return url.protocol === "https:"
-      && url.origin === base.origin
-      && !url.username
-      && !url.password
-      && url.pathname.startsWith(base.pathname)
+    return url.protocol === "https:" &&
+      url.origin === base.origin &&
+      !url.username &&
+      !url.password &&
+      url.pathname.startsWith(base.pathname)
       ? url.href
       : null;
   } catch {
@@ -175,13 +204,20 @@ export function readGitHubPreferences(raw: string | null): GitHubPreferences {
     if (!parsed || !Array.isArray(parsed.connections)) return empty;
     const connections: GitHubConnection[] = [];
     for (const item of parsed.connections) {
-      if (typeof item?.instance !== "string" || typeof item?.username !== "string" || typeof item?.name !== "string") continue;
+      if (
+        typeof item?.instance !== "string" ||
+        typeof item?.username !== "string" ||
+        typeof item?.name !== "string"
+      )
+        continue;
       try {
         const instance = normalizeGitHubInstance(item.instance);
         if (!connections.some((c) => c.instance === instance)) {
           connections.push({ instance, username: item.username, name: item.name });
         }
-      } catch { /* Ignore malformed saved metadata, never credentials. */ }
+      } catch {
+        /* Ignore malformed saved metadata, never credentials. */
+      }
     }
     const repositories: GitHubPreferences["repositories"] = {};
     for (const [path, value] of Object.entries(parsed.repositories ?? {})) {
@@ -189,7 +225,8 @@ export function readGitHubPreferences(raw: string | null): GitHubPreferences {
       if (!entry || typeof entry !== "object") continue;
       const bindings = Object.fromEntries(
         Object.entries(entry.bindings ?? {}).filter(
-          (pair): pair is [string, string] => typeof pair[1] === "string" && connections.some((c) => c.instance === pair[1]),
+          (pair): pair is [string, string] =>
+            typeof pair[1] === "string" && connections.some((c) => c.instance === pair[1]),
         ),
       );
       Object.defineProperty(repositories, path, {
@@ -215,22 +252,33 @@ export function selectGitHubRemote(
   bindings: Record<string, string>,
 ): GitHubRemote | undefined {
   const supported = remotes.filter((r) => r.instance || typeof bindings[r.name] === "string");
-  return supported.find((r) => r.name === saved)
-    ?? supported.find((r) => r.name === "origin")
-    ?? (supported.length === 1 ? supported[0] : undefined);
+  return (
+    supported.find((r) => r.name === saved) ??
+    supported.find((r) => r.name === "origin") ??
+    (supported.length === 1 ? supported[0] : undefined)
+  );
 }
 
 type PullRef = { ref: string; sha: string; repo: { id: number } | null };
 export type GitHubPull = {
-  number: number; title: string; draft: boolean | null; user: { login: string } | null;
-  head: PullRef; base: PullRef;
+  number: number;
+  title: string;
+  draft: boolean | null;
+  user: { login: string } | null;
+  head: PullRef;
+  base: PullRef;
 };
 
 export function githubPullRow(pull: GitHubPull) {
   return {
-    iid: pull.number, title: pull.title, draft: !!pull.draft, sha: pull.head.sha,
-    source_branch: pull.head.ref, target_branch: pull.base.ref,
-    source_project_id: pull.head.repo?.id ?? null, target_project_id: pull.base.repo?.id ?? null,
+    iid: pull.number,
+    title: pull.title,
+    draft: !!pull.draft,
+    sha: pull.head.sha,
+    source_branch: pull.head.ref,
+    target_branch: pull.base.ref,
+    source_project_id: pull.head.repo?.id ?? null,
+    target_project_id: pull.base.repo?.id ?? null,
     author: pull.user ? { name: pull.user.login } : null,
   };
 }
