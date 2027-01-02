@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
-import CopyButton from "./CopyButton";
 import Skeleton from "./Skeleton";
 import ResizeHandle from "./ResizeHandle";
 import { useLayoutValue } from "./LayoutPreferences";
@@ -74,6 +73,7 @@ import {
   connectPipelineAccount,
 } from "./pipelinePreferences";
 import { resolvePipelineRemotes } from "./pipelineRemotes";
+import { PipelineConnectForm } from "./PipelineConnectForm";
 
 function preferenceUpdaterFor(provider: PipelineProvider) {
   if (provider === "github") return updateGitHubPreferences;
@@ -1065,17 +1065,6 @@ export default function GitLabPipelines({
     </>
   );
 
-  const connectLoginCommand = (() => {
-    if (connectProvider === "forgejo") return "";
-    try {
-      const url = new URL(normalizeInstance(connectUrl));
-      if (connectProvider === "github") return `gh auth login --hostname '${url.hostname}' --web`;
-      return `glab auth login --hostname '${url.hostname}' --web${url.port ? ` --api-host '${url.host}' --api-protocol https` : ""}`;
-    } catch {
-      return "";
-    }
-  })();
-
   function switchConnectProvider(next: PipelineProvider) {
     setConnectProviderTouched(true);
     setConnectProvider(next);
@@ -1367,226 +1356,36 @@ export default function GitLabPipelines({
         <Skeleton rows={4} label={t("pipelines.readingRemotes")} />
       )}
       {remotesLoaded && (!activeRemote || (!connected && !ghConnected && !fjConnected)) && (
-        <div className="pipelines-empty-stage">
-          <form
-            className="pipelines-connect-card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void quickConnect();
-            }}
-          >
-            <div className="pipelines-connect-head">
-              <span className="dialog-glyph">
-                <Icon name="workflow" size={16} />
-              </span>
-              <div>
-                <h3>{t("pipelines.connectProviderTitle")}</h3>
-                {activeRemote ? (
-                  <p className="pipelines-connect-meta">
-                    <code>{activeRemote.name}</code>
-                    <span>·</span>
-                    <code>
-                      {activeRemote.host}/{activeRemote.project}
-                    </code>
-                  </p>
-                ) : primaryRawRemote ? (
-                  <p className="pipelines-connect-meta">
-                    <code>{primaryRawRemote.name}</code>
-                    <span>·</span>
-                    <code>
-                      {primaryRawRemote.host}/{primaryRawRemote.project}
-                    </code>
-                  </p>
-                ) : (
-                  <p>{t("pipelines.connectProviderHint")}</p>
-                )}
-              </div>
-            </div>
-            <div
-              className="dialog-segments pipelines-connect-segments"
-              role="group"
-              aria-label={t("settings.pipelines.provider")}
-            >
-              <button
-                type="button"
-                aria-pressed={connectProvider === "github"}
-                disabled={connectBusy}
-                onClick={() => switchConnectProvider("github")}
-              >
-                <span>GitHub</span>
-                {detectedProvider === "github" && (
-                  <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>
-                )}
-              </button>
-              <button
-                type="button"
-                aria-pressed={connectProvider === "gitlab"}
-                disabled={connectBusy}
-                onClick={() => switchConnectProvider("gitlab")}
-              >
-                <span>GitLab</span>
-                {detectedProvider === "gitlab" && (
-                  <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>
-                )}
-              </button>
-              <button
-                type="button"
-                aria-pressed={connectProvider === "forgejo"}
-                disabled={connectBusy}
-                onClick={() => switchConnectProvider("forgejo")}
-              >
-                <span>Forgejo / Gitea</span>
-                {detectedProvider === "forgejo" && (
-                  <span className="pipelines-detected-pill">{t("pipelines.detected")}</span>
-                )}
-              </button>
-            </div>
-            <label className="pipelines-connect-field">
-              <span>
-                {t(
-                  connectProvider === "github"
-                    ? "githubSettings.instanceUrl"
-                    : connectProvider === "forgejo"
-                      ? "forgejoSettings.instanceUrl"
-                      : "gitlabSettings.instanceUrl",
-                )}
-              </span>
-              <input
-                type="url"
-                required
-                disabled={connectBusy}
-                value={connectUrl}
-                placeholder={
-                  connectProvider === "github"
-                    ? "https://github.com"
-                    : connectProvider === "forgejo"
-                      ? "https://forgejo.example.com"
-                      : "https://gitlab.com"
-                }
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => {
-                  setConnectUrlTouched(true);
-                  setConnectUrl(event.target.value);
-                  setConnectError(null);
-                }}
-              />
-              <small>
-                {t(
-                  connectProvider === "github"
-                    ? "pipelines.enterpriseHintGithub"
-                    : connectProvider === "forgejo"
-                      ? "forgejoSettings.instanceHint"
-                      : "pipelines.enterpriseHintGitlab",
-                )}
-              </small>
-            </label>
-            {connectProvider === "forgejo" ? (
-              <label className="pipelines-connect-field">
-                <span>{t("forgejoSettings.tokenLabel")}</span>
-                <input
-                  type="password"
-                  required
-                  disabled={connectBusy}
-                  value={connectToken}
-                  placeholder={t("forgejoSettings.tokenPlaceholder")}
-                  autoComplete="new-password"
-                  spellCheck={false}
-                  onChange={(event) => {
-                    setConnectToken(event.target.value);
-                    setConnectError(null);
-                  }}
-                />
-                <small>{t("forgejoSettings.tokenHint")}</small>
-              </label>
-            ) : (
-              <>
-                <p className="pipelines-connect-hint">
-                  {t(
-                    connectProvider === "github"
-                      ? "pipelines.connectHintGithub"
-                      : "pipelines.connectHintGitlab",
-                  )}
-                </p>
-                {connectLoginCommand && (
-                  <div className="gitlab-login-command">
-                    <code>{connectLoginCommand}</code>
-                    <CopyButton
-                      value={connectLoginCommand}
-                      label={t(
-                        connectProvider === "github"
-                          ? "githubSettings.copyLoginCommand"
-                          : "gitlabSettings.copyLoginCommand",
-                      )}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-            {connectError && (
-              <p className="gitlab-error pipelines-connect-error" role="alert">
-                {t(connectError)}
-              </p>
-            )}
-            <div className="pipelines-connect-actions">
-              <button type="submit" className="primary" disabled={connectBusy}>
-                {t(
-                  connectBusy
-                    ? connectProvider === "github"
-                      ? "githubSettings.connecting"
-                      : connectProvider === "forgejo"
-                        ? "forgejoSettings.connecting"
-                        : "gitlabSettings.connecting"
-                    : connectProvider === "github"
-                      ? "githubSettings.verifyAndConnect"
-                      : connectProvider === "forgejo"
-                        ? "forgejoSettings.verifyAndConnect"
-                        : "gitlabSettings.verifyAndConnect",
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={connectBusy}
-                onClick={() => openSettingsFor(connectProvider)}
-              >
-                {t("settings.pipelines.manage")}
-              </button>
-            </div>
-            {unifiedRemotes.length > 1 && (
-              <label className="pipelines-connect-switch">
-                <span>{t("pipelines.remote")}</span>
-                <select
-                  aria-label={t("pipelines.remote")}
-                  value={activeRemote ? `${activeRemote.provider}:${activeRemote.name}` : ""}
-                  onChange={(event) => {
-                    setConnectError(null);
-                    setConnectProviderTouched(false);
-                    setConnectUrlTouched(false);
-                    rememberUnifiedRemote(event.target.value);
-                  }}
-                >
-                  {!activeRemote && (
-                    <option value="" disabled>
-                      {t("pipelines.chooseRemote")}
-                    </option>
-                  )}
-                  {unifiedRemotes.map((r) => (
-                    <option key={`${r.provider}:${r.name}`} value={`${r.provider}:${r.name}`}>
-                      {r.name} · {r.host}/{r.project} (
-                      {r.provider === "github"
-                        ? "GitHub"
-                        : r.provider === "forgejo"
-                          ? "Forgejo"
-                          : "GitLab"}
-                      )
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {mappingDetails}
-          </form>
-        </div>
+        <PipelineConnectForm
+          activeRemote={activeRemote}
+          primaryRawRemote={primaryRawRemote}
+          unifiedRemotes={unifiedRemotes}
+          connectProvider={connectProvider}
+          connectBusy={connectBusy}
+          connectUrl={connectUrl}
+          connectToken={connectToken}
+          connectError={connectError}
+          onProviderChange={switchConnectProvider}
+          onUrlChange={(value) => {
+            setConnectUrlTouched(true);
+            setConnectUrl(value);
+            setConnectError(null);
+          }}
+          onTokenChange={(value) => {
+            setConnectToken(value);
+            setConnectError(null);
+          }}
+          onRemoteChange={(value) => {
+            setConnectError(null);
+            setConnectProviderTouched(false);
+            setConnectUrlTouched(false);
+            rememberUnifiedRemote(value);
+          }}
+          onConnect={() => void quickConnect()}
+          onSettings={() => openSettingsFor(connectProvider)}
+        >
+          {mappingDetails}
+        </PipelineConnectForm>
       )}
       {remote && connected && (
         <div
