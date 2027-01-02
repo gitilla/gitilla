@@ -951,7 +951,7 @@ test('resetting the AI provider also clears the model and reasoning', async () =
     assert.match(html, /class="icon-button setting-reset"/);
     assert.match(html, /aria-label="Ripristina valore predefinito di AI per i messaggi di commit"/);
     // The reset handler must clear the model too, not only the provider.
-    const source = readFileSync(new URL('./ThemeSettings.tsx', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./ThemeSettings.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
     assert.match(source, /key === "aiProvider" \? \{ aiProvider: defaultGitPreferences\.aiProvider, aiModel: "", aiReasoning: "" \}/);
     setGitPreferences({ aiProvider: defaultGitPreferences.aiProvider, aiModel: '', aiReasoning: '' });
     assert.equal(gitPreferences().aiModel, '');
@@ -1029,13 +1029,13 @@ test('the palette offers blame and history even without a selected file', async 
   const html = renderToStaticMarkup(createElement(RepositoryWorkspace, props));
   // The commands are built inside the component, so check the source: they must not be gated on
   // a selection any more, and must open the picker when nothing is selected.
-  const source = readFileSync(new URL('./RepositoryWorkspace.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('./RepositoryWorkspace.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.match(source, /id: `file:\$\{view\}`[^}]*run: \(\) => \{ if \(diffSelection\) setHistoryRequest\(\{ path: diffSelection\.path, view \}\); else setFilePicker\(view\); \}/);
   assert.doesNotMatch(source, /id: `file:\$\{view\}`[^}]*disabled: !diffSelection/);
-  assert.match(source, /filePicker && <FilePickerDialog/);
+  assert.match(source, /filePicker && (?:\( ?)?<FilePickerDialog/);
   // A picked file has no local changes to diff, so it is read at a revision: selecting it in a
   // worktree group would be dropped by the next refresh.
-  assert.match(source, /else setRevisionFile\(\{ path, revision: history\?\.refs\.find\(\(ref\) => ref\.kind === "head"\)\?\.target \?\? "HEAD" \}\)/);
+  assert.match(source, /else setRevisionFile\(\{ path, revision: history\?\.refs\.find\(\(ref\) => ref\.kind === "head"\)\?\.target \?\? "HEAD",? \}\)/);
   assert.match(source, /commitId=\{selectedCommit \?\? revisionFile\?\.revision\}/);
   // The Diff tab reads the commit's own changes, which a file picked from the palette is not part of.
   assert.match(source, /diffEnabled=\{!revisionFile\}/);
@@ -1868,7 +1868,7 @@ test('the graph menu explains one commit or the whole selection', async () => {
   assert.match(withExplain, /class="commit-subject commit-select" aria-haspopup="menu"/);
   // The multi-select hint appears even when cherry-pick is not offered.
   assert.match(withExplain, /class="commit-selection-hint"/);
-  const source = readFileSync(new URL('./HistoryGraph.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('./HistoryGraph.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.match(source, /commits\.length > 1 \? t\("graph\.menu\.explainCount", \{ count: commits\.length \}\) : t\("graph\.menu\.explainCommit"\)/);
   assert.match(source, /action: \(\) => onExplain\(commits\.map\(\(commit\) => commit\.id\)\)/);
 });
@@ -1888,17 +1888,17 @@ test('the explanation dialog shows loading, an error with retry and the rendered
   const many = renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'en' }, createElement(CommitExplanationDialog, { repositoryPath: '/example', commitIds: [id, 'b'.repeat(40)], onClose() {} })));
   assert.match(many, /2 commits:/);
   assert.match(many, /aaaaaaa . bbbbbbb/);
-  const source = readFileSync(new URL('./CommitExplanationDialog.tsx', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('./CommitExplanationDialog.tsx', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.match(source, /invoke<CommitExplanation>\("repository_explain_commits"/);
   assert.match(source, /refresh: attempt > 0/);
   assert.match(source, /repository_cancel_commit_explanation/);
   assert.match(source, /commitExplanationPrompt\.trim\(\) \|\| defaultCommitExplanationPrompt/);
   assert.match(source, /t\("common\.retry"\)/);
   assert.match(source, /t\("commitExplanation\.regenerate"\)/);
-  assert.match(source, /error\s*\n?\s*\? <button type="button" onClick=\{\(\) => setAttempt/);
+  assert.match(source, /error\s*\n?\s*\? (?:\( ?)?<button type="button" onClick=\{\(\) => setAttempt/);
   // While the request runs the dialog says so and offers to stop it.
   assert.match(source, /t\("commitExplanation\.generating"\)/);
-  assert.match(source, /generating && <button type="button" onClick=\{\(\) => \{ cancel\(\); close\(\); \}\}/);
+  assert.match(source, /generating && (?:\( ?)?<button type="button" onClick=\{\(\) => \{ cancel\(\); close\(\); \}\}/);
   // Closing does not cancel: the reply is already being paid for and goes to the cache.
   assert.match(source, /const close = \(\) => \{ \+\+run\.current; onClose\(\); \}/);
   assert.match(source, /t\("commitExplanation\.cached"\)/);
