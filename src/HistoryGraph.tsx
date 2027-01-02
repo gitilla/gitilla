@@ -2714,8 +2714,11 @@ export default function HistoryGraph({
       {history && (
         <div className="history-footer">
           <span>
-            {history.commits.length} {t("graph.commitsSeparatorLower")}{" "}
-            {history.refs.filter((reference) => reference.kind === "local").length}{" "}
+            {history.commits.length}
+            {"  "}
+            {t("graph.commitsSeparatorLower")}{" "}
+            {history.refs.filter((reference) => reference.kind === "local").length}
+            {"  "}
             {t("graph.localBranchesLower")}
           </span>
           <span>{t("graph.dateOrder")}</span>

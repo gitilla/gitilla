@@ -82,7 +82,10 @@ const CodeText = memo(function CodeText({ line, html }: CodeTextProps) {
     <>
       {html === undefined ? line.text : <span dangerouslySetInnerHTML={{ __html: html }} />}
       {line.noNewline && (
-        <span className="diff-newline-note"> {t("diff.noNewlineAtEofMarker")}</span>
+        <span className="diff-newline-note">
+          {"  "}
+          {t("diff.noNewlineAtEofMarker")}
+        </span>
       )}
     </>
   );
