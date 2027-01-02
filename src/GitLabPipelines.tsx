@@ -1,14 +1,5 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
 import { Icon } from "./WorkspaceControls";
 import CopyButton from "./CopyButton";
@@ -21,28 +12,20 @@ import ForgejoPipelines from "./ForgejoPipelines";
 import ConfirmDialog from "./ConfirmDialog";
 import { showToast } from "./Toasts";
 import { formatRelativeTime } from "./relativeTime";
-import { fuzzyMatch } from "./fuzzy";
-import { branchColorIndex } from "./graph";
-import { nextItemIndex } from "./keyboard";
 import type { GitRef } from "./HistoryGraph";
-import type { PullInfo } from "./PullButton";
 import {
   activeStatus,
   canCancelPipeline,
   canRetryPipeline,
   createGitLabQueue,
   formatPipelineDuration,
-  jobAction,
   gitLabError,
   gitlabNotificationPreferences,
-  newPipelinePageUrl,
   normalizeInstance,
   pipelineStatuses,
   pipelineStatusKey,
   pollDelay,
-  safeGitLabUrl,
   uncertainWrite,
-  validVariables,
   type GitLabError,
   type GitLabNotificationPreferences,
   type JobAction,
@@ -79,9 +62,12 @@ import {
   watchPipeline,
   type WatchedPipeline,
 } from "./gitlabNotifications";
-import { sortTagNames } from "./tagOrder";
 import "./RepositoryDialogs.css";
 import "./GitLab.css";
+import { Status, GitLabLink } from "./GitLabPipelineControls";
+import { NewPipeline, pipelineRefs } from "./NewPipeline";
+import { PipelineStagesDag, type StageEntry } from "./PipelineStagesDag";
+import { touchLru, setBoundedDetails, setBoundedLogs } from "./gitLabPipelineCache";
 
 const selectionStorageKey = "gitilla.pipelineSelection";
 function readSavedSelection(
@@ -117,516 +103,6 @@ function saveSelection(repositoryPath: string, provider: PipelineProvider, remot
   }
 }
 
-function StatusGlyph({ status, size = 14 }: { status: string; size?: number }) {
-  if (status === "running") {
-    return (
-      <svg
-        className="pipeline-status-svg pipeline-spin"
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <path d="M21 12a9 9 0 1 1-6.22-8.56" />
-      </svg>
-    );
-  }
-  if (status === "success") {
-    return (
-      <svg
-        className="pipeline-status-svg"
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="m9 12 2 2 4-4" />
-      </svg>
-    );
-  }
-  if (status === "failed") {
-    return (
-      <svg
-        className="pipeline-status-svg"
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="m15 9-6 6M9 9l6 6" />
-      </svg>
-    );
-  }
-  if (status === "canceled") {
-    return (
-      <svg
-        className="pipeline-status-svg"
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="m8.5 8.5 7 7" />
-      </svg>
-    );
-  }
-  if (status === "skipped") {
-    return (
-      <svg
-        className="pipeline-status-svg"
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <line x1="8" y1="12" x2="16" y2="12" />
-      </svg>
-    );
-  }
-  if (status === "manual") {
-    return (
-      <svg
-        className="pipeline-status-svg"
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      className="pipeline-status-svg"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  );
-}
-
-function Status({
-  status,
-  compact = false,
-  size,
-}: {
-  status: string;
-  compact?: boolean;
-  size?: number;
-}) {
-  const { t } = useI18n();
-  const label = pipelineStatuses.includes(status as (typeof pipelineStatuses)[number])
-    ? t(pipelineStatusKey(status))
-    : status;
-  return (
-    <span
-      className={compact ? "pipeline-status is-compact" : "pipeline-status is-badge"}
-      data-status={status}
-      title={compact ? label : undefined}
-    >
-      <StatusGlyph status={status} size={size ?? (compact ? 14 : 11)} />
-      {compact ? <span className="sr-only">{label}</span> : label}
-    </span>
-  );
-}
-
-function GitLabLink({
-  url,
-  instance,
-  className,
-  children,
-}: {
-  url: string | null;
-  instance: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  const { t } = useI18n();
-  const safe = url ? safeGitLabUrl(url, instance) : null;
-  return (
-    <button
-      type="button"
-      className={className ? `gitlab-link ${className}` : "gitlab-link"}
-      disabled={!safe}
-      title={safe ?? t("pipelines.linkUnavailable")}
-      onClick={() => {
-        if (safe)
-          void openUrl(safe).catch(() =>
-            showToast({ error: true, text: t("pipelines.error.openFailed") }),
-          );
-      }}
-    >
-      {children}
-      <Icon name="square-arrow-out-up-right" size={11} />
-    </button>
-  );
-}
-
-type PipelineRef = { name: string; tag: boolean };
-const pipelineRefKey = (ref: PipelineRef) => `${ref.tag ? "tag" : "branch"}:${ref.name}`;
-// The branches GitLab knows are the GitLab remote's tracking branches; tags have no remote prefix.
-function pipelineRefs(refs: GitRef[], remote: string): PipelineRef[] {
-  const prefix = `${remote}/`;
-  return [
-    ...refs
-      .filter(
-        (ref) =>
-          ref.kind === "remote" && ref.name.startsWith(prefix) && !ref.name.endsWith("/HEAD"),
-      )
-      .map((ref) => ({ name: ref.name.slice(prefix.length), tag: false })),
-    ...sortTagNames(
-      refs.filter((ref) => ref.kind === "tag"),
-      (ref) => ref.name,
-    ).map((ref) => ({ name: ref.name, tag: true })),
-  ];
-}
-
-function NewPipeline({
-  repositoryPath,
-  remote,
-  refs,
-  branch,
-  busy,
-  error,
-  projectUrl,
-  instance,
-  onClose,
-  onRun,
-}: {
-  repositoryPath: string;
-  remote: string;
-  refs: PipelineRef[];
-  branch: string | null;
-  busy: boolean;
-  error: GitLabError | null;
-  projectUrl: string | null;
-  instance: string;
-  onClose: () => void;
-  onRun: (reference: string, variables: PipelineVariable[]) => void;
-}) {
-  const { t } = useI18n();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const listId = useId();
-  const [selected, setSelected] = useState(() =>
-    refs.some((ref) => !ref.tag && ref.name === branch) ? `branch:${branch}` : "",
-  );
-  const [filter, setFilter] = useState("");
-  const picked = useRef(false);
-  const reference = selected.slice(selected.indexOf(":") + 1);
-  const [variables, setVariables] = useState<PipelineVariable[]>([]);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.showModal();
-    return () => {
-      dialog.current?.close();
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
-  useEffect(() => {
-    // Default to the current branch's upstream when it lives on the GitLab remote (it may differ from the local name).
-    let current = true;
-    invoke<PullInfo>("repository_pull_info", { path: repositoryPath })
-      .then((info) => {
-        const upstream = info.upstreamRemote === remote ? info.upstreamBranch : null;
-        if (
-          current &&
-          !picked.current &&
-          upstream &&
-          refs.some((ref) => !ref.tag && ref.name === upstream)
-        )
-          setSelected(`branch:${upstream}`);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const options = refs.flatMap((ref) => {
-    const match = fuzzyMatch(ref.name, filter);
-    return match ? [{ ...ref, match }] : [];
-  });
-  const selectedIndex = options.findIndex((ref) => pipelineRefKey(ref) === selected);
-  useEffect(() => {
-    if (selectedIndex >= 0)
-      document.getElementById(`${listId}-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex, listId]);
-  const pick = (key: string) => {
-    picked.current = true;
-    setSelected(key);
-  };
-  const valid = validVariables(variables);
-  const webForm = projectUrl
-    ? newPipelinePageUrl(
-        projectUrl,
-        instance,
-        reference,
-        variables.map((v) => v.key),
-      )
-    : null;
-  return (
-    <dialog
-      ref={dialog}
-      className="git-dialog new-pipeline"
-      aria-labelledby="new-pipeline-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (reference && valid && !busy) onRun(reference, variables);
-        }}
-      >
-        <header className="dialog-header">
-          <span className="dialog-glyph">
-            <Icon name="workflow" />
-          </span>
-          <h2 id="new-pipeline-title">{t("pipelines.new")}</h2>
-        </header>
-        <p>{t("pipelines.runsRemoteCodeHint")}</p>
-        {error && (
-          <div className="gitlab-error" role="alert">
-            {t(`gitlab.error.${error.code}`)}
-            {error.reason && <pre>{error.reason}</pre>}
-            {error.code === "workflow_rules" && (
-              <>
-                <p>{t("pipelines.webSourceHint")}</p>
-                <pre>{'workflow:\n  rules:\n    - if: $CI_PIPELINE_SOURCE == "api"'}</pre>
-                <p>{t("pipelines.webSourceRulesHint")}</p>
-                <button
-                  type="button"
-                  disabled={!webForm || !reference}
-                  onClick={() => {
-                    if (webForm)
-                      void openUrl(webForm).catch(() =>
-                        showToast({ error: true, text: t("pipelines.error.openFailed") }),
-                      );
-                  }}
-                >
-                  {t("pipelines.runFromWebsite")}
-                  <Icon name="arrow-right" size={12} />
-                </button>
-              </>
-            )}
-          </div>
-        )}
-        <fieldset disabled={busy}>
-          <div className="ref-picker">
-            <span className="ref-picker-label">{t("pipelines.remoteBranchOrTag")}</span>
-            <label className="ref-filter">
-              <Icon name="search" size={14} />
-              <input
-                autoFocus
-                role="combobox"
-                aria-label={t("pipelines.remoteBranchOrTag")}
-                aria-expanded="true"
-                aria-controls={listId}
-                aria-activedescendant={
-                  selectedIndex >= 0 ? `${listId}-${selectedIndex}` : undefined
-                }
-                placeholder={t("branch.searchPlaceholder")}
-                value={filter}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => {
-                  setFilter(event.target.value);
-                  const first = refs.find((ref) => fuzzyMatch(ref.name, event.target.value));
-                  pick(first ? pipelineRefKey(first) : "");
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-                  event.preventDefault();
-                  const next = nextItemIndex(
-                    selectedIndex,
-                    options.length,
-                    event.key === "ArrowUp",
-                  );
-                  if (options[next]) pick(pipelineRefKey(options[next]));
-                }}
-              />
-            </label>
-            <div
-              className="ref-list"
-              id={listId}
-              role="listbox"
-              aria-label={t("pipelines.remoteBranchOrTag")}
-            >
-              {[false, true].map(
-                (tag) =>
-                  options.some((ref) => ref.tag === tag) && (
-                    <div
-                      role="group"
-                      aria-label={t(
-                        tag ? "pipelines.refGroup.tags" : "pipelines.refGroup.branches",
-                      )}
-                      key={String(tag)}
-                    >
-                      <div className="ref-group" aria-hidden="true">
-                        {t(tag ? "pipelines.refGroup.tags" : "pipelines.refGroup.branches")}
-                      </div>
-                      {options.map(
-                        (ref, index) =>
-                          ref.tag === tag && (
-                            <div
-                              id={`${listId}-${index}`}
-                              key={pipelineRefKey(ref)}
-                              className="ref-option"
-                              role="option"
-                              aria-selected={pipelineRefKey(ref) === selected}
-                              onClick={() => {
-                                if (!busy) pick(pipelineRefKey(ref));
-                              }}
-                              onDoubleClick={(event) => {
-                                if (!busy) {
-                                  pick(pipelineRefKey(ref));
-                                  event.currentTarget.closest("form")?.requestSubmit();
-                                }
-                              }}
-                            >
-                              {tag ? (
-                                <Icon name="tag" size={12} />
-                              ) : (
-                                <span
-                                  className="ref-dot"
-                                  style={
-                                    {
-                                      "--lane": `var(--lane-${branchColorIndex(ref.name)})`,
-                                    } as CSSProperties
-                                  }
-                                />
-                              )}
-                              <span className="ref-name">
-                                {[...ref.name].map((char, position) =>
-                                  ref.match.marks.includes(position) ? (
-                                    <mark key={position}>{char}</mark>
-                                  ) : (
-                                    char
-                                  ),
-                                )}
-                              </span>
-                            </div>
-                          ),
-                      )}
-                    </div>
-                  ),
-              )}
-              {!options.length && (
-                <p className="ref-empty">
-                  {refs.length
-                    ? t("common.noResultsFor", { query: filter })
-                    : t("pipelines.noRemoteRefs", { remote })}
-                </p>
-              )}
-            </div>
-          </div>
-          <span>{t("pipelines.variables.optional")}</span>
-          {variables.map((variable, index) => (
-            <div className="pipeline-variable" key={index}>
-              <input
-                aria-label={t("pipelines.variables.nameLabel", { number: index + 1 })}
-                placeholder="KEY"
-                value={variable.key}
-                onChange={(event) =>
-                  setVariables((rows) =>
-                    rows.map((row, i) => (i === index ? { ...row, key: event.target.value } : row)),
-                  )
-                }
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <input
-                type="password"
-                aria-label={t("pipelines.variables.valueLabel", { number: index + 1 })}
-                placeholder={t("pipelines.variables.value")}
-                value={variable.value}
-                onChange={(event) =>
-                  setVariables((rows) =>
-                    rows.map((row, i) =>
-                      i === index ? { ...row, value: event.target.value } : row,
-                    ),
-                  )
-                }
-                autoComplete="new-password"
-              />
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={t("pipelines.variables.remove", { number: index + 1 })}
-                onClick={() => setVariables((rows) => rows.filter((_, i) => i !== index))}
-              >
-                <Icon name="x" />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => setVariables((rows) => [...rows, { key: "", value: "" }])}
-          >
-            {t("pipelines.variables.add")}
-          </button>
-          {!valid && (
-            <p className="gitlab-error" role="status">
-              {t("pipelines.variables.nameRules")}
-            </p>
-          )}
-          <p>{t("pipelines.variables.notSavedHint")}</p>
-        </fieldset>
-        <footer>
-          <button type="button" disabled={busy} onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button className="primary" type="submit" disabled={busy || !reference || !valid}>
-            {t(busy ? "pipelines.starting" : "pipelines.run")}
-          </button>
-        </footer>
-      </form>
-    </dialog>
-  );
-}
-
 type Filter = "branch" | "all" | "running" | "failed";
 const filters: [Filter, string][] = [
   ["branch", "pipelines.filter.branchShort"],
@@ -658,184 +134,6 @@ function useWindowFocus() {
   return focused;
 }
 
-type StageEntry = { job: PipelineJob; trigger: boolean };
-type Connector = { d: string; x1: number; y1: number; x2: number; y2: number; status: string };
-
-function PipelineStagesDag({
-  stages,
-  instance,
-  logJobId,
-  disabled,
-  onSelectJob,
-  onJobAction,
-}: {
-  stages: [string, StageEntry[]][];
-  instance: string;
-  logJobId: number | null;
-  disabled: boolean;
-  onSelectJob: (job: PipelineJob) => void;
-  onJobAction: (action: JobAction, job: PipelineJob) => void;
-}) {
-  const { t } = useI18n();
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const [connectors, setConnectors] = useState<Connector[]>([]);
-  const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
-  const stageSignature = stages
-    .map(([name, jobs]) => `${name}:${jobs.map((e) => `${e.job.id}:${e.job.status}`).join(",")}`)
-    .join("|");
-
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const measure = () => {
-      const cols = [...canvas.querySelectorAll<HTMLElement>(".pipeline-stage")];
-      const base = canvas.getBoundingClientRect();
-      const next: Connector[] = [];
-      for (let i = 0; i < cols.length - 1; i++) {
-        const leftCards = [...cols[i].querySelectorAll<HTMLElement>(".pipeline-job")];
-        const rightCards = [...cols[i + 1].querySelectorAll<HTMLElement>(".pipeline-job")];
-        const count = Math.max(leftCards.length, rightCards.length);
-        for (let j = 0; j < count; j++) {
-          const src = leftCards[Math.min(j, leftCards.length - 1)];
-          const dst = rightCards[Math.min(j, rightCards.length - 1)];
-          if (!src || !dst) continue;
-          const sr = src.getBoundingClientRect();
-          const dr = dst.getBoundingClientRect();
-          const x1 = sr.right - base.left + canvas.scrollLeft;
-          const y1 = sr.top + sr.height / 2 - base.top;
-          const x2 = dr.left - base.left + canvas.scrollLeft;
-          const y2 = dr.top + dr.height / 2 - base.top;
-          const mx = (x1 + x2) / 2;
-          next.push({
-            d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-            x1,
-            y1,
-            x2,
-            y2,
-            status: src.dataset.status ?? "",
-          });
-        }
-      }
-      setSvgSize({ w: canvas.scrollWidth, h: canvas.scrollHeight });
-      setConnectors(next);
-    };
-    measure();
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    observer?.observe(canvas);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [stageSignature]);
-
-  return (
-    <div className="pipeline-stages" ref={canvasRef}>
-      {connectors.length > 0 && (
-        <svg className="pipeline-dag-svg" width={svgSize.w} height={svgSize.h} aria-hidden="true">
-          {connectors.map((c, idx) => (
-            <g key={idx} className="pipeline-dag-edge" data-status={c.status}>
-              <path d={c.d} />
-              <circle cx={c.x1} cy={c.y1} r="2.2" />
-              <circle cx={c.x2} cy={c.y2} r="2.2" />
-            </g>
-          ))}
-        </svg>
-      )}
-      {stages.map(([stage, jobs]) => {
-        const done = jobs.filter(
-          ({ job, trigger }) =>
-            (trigger ? (job.downstream_pipeline?.status ?? job.status) : job.status) === "success",
-        ).length;
-        return (
-          <section className="pipeline-stage" key={stage} aria-label={stage}>
-            <div className="pipeline-stage-head">
-              <h4>{stage}</h4>
-              <span className="pipeline-stage-count">
-                {done}/{jobs.length}
-              </span>
-            </div>
-            {jobs.map(({ job, trigger }) =>
-              trigger ? (
-                <GitLabLink
-                  key={`trigger:${job.id}`}
-                  instance={instance}
-                  url={job.downstream_pipeline?.web_url ?? job.web_url}
-                  className="pipeline-trigger-link"
-                >
-                  <span
-                    className="pipeline-job"
-                    data-status={job.downstream_pipeline?.status ?? job.status}
-                  >
-                    <Status
-                      status={job.downstream_pipeline?.status ?? job.status}
-                      compact
-                      size={15}
-                    />
-                    <span className="pipeline-job-info">
-                      <span className="pipeline-job-name">{job.name}</span>
-                      <span className="pipeline-job-sub">{t("pipelines.downstream")}</span>
-                    </span>
-                    <span className="pipeline-trigger-arrow" aria-hidden="true">
-                      <Icon name="square-arrow-out-up-right" size={11} />
-                    </span>
-                  </span>
-                </GitLabLink>
-              ) : (
-                <JobRow
-                  key={`job:${job.id}`}
-                  job={job}
-                  selected={logJobId === job.id}
-                  disabled={disabled}
-                  onSelect={() => onSelectJob(job)}
-                  onAction={(action) => onJobAction(action, job)}
-                />
-              ),
-            )}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-const MAX_FINISHED_DETAILS = 25;
-const MAX_FINISHED_LOGS = 6;
-const MAX_FINISHED_LOG_CHARS = 4 * 1024 * 1024;
-
-function touchLru<T>(map: Map<string, T>, key: string): T | undefined {
-  const value = map.get(key);
-  if (value !== undefined) {
-    map.delete(key);
-    map.set(key, value);
-  }
-  return value;
-}
-
-function setBoundedDetails(map: Map<string, PipelineDetail>, key: string, value: PipelineDetail) {
-  map.delete(key);
-  map.set(key, value);
-  while (map.size > MAX_FINISHED_DETAILS) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    map.delete(oldest);
-  }
-}
-
-function setBoundedLogs(map: Map<string, JobLog>, key: string, value: JobLog) {
-  map.delete(key);
-  if (value.text.length > MAX_FINISHED_LOG_CHARS) return;
-  map.set(key, value);
-  let total = 0;
-  for (const entry of map.values()) total += entry.text.length;
-  while (map.size > MAX_FINISHED_LOGS || (total > MAX_FINISHED_LOG_CHARS && map.size > 1)) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    total -= map.get(oldest)?.text.length ?? 0;
-    map.delete(oldest);
-  }
-}
-
 export type PipelineJumpTarget = {
   id: number;
   provider: "gitlab" | "forgejo";
@@ -844,6 +142,18 @@ export type PipelineJumpTarget = {
   instance?: string;
   job?: PipelineJob | null;
   jobId?: number | null;
+};
+
+type GitLabPipelinesProps = {
+  repositoryPath: string;
+  branch: string | null;
+  refs: GitRef[];
+  visible: boolean;
+  refreshRevision: number;
+  jumpTarget?: PipelineJumpTarget | null;
+  onJumpHandled?: () => void;
+  onSettings: () => void;
+  onClose: () => void;
 };
 
 export default function GitLabPipelines({
@@ -856,17 +166,7 @@ export default function GitLabPipelines({
   onJumpHandled,
   onSettings,
   onClose,
-}: {
-  repositoryPath: string;
-  branch: string | null;
-  refs: GitRef[];
-  visible: boolean;
-  refreshRevision: number;
-  jumpTarget?: PipelineJumpTarget | null;
-  onJumpHandled?: () => void;
-  onSettings: () => void;
-  onClose: () => void;
-}) {
+}: GitLabPipelinesProps) {
   const { t, locale } = useI18n();
   const preferences = useGitLabPreferences();
   const ghPreferences = useGitHubPreferences();
@@ -3227,68 +2527,5 @@ export default function GitLabPipelines({
         />
       )}
     </section>
-  );
-}
-
-const jobActionIcons: Record<JobAction, string> = {
-  play: "play",
-  cancel: "square",
-  retry: "refresh-cw",
-};
-function JobRow({
-  job,
-  selected,
-  disabled,
-  onSelect,
-  onAction,
-}: {
-  job: PipelineJob;
-  selected: boolean;
-  disabled: boolean;
-  onSelect: () => void;
-  onAction: (action: JobAction) => void;
-}) {
-  const { t } = useI18n();
-  const action = jobAction(job.status);
-  const statusLabel = pipelineStatuses.includes(job.status as (typeof pipelineStatuses)[number])
-    ? t(pipelineStatusKey(job.status))
-    : job.status;
-  const subText =
-    job.duration !== null
-      ? formatPipelineDuration(job.duration)
-      : job.allow_failure
-        ? t("pipelines.job.allowedToFail")
-        : statusLabel;
-  return (
-    <div className="pipeline-job-row">
-      <button
-        type="button"
-        className="pipeline-job"
-        data-status={job.status}
-        aria-pressed={selected}
-        title={t("pipelines.showJobLogs", { name: job.name })}
-        onClick={onSelect}
-      >
-        <Status status={job.status} compact size={15} />
-        <span className="pipeline-job-info">
-          <span className="pipeline-job-name">{job.name}</span>
-          <span className="pipeline-job-sub">{subText}</span>
-        </span>
-      </button>
-      {action && (
-        <button
-          type="button"
-          className="pipeline-job-action"
-          data-action={action}
-          data-quiet={action === "retry" && job.status === "success" ? "" : undefined}
-          disabled={disabled}
-          aria-label={t(`pipelines.job.${action}`, { name: job.name })}
-          title={t(`pipelines.job.${action}`, { name: job.name })}
-          onClick={() => onAction(action)}
-        >
-          <Icon name={jobActionIcons[action]} size={11} />
-        </button>
-      )}
-    </div>
   );
 }
