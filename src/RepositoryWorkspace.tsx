@@ -45,6 +45,7 @@ import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { GraphVisibilityButton, Icon, WipButton } from "./WorkspaceControls";
 import ErrorBoundary from "./ErrorBoundary";
+import { NavigationRail } from "./NavigationRail";
 import CommandPalette, { modifierKey, paletteEvent, type Command } from "./CommandPalette";
 import PushButton from "./PushButton";
 import PullButton from "./PullButton";
@@ -83,7 +84,6 @@ import {
 } from "./gitlabNotifications";
 import "./Workflows.css";
 import "./RepositoryWorkspace.css";
-import { NavigationRail } from "./NavigationRail";
 import { useBranchOperations } from "./useBranchOperations";
 
 const loadDiffPanel = () => import("./DiffPanel");
