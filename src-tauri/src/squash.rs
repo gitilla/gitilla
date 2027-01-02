@@ -166,6 +166,7 @@ pub fn squash_commits(
     let oldest = &chain.ids[0];
     let newest = chain.ids.last().unwrap();
     let tree = text(&root, &["rev-parse", &format!("{newest}^{{tree}}")])?;
+    crate::signing::prepare(&root);
     let squashed = recreate(
         &root,
         oldest,

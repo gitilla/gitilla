@@ -75,7 +75,7 @@ pub(crate) fn program(name: &str) -> String {
 }
 
 /// Runs a program that must not hang: without input, and stopped after `timeout`.
-fn run(command: &mut Command, timeout: Duration) -> std::io::Result<Output> {
+pub(crate) fn run(command: &mut Command, timeout: Duration) -> std::io::Result<Output> {
     // Files rather than pipes, which a surviving grandchild could keep open after the kill.
     let (mut stdout, mut stderr) = (tempfile::tempfile()?, tempfile::tempfile()?);
     crate::repository::hide_console_window(command);
@@ -318,10 +318,35 @@ fn merge(answers: Vec<Answer>) -> Result<AgentKeys, String> {
     Ok(AgentKeys { keys, incomplete })
 }
 
-/// Where `key` is now, for `terminal_option`.
-pub(crate) fn find(key: &str) -> Option<String> {
+/// Socket of the agent that has `key` now, if it has one: on Windows it does not.
+pub(crate) fn find(key: &str) -> Result<Option<String>, String> {
+    holder(&agents(&default_agent()), key).map(|(agent, _)| socket_of(&agent))
+}
+
+/// As `find`, but when no agent has the key it keeps the one on the socket `last` if that is there
+/// and offers no keys at all: it is locked, and has the key again once unlocked.
+pub(crate) fn find_or_keep(last: Option<&str>, key: &str) -> Option<String> {
     let agents = agents(&default_agent());
-    holder(&agents, key).ok().and_then(|(agent, _)| socket_of(&agent))
+    if let Ok((agent, _)) = holder(&agents, key) {
+        return socket_of(&agent);
+    }
+    let last = last.filter(|last| !last.is_empty())?;
+    let real = |socket: &str| fs::canonicalize(socket).ok();
+    let agent = agents.iter().find(|agent| socket_of(agent).is_some_and(|socket| real(&socket).is_some() && real(&socket) == real(last)))?;
+    match list(agent.as_deref(), LAST_ANSWERS) {
+        Ok(keys) if !keys.is_empty() => None,
+        _ => Some(last.to_owned()),
+    }
+}
+
+/// As `find`, but asks the agent on the socket `last` alone first.
+#[cfg(unix)]
+pub(crate) fn find_from(last: &str, key: &str) -> Option<String> {
+    let certified = certified_key(key).unwrap_or_else(|| key.to_owned());
+    if !last.is_empty() && list(Some(Path::new(last)), LAST_ANSWERS).is_ok_and(|keys| holds(&keys, &certified)) {
+        return Some(last.to_owned());
+    }
+    find(key).ok().flatten()
 }
 
 fn holds(keys: &[AgentKey], key: &str) -> bool {
@@ -340,6 +365,10 @@ fn holder(agents: &[Agent], key: &str) -> Result<(Agent, Vec<AgentKey>), String>
 }
 
 fn socket_of(agent: &Agent) -> Option<String> {
+    #[cfg(test)]
+    if tests::NO_SOCKET.get() {
+        return None;
+    }
     let socket = agent.clone().or_else(|| std::env::var_os("SSH_AUTH_SOCK").map(PathBuf::from))?;
     socket.into_os_string().into_string().ok().filter(|socket| !socket.is_empty())
 }
@@ -364,6 +393,70 @@ pub(crate) fn terminal_option(socket: &str) -> String {
         quote(socket),
         quote(&identity_agent(socket))
     )
+}
+
+/// Program for `gpg.ssh.program` that signs with `key`, whose public half is `key_file`. Git gives
+/// it no way to name the agent, so it is a script next to the key, which works without Gitilla too.
+/// When the socket is gone it leaves the agent of the environment. An empty `socket`, as when the
+/// agent is locked, keeps the script made when it was known.
+pub(crate) fn save_sign_program(key_file: &Path, key: &str, socket: &str) -> Result<String, String> {
+    if cfg!(windows) {
+        return Ok(program("ssh-keygen"));
+    }
+    let failed = |error: std::io::Error| app_error!("identity.error.agentKeySaveFailed", error = error);
+    if !is_key_file(key_file, key) {
+        return Err(failed(std::io::ErrorKind::InvalidInput.into()));
+    }
+    let path = key_file.with_extension("sign");
+    let saved = || path.to_str().map(str::to_owned).ok_or_else(|| app_error!("identity.error.configPathNotUtf8"));
+    if socket.is_empty() && path.is_file() {
+        return saved();
+    }
+    let script = format!(
+        "#!/bin/sh\n# Made by Gitilla to sign commits with the SSH agent that holds the key.\nsocket={}\nif [ -S \"$socket\" ]; then\n  SSH_AUTH_SOCK=$socket\n  export SSH_AUTH_SOCK\nfi\nexec ssh-keygen \"$@\"\n",
+        quote(socket)
+    );
+    replace_file(&path, &script, 0o700).map_err(failed)?;
+    saved()
+}
+
+/// Public half of a key file, which may be already the public one.
+pub(crate) fn public_key_of(path: &Path) -> Option<String> {
+    let parse = |text: &str| {
+        let mut parts = text.split_whitespace();
+        Some(format!("{} {}", parts.next()?, parts.next()?)).filter(|key| is_public_key(key))
+    };
+    if path.extension().is_some_and(|extension| extension == "pub") {
+        return parse(&fs::read_to_string(path).ok()?);
+    }
+    // The file next to a key with a passphrase is the only way to know it without asking.
+    let derived = run(Command::new("ssh-keygen").args(["-y", "-P", "", "-f"]).arg(path), LAST_ANSWERS).ok();
+    derived.and_then(|output| parse(&String::from_utf8_lossy(&output.stdout))).or_else(|| {
+        let mut public = path.as_os_str().to_owned();
+        public.push(".pub");
+        parse(&fs::read_to_string(public).ok()?)
+    })
+}
+
+/// Writes `path` at once, since another process may be reading it, and only if it changes.
+pub(crate) fn replace_file(path: &Path, content: impl AsRef<[u8]>, mode: u32) -> std::io::Result<()> {
+    let content = content.as_ref();
+    if fs::read(path).is_ok_and(|current| current == content) {
+        return Ok(());
+    }
+    let directory = path.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(directory)?;
+    // Only the user can read it: `ssh` also tries the public keys as private ones and complains otherwise.
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    std::io::Write::write_all(&mut file, content)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.as_file().set_permissions(fs::Permissions::from_mode(mode))?;
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    file.persist(path).map(drop).map_err(|error| error.error)
 }
 
 /// What `connect_main` needs besides the `ssh` command.
@@ -557,7 +650,7 @@ fn certified_key(entry: &str) -> Option<String> {
 }
 
 /// As `ssh-keygen -l` writes it.
-fn fingerprint(data: &str) -> String {
+pub(crate) fn fingerprint(data: &str) -> String {
     let key = general_purpose::STANDARD.decode(data).unwrap_or_default();
     format!("SHA256:{}", general_purpose::STANDARD_NO_PAD.encode(Sha256::digest(key)))
 }
@@ -609,18 +702,7 @@ fn write_public_key(path: &Path, key: &str, keys: &[AgentKey]) -> Result<(), Str
     let mut certificate_path = path.as_os_str().to_owned();
     certificate_path.push("-cert.pub");
     let certificate_path = PathBuf::from(certificate_path);
-    let write = |path: &Path, content: &str| {
-        if fs::read_to_string(path).is_ok_and(|current| current == content) {
-            return Ok(());
-        }
-        // Replaced at once: another connection may be reading it.
-        let directory = path.parent().unwrap_or(Path::new("."));
-        fs::create_dir_all(directory)?;
-        // Only the user can read it: `ssh` also tries the file as a private key and complains otherwise.
-        let mut file = tempfile::NamedTempFile::new_in(directory)?;
-        std::io::Write::write_all(&mut file, content.as_bytes())?;
-        file.persist(path).map(drop).map_err(|error| error.error)
-    };
+    let write = |path: &Path, content: &str| replace_file(path, content, 0o600);
     let written = write(path, &format!("{key}\n")).and_then(|()| match certificate {
         Some(certificate) => write(&certificate_path, &format!("{certificate}\n")),
         None if certificate_path.exists() && !keys.is_empty() => fs::remove_file(&certificate_path),
@@ -636,6 +718,8 @@ pub(crate) mod tests {
     thread_local! {
         /// Agents to use in place of those of this computer.
         pub(crate) static AGENTS: std::cell::RefCell<Option<Vec<Agent>>> = const { std::cell::RefCell::new(None) };
+        /// Agents have no socket, as on Windows.
+        pub(crate) static NO_SOCKET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
     #[cfg(unix)]

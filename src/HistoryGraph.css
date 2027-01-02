@@ -31,7 +31,8 @@
 .commit-select:hover:enabled { background: transparent; color: var(--text); }
 .commit-select:focus-visible { outline-offset: -2px; }
 .commit-message { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.merge-label { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
+.commit-marks { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
+.merge-label { font-size: var(--fs-xs); color: var(--muted); }
 .wip-badge { font-size: var(--fs-sm); border-radius: var(--radius-s); padding: 3px 7px; color: var(--accent); background: var(--selected); }
 .commit-author-avatar { display: block; margin: 0 auto; color: var(--border); }
 .commit-author { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }

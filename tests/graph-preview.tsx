@@ -51,6 +51,7 @@ const changesFor = (path?: string | null) => stageSnapshots.get(path ?? "") ?? i
 const savedCommits = new Map<string, Commit[]>();
 const pullUpstreams = new Map<string, { remote: string; branch: string }>();
 
+let signingEnabled = false;
 const branchNames = new Map<string, string>();
 const fixtureBranches = new Map<string, string[]>();
 const changesCalls = new Map<string, number>();
@@ -147,6 +148,12 @@ mockIPC(async (command, args) => {
     }
     stageSnapshots.set(key, changes);
     return null;
+  }
+  if (command === "repository_signing") return { enabled: signingEnabled, source: values.path === "/fixture/clean" ? null : "account" };
+  if (command === "repository_set_signing") { signingEnabled = !!(args as { enabled: boolean }).enabled; return { enabled: signingEnabled, source: "account" }; }
+  if (command === "repository_signatures") {
+    const statuses = ["verified", "other", "unknown", "bad", "unchecked"] as const;
+    return (args as { ids: string[] }).ids.flatMap((id) => { const index = commits.findIndex((item) => item.id === id); return index >= 0 && index < statuses.length ? [{ id, status: statuses[index], signer: authorEmail, key: "SHA256:fixture" }] : []; });
   }
   if (command === "repository_git_account") return { id: null, name: "Autore fixture", email: authorEmail, sshKeyPath: null };
   // Counts feed the sync badges on the pull and push icons.

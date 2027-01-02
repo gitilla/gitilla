@@ -51,6 +51,7 @@ import useStashes, { type Stash } from "./StashControls";
 import useTags from "./TagControls";
 import useCommitOperation from "./CommitOperationControls";
 import useUndo, { requestUndo } from "./UndoControls";
+import { forgetSignatures } from "./commitSignatures";
 import { showToast } from "./Toasts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openInExternalEditor, openInExternalTerminal, openWithDefaultApp } from "./externalTools";
@@ -340,6 +341,8 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
       await invoke("repository_apply_git_account", { path: repositoryPath, account: account ?? null });
       const current = await invoke<RepositoryGitAccount>("repository_git_account", { path: repositoryPath });
       setGitAccount(current); onAccountStateChange?.(repositoryPath, current);
+      // The key of the account may have become a trusted one.
+      forgetSignatures();
       showToast({ text: t("accounts.applied") });
     } catch (error) { setAccountFeedback({ error: true, text: String(error) }); }
     finally { operation.current = false; setOperationBusy(false); onRefresh(); }
@@ -1055,7 +1058,7 @@ function RepositoryWorkspaceContent({ repositoryPath, repositoryName, initialBra
         </ErrorBoundary>}
       </div>
       {(!commitPanelInMenu || commitPanelOpen) && <><ResizeHandle className="details-resizer" label={t("layout.detailsPanelWidth")} orientation="vertical" value={detailsSize} min={20} max={45} onChange={setDetailsSize} reverse={!commitPanelInMenu} />
-      <div data-tour="layout" className="workspace-worktree" hidden={selectedCommit !== null}><ErrorBoundary><WorktreePanel onFileAction={openFileAction} filesDisabled={filesDisabled} filesDisabledReason={filesDisabledReason} onFileHistory={(file, view) => { setSelection(file); setHistoryRequest({ path: file.path, view }); }} onStash={stash.create} onCommitMessage={setCommitMessage} pendingIssueRef={pendingCommitIssueRef} onIssueRefConsumed={() => setPendingCommitIssueRef(null)} head={history?.refs.find((r) => r.kind === "head")?.target ?? null} repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} /></ErrorBoundary></div>
+      <div data-tour="layout" className="workspace-worktree" hidden={selectedCommit !== null}><ErrorBoundary><WorktreePanel onAccountSettings={onSettings ? () => onSettings("accounts") : undefined} onFileAction={openFileAction} filesDisabled={filesDisabled} filesDisabledReason={filesDisabledReason} onFileHistory={(file, view) => { setSelection(file); setHistoryRequest({ path: file.path, view }); }} onStash={stash.create} onCommitMessage={setCommitMessage} pendingIssueRef={pendingCommitIssueRef} onIssueRefConsumed={() => setPendingCommitIssueRef(null)} head={history?.refs.find((r) => r.kind === "head")?.target ?? null} repositoryPath={repositoryPath} branch={branch} refreshRevision={refreshRevision} onRefresh={onRefresh} selection={selection} setSelection={setSelection} onChanges={setChanges} operation={operation} externalBusy={mutating} onBusyChange={setOperationBusy} /></ErrorBoundary></div>
       {selectedCommit && <ErrorBoundary resetKey={selectedCommit}><CommitDetailsPanel stash={!!history?.refs.some((ref) => ref.kind === "stash" && ref.target === selectedCommit) || stash.stashes.some((item) => item.id === selectedCommit)} onStashRewritten={(id) => { setSelectedCommit(id); setCommitFile(null); }} onFileHistory={(path, view) => { setCommitFile(path); setHistoryRequest({ path, view }); }} key={selectedCommit} repositoryPath={repositoryPath} commitId={selectedCommit} selectedPath={commitFile} onFile={setCommitFile} onWorktree={showWorktree} githubRepository={history?.githubRepository} onExplain={() => setExplainCommits([selectedCommit])} onCheckout={() => setBranchRequest({ action: "checkout", kind: "commit", name: selectedCommit })} changes={changes} operation={operation} busy={mutating} onBusyChange={setOperationBusy} onRefresh={onRefresh} /></ErrorBoundary>}</>}
     </div>
     {terminalPaths.map((wtPath) => <Suspense key={wtPath} fallback={<div role="status">{t("common.loading")}</div>}><TerminalPanel draft={wtPath === repositoryPath ? terminalDraft : null} onDraftUsed={() => setTerminalDraft(null)} path={wtPath} view={toolView} onViewChange={showToolView} busy={toolsBusy || !!changes?.conflicts.length} onCommandsChange={wtPath === repositoryPath ? setToolCommands : noopCommands} onLiveCount={(count) => reportWorktreeTerminals(wtPath, count)} refreshRevision={refreshRevision} visible={terminalOpen && wtPath === repositoryPath} active={active && wtPath === repositoryPath} onHide={() => { setTerminalOpen(false); onRefresh(); terminalTrigger.current?.focus(); }} onRefresh={onRefresh} /></Suspense>)}

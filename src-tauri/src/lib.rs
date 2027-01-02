@@ -41,6 +41,7 @@ mod remotes;
 mod reword;
 mod sequencer;
 mod squash;
+mod signing;
 mod ssh_agent;
 #[cfg(all(test, unix))]
 mod test_agent;
@@ -1604,6 +1605,29 @@ async fn repository_apply_git_account(
 }
 
 #[tauri::command]
+async fn repository_signing(path: String) -> Result<signing::Signing, String> {
+    tauri::async_runtime::spawn_blocking(move || signing::status(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn repository_set_signing(app: tauri::AppHandle, path: String, enabled: bool) -> Result<signing::Signing, String> {
+    let agent_keys = app.path().app_config_dir().map_err(|e| e.to_string())?.join(ssh_agent::KEY_FOLDER);
+    tauri::async_runtime::spawn_blocking(move || signing::set_enabled(std::path::Path::new(&path), enabled, &agent_keys))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn repository_signatures(app: tauri::AppHandle, path: String, ids: Vec<String>) -> Result<Vec<signing::Signature>, String> {
+    let agent_keys = app.path().app_config_dir().map_err(|e| e.to_string())?.join(ssh_agent::KEY_FOLDER);
+    tauri::async_runtime::spawn_blocking(move || signing::signatures(std::path::Path::new(&path), &ids, &agent_keys))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn repository_history(
     path: String,
     limit: Option<usize>,
@@ -2346,6 +2370,9 @@ pub fn run() {
             repository_stash_remove_file,
             repository_git_account,
             repository_apply_git_account,
+            repository_signing,
+            repository_set_signing,
+            repository_signatures,
             ssh_agent_keys,
             relaunch_app,
             workflows_list,

@@ -3,13 +3,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./CommitForm.css";
 import { isMac, modifierKey } from "./keyboard";
-import { Icon, WipButton } from "./WorkspaceControls";
+import { Icon } from "./WorkspaceControls";
 import { invoke } from "@tauri-apps/api/core";
 import type { CommitDetails } from "./CommitDetailsPanel";
 import { LayoutDetails, useLayoutSection } from "./LayoutPreferences";
 import { defaultCommitMessagePrompt, gitPreferences, useGitPreferences } from "./gitPreferences";
 import CommitComposerDialog, { type ComposedCommit, type ComposeResult } from "./CommitComposerDialog";
 import { insertIssueReference } from "./issues";
+import { forgetSignatures, type Signing } from "./commitSignatures";
 
 const AI_MENU_WIDTH = 268;
 const AI_MENU_GAP = 6;
@@ -35,11 +36,12 @@ export function aiMenuPosition(
     : { left, top: anchor.bottom + AI_MENU_GAP };
 }
 
-export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, onCompose, branch, repositoryPath, head, onMessageChange, pendingIssueRef, onIssueRefConsumed }: {
+export default function CommitForm({ staged, unstaged = 0, conflicts, pending, loading, onCommit, onCompose, branch, repositoryPath, head, onAccountSettings, onMessageChange, pendingIssueRef, onIssueRefConsumed }: {
   onMessageChange?: (summary: string) => void;
   pendingIssueRef?: { id: number; number: number } | null;
   onIssueRefConsumed?: () => void;
   onCompose: (commits: ComposedCommit[], expectedHead: string | null, skipHooks: boolean) => Promise<ComposeResult>;
+  onAccountSettings?: () => void;
   repositoryPath: string; head: string | null; branch: string; staged: number; unstaged?: number; conflicts: number; pending: boolean; loading: boolean; onCommit: (summary: string, description: string, amendHead: string | null, stageAll: boolean, skipHooks: boolean) => Promise<void>;
 }) {
   const { t, message } = useI18n();
@@ -61,6 +63,31 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const { skipHooks: skipHooksByDefault } = useGitPreferences();
   const [skipHooks, setSkipHooks] = useState(skipHooksByDefault);
   useEffect(() => setSkipHooks(skipHooksByDefault), [skipHooksByDefault]);
+  // Signing is an option of the repository in Git, so it stays on for the next commits, merges and rebases.
+  const [signing, setSigning] = useState<Signing | null>(null);
+  const [signingBusy, setSigningBusy] = useState(false);
+  const signingRequest = useRef(0);
+  const [signingError, setSigningError] = useState("");
+  const signingPath = useRef(repositoryPath);
+  useEffect(() => { signingPath.current = repositoryPath; setSigning(null); setSigningError(""); }, [repositoryPath]);
+  // Read again after every change and refresh: the Git account, whose key signs, may have changed.
+  useEffect(() => {
+    if (loading || signingBusy) return;
+    const id = ++signingRequest.current;
+    invoke<Signing>("repository_signing", { path: repositoryPath }).then((result) => { if (id === signingRequest.current) setSigning(result ?? null); }, () => { if (id === signingRequest.current) setSigning(null); });
+    return () => { ++signingRequest.current; };
+  }, [repositoryPath, loading, signingBusy]);
+  async function toggleSigning(enabled: boolean) {
+    const path = repositoryPath;
+    setSigningBusy(true); setSigningError("");
+    try {
+      const result = await invoke<Signing>("repository_set_signing", { path, enabled });
+      forgetSignatures();
+      if (path === signingPath.current) setSigning(result);
+    } catch (cause) { if (path === signingPath.current) setSigningError(String(cause)); }
+    finally { setSigningBusy(false); }
+  }
+  const signingHint = !signing?.source ? t("commitForm.signingNoKey") : signing.source === "account" ? t("commitForm.signingAccountHint") : t("commitForm.signingGitHint");
   const draft = useRef<{ summary: string; description: string; descriptionOpen: boolean } | null>(null);
   const request = useRef(0);
   const formId = useId();
@@ -70,7 +97,7 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
   const submitting = useRef(false);
   const length = Array.from(summary).length;
   const remaining = 72 - length;
-  const reason = pending ? t("commitForm.creating") : generating ? t("commitForm.generatingMessage") : loading || loadingMessage ? t("commitForm.waitForRefresh") : amendHead && amendHead !== head ? t("commitForm.error.headChanged") : conflicts ? t("commitForm.resolveConflictsFirst") : !staged && !amendHead && !unstaged ? t("commitForm.stageFilesFirst") : !summary.trim() ? t("commitForm.enterSummary") : "";
+  const reason = signingBusy ? t("commitForm.signingChanging") : pending ? t("commitForm.creating") : generating ? t("commitForm.generatingMessage") : loading || loadingMessage ? t("commitForm.waitForRefresh") : amendHead && amendHead !== head ? t("commitForm.error.headChanged") : conflicts ? t("commitForm.resolveConflictsFirst") : !staged && !amendHead && !unstaged ? t("commitForm.stageFilesFirst") : !summary.trim() ? t("commitForm.enterSummary") : "";
   const stageAll = !staged && unstaged > 0 && !amendHead;
   useEffect(() => () => { ++request.current; }, []);
   // Reports the summary being typed (not the one loaded to amend), so a new stash can reuse it.
@@ -189,14 +216,16 @@ export default function CommitForm({ staged, unstaged = 0, conflicts, pending, l
       <div className="commit-options">
         <label className="amend-checkbox"><input type="checkbox" checked={!!amendHead} disabled={!head || pending || loading} onChange={(event) => void toggleAmend(event.target.checked)} />{t("commitForm.amendLastCommit")}</label>
         <details>
-          <summary>{skipHooks && <span className="skip-hooks-warning"><Icon name="triangle-alert" size={13} />{t("commitForm.skipHooks")}</span>}{t("commitForm.options")}<Icon name="chevron-down" size={12} /></summary>
+          <summary>{skipHooks && <span className="skip-hooks-warning"><Icon name="triangle-alert" size={13} />{t("commitForm.skipHooks")}</span>}{signing?.enabled && <span className="signing-on" role="img" aria-label={t("commitForm.signedCommit")} title={signingHint}><Icon name="shield-check" size={13} /></span>}{t("commitForm.options")}<Icon name="chevron-down" size={12} /></summary>
           <label className="amend-checkbox" title={t("commitForm.skipHooksHint")}><input type="checkbox" checked={skipHooks} onChange={(event) => setSkipHooks(event.target.checked)} />{t("commitForm.skipHooks")}</label>
-          <WipButton label={t("commitForm.signedCommit")} icon="shield-check" className="signed-commit" />
+          <label className="amend-checkbox" title={signingHint}><input type="checkbox" checked={!!signing?.enabled} disabled={!signing?.source || signingBusy || pending || loading} onChange={(event) => void toggleSigning(event.target.checked)} />{t("commitForm.signedCommit")}</label>
+          {signing && !signing.source && <p className="signing-no-key">{t("commitForm.signingNoKey")}{onAccountSettings && <> <button type="button" onClick={onAccountSettings}>{t("accounts.manage")}</button></>}</p>}
         </details>
       </div>
       <div className="commit-submit-group">
         {amendHead && <p className="amend-warning">{t("commitForm.amendDescription")}</p>}
         {generateError && <div className="commit-error" role="alert"><strong>{t("commitForm.error.messageNotGenerated")}</strong><p>{message(generateError)}</p></div>}
+        {signingError && <div className="commit-error" role="alert"><strong>{t("commitForm.error.signingNotChanged")}</strong><p>{message(signingError)}</p></div>}
         {error && <div className="commit-error" role="alert"><strong>{t("commitForm.error.notCreated")}</strong><p>{message(error)}</p></div>}
         <p id={`${formId}-commit-ready-hint`} className={reason ? "commit-ready-hint" : "commit-ready-hint sr-only"}>{reason || t("commitForm.ready")}</p>
         <button className="create-commit" type="submit" disabled={!!reason} title={reason || (stageAll ? t("commitForm.stageAllAndCommitShortcut", { modifier: modifierKey }) : t("commitForm.createShortcut", { modifier: modifierKey }))}><Icon name="check" />{pending ? t("commitForm.creating") : amendHead ? t("commitForm.amendLastCommitTitle") : stageAll ? t("commitForm.stageAllAndCommit") : staged ? t("commitForm.commitFiles", { count: staged }) : t("common.commit")}<kbd aria-hidden="true">{isMac ? "⌘↵" : "Ctrl+↵"}</kbd></button>

@@ -1,0 +1,3 @@
+.signature-badge { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--muted); }
+.signature-verified { color: var(--green); }
+.signature-bad { color: var(--red); }

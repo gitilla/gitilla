@@ -226,6 +226,105 @@ awk -v order="$GITILLA_REBASE_ORDER" -v actions="$GITILLA_REBASE_ACTIONS" 'BEGIN
     Ok((path, command))
 }
 
+/// What to show of a command that failed or stopped.
+fn failure_detail(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    crate::signing::failure(&stderr)
+        .unwrap_or_else(|| format!("{}\n{}", String::from_utf8_lossy(&output.stdout).trim(), stderr.trim()).trim().to_owned())
+}
+
+fn is_squash(step: &str) -> bool {
+    step.starts_with("squash ") || step.starts_with("fixup ")
+}
+
+/// First or last step in a list of the rebase in progress.
+fn rebase_step(folder: &Path, list: &str, last: bool) -> Option<String> {
+    let list = fs::read_to_string(folder.join(list)).ok()?;
+    let mut steps = list.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
+    if last { steps.next_back() } else { steps.next() }.map(str::to_owned)
+}
+
+/// When Git cannot create the commit of a squash, as when its signature is refused, it forgets that
+/// the staged changes belong to the previous commit: `--continue` would make a separate one, and
+/// trying the step again would repeat its message. This leaves the squash as Git does after a
+/// conflict, which both `--continue` and `--skip` finish well.
+fn resume_squash(root: &Path) -> Result<(), String> {
+    let folder = state_path(root, "rebase-merge")?;
+    let Some(step) = rebase_step(&folder, "done", true).filter(|step| is_squash(step)) else { return Ok(()) };
+    if folder.join("amend").exists() || git(root, &["diff", "--cached", "--quiet"])?.status.code() != Some(1) {
+        return Ok(());
+    }
+    // A commit made by hand meanwhile is not the one to squash into.
+    let moved = git(root, &["log", "-g", "-1", "--format=%gs", "HEAD"])?.stdout;
+    let head = git(root, &["rev-parse", "HEAD"])?;
+    if moved.starts_with(b"commit") || moved.starts_with(b"reset") || !head.status.success() {
+        return Ok(());
+    }
+    let failed = |error: std::io::Error| app_error!("sequence.error.notCompleted", operation = "Rebase", detail = error);
+    let (message, squashed) = (folder.join("message"), folder.join("message-squash"));
+    if !message.exists() && squashed.exists() {
+        fs::copy(squashed, message).map_err(failed)?;
+    }
+    if rebase_step(&folder, "git-rebase-todo", false).as_ref() == Some(&step) {
+        let path = folder.join("git-rebase-todo");
+        let todo = fs::read_to_string(&path).map_err(failed)?;
+        fs::write(&path, todo.replacen(&format!("{step}\n"), "", 1)).map_err(failed)?;
+    }
+    fs::write(folder.join("amend"), head.stdout).map_err(failed)
+}
+
+/// Files on disk where the staged changes remove one, usually now ignored and made again by the
+/// user. Undoing those changes would put the old content over them, and Git does not warn.
+pub(crate) fn recreated_files(root: &Path) -> Result<Vec<String>, String> {
+    let list = |args: &[&str]| {
+        let output = git(root, args)?;
+        if !output.status.success() {
+            return Err(app_error!("sequence.error.ignoredFilesCheckFailed"));
+        }
+        Ok(output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).into_owned()).collect::<Vec<_>>())
+    };
+    let removed = list(&["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z"])?;
+    // A file can also take the place of a folder.
+    let there: std::collections::BTreeSet<&str> = removed
+        .iter()
+        .filter_map(|path| {
+            let mut places = Path::new(path).ancestors().filter(|place| !place.as_os_str().is_empty());
+            let place = places.find(|place| fs::symlink_metadata(root.join(place)).is_ok())?;
+            (place == Path::new(path) || !root.join(place).is_dir()).then(|| place.to_str()).flatten()
+        })
+        .collect();
+    let mut found = Vec::new();
+    for places in there.into_iter().collect::<Vec<_>>().chunks(200) {
+        // Those that Git tracks are part of the staged changes.
+        found.extend(list(&[&["--literal-pathspecs", "ls-files", "--others", "-z", "--"], places].concat())?);
+    }
+    Ok(found)
+}
+
+/// Whether the rebase stopped because Git could not create a commit, as when its signature is
+/// refused. Git before 2.56 then leaves the changes staged and the commit first in the list again, and
+/// `--continue` always stops on those changes. `--skip` drops them and makes the commit again, so
+/// it is right only when they are exactly the ones of the commit.
+fn commit_to_retry(root: &Path) -> Result<bool, String> {
+    let folder = state_path(root, "rebase-merge")?;
+    let (Some(step), next) = (rebase_step(&folder, "done", true), rebase_step(&folder, "git-rebase-todo", false)) else { return Ok(false) };
+    if next.as_deref() != Some(step.as_str()) || is_squash(&step) {
+        return Ok(false);
+    }
+    let Some(id) = step.split_whitespace().find(|word| valid_oid(word)) else { return Ok(false) };
+    if !git(root, &["diff", "--quiet"])?.status.success() {
+        return Ok(false);
+    }
+    let staged = git(root, &["write-tree"])?;
+    let expected = git(root, &["merge-tree", "--write-tree", &format!("--merge-base={id}^"), "HEAD", id])?;
+    let head = git(root, &["rev-parse", "HEAD^{tree}"])?;
+    let retry = staged.status.success() && expected.status.success() && staged.stdout == expected.stdout && staged.stdout != head.stdout;
+    if let Some(path) = recreated_files(root)?.first().filter(|_| retry) {
+        return Err(app_error!("rebase.error.recreatedFile", path = path));
+    }
+    Ok(retry)
+}
+
 pub fn run_operation(
     path: &Path,
     kind: &str,
@@ -400,6 +499,9 @@ pub fn run_operation(
         }
         _ => return Err(app_error!("sequence.error.invalidOperation")),
     }
+    if action != "abort" {
+        crate::signing::prepare(root);
+    }
     let output = crate::activity::output(root, git_command(root)
         .args(args)
         .env("GIT_EDITOR", ":")
@@ -408,13 +510,7 @@ pub fn run_operation(
         .map_err(|e| e.to_string())?;
     let mut state = read_state(root)?;
     if !output.status.success() {
-        state.detail = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout).trim(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .trim()
-        .into();
+        state.detail = failure_detail(&output);
         // Git drops REVERT_HEAD before running commit hooks, so a failed hook needs it for --continue.
         if reverting
             && action == "start"
@@ -587,8 +683,12 @@ pub fn run_rebase(
             if read_state(root)?.kind.as_deref() != Some("rebase") {
                 return Err(app_error!("rebase.error.noneInProgress"));
             }
+            if action != "abort" {
+                resume_squash(root)?;
+            }
             args.push(
                 match action {
+                    "continue" if commit_to_retry(root)? => "--skip",
                     "continue" => "--continue",
                     "skip" => "--skip",
                     _ => "--abort",
@@ -597,6 +697,9 @@ pub fn run_rebase(
             );
         }
         _ => return Err(app_error!("sequence.error.invalidOperation")),
+    }
+    if action != "abort" {
+        crate::signing::prepare(root);
     }
     command
         .arg("rebase")
@@ -610,13 +713,7 @@ pub fn run_rebase(
     }
     let mut state = read_state(root)?;
     if !output.status.success() {
-        state.detail = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout).trim(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .trim()
-        .into();
+        state.detail = failure_detail(&output);
         if !state.active {
             return Err(app_error!("rebase.error.notCompleted", detail = state.detail));
         }
@@ -735,6 +832,9 @@ pub fn run_merge(
         }
         _ => return Err(app_error!("sequence.error.invalidOperation")),
     };
+    if action != "abort" {
+        crate::signing::prepare(root);
+    }
     let output = crate::activity::output(
         root,
         git_command(root)
@@ -746,13 +846,7 @@ pub fn run_merge(
     .map_err(|e| e.to_string())?;
     let mut state = read_state(root)?;
     if !output.status.success() {
-        state.detail = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout).trim(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .trim()
-        .into();
+        state.detail = failure_detail(&output);
         if !state.active {
             return Err(app_error!("merge.error.notCompleted", detail = state.detail));
         }

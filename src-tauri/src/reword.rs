@@ -142,8 +142,8 @@ pub fn preview_reword(path: &Path, id: &str) -> Result<RewordPreview, String> {
     })
 }
 
-/// Recreates `id` with `parents` and, when given, a new message or tree; Git applies the
-/// configured signing, and the committer becomes the current user as in a rebase.
+/// Recreates `id` with `parents` and, when given, a new message or tree; it is signed when new
+/// commits are, and the committer becomes the current user as in a rebase.
 pub(crate) fn recreate(
     root: &Path,
     id: &str,
@@ -186,6 +186,9 @@ pub(crate) fn recreate(
     for parent in parents {
         command.args(["-p", parent]);
     }
+    if crate::signing::enabled(root)? {
+        command.arg("-S");
+    }
     command
         .args(["-F", "-"])
         .env("GIT_AUTHOR_NAME", name)
@@ -205,7 +208,8 @@ pub(crate) fn recreate(
         .map_err(failed)?;
     let output = child.wait_with_output().map_err(failed)?;
     if !output.status.success() {
-        return Err(app_error!("reword.error.failed", error = String::from_utf8_lossy(&output.stderr).trim()));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(crate::signing::failure(&stderr).unwrap_or_else(|| app_error!("reword.error.failed", error = stderr.trim())));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
@@ -289,6 +293,7 @@ pub fn reword_commit(
         .skip(1)
         .map(str::to_owned)
         .collect();
+    crate::signing::prepare(&root);
     let reworded = recreate(&root, &id, &parents, Some(&message), None)?;
     let tip = rebuild_onto(&root, &id, &reworded, &head, "gitilla: reword", &stale)?;
     Ok(RewordResult {

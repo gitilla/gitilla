@@ -31,11 +31,11 @@ struct RepositoryIdentity {
     ssh_command: Option<String>,
 }
 
-fn local_value(path: &Path, key: &str) -> Result<Option<String>, String> {
+pub(crate) fn local_value(path: &Path, key: &str) -> Result<Option<String>, String> {
     repository_value(path, key, true)
 }
 
-fn repository_value(path: &Path, key: &str, local: bool) -> Result<Option<String>, String> {
+pub(crate) fn repository_value(path: &Path, key: &str, local: bool) -> Result<Option<String>, String> {
     // Same file apply_account writes: config.worktree only with the extension, as Git
     // rejects --worktree when linked worktrees exist without it.
     let scope = if !local {
@@ -58,7 +58,7 @@ fn repository_value(path: &Path, key: &str, local: bool) -> Result<Option<String
     }
 }
 
-fn set_value(scope: &[&str], key: &str, value: Option<&str>) -> Result<(), String> {
+pub(crate) fn set_value(scope: &[&str], key: &str, value: Option<&str>) -> Result<(), String> {
     let mut args = vec!["config"];
     args.extend_from_slice(scope);
     match value {
@@ -94,7 +94,7 @@ fn ssh_command(key: Option<&str>, agent: Option<&str>) -> String {
 /// The chosen agent key, empty for any, when the account uses the agents. `key` is the value of
 /// `accountSshKey`: earlier versions replace it with a private key file and leave the settings of
 /// the agent, and an account can change while they are read. Then the key file is the account.
-fn agent_key(path: &Path, key: Option<&str>) -> Result<Option<String>, String> {
+pub(crate) fn agent_key(path: &Path, key: Option<&str>) -> Result<Option<String>, String> {
     if local_value(path, "gitilla.accountSshAgent")?.as_deref() != Some("true") {
         return Ok(None);
     }
@@ -273,7 +273,28 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>, agent_keys: &Pat
     // Best effort: when the key is not there now, the next connection looks for its agent again.
     let socket = account
         .filter(|account| account.ssh_agent && !account.ssh_agent_key.is_empty())
-        .and_then(|account| crate::ssh_agent::find(&account.ssh_agent_key));
+        .and_then(|account| {
+            let same = local_value(root, "gitilla.accountSshAgentKey").ok()?.as_deref() == Some(account.ssh_agent_key.as_str());
+            let last = local_value(root, "gitilla.accountSshAgentSocket").ok()?.filter(|_| same);
+            crate::ssh_agent::find_or_keep(last.as_deref(), &account.ssh_agent_key)
+        });
+    let key = account_key(account, agent_keys)?;
+    edit_config(root, |scope| {
+        apply_config(scope, account, key.as_deref(), socket.as_deref())?;
+        crate::signing::follow_account(
+            scope,
+            account.map(|account| account.email.trim()),
+            key.as_deref(),
+            account.filter(|account| account.ssh_agent).map(|account| account.ssh_agent_key.as_str()),
+            socket.as_deref(),
+            agent_keys,
+        )
+    })
+}
+
+/// Edits a locked copy of the repository's configuration, so that related options change together
+/// or stay untouched. `edit` receives the arguments of `git config` for the copy.
+pub(crate) fn edit_config(root: &Path, edit: impl FnOnce(&[&str]) -> Result<(), String>) -> Result<(), String> {
     let filename = if worktree_config(root)? {
         "config.worktree"
     } else {
@@ -320,15 +341,13 @@ pub fn apply_account(path: &Path, account: Option<&GitAccount>, agent_keys: &Pat
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
         Err(error) => return Err(error.to_string()),
     }
-    // Edit a locked copy so name, email and key change together, or stay untouched.
     let scope = [
         "--file",
         lock.0
             .to_str()
             .ok_or_else(|| app_error!("identity.error.configPathNotUtf8"))?,
     ];
-    let key = account_key(account, agent_keys)?;
-    apply_config(&scope, account, key.as_deref(), socket.as_deref())?;
+    edit(&scope)?;
     fs::rename(&lock.0, &location).map_err(|error| error.to_string())
 }
 
@@ -424,7 +443,7 @@ fn config(args: &[&str]) -> Result<std::process::Output, String> {
         .map_err(|error| app_error!("stash.error.gitRunFailed", error = error))
 }
 
-fn value(scope: &[&str], key: &str) -> Result<Option<String>, String> {
+pub(crate) fn value(scope: &[&str], key: &str) -> Result<Option<String>, String> {
     let mut args = vec!["config"];
     args.extend_from_slice(scope);
     args.extend(["--get", key]);
@@ -805,6 +824,17 @@ mod tests {
         f.run(&["config", "core.sshCommand", "mine"]);
         remember_agent(&f.0, first.to_str().unwrap());
         assert_eq!(f.run(&["config", "core.sshCommand"]), "mine");
+        // A locked agent offers no keys: applying the account again still names it.
+        let locked = sockets.path().join("locked");
+        fake_agent(&locked, &[], Duration::ZERO);
+        remember_agent(&f.0, locked.to_str().unwrap());
+        AGENTS.set(Some(vec![Some(locked.clone())]));
+        apply(&f.0, Some(&account)).unwrap();
+        assert!(f.run(&["config", "core.sshCommand"]).contains(locked.to_str().unwrap()));
+        AGENTS.set(Some(vec![Some(second.clone())]));
+        apply(&f.0, Some(&account)).unwrap();
+        assert!(f.run(&["config", "core.sshCommand"]).contains(second.to_str().unwrap()));
+        AGENTS.set(Some(vec![Some(sockets.path().join("stopped"))]));
         // Without the key the account can still be applied.
         apply(&f.0, Some(&account)).unwrap();
         assert!(!f.run(&["config", "core.sshCommand"]).contains("IdentityAgent"));

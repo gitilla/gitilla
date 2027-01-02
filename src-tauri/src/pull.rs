@@ -368,6 +368,7 @@ pub fn pull_branch(
         ]);
     }
     prepare_network_command(root, &mut command)?;
+    crate::signing::prepare(root);
     let output = crate::credentials::output(root, &mut command)
         .map_err(|e| app_error!("pull.error.runFailed", error = e))?;
     let mut details = format!(
@@ -400,7 +401,7 @@ pub fn pull_branch(
         "pull.error.failedFrom",
         remote = remote,
         target_branch = target_branch,
-        detail = details.trim()
+        detail = crate::signing::failure(&details).unwrap_or_else(|| details.trim().to_owned())
     ))
 }
 

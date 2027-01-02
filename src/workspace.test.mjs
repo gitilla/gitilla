@@ -1089,7 +1089,7 @@ test('the file picker searches tracked files and shows the revision', async () =
 test('settings show one section at a time with a selected navigation tab', async () => {
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const props = { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {} };
-  const rows = { general: ['language', 'theme', 'zoom', 'extended-logging', 'diagnostic-log', 'external-editor', 'external-terminal'], about: ['app-updates', 'update-check-interval', 'whats-new-on-update', 'app-environment'], layout: ['single-row-header', 'group-worktree-tabs', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap', 'editor-splitConnectors'], git: ['auto-fetch', 'auto-prune', 'skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
+  const rows = { general: ['language', 'theme', 'zoom', 'extended-logging', 'diagnostic-log', 'external-editor', 'external-terminal'], about: ['app-updates', 'update-check-interval', 'whats-new-on-update', 'app-environment'], layout: ['single-row-header', 'group-worktree-tabs', 'commit-panel-in-menu'], graph: ['compact-graph', 'graph-timeSeparators', 'graph-hover', 'graph-refLinks', 'graph-signatures', 'graph-fuseRemotes'], editor: ['syntax-highlighting', 'line-numbers', 'editor-fontFamily', 'editor-fontSize', 'editor-tabWidth', 'editor-wordWrap', 'editor-splitConnectors'], git: ['auto-fetch', 'auto-prune', 'skip-hooks', 'git-aiProvider', 'git-aiModel', 'git-aiReasoning', 'commit-message-prompt', 'commit-explanation-prompt', 'commit-explanation-cache'] };
   const all = Object.values(rows).flat();
   for (const section of [...Object.keys(rows), 'accounts', 'credentials', 'gitlab']) {
     const html = renderToStaticMarkup(createElement(ThemeSettings, { ...props, initialSection: section }));
@@ -1105,17 +1105,31 @@ test('settings show one section at a time with a selected navigation tab', async
   }
 });
 
+test('signed commits show a shield that names the state of the signature', async () => {
+  const { CommitGraph } = await server.ssrLoadModule('/src/HistoryGraph.tsx');
+  const { I18nProvider } = await server.ssrLoadModule('/src/i18n.tsx');
+  const ids = ['a', 'b', 'c', 'd'].map(value => value.repeat(40));
+  const history = { commits: ids.map((id, index) => ({ id, parents: ids.slice(index + 1, index + 2), subject: `Commit ${index}`, author: 'Test', timestamp: 1780000000 - index })), refs: [], wip: null, hasMore: false };
+  const signature = (id, status) => [id, { id, status, signer: 'me@example.test', key: 'SHA256:key' }];
+  const signatures = new Map([signature(ids[0], 'verified'), signature(ids[1], 'bad'), signature(ids[2], 'unknown'), [ids[3], null]]);
+  const render = (extra) => renderToStaticMarkup(createElement(I18nProvider, { initialLanguage: 'en' }, createElement(CommitGraph, { history, selected: null, onSelect() {}, ...extra })));
+  const html = render({ signatures });
+  assert.deepEqual([...html.matchAll(/class="signature-badge signature-(\w+)"[^>]*aria-label="([^"]+)"/g)].map(match => [match[1], match[2]]), [['verified', 'Verified'], ['bad', 'Invalid signature'], ['neutral', 'Signed, unknown key']]);
+  assert.match(html, /title="Signed with a trusted key\nme@example.test\nSHA256:key"/);
+  assert.doesNotMatch(render({}), /signature-badge/);
+});
+
 test('graph aids are one store shared by the graph menu and settings', async () => {
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const { default: ThemeSettings } = await server.ssrLoadModule('/src/ThemeSettings.tsx');
   const { graphPreferences, setGraphPreferences, readGraphPreferences } = await server.ssrLoadModule('/src/graphPreferences.ts');
-  assert.deepEqual(readGraphPreferences('{"hover":false,"refLinks":1}', 'false'), { hover: false, fuseRemotes: true, refLinks: true, timeSeparators: false });
+  assert.deepEqual(readGraphPreferences('{"hover":false,"refLinks":1}', 'false'), { hover: false, fuseRemotes: true, refLinks: true, signatures: true, timeSeparators: false });
   const store = new Map();
   try {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) } });
     assert.equal(graphPreferences().hover, true);
     setGraphPreferences({ hover: false });
-    assert.equal(store.get('gitilla.graphAids'), '{"hover":false,"fuseRemotes":true,"refLinks":true}');
+    assert.equal(store.get('gitilla.graphAids'), '{"hover":false,"fuseRemotes":true,"refLinks":true,"signatures":true}');
     assert.equal(graphPreferences().hover, false);
     const html = renderToStaticMarkup(createElement(ThemeSettings, { open: false, onClose() {}, selected: 'gitilla', onChange() {}, editorPreferences: { syntaxHighlighting: true, lineNumbers: true, fontFamily: 'JetBrains Mono', fontSize: 12, tabWidth: 4, wordWrap: false }, onEditorPreferencesChange() {}, initialSection: 'graph' }));
     const row = html.match(/<div class="setting-row[^"]*" data-setting="graph-hover">.*?<\/div>/)[0];

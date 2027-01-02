@@ -7,10 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SSH commit signing**: "Signed commit" in the commit options now signs the commits of a repository with the SSH key of its Git account, also when a local SSH agent holds the key. Gitilla sets Git's own signing options, so merges, rebases, and Git in the terminal sign too; turning it off brings back the previous ones. A signing setup you already have is used as it is.
+- **Commit signatures in the graph**: signed commits show a shield, green when the signature is verified and its key belongs to the author, and red when it is not valid, with the signer and the key in its tooltip and in the commit details. It can be turned off in Settings › Graph.
 - **Bitbucket Cloud pull requests**: connect an API token (stored in the OS keychain) in Settings → Pipelines → Bitbucket to browse and filter pull requests, read their descriptions and comments, and check out their branches. Writing comments and checking out pull requests from forks are not supported yet.
 
 ### Fixed
 
+- **Signatures of rewritten commits**: editing a message and squashing now sign the rewritten commits when signing is on.
+- **Merges in workflows**: a Merge or Promote step now stops when Git does not complete the merge, for example because a hook blocks it or its signature is refused. Resuming a paused workflow also stops if the merge was aborted in the meantime. Before, the next steps went on and could publish a tag on the old commit.
 - **Markdown backslash escapes**: `\(`, `\+`, `\_` and similar now show the plain character in issues, pull requests, and comments, and no longer break links.
 - **Markdown tables**: tables written with pipes (`| a | b |`) now show as tables in issues, pull requests, and comments. Only HTML tables did before.
 

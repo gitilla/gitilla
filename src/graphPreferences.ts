@@ -2,16 +2,16 @@ import { useSyncExternalStore } from "react";
 
 // Graph aids someone may not want. They are toggled from the graph header menu and from
 // Settings › Graph, so both read this one store and stay in sync.
-export type GraphPreferences = { hover: boolean; fuseRemotes: boolean; refLinks: boolean; timeSeparators: boolean };
-export const defaultGraphPreferences: GraphPreferences = { hover: true, fuseRemotes: true, refLinks: true, timeSeparators: true };
+export type GraphPreferences = { hover: boolean; fuseRemotes: boolean; refLinks: boolean; signatures: boolean; timeSeparators: boolean };
+export const defaultGraphPreferences: GraphPreferences = { hover: true, fuseRemotes: true, refLinks: true, signatures: true, timeSeparators: true };
 const aidsKey = "gitilla.graphAids", separatorsKey = "gitilla.graphTimeSeparators";
 
 export function readGraphPreferences(aids: string | null, separators: string | null): GraphPreferences {
   let saved: unknown = null;
   try { saved = JSON.parse(aids ?? "null"); } catch { /* Keep the defaults. */ }
   const value = saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Record<string, unknown> : {};
-  const flag = (key: "hover" | "fuseRemotes" | "refLinks") => typeof value[key] === "boolean" ? value[key] as boolean : true;
-  return { hover: flag("hover"), fuseRemotes: flag("fuseRemotes"), refLinks: flag("refLinks"), timeSeparators: separators !== "false" };
+  const flag = (key: "hover" | "fuseRemotes" | "refLinks" | "signatures") => typeof value[key] === "boolean" ? value[key] as boolean : true;
+  return { hover: flag("hover"), fuseRemotes: flag("fuseRemotes"), refLinks: flag("refLinks"), signatures: flag("signatures"), timeSeparators: separators !== "false" };
 }
 
 const listeners = new Set<() => void>();
@@ -29,7 +29,7 @@ export function graphPreferences(): GraphPreferences {
 export function setGraphPreferences(update: Partial<GraphPreferences>) {
   const next = { ...graphPreferences(), ...update };
   try {
-    localStorage.setItem(aidsKey, JSON.stringify({ hover: next.hover, fuseRemotes: next.fuseRemotes, refLinks: next.refLinks }));
+    localStorage.setItem(aidsKey, JSON.stringify({ hover: next.hover, fuseRemotes: next.fuseRemotes, refLinks: next.refLinks, signatures: next.signatures }));
     localStorage.setItem(separatorsKey, String(next.timeSeparators));
     memory = null;
   } catch { memory = next; }

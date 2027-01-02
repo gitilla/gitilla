@@ -1,7 +1,7 @@
 import CopyButton from "./CopyButton";
 import AccountAvatar from "./AccountAvatar";
 import { useI18n } from "./i18n";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { buildFileTree, type ChangedFile, type WorktreeChanges } from "./worktree";
 import { FileViewControls, useFileView } from "./FileViewPreferences";
@@ -11,6 +11,8 @@ import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { showToast } from "./Toasts";
 import { splitCoAuthors } from "./commitAvatars";
 import { openInExternalEditor, openWithDefaultApp } from "./externalTools";
+import SignatureBadge from "./SignatureBadge";
+import { useSignatures } from "./commitSignatures";
 import "./CommitDetailsPanel.css";
 
 export type CommitDetails = {
@@ -47,6 +49,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
         setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 150)), file, trigger: event.currentTarget });
       } : undefined} aria-label={`${t(statuses[file.status] ?? file.status)}: ${file.path}${file.originalPath ? t("commitDetails.renamedFrom", { path: file.originalPath }) : ""}`} title={`${file.originalPath ? `${file.originalPath} → ` : ""}${file.path} · ${t(statuses[file.status] ?? file.status)}`}><StatusIcon status={file.status} /><span className="file-path"><RenamedFrom file={file} /><span className="file-name">{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>{!tree && file.path.includes("/") && <span className="file-directory">{file.path.slice(0, file.path.lastIndexOf("/"))}</span>}</span></button></li>;
   const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
+  const signature = useSignatures(repositoryPath ?? "", useMemo(() => [details.id], [details.id])).get(details.id);
   const { coAuthors, description } = splitCoAuthors(details.message.split("\n").slice(1).join("\n"), details.authorEmail);
   return <>
     <div className="commit-metadata">
@@ -56,7 +59,7 @@ export function CommitDetailsContent({ details, selectedPath, onFile, githubRepo
       </div>
       <h3 className="commit-details-subject">{details.subject || t("commit.noMessage")}</h3>
       {description && <pre className="commit-full-message">{description}</pre>}
-      <dl className="commit-ids"><div><dt>{details.parents.length > 1 ? t("commit.parents") : t("commit.parent")}</dt><dd>{details.parents.length ? details.parents.map((id) => <CopyButton key={id} value={id} label={t("commit.copySha")}><code title={id}>{id.slice(0, 7)}</code><Icon name="copy" size={12} /></CopyButton>) : t("commit.initial")}</dd></div></dl>
+      <dl className="commit-ids"><div><dt>{details.parents.length > 1 ? t("commit.parents") : t("commit.parent")}</dt><dd>{details.parents.length ? details.parents.map((id) => <CopyButton key={id} value={id} label={t("commit.copySha")}><code title={id}>{id.slice(0, 7)}</code><Icon name="copy" size={12} /></CopyButton>) : t("commit.initial")}</dd></div>{signature && <div><dt>{t("signature.label")}</dt><dd><SignatureBadge signature={signature} label /></dd></div>}</dl>
       {details.parents.length > 1 && <p className="commit-comparison">{t("commitDetails.mergeComparedWithFirstParent")}</p>}
     </div>
     <div className="commit-files-heading file-list-toolbar"><h3 className="file-list-title">{t("commitDetails.filesChanged")}<span className="file-count">{details.files.length}</span></h3><FileViewControls /></div>

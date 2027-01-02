@@ -271,6 +271,13 @@ struct PendingPostMerge {
     remote: Option<String>,
 }
 
+/// The merge a workflow waits for while it is paused: the commit merged and the branch receiving it.
+#[derive(Debug, Clone)]
+struct PendingMerge {
+    source: String,
+    branch: String,
+}
+
 #[derive(Debug, Clone)]
 struct ActiveRun {
     workflow: WorkflowDefinition,
@@ -281,6 +288,7 @@ struct ActiveRun {
     next_major: String,
     repo_name: String,
     pending_post_merge: Option<PendingPostMerge>,
+    pending_merge: Option<PendingMerge>,
 }
 
 #[derive(Default)]
@@ -1145,6 +1153,37 @@ enum StepOutcome {
     },
 }
 
+fn merge_head(root: &Path) -> Option<String> {
+    let output = git(root, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).ok()?;
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// Fails when a merge without conflicts is still open, because a hook or its signature stopped it:
+/// the next steps would publish the old commit. The merge is undone, so that the step can be tried
+/// again, unless that would lose something.
+fn ensure_merged(root: &Path, state: &sequencer::CommitOperationState) -> Result<(), String> {
+    if !state.active {
+        return Ok(());
+    }
+    if only_merge_staged(root) && sequencer::recreated_files(root).is_ok_and(|files| files.is_empty()) {
+        let _ = sequencer::run_merge(root, "abort", "", "", "");
+    }
+    Err(if merge_head(root).is_some() {
+        app_error!("workflows.error.mergeOpen", detail = state.detail)
+    } else {
+        state.detail.clone()
+    })
+}
+
+/// Whether the index is exactly what the merge produced. Aborting drops all that is staged, also
+/// what the user or a hook added while Git waited for the signature. When in doubt, as with a Git
+/// too old to compare, the answer is no.
+fn only_merge_staged(root: &Path) -> bool {
+    let tree = |args: &[&str]| git(root, args).ok().filter(|output| output.status.success()).map(|output| output.stdout);
+    let merged = tree(&["merge-tree", "--write-tree", "HEAD", "MERGE_HEAD"]);
+    merged.is_some() && merged == tree(&["write-tree"])
+}
+
 fn execute_single_step(
     root: &Path,
     step: &WorkflowStep,
@@ -1202,6 +1241,7 @@ fn execute_single_step(
                     post_merge: None,
                 });
             }
+            ensure_merged(root, &state)?;
             Ok(StepOutcome::Done {
                 detail: Some(if state.detail.is_empty() {
                     format!("Merged {source} into {current}")
@@ -1261,6 +1301,7 @@ fn execute_single_step(
                     }),
                 });
             }
+            ensure_merged(root, &merge_state)?;
 
             if *push_after {
                 let remote_name = default_remote_for_repo(root, remote.as_deref());
@@ -1437,6 +1478,8 @@ where
                 run.snapshot.status = RunStatus::PausedConflict;
                 run.snapshot.conflict_files = files;
                 run.pending_post_merge = post_merge;
+                let branch = inspect_repository(root)?.branch;
+                run.pending_merge = merge_head(root).zip(branch).map(|(source, branch)| PendingMerge { source, branch });
                 save_active(runner, repo_key, &run);
                 record_last_run(config_dir, &run.workflow.id, "conflict");
                 emit(&run.snapshot);
@@ -1568,6 +1611,7 @@ where
         next_major,
         repo_name: repo_display_name(root),
         pending_post_merge: None,
+        pending_merge: None,
     };
 
     save_active(runner, &repo.path, &run);
@@ -1605,15 +1649,35 @@ where
         ));
     }
 
-    // Complete the merge if MERGE_HEAD is still active (user might have resolved files without committing yet).
-    if git(root, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])
-        .map(|o| o.status.success())
-        .unwrap_or(false)
-    {
-        sequencer::run_merge(root, "continue", "", "", "")?;
+    let merge = run.pending_merge.clone().ok_or_else(|| "No paused merge to resume.".to_owned())?;
+    // Complete the merge if it is still open (user might have resolved files without committing yet).
+    if merge_head(root).as_ref() == Some(&merge.source) {
+        // Still paused when Git does not complete it, so the resolution stays and resuming tries again.
+        let state = sequencer::run_merge(root, "continue", "", "", "")?;
+        if state.active {
+            return Err(state.detail);
+        }
     }
+    // The next steps work on the branch of the merge.
+    ensure_checked_out_branch(root, &merge.branch, None)?;
 
     let step_idx = run.snapshot.current_step;
+    // Aborted outside the workflow: going on would publish the old commit.
+    if !git(root, &["merge-base", "--is-ancestor", &merge.source, "HEAD"])?.status.success() {
+        let error = app_error!("workflows.error.mergeMissing", branch = merge.branch);
+        run.snapshot.steps[step_idx].status = StepStatus::Failed;
+        run.snapshot.steps[step_idx].detail = Some(error.clone());
+        run.snapshot.status = RunStatus::Failed;
+        run.snapshot.error = Some(error);
+        run.snapshot.conflict_files.clear();
+        run.pending_post_merge = None;
+        run.pending_merge = None;
+        save_active(runner, &repo_key, &run);
+        record_last_run(config_dir, &run.workflow.id, "failed");
+        emit(&run.snapshot);
+        return Ok(run.snapshot);
+    }
+
     let mut post_detail = "Conflict resolved and merge completed".to_owned();
     if let Some(post) = run.pending_post_merge.take() {
         if post.push_after {
@@ -1633,6 +1697,7 @@ where
         }
     }
 
+    run.pending_merge = None;
     run.snapshot.steps[step_idx].status = StepStatus::Done;
     run.snapshot.steps[step_idx].detail = Some(post_detail);
     run.snapshot.conflict_files.clear();
@@ -1683,10 +1748,12 @@ where
             .ok_or_else(|| "No active workflow to abort.".to_owned())?
     };
 
-    if git(root, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])
-        .map(|o| o.status.success())
-        .unwrap_or(false)
-    {
+    if let Some(open) = merge_head(root) {
+        // Only the merge the workflow is paused on is its own to undo: one still open after a
+        // failure was kept because it holds other changes, or was started by the user.
+        if run.pending_merge.as_ref().is_none_or(|merge| merge.source != open) {
+            return Err(app_error!("workflows.error.abortMergeOpen"));
+        }
         let _ = sequencer::run_merge(root, "abort", "", "", "");
     }
 
@@ -1694,6 +1761,7 @@ where
     run.snapshot.status = RunStatus::Aborted;
     run.snapshot.conflict_files.clear();
     run.pending_post_merge = None;
+    run.pending_merge = None;
     for step in &mut run.snapshot.steps {
         if matches!(step.status, StepStatus::Pending | StepStatus::Conflict) {
             step.status = StepStatus::Skipped;
@@ -1733,7 +1801,7 @@ mod tests {
         }
     }
 
-    fn run_git(dir: &Path, args: &[&str]) {
+    fn run_git(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .args(args)
             .current_dir(dir)
@@ -1749,6 +1817,7 @@ mod tests {
             args,
             String::from_utf8_lossy(&out.stderr)
         );
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
     }
 
     fn setup_env_repo() -> (TempDir, PathBuf, PathBuf, PathBuf) {
@@ -1985,6 +2054,235 @@ mod tests {
         assert_eq!(resumed.status, RunStatus::Completed);
         assert!(resumed.steps.iter().all(|s| s.status == StepStatus::Done));
         assert_eq!(inspect_repository(&repo_dir).unwrap().branch.as_deref(), Some("dev"));
+    }
+
+    /// Makes every merge commit fail, as when its signature is refused.
+    fn block_merges(repo_dir: &Path, blocked: bool) {
+        run_git(repo_dir, &["config", "gpg.format", "ssh"]);
+        run_git(repo_dir, &["config", "user.signingKey", "/missing/key"]);
+        run_git(repo_dir, &["config", "gpg.ssh.program", "false"]);
+        run_git(repo_dir, &["config", "commit.gpgSign", if blocked { "true" } else { "false" }]);
+    }
+
+    fn merge_and_tag(id: &str, merge: WorkflowStep) -> WorkflowDefinition {
+        WorkflowDefinition {
+            id: id.into(),
+            name: id.into(),
+            description: None,
+            scope: WorkflowScope::Global,
+            repo_path: None,
+            favorite: false,
+            steps: vec![
+                merge,
+                WorkflowStep::CreateTag { name: "v9.0.0".into(), message: None, push: true, remote: Some("origin".into()), prompt_name: false },
+            ],
+            guardrails: WorkflowGuardrails::default(),
+            last_run_at: None,
+            last_run_status: None,
+        }
+    }
+
+    #[test]
+    fn a_merge_that_is_not_completed_stops_the_workflow_and_can_be_retried() {
+        let promote = WorkflowStep::Promote {
+            source: "dev".into(),
+            target: "main".into(),
+            strategy: MergeStrategy::NoFf,
+            pull_before: false,
+            push_after: true,
+            remote: Some("origin".into()),
+        };
+        let merge = WorkflowStep::Merge { source: "dev".into(), strategy: MergeStrategy::NoFf };
+        for (id, step) in [("promote", promote), ("merge", merge)] {
+            let (_tmp, config_dir, repo_dir, remote_dir) = setup_env_repo();
+            fs::write(repo_dir.join("new.txt"), "new\n").unwrap();
+            run_git(&repo_dir, &["add", "."]);
+            run_git(&repo_dir, &["commit", "-m", "new"]);
+            if id == "merge" {
+                run_git(&repo_dir, &["checkout", "main"]);
+            }
+            let before = run_git(&remote_dir, &["rev-parse", "main"]);
+            save_workflow(&config_dir, &repo_dir, merge_and_tag(id, step)).unwrap();
+            block_merges(&repo_dir, true);
+            let runner = WorkflowRunner::default();
+            let failed = run_workflow(&config_dir, &repo_dir, &runner, id, None, false);
+            assert_eq!(failed.status, RunStatus::Failed, "{id}");
+            assert_eq!(failed.steps[1].status, StepStatus::Pending);
+            assert!(!failed.error.unwrap_or_default().is_empty());
+            assert_eq!(run_git(&remote_dir, &["rev-parse", "main"]), before);
+            assert_eq!(run_git(&remote_dir, &["tag"]), "");
+            assert_eq!(run_git(&repo_dir, &["status", "--porcelain"]), "");
+
+            block_merges(&repo_dir, false);
+            // A merge started by hand after the failure is not the workflow's to undo.
+            run_git(&repo_dir, &["merge", "--no-ff", "--no-commit", "dev"]);
+            assert!(abort_workflow(&config_dir, &runner, &repo_dir, |_| {}).is_err());
+            assert!(merge_head(&repo_dir).is_some());
+            run_git(&repo_dir, &["merge", "--abort"]);
+            let done = retry_failed_step(&config_dir, &runner, &repo_dir, |_| {}).unwrap();
+            assert_eq!(done.status, RunStatus::Completed, "{:?}", done.error);
+            assert_eq!(run_git(&remote_dir, &["rev-parse", "v9.0.0^{commit}"]), run_git(&repo_dir, &["rev-parse", "main"]));
+            assert_ne!(run_git(&repo_dir, &["rev-parse", "main"]), before);
+        }
+    }
+
+    #[test]
+    fn a_resolved_merge_that_is_not_completed_stays_paused_with_its_resolution() {
+        let (_tmp, config_dir, repo_dir, remote_dir) = setup_env_repo();
+        for (branch, text) in [("main", "main-change\n"), ("dev", "dev-change\n")] {
+            run_git(&repo_dir, &["checkout", branch]);
+            fs::write(repo_dir.join("app.txt"), text).unwrap();
+            run_git(&repo_dir, &["commit", "-am", branch]);
+            run_git(&repo_dir, &["push"]);
+        }
+        let before = run_git(&remote_dir, &["rev-parse", "main"]);
+        let promote = WorkflowStep::Promote {
+            source: "dev".into(),
+            target: "main".into(),
+            strategy: MergeStrategy::Auto,
+            pull_before: false,
+            push_after: true,
+            remote: Some("origin".into()),
+        };
+        save_workflow(&config_dir, &repo_dir, merge_and_tag("resume", promote)).unwrap();
+        let runner = WorkflowRunner::default();
+        let paused = run_workflow(&config_dir, &repo_dir, &runner, "resume", None, false);
+        assert_eq!(paused.status, RunStatus::PausedConflict);
+        fs::write(repo_dir.join("app.txt"), "resolved\n").unwrap();
+        run_git(&repo_dir, &["add", "app.txt"]);
+
+        block_merges(&repo_dir, true);
+        assert!(resume_workflow(&config_dir, &runner, &repo_dir, |_| {}).is_err());
+        assert_eq!(run_git(&remote_dir, &["rev-parse", "main"]), before);
+        assert_eq!(run_git(&remote_dir, &["tag"]), "");
+        assert_eq!(fs::read_to_string(repo_dir.join("app.txt")).unwrap(), "resolved\n");
+
+        block_merges(&repo_dir, false);
+        let done = resume_workflow(&config_dir, &runner, &repo_dir, |_| {}).unwrap();
+        assert_eq!(done.status, RunStatus::Completed, "{:?}", done.error);
+        assert_eq!(run_git(&remote_dir, &["show", "v9.0.0:app.txt"]), "resolved");
+        assert_eq!(run_git(&remote_dir, &["rev-parse", "main"]), run_git(&repo_dir, &["rev-parse", "main"]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_merge_that_is_not_completed_keeps_what_was_staged_meanwhile() {
+        // What happens while Git waits for the signature, and what must still be there afterwards.
+        for (case, script, file, text) in [
+            ("new file", "echo mine > added.txt; git add added.txt", "added.txt", "mine\n"),
+            ("staged change", "echo mine > app.txt; git add app.txt", "app.txt", "mine\n"),
+            ("unstaged change to a merged file", "echo mine > new.txt", "new.txt", "mine\n"),
+            ("ignored file the merge removes", "echo mine > .env", ".env", "mine\n"),
+            ("hook", "", "hooked.txt", "hook\n"),
+        ] {
+            let (tmp, config_dir, repo_dir, remote_dir) = setup_env_repo();
+            run_git(&repo_dir, &["checkout", "main"]);
+            fs::write(repo_dir.join(".env"), "old\n").unwrap();
+            run_git(&repo_dir, &["add", "."]);
+            run_git(&repo_dir, &["commit", "-m", "env"]);
+            run_git(&repo_dir, &["push"]);
+            run_git(&repo_dir, &["checkout", "dev"]);
+            run_git(&repo_dir, &["merge", "main"]);
+            run_git(&repo_dir, &["rm", ".env"]);
+            fs::write(repo_dir.join(".gitignore"), ".env\n").unwrap();
+            fs::write(repo_dir.join("new.txt"), "new\n").unwrap();
+            run_git(&repo_dir, &["add", "."]);
+            run_git(&repo_dir, &["commit", "-m", "new"]);
+            let before = run_git(&remote_dir, &["rev-parse", "main"]);
+            let program = if script.is_empty() {
+                repo_dir.join(".git/hooks/pre-merge-commit")
+            } else {
+                tmp.path().join("sign")
+            };
+            let script = if script.is_empty() { "echo hook > hooked.txt; git add hooked.txt" } else { script };
+            fs::create_dir_all(program.parent().unwrap()).unwrap();
+            fs::write(&program, format!("#!/bin/sh\ncd '{}'\n{script}\nexit 1\n", repo_dir.display())).unwrap();
+            fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+            if case != "hook" {
+                block_merges(&repo_dir, true);
+                run_git(&repo_dir, &["config", "gpg.ssh.program", program.to_str().unwrap()]);
+            }
+            let promote = WorkflowStep::Promote {
+                source: "dev".into(),
+                target: "main".into(),
+                strategy: MergeStrategy::NoFf,
+                pull_before: false,
+                push_after: true,
+                remote: Some("origin".into()),
+            };
+            save_workflow(&config_dir, &repo_dir, merge_and_tag("staged", promote)).unwrap();
+            let runner = WorkflowRunner::default();
+            let failed = run_workflow(&config_dir, &repo_dir, &runner, "staged", None, false);
+            assert_eq!(failed.status, RunStatus::Failed, "{case}");
+            assert_eq!(fs::read_to_string(repo_dir.join(file)).unwrap(), text, "{case}");
+            let error = failed.error.unwrap();
+            assert!(error.contains("workflows.error.mergeOpen"), "{case}: {error}");
+            assert_eq!(run_git(&remote_dir, &["rev-parse", "main"]), before);
+            assert_eq!(run_git(&remote_dir, &["tag"]), "");
+
+            // Giving up does not undo it either.
+            let refused = abort_workflow(&config_dir, &runner, &repo_dir, |_| {}).unwrap_err();
+            assert!(refused.contains("workflows.error.abortMergeOpen"), "{refused}");
+            assert_eq!(fs::read_to_string(repo_dir.join(file)).unwrap(), text, "{case}");
+
+            // Once the merge is finished by hand, trying again goes on.
+            block_merges(&repo_dir, false);
+            run_git(&repo_dir, &["commit", "--no-verify", "-am", "by hand"]);
+            let done = retry_failed_step(&config_dir, &runner, &repo_dir, |_| {}).unwrap();
+            assert_eq!(done.status, RunStatus::Completed, "{case}: {:?}", done.error);
+            assert_eq!(run_git(&remote_dir, &["rev-parse", "v9.0.0^{commit}"]), run_git(&repo_dir, &["rev-parse", "main"]));
+        }
+    }
+
+    #[test]
+    fn a_merge_aborted_or_committed_outside_a_paused_workflow_is_told_apart() {
+        for merged in [false, true] {
+            let (_tmp, config_dir, repo_dir, remote_dir) = setup_env_repo();
+            for (branch, text) in [("main", "main-change\n"), ("dev", "dev-change\n")] {
+                run_git(&repo_dir, &["checkout", branch]);
+                fs::write(repo_dir.join("app.txt"), text).unwrap();
+                run_git(&repo_dir, &["commit", "-am", branch]);
+                run_git(&repo_dir, &["push"]);
+            }
+            let before = run_git(&remote_dir, &["rev-parse", "main"]);
+            let promote = WorkflowStep::Promote {
+                source: "dev".into(),
+                target: "main".into(),
+                strategy: MergeStrategy::Auto,
+                pull_before: false,
+                push_after: true,
+                remote: Some("origin".into()),
+            };
+            save_workflow(&config_dir, &repo_dir, merge_and_tag("outside", promote)).unwrap();
+            let runner = WorkflowRunner::default();
+            let paused = run_workflow(&config_dir, &repo_dir, &runner, "outside", None, false);
+            assert_eq!(paused.status, RunStatus::PausedConflict);
+            if merged {
+                fs::write(repo_dir.join("app.txt"), "resolved\n").unwrap();
+                run_git(&repo_dir, &["commit", "-am", "by hand"]);
+                // The next steps work on the branch of the merge, whatever is checked out meanwhile.
+                run_git(&repo_dir, &["checkout", "dev"]);
+            } else {
+                run_git(&repo_dir, &["merge", "--abort"]);
+            }
+            let resumed = resume_workflow(&config_dir, &runner, &repo_dir, |_| {}).unwrap();
+            if merged {
+                assert_eq!(resumed.status, RunStatus::Completed, "{:?}", resumed.error);
+                assert_eq!(run_git(&remote_dir, &["show", "v9.0.0:app.txt"]), "resolved");
+                continue;
+            }
+            assert_eq!(resumed.status, RunStatus::Failed);
+            assert!(resumed.error.unwrap().contains("workflows.error.mergeMissing"));
+            assert_eq!(run_git(&remote_dir, &["rev-parse", "main"]), before);
+            assert_eq!(run_git(&remote_dir, &["tag"]), "");
+            // Trying again starts the merge over.
+            let retried = retry_failed_step(&config_dir, &runner, &repo_dir, |_| {}).unwrap();
+            assert_eq!(retried.status, RunStatus::PausedConflict);
+            // Giving up on a conflict still undoes its merge.
+            let aborted = abort_workflow(&config_dir, &runner, &repo_dir, |_| {}).unwrap();
+            assert_eq!(aborted.status, RunStatus::Aborted);
+            assert!(merge_head(&repo_dir).is_none());
+        }
     }
 
     #[test]

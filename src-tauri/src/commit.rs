@@ -107,6 +107,7 @@ fn commit(
     } else {
         format!("{summary}\n\n{description}\n")
     };
+    crate::signing::prepare(root);
     let mut command = Command::new("git");
     crate::repository::hide_console_window(&mut command);
     if amend_head.is_some() {
@@ -152,6 +153,9 @@ fn commit(
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
+        if let Some(error) = crate::signing::failure(&stderr) {
+            return Err(error);
+        }
         return Err(app_error!("commit.error.notCreated", detail = if stderr.trim().is_empty() {
                 stdout.trim()
             } else {

@@ -57,9 +57,12 @@
 .commit-options summary::-webkit-details-marker { display: none; }
 .commit-options details[open] summary > .icon { transform: rotate(180deg); }
 .skip-hooks-warning { color: var(--yellow); background: var(--yellow-bg); padding: 3px 5px; border-radius: var(--radius-s); }
+.commit-options details[open] .signing-on .icon { transform: none; }
+.signing-on { display: inline-flex; }
+.signing-no-key { max-width: 260px; margin: 2px 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
+.signing-no-key button { display: inline; height: auto; min-height: 0; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: inherit; font-weight: 400; }
+.signing-no-key button:hover { text-decoration: underline; }
 .commit-options details .amend-checkbox { min-height: 26px; }
-.commit-options .signed-commit button { gap: 4px; min-height: 24px; padding: 0 4px; background: transparent; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-.commit-options .signed-commit .icon { width: 12px; height: 12px; }
 .create-commit { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 32px; border: 0; border-radius: var(--radius-s); background: var(--accent); padding: 8px; font-size: var(--fs-md); font-weight: 600; color: var(--on-accent); }
 .create-commit:hover:enabled { background: var(--accent-hover); }
 .create-commit:disabled { background: var(--raised); color: var(--muted); cursor: default; }
@@ -68,10 +71,10 @@
 .commit-error p { margin: 3px 0 0; white-space: pre-wrap; }
 @media (max-height: 760px) { .commit-form textarea { height: 64px; } }
 .amend-checkbox { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; }
+.amend-checkbox:has(input:disabled) { cursor: default; opacity: .6; }
 .amend-checkbox input { flex: none; width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--accent); }
 .amend-warning { margin: 0; color: var(--yellow); font-size: var(--fs-xs); line-height: 1.5; }
 .commit-summary-field input:focus, .commit-form textarea:focus { border-color: var(--accent); }
-.commit-options .signed-commit { opacity: .7; }
 .commit-ready-hint { color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; margin: 0; }
 .commit-summary-field > span.commit-length-meter { position: absolute; pointer-events: none; left: 6px; right: 6px; bottom: 2px; height: 2px; border-radius: var(--radius-s); overflow: hidden; }
 .commit-length-meter i { display: block; height: 100%; background: var(--accent); transition: width var(--motion-fast) var(--motion-ease); }
