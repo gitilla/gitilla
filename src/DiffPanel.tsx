@@ -74,7 +74,9 @@ const groupLabels = {
   conflicts: "changes.group.conflicts",
 };
 
-const CodeText = memo(function CodeText({ line, html }: { line: DiffLine; html?: string }) {
+type CodeTextProps = { line: DiffLine; html?: string };
+
+const CodeText = memo(function CodeText({ line, html }: CodeTextProps) {
   const { t } = useI18n();
   return (
     <>
@@ -86,17 +88,14 @@ const CodeText = memo(function CodeText({ line, html }: { line: DiffLine; html?:
   );
 });
 
-export function DiffNavigation({
-  current,
-  count,
-  onNavigate,
-  changes,
-}: {
+type DiffNavigationProps = {
   changes?: boolean;
   current: number;
   count: number;
   onNavigate: (direction: -1 | 1) => void;
-}) {
+};
+
+export function DiffNavigation({ current, count, onNavigate, changes }: DiffNavigationProps) {
   const { t } = useI18n();
   return (
     <div className="diff-navigation" role="group" aria-label={t("diff.navigation")}>
@@ -133,6 +132,19 @@ export function DiffNavigation({
 }
 
 // Display options that don't change the diff's layout mode, shown as visible toggles so they are found without a menu.
+type DiffOptionsProps = {
+  ignoreWhitespace: boolean;
+  whitespaceDisabled: boolean;
+  onIgnoreWhitespaceChange: (value: boolean) => void;
+  wordWrap: boolean;
+  wordWrapDisabled: boolean;
+  onWordWrapChange: (value: boolean) => void;
+  splitConnectors: boolean;
+  splitConnectorsDisabled: boolean;
+  splitConnectorsTitle: string;
+  onSplitConnectorsChange: (value: boolean) => void;
+};
+
 function DiffOptions({
   ignoreWhitespace,
   whitespaceDisabled,
@@ -144,18 +156,7 @@ function DiffOptions({
   splitConnectorsDisabled,
   splitConnectorsTitle,
   onSplitConnectorsChange,
-}: {
-  ignoreWhitespace: boolean;
-  whitespaceDisabled: boolean;
-  onIgnoreWhitespaceChange: (value: boolean) => void;
-  wordWrap: boolean;
-  wordWrapDisabled: boolean;
-  onWordWrapChange: (value: boolean) => void;
-  splitConnectors: boolean;
-  splitConnectorsDisabled: boolean;
-  splitConnectorsTitle: string;
-  onSplitConnectorsChange: (value: boolean) => void;
-}) {
+}: DiffOptionsProps) {
   const { t } = useI18n();
   return (
     <div className="diff-options" role="group" aria-label={t("diff.options")}>
@@ -196,6 +197,15 @@ function DiffOptions({
   );
 }
 
+type HunkActionsProps = {
+  staged: boolean;
+  disabled: boolean;
+  disabledReason?: string;
+  selectedCount?: number;
+  onClearSelection?: () => void;
+  onAction: (action: HunkAction) => void;
+};
+
 export function HunkActions({
   staged,
   disabled,
@@ -203,14 +213,7 @@ export function HunkActions({
   selectedCount = 0,
   onClearSelection,
   onAction,
-}: {
-  staged: boolean;
-  disabled: boolean;
-  disabledReason?: string;
-  selectedCount?: number;
-  onClearSelection?: () => void;
-  onAction: (action: HunkAction) => void;
-}) {
+}: HunkActionsProps) {
   const { t } = useI18n();
   const hasSelection = selectedCount > 0;
   return (
@@ -268,25 +271,23 @@ export function HunkActions({
   );
 }
 
-function LineSign({
-  line,
-  selectable,
-  selected,
-  onToggle,
-}: {
+type LineSignProps = {
   line: DiffLine | null;
   selectable: boolean;
   selected: boolean;
   onToggle?: (shiftKey: boolean) => void;
-}) {
+};
+
+function LineSign({ line, selectable, selected, onToggle }: LineSignProps) {
   const { t } = useI18n();
   const sign = line?.kind === "added" ? "+" : line?.kind === "removed" ? "−" : " ";
-  if (!selectable || !onToggle)
+  if (!selectable || !onToggle) {
     return (
       <span className="diff-sign" aria-hidden="true">
         {sign}
       </span>
     );
+  }
   const lineNumber = line?.kind === "removed" ? line.oldLine : line?.newLine;
   const label =
     lineNumber === null || lineNumber === undefined
@@ -312,6 +313,18 @@ function LineSign({
   );
 }
 
+type CodeCellProps = {
+  line: DiffLine | null;
+  side: "old" | "new";
+  html?: string;
+  lineNumbers: boolean;
+  searchCellId?: string;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggle?: (shiftKey: boolean) => void;
+  onContextMenu?: (event: ReactMouseEvent) => void;
+};
+
 const CodeCell = memo(function CodeCell({
   line,
   side,
@@ -322,17 +335,7 @@ const CodeCell = memo(function CodeCell({
   selected,
   onToggle,
   onContextMenu,
-}: {
-  line: DiffLine | null;
-  side: "old" | "new";
-  html?: string;
-  lineNumbers: boolean;
-  searchCellId?: string;
-  selectable?: boolean;
-  selected?: boolean;
-  onToggle?: (shiftKey: boolean) => void;
-  onContextMenu?: (event: ReactMouseEvent) => void;
-}) {
+}: CodeCellProps) {
   const active = !!selectable && isSelectableDiffLine(line);
   const selectedClass = selected ? " is-selected" : "";
   return (
@@ -367,6 +370,18 @@ const CodeCell = memo(function CodeCell({
   );
 });
 
+type SplitBlockLineProps = {
+  line: DiffLine;
+  side: "old" | "new";
+  html?: string;
+  lineNumbers: boolean;
+  searchCellId?: string;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggle?: (shiftKey: boolean) => void;
+  onContextMenu?: (event: ReactMouseEvent) => void;
+};
+
 const SplitBlockLine = memo(function SplitBlockLine({
   line,
   side,
@@ -377,17 +392,7 @@ const SplitBlockLine = memo(function SplitBlockLine({
   selected,
   onToggle,
   onContextMenu,
-}: {
-  line: DiffLine;
-  side: "old" | "new";
-  html?: string;
-  lineNumbers: boolean;
-  searchCellId?: string;
-  selectable?: boolean;
-  selected?: boolean;
-  onToggle?: (shiftKey: boolean) => void;
-  onContextMenu?: (event: ReactMouseEvent) => void;
-}) {
+}: SplitBlockLineProps) {
   const active = !!selectable && isSelectableDiffLine(line);
   const selectedClass = selected ? " is-selected" : "";
   return (
@@ -428,6 +433,18 @@ const SplitBlockLine = memo(function SplitBlockLine({
   );
 });
 
+type DiffLineRowProps = {
+  itemId: string;
+  line: DiffLine;
+  hunkIndex?: number;
+  html?: string;
+  lineNumbers: boolean;
+  canSelectLines: boolean;
+  selected: boolean;
+  onToggleLine: (hunkIndex: number, lineIndex: number, range: boolean) => void;
+  onLineContextMenu: (event: ReactMouseEvent, hunkIndex: number, lineIndex: number) => void;
+};
+
 const DiffLineRow = memo(function DiffLineRow({
   itemId,
   line,
@@ -438,17 +455,7 @@ const DiffLineRow = memo(function DiffLineRow({
   selected,
   onToggleLine,
   onLineContextMenu,
-}: {
-  itemId: string;
-  line: DiffLine;
-  hunkIndex?: number;
-  html?: string;
-  lineNumbers: boolean;
-  canSelectLines: boolean;
-  selected: boolean;
-  onToggleLine: (hunkIndex: number, lineIndex: number, range: boolean) => void;
-  onLineContextMenu: (event: ReactMouseEvent, hunkIndex: number, lineIndex: number) => void;
-}) {
+}: DiffLineRowProps) {
   const { t } = useI18n();
   const selectable = hunkIndex !== undefined && canSelectLines && isSelectableDiffLine(line);
   const lineIndex = selectable ? line.index : -1;
@@ -505,6 +512,22 @@ const DiffLineRow = memo(function DiffLineRow({
   );
 });
 
+type HunkHeaderRowProps = {
+  itemId: string;
+  hunkIndex: number;
+  header: string;
+  following: boolean;
+  colSpan: number;
+  isCurrent: boolean;
+  showActions: boolean;
+  staged: boolean;
+  ignoreWhitespace: boolean;
+  hunkActionsDisabled: boolean;
+  selectedCount: number;
+  onClearSelection: () => void;
+  onHunkAction: (hunkIndex: number, action: HunkAction) => void;
+};
+
 const HunkHeaderRow = memo(function HunkHeaderRow({
   itemId,
   hunkIndex,
@@ -519,21 +542,7 @@ const HunkHeaderRow = memo(function HunkHeaderRow({
   selectedCount,
   onClearSelection,
   onHunkAction,
-}: {
-  itemId: string;
-  hunkIndex: number;
-  header: string;
-  following: boolean;
-  colSpan: number;
-  isCurrent: boolean;
-  showActions: boolean;
-  staged: boolean;
-  ignoreWhitespace: boolean;
-  hunkActionsDisabled: boolean;
-  selectedCount: number;
-  onClearSelection: () => void;
-  onHunkAction: (hunkIndex: number, action: HunkAction) => void;
-}) {
+}: HunkHeaderRowProps) {
   const { t } = useI18n();
   return (
     <tr
@@ -562,6 +571,15 @@ const HunkHeaderRow = memo(function HunkHeaderRow({
   );
 });
 
+type GapRowProps = {
+  itemId: string;
+  gapId: string;
+  position: GapPosition;
+  hiddenCount: number;
+  colSpan: number;
+  onExpand: (gapId: string, direction: "up" | "down" | "all") => void;
+};
+
 const GapRow = memo(function GapRow({
   itemId,
   gapId,
@@ -569,14 +587,7 @@ const GapRow = memo(function GapRow({
   hiddenCount,
   colSpan,
   onExpand,
-}: {
-  itemId: string;
-  gapId: string;
-  position: GapPosition;
-  hiddenCount: number;
-  colSpan: number;
-  onExpand: (gapId: string, direction: "up" | "down" | "all") => void;
-}) {
+}: GapRowProps) {
   const { t } = useI18n();
   const step = Math.min(EXPAND_GAP_STEP, hiddenCount);
   return (
@@ -606,19 +617,21 @@ const GapRow = memo(function GapRow({
   );
 });
 
+type SplitContextRowProps = {
+  itemId: string;
+  line: DiffLine;
+  oldHtml?: string;
+  newHtml?: string;
+  lineNumbers: boolean;
+};
+
 const SplitContextRow = memo(function SplitContextRow({
   itemId,
   line,
   oldHtml,
   newHtml,
   lineNumbers,
-}: {
-  itemId: string;
-  line: DiffLine;
-  oldHtml?: string;
-  newHtml?: string;
-  lineNumbers: boolean;
-}) {
+}: SplitContextRowProps) {
   return (
     <tr data-vkey={itemId}>
       <CodeCell
@@ -639,6 +652,22 @@ const SplitContextRow = memo(function SplitContextRow({
   );
 });
 
+type SplitChangeRowProps = {
+  itemId: string;
+  hunkIndex: number;
+  changeIndex: number;
+  isFirstChunk: boolean;
+  left: DiffLine[];
+  right: DiffLine[];
+  isCurrent: boolean;
+  syntax: HighlightedDiff;
+  lineNumbers: boolean;
+  canSelectLines: boolean;
+  selectedLines: number[];
+  onToggleLine: (hunkIndex: number, lineIndex: number, range: boolean) => void;
+  onLineContextMenu: (event: ReactMouseEvent, hunkIndex: number, lineIndex: number) => void;
+};
+
 const SplitChangeRow = memo(function SplitChangeRow({
   itemId,
   hunkIndex,
@@ -653,21 +682,7 @@ const SplitChangeRow = memo(function SplitChangeRow({
   selectedLines,
   onToggleLine,
   onLineContextMenu,
-}: {
-  itemId: string;
-  hunkIndex: number;
-  changeIndex: number;
-  isFirstChunk: boolean;
-  left: DiffLine[];
-  right: DiffLine[];
-  isCurrent: boolean;
-  syntax: HighlightedDiff;
-  lineNumbers: boolean;
-  canSelectLines: boolean;
-  selectedLines: number[];
-  onToggleLine: (hunkIndex: number, lineIndex: number, range: boolean) => void;
-  onLineContextMenu: (event: ReactMouseEvent, hunkIndex: number, lineIndex: number) => void;
-}) {
+}: SplitChangeRowProps) {
   const sideSpan = lineNumbers ? 2 : 1;
   const renderSide = (lines: DiffLine[], side: "old" | "new") =>
     lines.map((line, idx) => {
@@ -716,36 +731,7 @@ const SplitChangeRow = memo(function SplitChangeRow({
   );
 });
 
-export default function DiffPanel({
-  active = true,
-  repositoryPath,
-  selection,
-  commitId,
-  refreshRevision,
-  mode,
-  onModeChange,
-  onClose,
-  maximized,
-  onToggleMaximize,
-  operation,
-  externalBusy,
-  onBusyChange,
-  onRefresh,
-  historyRequest,
-  onHistoryRequestHandled,
-  onSelectCommit,
-  historyEnabled = true,
-  initialView = "diff",
-  head,
-  embedded = false,
-  ignoreWhitespace = false,
-  onIgnoreWhitespaceChange,
-  editorPreferences = defaultEditorPreferences,
-  onWordWrapChange,
-  onSplitConnectorsChange,
-  onConflictResolved,
-  diffEnabled = true,
-}: {
+type DiffPanelProps = {
   onConflictResolved?: (path: string) => void;
   ignoreWhitespace?: boolean;
   onIgnoreWhitespaceChange: (value: boolean) => void;
@@ -776,7 +762,38 @@ export default function DiffPanel({
   editorPreferences?: EditorPreferences;
   onWordWrapChange?: (wordWrap: boolean) => void;
   onSplitConnectorsChange?: (enabled: boolean) => void;
-}) {
+};
+
+export default function DiffPanel({
+  active = true,
+  repositoryPath,
+  selection,
+  commitId,
+  refreshRevision,
+  mode,
+  onModeChange,
+  onClose,
+  maximized,
+  onToggleMaximize,
+  operation,
+  externalBusy,
+  onBusyChange,
+  onRefresh,
+  historyRequest,
+  onHistoryRequestHandled,
+  onSelectCommit,
+  historyEnabled = true,
+  initialView = "diff",
+  head,
+  embedded = false,
+  ignoreWhitespace = false,
+  onIgnoreWhitespaceChange,
+  editorPreferences = defaultEditorPreferences,
+  onWordWrapChange,
+  onSplitConnectorsChange,
+  onConflictResolved,
+  diffEnabled = true,
+}: DiffPanelProps) {
   const { t, message } = useI18n();
   const diffId = useId();
   const panel = useRef<HTMLElement>(null);
@@ -802,8 +819,11 @@ export default function DiffPanel({
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (discard && active) discardDialog.current?.showModal();
-    else discardDialog.current?.close();
+    if (discard && active) {
+      discardDialog.current?.showModal();
+    } else {
+      discardDialog.current?.close();
+    }
   }, [discard, active]);
   function closeDiscard() {
     setDiscard(null);
@@ -817,8 +837,16 @@ export default function DiffPanel({
     patch: string,
     selectedLines?: number[],
   ) {
-    if (!selection || commitId || ignoreWhitespace || operation.current || externalBusy || pending)
+    if (
+      !selection ||
+      commitId ||
+      ignoreWhitespace ||
+      operation.current ||
+      externalBusy ||
+      pending
+    ) {
       return;
+    }
     operation.current = true;
     onBusyChange(true);
     setPending(true);
@@ -1039,8 +1067,9 @@ export default function DiffPanel({
       commitId: commitId ?? null,
     })
       .then((file) => {
-        if (active)
+        if (active) {
           setImageSnapshot({ identity: fileIdentity, dataUrl: file.image ? file.dataUrl : null });
+        }
       })
       .catch(() => {
         if (active) setImageSnapshot({ identity: fileIdentity, dataUrl: null });
@@ -1387,15 +1416,18 @@ export default function DiffPanel({
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey
-      )
+      ) {
         return;
+      }
       // Alt+Z toggles word wrap, matching common editors; the physical key works whatever Option types on macOS.
       if (event.code === "KeyZ" && view === "diff" && selection && onWordWrapChange) {
         event.preventDefault();
         onWordWrapChange(!editorPreferences.wordWrap);
         return;
       }
-      if (!["ArrowUp", "ArrowDown"].includes(event.key) || blocked || !hunks.length) return;
+      if (!["ArrowUp", "ArrowDown"].includes(event.key) || blocked || !hunks.length) {
+        return;
+      }
       event.preventDefault();
       navigate(event.key === "ArrowUp" ? -1 : 1);
     };
@@ -1426,8 +1458,9 @@ export default function DiffPanel({
         event.defaultPrevented ||
         view === "history" ||
         !selection
-      )
+      ) {
         return;
+      }
       if (event.key === "Escape" && findOpen && panel.current.contains(document.activeElement)) {
         event.preventDefault();
         closeFind();
@@ -1450,8 +1483,9 @@ export default function DiffPanel({
         event.shiftKey ||
         event.key.toLowerCase() !== "f" ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       setFindOpen(true);
       setFindRequest((value) => value + 1);
@@ -1582,8 +1616,11 @@ export default function DiffPanel({
       if (!diff) return;
       const selectedForHunk = lineSelection?.hunk === hunkIndex ? lineSelection.lines : [];
       const lines = selectedForHunk.length ? selectedForHunk : undefined;
-      if (action === "discard") requestDiscard(hunkIndex, diff.patch, lines);
-      else void actHunk(action, hunkIndex, diff.patch, lines);
+      if (action === "discard") {
+        requestDiscard(hunkIndex, diff.patch, lines);
+      } else {
+        void actHunk(action, hunkIndex, diff.patch, lines);
+      }
     },
     [diff, lineSelection, requestDiscard],
   );
@@ -1592,13 +1629,14 @@ export default function DiffPanel({
     (event: React.UIEvent<HTMLDivElement>) => {
       const element = event.currentTarget;
       if (sideLabels.current) sideLabels.current.scrollLeft = element.scrollLeft;
-      if (diff)
+      if (diff) {
         viewport.current = {
           identity: viewportIdentity,
           mode,
           top: element.scrollTop,
           left: element.scrollLeft,
         };
+      }
       if (scrollFrame.current) return;
       scrollFrame.current = requestAnimationFrame(() => {
         scrollFrame.current = 0;
@@ -1621,7 +1659,7 @@ export default function DiffPanel({
 
   // A conflicted text file opens the merge editor in place of the diff, like the graph gives way to the diff.
   // Binary conflicts open it too, in whole-file mode.
-  if (!commitId && selection?.group === "conflicts" && !diff?.image)
+  if (!commitId && selection?.group === "conflicts" && !diff?.image) {
     return (
       <ConflictResolution
         key={selection.path}
@@ -1636,12 +1674,16 @@ export default function DiffPanel({
           onRefresh();
         }}
         onResolved={() => {
-          if (onConflictResolved) onConflictResolved(selection.path);
-          else onClose();
+          if (onConflictResolved) {
+            onConflictResolved(selection.path);
+          } else {
+            onClose();
+          }
           onRefresh();
         }}
       />
     );
+  }
 
   const colSpan =
     mode === "split"

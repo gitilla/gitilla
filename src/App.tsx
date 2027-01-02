@@ -241,12 +241,13 @@ function App() {
     }
     setAppliedZoom(desktop ? zoom : defaultZoom);
     document.documentElement.style.setProperty("--app-zoom", String(zoom));
-    if (desktop)
+    if (desktop) {
       getCurrentWebview()
         .setZoom(zoom)
         .catch((error) => showToast({ text: String(error), error: true }));
-    else
+    } else {
       document.documentElement.style.setProperty("zoom", zoom === defaultZoom ? "" : String(zoom));
+    }
   }, [desktop, zoom]);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -294,10 +295,11 @@ function App() {
     setTour(null);
     const target = tourReturnFocus.current;
     tourReturnFocus.current = null;
-    if (target)
+    if (target) {
       requestAnimationFrame(() => {
         if (target.isConnected) target.focus({ preventScroll: true });
       });
+    }
   }, []);
   const [session, setSession] = useState<RepositoryTabsState>({ tabs: [], activePath: null });
   const [recent, setRecent] = useState(preferences.recent);
@@ -363,8 +365,11 @@ function App() {
   const [groupViewOpen, setGroupViewOpen] = useState(false);
   const terminalCounts = useRef(new Map<string, number>());
   const reportTerminals = useCallback((path: string, count: number) => {
-    if (count) terminalCounts.current.set(path, count);
-    else terminalCounts.current.delete(path);
+    if (count) {
+      terminalCounts.current.set(path, count);
+    } else {
+      terminalCounts.current.delete(path);
+    }
   }, []);
   const [pendingClose, setPendingClose] = useState<{ path?: string; replaceWith?: string } | null>(
     null,
@@ -403,8 +408,11 @@ function App() {
     [],
   );
   const reportOperation = useCallback((path: string, pending: boolean) => {
-    if (pending) operations.current.add(path);
-    else operations.current.delete(path);
+    if (pending) {
+      operations.current.add(path);
+    } else {
+      operations.current.delete(path);
+    }
     setBusyPaths(new Set(operations.current));
   }, []);
   const reportBranchChange = useCallback((targetPath: string, branch: string | null) => {
@@ -412,7 +420,9 @@ function App() {
   }, []);
   const activeGroupIdentity = activeTab ? (activeTab.rootPath ?? activeTab.repository.path) : null;
   useEffect(() => {
-    if (!restoring) setGroups((current) => followActivePath(current, activeGroupIdentity));
+    if (!restoring) {
+      setGroups((current) => followActivePath(current, activeGroupIdentity));
+    }
   }, [restoring, activeGroupIdentity]);
   const tabs = visibleTabs(session.tabs, groups);
   const refreshRepository = useCallback(
@@ -526,8 +536,9 @@ function App() {
         }),
       );
       localStorage.setItem("gitilla.recentRepositories", JSON.stringify(recent));
-      if (session.activePath)
+      if (session.activePath) {
         localStorage.setItem("gitilla.lastRepositoryPath", session.activePath);
+      }
     } catch {
       /* Tabs also work when storage is unavailable. */
     }
@@ -722,14 +733,16 @@ function App() {
     // The next tab comes from the same bar, so closing a tab never jumps to another group.
     const visible = visibleTabs(next.tabs, groups);
     const index = tabs.findIndex((tab) => tab.repository.path === path);
-    if (session.activePath === path && visible.length)
+    if (session.activePath === path && visible.length) {
       next = {
         ...next,
         activePath: visible[Math.min(Math.max(index, 0), visible.length - 1)].repository.path,
       };
+    }
     setSession(next);
-    if (!next.tabs.length) setShowOpen(true);
-    else if (next.activePath && next.activePath !== session.activePath) {
+    if (!next.tabs.length) {
+      setShowOpen(true);
+    } else if (next.activePath && next.activePath !== session.activePath) {
       const repository = next.tabs.find(
         (tab) => tab.repository.path === next.activePath,
       )!.repository;
@@ -741,7 +754,9 @@ function App() {
   /** ⌘W / Ctrl+W: closes the active tab; closing the last one shows the repository picker. */
   const closeActiveTab = useRef(() => {});
   closeActiveTab.current = () => {
-    if (busy || tourRef.current === "active" || document.querySelector("dialog[open]")) return;
+    if (busy || tourRef.current === "active" || document.querySelector("dialog[open]")) {
+      return;
+    }
     if (showOpen) {
       if (session.activePath) setShowOpen(false);
       return;
@@ -758,8 +773,9 @@ function App() {
         event.altKey ||
         event.shiftKey ||
         event.key.toLowerCase() !== "w"
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       event.stopPropagation();
       closeActiveTab.current();
@@ -770,8 +786,11 @@ function App() {
       stop: (() => void) | undefined;
     void listen("close-tab", () => closeActiveTab.current())
       .then((unlisten) => {
-        if (active) stop = unlisten;
-        else unlisten();
+        if (active) {
+          stop = unlisten;
+        } else {
+          unlisten();
+        }
       })
       .catch((error) => showToast({ text: String(error), error: true }));
     return () => {
@@ -790,8 +809,9 @@ function App() {
         event.shiftKey ||
         (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) ||
         event.key.toLowerCase() !== "n"
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (
@@ -799,8 +819,9 @@ function App() {
         event.repeat ||
         tourRef.current === "active" ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       setShowOpen(true);
     };
     window.addEventListener("keydown", keys, true);
@@ -830,8 +851,9 @@ function App() {
         event.metaKey ||
         event.altKey ||
         (event.target instanceof Element && event.target.closest("dialog[open]"))
-      )
+      ) {
         return;
+      }
       const backwards = event.key === "PageUp" || (event.key === "Tab" && event.shiftKey);
       if (!["Tab", "PageUp", "PageDown"].includes(event.key)) return;
       event.preventDefault();
@@ -851,14 +873,16 @@ function App() {
         busy ||
         event.defaultPrevented ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       if (
         index > groups.groups.length ||
         (index === groups.groups.length &&
           !session.tabs.some((tab) => !isGrouped(groups, tab.repository.path)))
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       event.stopPropagation();
       void switchGroup(groups.groups[index]?.id ?? null);
@@ -882,8 +906,11 @@ function App() {
         }
       })
       .then((unlisten) => {
-        if (active) stop = unlisten;
-        else unlisten();
+        if (active) {
+          stop = unlisten;
+        } else {
+          unlisten();
+        }
       })
       .catch((error) => showToast({ text: String(error), error: true }));
     return () => {
@@ -896,8 +923,9 @@ function App() {
       !pendingClose ||
       busy ||
       (pendingClose.path ? operations.current.has(pendingClose.path) : operations.current.size > 0)
-    )
+    ) {
       return;
+    }
     if (pendingClose.path && pendingClose.replaceWith) {
       void openRecentInTab(pendingClose.replaceWith, true);
       return;
@@ -952,12 +980,13 @@ function App() {
             current,
           ),
         );
-        if (failures.length)
+        if (failures.length) {
           showToast({
             error: true,
             title: t("groups.someRepositoriesUnavailable"),
             text: failures.join("\n"),
           });
+        }
       } finally {
         opening.current = false;
         setOpeningBusy(false);
@@ -970,11 +999,16 @@ function App() {
       setSession((current) => activateRepositoryTab(current, target));
       setShowOpen(false);
       setPath(target);
-    } else setShowOpen(true);
+    } else {
+      setShowOpen(true);
+    }
   }
   function selectGroupRepository(path: string, forceNewTab = false) {
-    if (session.tabs.some((tab) => tab.repository.path === path)) activate(path);
-    else void openRepository(false, path, forceNewTab);
+    if (session.tabs.some((tab) => tab.repository.path === path)) {
+      activate(path);
+    } else {
+      void openRepository(false, path, forceNewTab);
+    }
   }
   function saveGroup(value: { id?: string; name: string; paths: string[] }) {
     const next = saveRepoGroup(groups, value);
@@ -1047,8 +1081,9 @@ function App() {
   useEffect(() => {
     if (!startMenuOpen) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !startMenuRef.current?.contains(event.target))
+      if (event.target instanceof Node && !startMenuRef.current?.contains(event.target)) {
         setStartMenuOpen(null);
+      }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -1076,8 +1111,9 @@ function App() {
       detectedFolder ||
       pendingClose ||
       startMenuOpen
-    )
+    ) {
       return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
@@ -1088,11 +1124,13 @@ function App() {
         event.ctrlKey ||
         event.altKey ||
         event.shiftKey
-      )
+      ) {
         return;
+      }
       if (document.querySelector('dialog[open], [role="menu"]')) return;
-      if (event.target instanceof Element && event.target.closest(".app-header details[open]"))
+      if (event.target instanceof Element && event.target.closest(".app-header details[open]")) {
         return;
+      }
       if (openMode !== "open") {
         event.preventDefault();
         setOpenMode("open");
@@ -1456,8 +1494,11 @@ function App() {
         }
       })
       .then((unlisten) => {
-        if (active) stop = unlisten;
-        else unlisten();
+        if (active) {
+          stop = unlisten;
+        } else {
+          unlisten();
+        }
       })
       .catch(() => {});
     return () => {
@@ -1472,8 +1513,9 @@ function App() {
   const appUpdate = useAppUpdate();
   useEffect(() => startAutoUpdatePolling(), []);
   useEffect(() => {
-    if (!desktop || restoring || whatsNewChecked.current || import.meta.env.VITE_GITILLA_SANDBOX)
+    if (!desktop || restoring || whatsNewChecked.current || import.meta.env.VITE_GITILLA_SANDBOX) {
       return;
+    }
     let cancelled = false;
     void Promise.all([loadCurrentVersion(), whenStartupAnimationDone()]).then(
       ([currentVersion]) => {
@@ -1830,8 +1872,11 @@ function App() {
             search: entry.path,
             icon: "folder-git-2",
             run: () => {
-              if (open) activate(entry.path);
-              else void openRepository(false, entry.path);
+              if (open) {
+                activate(entry.path);
+              } else {
+                void openRepository(false, entry.path);
+              }
             },
           };
         }),
@@ -2024,10 +2069,13 @@ function App() {
                         })
                 }
                 onClick={() => {
-                  if (appUpdate.phase === "ready") void restartToUpdate();
-                  else if (appUpdate.phase === "available" || appUpdate.phase === "downloading")
+                  if (appUpdate.phase === "ready") {
+                    void restartToUpdate();
+                  } else if (appUpdate.phase === "available" || appUpdate.phase === "downloading") {
                     openWhatsNew("update");
-                  else openWhatsNew("current");
+                  } else {
+                    openWhatsNew("current");
+                  }
                 }}
               >
                 {appUpdate.phase === "downloading" ? (

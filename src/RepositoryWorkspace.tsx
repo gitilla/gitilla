@@ -12,7 +12,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
@@ -113,9 +112,52 @@ let backgroundFetchRunning = false;
 // Counters older than this read as possibly stale.
 const staleFetchSeconds = 15 * 60;
 
-export default function RepositoryWorkspace(
-  props: ComponentProps<typeof RepositoryWorkspaceContent>,
-) {
+type RepositoryWorkspaceProps = {
+  onTerminalStateChange?: (path: string, count: number) => void;
+  active?: boolean;
+  groupView?: ReactNode;
+  groupViewOpen?: boolean;
+  onGroupViewChange?: (open: boolean) => void;
+  headerToolbar?: boolean;
+  paletteCommands?: Command[];
+  commitPanelInMenu?: boolean;
+  compactGraph?: boolean;
+  onOperationChange?: (path: string, busy: boolean) => void;
+  onStatusChange?: (path: string, status: TabStatus) => void;
+  onSettings?: (section?: SettingsSection) => void;
+  postUpdateNotice?: PostUpdateNotice | null;
+  updateCalloutDismissed?: boolean;
+  onOpenReleaseNotes?: (focus: "update" | "current") => void;
+  onDownloadUpdate?: () => void;
+  onRestartUpdate?: () => void;
+  onDismissUpdateCallout?: () => void;
+  onDismissPostUpdate?: () => void;
+  editorPreferences: EditorPreferences;
+  onWordWrapChange?: (wordWrap: boolean) => void;
+  onSplitConnectorsChange?: (enabled: boolean) => void;
+  gitAccounts?: GitAccount[];
+  onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void;
+  repositoryPath: string;
+  repositoryName: string;
+  initialBranch: string | null;
+  gitDir: string;
+  bare: boolean;
+  refreshRevision: number;
+  onRefresh: () => void;
+  onOpen: () => void;
+  onOpenRepository?: (path: string) => void;
+  onOpenRepositoryInPlace?: (path: string) => void;
+  onSwitchWorktree?: (targetPath: string) => void;
+  onWorktreeRemoved?: (removedPath: string, switchToPath: string | null) => void;
+  onBranchChange?: (path: string, branch: string | null) => void;
+  familyKey?: string;
+  pipelineJump?: PipelineJumpTarget | null;
+  onPipelineJumpHandled?: () => void;
+  initialGraphFilter?: { query: string; advanced: boolean } | null;
+  preloadOverlays?: boolean;
+};
+
+export default function RepositoryWorkspace(props: RepositoryWorkspaceProps) {
   const layoutKey = props.familyKey ?? props.repositoryPath;
   return (
     <RepositoryLayoutProvider key={layoutKey} repositoryPath={layoutKey}>
@@ -169,50 +211,7 @@ function RepositoryWorkspaceContent({
   onPipelineJumpHandled,
   initialGraphFilter = null,
   preloadOverlays = false,
-}: {
-  onTerminalStateChange?: (path: string, count: number) => void;
-  active?: boolean;
-  groupView?: ReactNode;
-  groupViewOpen?: boolean;
-  onGroupViewChange?: (open: boolean) => void;
-  headerToolbar?: boolean;
-  paletteCommands?: Command[];
-  commitPanelInMenu?: boolean;
-  compactGraph?: boolean;
-  onOperationChange?: (path: string, busy: boolean) => void;
-  onStatusChange?: (path: string, status: TabStatus) => void;
-  onSettings?: (section?: SettingsSection) => void;
-  postUpdateNotice?: PostUpdateNotice | null;
-  updateCalloutDismissed?: boolean;
-  onOpenReleaseNotes?: (focus: "update" | "current") => void;
-  onDownloadUpdate?: () => void;
-  onRestartUpdate?: () => void;
-  onDismissUpdateCallout?: () => void;
-  onDismissPostUpdate?: () => void;
-  editorPreferences: EditorPreferences;
-  onWordWrapChange?: (wordWrap: boolean) => void;
-  onSplitConnectorsChange?: (enabled: boolean) => void;
-  gitAccounts?: GitAccount[];
-  onAccountStateChange?: (path: string, account: RepositoryGitAccount) => void;
-  repositoryPath: string;
-  repositoryName: string;
-  initialBranch: string | null;
-  gitDir: string;
-  bare: boolean;
-  refreshRevision: number;
-  onRefresh: () => void;
-  onOpen: () => void;
-  onOpenRepository?: (path: string) => void;
-  onOpenRepositoryInPlace?: (path: string) => void;
-  onSwitchWorktree?: (targetPath: string) => void;
-  onWorktreeRemoved?: (removedPath: string, switchToPath: string | null) => void;
-  onBranchChange?: (path: string, branch: string | null) => void;
-  familyKey?: string;
-  pipelineJump?: PipelineJumpTarget | null;
-  onPipelineJumpHandled?: () => void;
-  initialGraphFilter?: { query: string; advanced: boolean } | null;
-  preloadOverlays?: boolean;
-}) {
+}: RepositoryWorkspaceProps) {
   const { t, message, locale } = useI18n();
   const [gitAccount, setGitAccount] = useState<RepositoryGitAccount | null>(null);
   const [accountFeedback, setAccountFeedback] = useState<{ error: boolean; text: string } | null>(
@@ -341,7 +340,9 @@ function RepositoryWorkspaceContent({
   // Another activity bar view goes back to the graph; a view that is already open stays open.
   function leavePipelines(event: MouseEvent<HTMLElement>) {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
-    if ((!pipelinesOpen && !workflowsOpen && !issuesOpen && !pullRequestsOpen) || !button) return;
+    if ((!pipelinesOpen && !workflowsOpen && !issuesOpen && !pullRequestsOpen) || !button) {
+      return;
+    }
     setPipelinesOpen(false);
     setWorkflowsOpen(false);
     setIssuesOpen(false);
@@ -401,8 +402,11 @@ function RepositoryWorkspaceContent({
   );
   const reportWorktreeTerminals = useCallback(
     (wtPath: string, count: number) => {
-      if (count) worktreeTerminalCounts.current.set(wtPath, count);
-      else worktreeTerminalCounts.current.delete(wtPath);
+      if (count) {
+        worktreeTerminalCounts.current.set(wtPath, count);
+      } else {
+        worktreeTerminalCounts.current.delete(wtPath);
+      }
       let total = 0;
       for (const value of worktreeTerminalCounts.current.values()) total += value;
       onTerminalStateChange?.(terminalOwnerKey, total);
@@ -444,8 +448,9 @@ function RepositoryWorkspaceContent({
         event.shiftKey ||
         !(event.code === "Backquote" || event.key === "`") ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       event.stopPropagation();
       toggleTerminal();
@@ -501,8 +506,11 @@ function RepositoryWorkspaceContent({
   const closeDiff = () => {
     setDiffMaximized(false);
     setRevisionFile(null);
-    if (selectedCommit) setCommitFile(null);
-    else setSelection(null);
+    if (selectedCommit) {
+      setCommitFile(null);
+    } else {
+      setSelection(null);
+    }
   };
   // Picking a file in the worktree or a commit in the graph leaves the revision view behind.
   useEffect(() => {
@@ -520,8 +528,11 @@ function RepositoryWorkspaceContent({
     const next = [...order.slice(index + 1), ...order.slice(0, Math.max(0, index))].find(
       (file) => file && file !== path,
     );
-    if (next) setSelection({ group: "conflicts", path: next, anchor: next, paths: [next] });
-    else closeDiff();
+    if (next) {
+      setSelection({ group: "conflicts", path: next, anchor: next, paths: [next] });
+    } else {
+      closeDiff();
+    }
   };
   const showWorktree = () => {
     setPipelinesOpen(false);
@@ -677,8 +688,9 @@ function RepositoryWorkspaceContent({
         }
       })
       .catch((error) => {
-        if (accountRequest.current === request)
+        if (accountRequest.current === request) {
           setAccountFeedback({ error: true, text: String(error) });
+        }
       });
     return () => {
       ++accountRequest.current;
@@ -764,12 +776,13 @@ function RepositoryWorkspaceContent({
   // Like a tag: show the stash's row in the graph. A hidden stash still opens its details, with a note on why the graph can't show it.
   function revealStash(item: { id: string; message: string }) {
     openCommit.current(item.id);
-    if (!history?.commits.some((commit) => commit.id === item.id))
+    if (!history?.commits.some((commit) => commit.id === item.id)) {
       showToast({
         text: visibility.stashes
           ? t("stash.revealNotShown", { name: item.message })
           : t("stash.revealHidden"),
       });
+    }
   }
   const commitMessage = useRef("");
   const setCommitMessage = useCallback((summary: string) => {
@@ -798,9 +811,13 @@ function RepositoryWorkspaceContent({
   });
   const switchWorktree = useCallback(
     (targetPath: string) => {
-      if (onSwitchWorktree) onSwitchWorktree(targetPath);
-      else if (onOpenRepositoryInPlace) onOpenRepositoryInPlace(targetPath);
-      else onOpenRepository?.(targetPath);
+      if (onSwitchWorktree) {
+        onSwitchWorktree(targetPath);
+      } else if (onOpenRepositoryInPlace) {
+        onOpenRepositoryInPlace(targetPath);
+      } else {
+        onOpenRepository?.(targetPath);
+      }
     },
     [onSwitchWorktree, onOpenRepositoryInPlace, onOpenRepository],
   );
@@ -848,8 +865,9 @@ function RepositoryWorkspaceContent({
       name,
     }).catch(() => null);
   async function checkoutReference(reference: GitRef) {
-    if (operation.current || mutating || bare || commitOperation.disabled || reference.current)
+    if (operation.current || mutating || bare || commitOperation.disabled || reference.current) {
       return;
+    }
     operation.current = true;
     setOperationBusy(true);
     try {
@@ -875,8 +893,11 @@ function RepositoryWorkspaceContent({
         return;
       }
       const worktree = reference.kind === "local" ? await findBranchWorktree(reference.name) : null;
-      if (worktree) setHeldBranch({ name: reference.name, worktree });
-      else showToast({ text: message(String(error)), error: true });
+      if (worktree) {
+        setHeldBranch({ name: reference.name, worktree });
+      } else {
+        showToast({ text: message(String(error)), error: true });
+      }
     } finally {
       operation.current = false;
       setOperationBusy(false);
@@ -902,12 +923,13 @@ function RepositoryWorkspaceContent({
       try {
         await invoke("repository_branch", { path: repositoryPath, ...request });
       } catch (error) {
-        if (id)
+        if (id) {
           await invoke("repository_stash_action", {
             path: repositoryPath,
             id,
             action: "pop",
           }).catch(() => undefined);
+        }
         throw error;
       }
       setBlockedCheckout(null);
@@ -922,7 +944,9 @@ function RepositoryWorkspaceContent({
           text: t(conflicts ? "branch.stash.conflicts" : "branch.stash.reapplied", { name: label }),
           error: conflicts,
         });
-      } else showToast({ text: t("branch.stash.kept", { name: label }) });
+      } else {
+        showToast({ text: t("branch.stash.kept", { name: label }) });
+      }
     } catch (error) {
       setBlockedCheckout(null);
       showToast({ text: message(String(error)), error: true });
@@ -938,7 +962,9 @@ function RepositoryWorkspaceContent({
     operation.current = true;
     setOperationBusy(true);
     try {
-      if (choice === "prune") await invoke("repository_prune_worktrees", { path: repositoryPath });
+      if (choice === "prune") {
+        await invoke("repository_prune_worktrees", { path: repositoryPath });
+      }
       await invoke(
         "repository_branch",
         choice === "prune"
@@ -1027,15 +1053,17 @@ function RepositoryWorkspaceContent({
       backgroundFetchRunning ||
       operation.current ||
       mutating
-    )
+    ) {
       return;
+    }
     if (!history?.refs.some((reference) => reference.kind === "remote")) return;
     const interval = autoFetchMinutes * 60_000;
     if (
       (lastFetch !== null && Date.now() - lastFetch * 1000 < interval) ||
       Date.now() - lastAttempt.current < interval
-    )
+    ) {
       return;
+    }
     backgroundFetchRunning = true;
     lastAttempt.current = Date.now();
     // A remote that fails does not stop the others; the failure stays visible in the status bar.
@@ -1083,8 +1111,9 @@ function RepositoryWorkspaceContent({
   const repositoryMenu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = (event: PointerEvent) => {
-      if (repositoryMenu.current && !repositoryMenu.current.contains(event.target as Node))
+      if (repositoryMenu.current && !repositoryMenu.current.contains(event.target as Node)) {
         repositoryMenu.current.open = false;
+      }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -1102,8 +1131,9 @@ function RepositoryWorkspaceContent({
         target.closest?.(
           '.repository-sidebar, .sidebar-toggle, .group-view-toggle, .repository-resizer, dialog, [role="menu"]',
         )
-      )
+      ) {
         return;
+      }
       closeFloatingSidebar();
     };
     document.addEventListener("pointerdown", close);
@@ -1196,8 +1226,9 @@ function RepositoryWorkspaceContent({
         !root?.getClientRects().length ||
         event.defaultPrevented ||
         ignoresShortcuts(event.target)
-      )
+      ) {
         return;
+      }
       const key = event.key.toLowerCase();
       const focusGraph = () => {
         closeDiff();
@@ -1257,8 +1288,9 @@ function RepositoryWorkspaceContent({
         (key === "1" || key === "2")
       ) {
         event.preventDefault();
-        if (key === "1") focusGraph();
-        else
+        if (key === "1") {
+          focusGraph();
+        } else {
           openFile(
             files().find(
               (row) =>
@@ -1266,6 +1298,7 @@ function RepositoryWorkspaceContent({
                 row.dataset.fileGroup === (selectedCommit ? "commit" : diffSelection?.group),
             ) ?? files()[0],
           );
+        }
         return;
       }
       if (event.metaKey || event.ctrlKey) return;
@@ -1394,7 +1427,9 @@ function RepositoryWorkspaceContent({
       });
       const location = remotes.find((item) => item.name === remote);
       const url = location && remoteWebUrl(location, branch);
-      if (!url) return showToast({ text: t("remote.error.noWebPage", { remote }), error: true });
+      if (!url) {
+        return showToast({ text: t("remote.error.noWebPage", { remote }), error: true });
+      }
       await openUrl(url);
     } catch (cause) {
       showToast({ text: String(cause), error: true });
@@ -1631,8 +1666,9 @@ function RepositoryWorkspaceContent({
         (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) ||
         event.key.toLowerCase() !== "w" ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       if (worktrees.usableWorktrees.length < 2) return;
       event.preventDefault();
       event.stopPropagation();
@@ -1904,13 +1940,14 @@ function RepositoryWorkspaceContent({
           !history?.commits.some((commit) => commit.id === selectedCommit),
         run: () => {
           const commit = history?.commits.find((item) => item.id === selectedCommit);
-          if (commit)
+          if (commit) {
             commitOperation.open(
               kind,
               [commit],
               history?.refs.find((ref) => ref.kind === "head")?.target ?? null,
               currentBranch,
             );
+          }
         },
       }),
     ),
@@ -1966,7 +2003,7 @@ function RepositoryWorkspaceContent({
         ),
       run: () => {
         const commit = history?.commits.find((item) => item.id === selectedCommit);
-        if (commit)
+        if (commit) {
           void commitOperation.openRebase(
             commit.parents[0],
             true,
@@ -1974,6 +2011,7 @@ function RepositoryWorkspaceContent({
             currentBranch,
             [commit.id],
           );
+        }
       },
     },
     {
@@ -1991,13 +2029,14 @@ function RepositoryWorkspaceContent({
       icon: "git-branch",
       disabled: commitOperation.disabled || !currentBranch || !selectedCommit,
       run: () => {
-        if (selectedCommit)
+        if (selectedCommit) {
           void commitOperation.openRebase(
             selectedCommit,
             false,
             history?.refs.find((ref) => ref.kind === "head")?.target ?? null,
             currentBranch,
           );
+        }
       },
     },
     {
@@ -2015,8 +2054,9 @@ function RepositoryWorkspaceContent({
       icon: "square-pen",
       disabled: commitOperation.disabled || !currentBranch,
       run: () => {
-        if (currentBranch)
+        if (currentBranch) {
           setBranchRequest({ action: "rename", kind: "local", name: currentBranch });
+        }
       },
     },
     ...(
@@ -2032,7 +2072,9 @@ function RepositoryWorkspaceContent({
         icon,
         disabled: commitOperation.disabled || !selectedCommit,
         run: () => {
-          if (selectedCommit) setBranchRequest({ action, kind: "commit", name: selectedCommit });
+          if (selectedCommit) {
+            setBranchRequest({ action, kind: "commit", name: selectedCommit });
+          }
         },
       }),
     ),
@@ -2086,8 +2128,11 @@ function RepositoryWorkspaceContent({
       group: viewGroup,
       icon: "list-filter",
       run: () => {
-        if (terminalOpen && toolView === "activity") setTerminalOpen(false);
-        else showToolView("activity");
+        if (terminalOpen && toolView === "activity") {
+          setTerminalOpen(false);
+        } else {
+          showToolView("activity");
+        }
       },
     },
     ...toolCommands.map((command) => ({
@@ -2183,12 +2228,13 @@ function RepositoryWorkspaceContent({
         disabled: !diffSelection,
         disabledReason: diffSelection ? undefined : t("file.openNeedsSelection"),
         run: () => {
-          if (diffSelection)
+          if (diffSelection) {
             openExternally(() =>
               target === "editor"
                 ? openInExternalEditor(repositoryPath, [diffSelection.path])
                 : openWithDefaultApp(repositoryPath, [diffSelection.path]),
             );
+          }
         },
       }),
     ),
@@ -2272,11 +2318,12 @@ function RepositoryWorkspaceContent({
   });
   // The active workspace moves its branch switch into its tab and its actions into the window header.
   useEffect(() => {
-    if (active)
+    if (active) {
       setSlots({
         branch: document.getElementById("workspace-branch-slot"),
         toolbar: headerToolbar ? document.getElementById("workspace-toolbar-slot") : null,
       });
+    }
   }, [active, headerToolbar]);
   const branchSwitch = (
     <button
@@ -2628,10 +2675,12 @@ function RepositoryWorkspaceContent({
     requestAnimationFrame(() => {
       railDragged.current = false;
     });
-    if (drag.target && drag.target !== drag.item)
+    if (drag.target && drag.target !== drag.item) {
       setRailOrder(moveRailItem(railOrder, drag.item, drag.target, drag.after));
-    if (event.currentTarget.hasPointerCapture(event.pointerId))
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   }
   function cancelRailDrag() {
     railDrag.current = null;
@@ -2644,8 +2693,9 @@ function RepositoryWorkspaceContent({
       event.stopPropagation();
       const pointer = railDrag.current.pointer;
       cancelRailDrag();
-      if (event.currentTarget.hasPointerCapture(pointer))
+      if (event.currentTarget.hasPointerCapture(pointer)) {
         event.currentTarget.releasePointerCapture(pointer);
+      }
       return;
     }
     if (
@@ -2655,8 +2705,9 @@ function RepositoryWorkspaceContent({
       event.metaKey ||
       event.shiftKey ||
       !["ArrowUp", "ArrowDown"].includes(event.key)
-    )
+    ) {
       return;
+    }
     event.preventDefault();
     event.stopPropagation();
     const item = element.dataset.railItem as RailItem,
@@ -2665,7 +2716,9 @@ function RepositoryWorkspaceContent({
       (entry) => entry.dataset.railItem as RailItem,
     );
     const next = shown[shown.indexOf(item) + (event.key === "ArrowUp" ? -1 : 1)];
-    if (next) setRailOrder(moveRailItem(railOrder, item, next, event.key === "ArrowDown"));
+    if (next) {
+      setRailOrder(moveRailItem(railOrder, item, next, event.key === "ArrowDown"));
+    }
     requestAnimationFrame(() =>
       rail.querySelector<HTMLElement>(`[data-rail-item="${item}"]`)?.focus(),
     );
@@ -2768,8 +2821,11 @@ function RepositoryWorkspaceContent({
                     data-view
                     className="icon-button commit-panel-toggle"
                     onClick={() => {
-                      if (commitPanelOpen) setSidebarRequested(false);
-                      else onGroupViewChange?.(false);
+                      if (commitPanelOpen) {
+                        setSidebarRequested(false);
+                      } else {
+                        onGroupViewChange?.(false);
+                      }
                       setCommitPanelOpen(!commitPanelOpen);
                     }}
                     title={
@@ -2954,13 +3010,14 @@ function RepositoryWorkspaceContent({
               visible={issuesOpen && active}
               refreshRevision={refreshRevision}
               onCreateBranch={(suggestedName) => {
-                if (!operation.current && !bare)
+                if (!operation.current && !bare) {
                   setBranchRequest({
                     action: "create",
                     kind: "head",
                     name: "HEAD",
                     initialName: suggestedName,
                   });
+                }
               }}
               onCreateWorktree={(suggestedBranch) => {
                 if (!worktrees.disabled) worktrees.create(null, suggestedBranch);
@@ -3147,12 +3204,13 @@ function RepositoryWorkspaceContent({
                       }
                       onClick={(event) => {
                         const key: BranchKey = `${kind}:${reference.name}`;
-                        if (event.metaKey || event.ctrlKey)
+                        if (event.metaKey || event.ctrlKey) {
                           setPickedBranches((picked) =>
                             picked.includes(key)
                               ? picked.filter((entry) => entry !== key)
                               : [...picked, key],
                           );
+                        }
                         // A mouse click shows the branch tip so a double-click can check it out without a dialog in the way; the keyboard keeps the dialog.
                         else if (event.detail === 0) {
                           setPickedBranches([]);
@@ -3533,8 +3591,9 @@ function RepositoryWorkspaceContent({
                   !history?.refs.some((ref) => ref.kind === "local" && ref.current)
                 }
                 onCreateBranch={(id) => {
-                  if (!operation.current && !bare)
+                  if (!operation.current && !bare) {
                     setBranchRequest({ action: "create", kind: "commit", name: id });
+                  }
                 }}
                 branchDisabled={commitOperation.disabled}
                 tagDisabled={commitOperation.toolsLocked}
@@ -3551,9 +3610,11 @@ function RepositoryWorkspaceContent({
                 onTag={tags.create}
                 onTagMenu={tags.showMenu}
                 onReset={(id, mode) => {
-                  if (mode === "hard")
+                  if (mode === "hard") {
                     setBranchRequest({ action: "reset", kind: "commit", name: id, mode });
-                  else void resetTo(id, mode);
+                  } else {
+                    void resetTo(id, mode);
+                  }
                 }}
                 selected={selectedCommit}
                 worktreeSelected={worktreeSelected}

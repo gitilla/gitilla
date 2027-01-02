@@ -148,6 +148,16 @@ const refIcons: Record<string, string> = {
   head: "git-commit-horizontal",
 };
 
+type RefBadgeProps = {
+  reference: GitRef;
+  lane?: string;
+  sync?: RefSync;
+  drag?: HTMLAttributes<HTMLSpanElement>;
+  onCheckout?: () => void;
+  onMenu?: (x: number, y: number) => void;
+  disabled?: boolean;
+};
+
 function RefBadge({
   reference,
   lane,
@@ -156,15 +166,7 @@ function RefBadge({
   onCheckout,
   onMenu,
   disabled = false,
-}: {
-  reference: GitRef;
-  lane?: string;
-  sync?: RefSync;
-  drag?: HTMLAttributes<HTMLSpanElement>;
-  onCheckout?: () => void;
-  onMenu?: (x: number, y: number) => void;
-  disabled?: boolean;
-}) {
+}: RefBadgeProps) {
   const { t } = useI18n();
   const label =
     reference.kind === "tag"
@@ -261,7 +263,9 @@ function RefBadge({
   );
 }
 
-function RefName({ name }: { name: string }) {
+type RefNameProps = { name: string };
+
+function RefName({ name }: RefNameProps) {
   const [head, tail] = splitRefName(name);
   return (
     <span className="ref-name">
@@ -272,19 +276,15 @@ function RefName({ name }: { name: string }) {
 }
 
 // One row of the Branch / Tag column: labels that fit, then a "+N" chip opening the full list.
-function RefList({
-  refs,
-  widths,
-  available,
-  renderBadge,
-  onFit,
-}: {
+type RefListProps = {
   onFit: () => void;
   refs: GitRef[];
   widths: number[];
   available: number | null;
   renderBadge: (reference: GitRef) => ReactNode;
-}) {
+};
+
+function RefList({ refs, widths, available, renderBadge, onFit }: RefListProps) {
   const { t } = useI18n();
   const [menu, setMenu] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const chip = useRef<HTMLButtonElement>(null);
@@ -336,8 +336,11 @@ function RefList({
           title={hidden.map((reference) => reference.name).join("\n")}
           onClick={(event) => {
             event.stopPropagation();
-            if (menu) setMenu(null);
-            else open();
+            if (menu) {
+              setMenu(null);
+            } else {
+              open();
+            }
           }}
         >
           +{hidden.length}
@@ -408,6 +411,53 @@ function fullDateFormatFor(locale: string) {
   return format;
 }
 
+type CommitGraphProps = {
+  branchMenuItems?: (kind: "local" | "remote", name: string) => MenuOptions["items"];
+  worktrees?: Worktree[];
+  onOpenWorktree?: (path: string) => void;
+  onCreateWorktree?: (source: WorktreeSource) => void;
+  matches?: Set<string> | null;
+  tools?: ReactNode;
+  onStashAction?: (id: string, action: StashAction) => void;
+  stashDisabled?: boolean;
+  onCheckoutRef?: (reference: GitRef) => void;
+  onMerge?: (reference: GitRef, x: number, y: number) => void;
+  mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>;
+  mergeDisabled?: boolean;
+  compact?: boolean;
+  onCheckoutCommit?: (id: string) => void;
+  onTag?: (id: string) => void;
+  onTagMenu?: (name: string, x: number, y: number) => void;
+  onReset?: (id: string, mode: ResetMode) => void;
+  onLoadMore?: () => void;
+  avatars?: boolean;
+  authorAvatars?: Record<string, string>;
+  onToggleAvatars?: () => void;
+  active?: boolean;
+  repositoryPath?: string;
+  showTags?: boolean;
+  showStashes?: boolean;
+  hiddenBranches?: string[];
+  columnMenuExtras?: NonNullable<MenuOptions["items"]>;
+  history: History;
+  selected: string | null;
+  worktreeSelected?: boolean;
+  onSelect: (id: string) => void;
+  onWorktree?: () => void;
+  onCreateBranch?: (id: string) => void;
+  onBisect?: (ids: string[]) => void;
+  onCherryPick?: (commits: Commit[]) => void;
+  onRevert?: (commit: Commit) => void;
+  onRebase?: (onto: string, interactive: boolean) => void;
+  onReword?: (id: string) => void;
+  onSquash?: (ids: string[]) => void;
+  onDrop?: (ids: string[], onto: string) => void;
+  onExplain?: (ids: string[]) => void;
+  commitOperationDisabled?: boolean;
+  branchDisabled?: boolean;
+  tagDisabled?: boolean;
+};
+
 export const CommitGraph = memo(function CommitGraph({
   branchMenuItems,
   onStashAction,
@@ -453,52 +503,7 @@ export const CommitGraph = memo(function CommitGraph({
   worktrees = emptyWorktrees,
   onOpenWorktree,
   onCreateWorktree,
-}: {
-  branchMenuItems?: (kind: "local" | "remote", name: string) => MenuOptions["items"];
-  worktrees?: Worktree[];
-  onOpenWorktree?: (path: string) => void;
-  onCreateWorktree?: (source: WorktreeSource) => void;
-  matches?: Set<string> | null;
-  tools?: ReactNode;
-  onStashAction?: (id: string, action: StashAction) => void;
-  stashDisabled?: boolean;
-  onCheckoutRef?: (reference: GitRef) => void;
-  onMerge?: (reference: GitRef, x: number, y: number) => void;
-  mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>;
-  mergeDisabled?: boolean;
-  compact?: boolean;
-  onCheckoutCommit?: (id: string) => void;
-  onTag?: (id: string) => void;
-  onTagMenu?: (name: string, x: number, y: number) => void;
-  onReset?: (id: string, mode: ResetMode) => void;
-  onLoadMore?: () => void;
-  avatars?: boolean;
-  authorAvatars?: Record<string, string>;
-  onToggleAvatars?: () => void;
-  active?: boolean;
-  repositoryPath?: string;
-  showTags?: boolean;
-  showStashes?: boolean;
-  hiddenBranches?: string[];
-  columnMenuExtras?: NonNullable<MenuOptions["items"]>;
-  history: History;
-  selected: string | null;
-  worktreeSelected?: boolean;
-  onSelect: (id: string) => void;
-  onWorktree?: () => void;
-  onCreateBranch?: (id: string) => void;
-  onBisect?: (ids: string[]) => void;
-  onCherryPick?: (commits: Commit[]) => void;
-  onRevert?: (commit: Commit) => void;
-  onRebase?: (onto: string, interactive: boolean) => void;
-  onReword?: (id: string) => void;
-  onSquash?: (ids: string[]) => void;
-  onDrop?: (ids: string[], onto: string) => void;
-  onExplain?: (ids: string[]) => void;
-  commitOperationDisabled?: boolean;
-  branchDisabled?: boolean;
-  tagDisabled?: boolean;
-}) {
+}: CommitGraphProps) {
   const { t, locale, message } = useI18n();
   const rowHeight = compact ? rowHeights.compact : rowHeights.regular;
   // Author photos need room; plain nodes sit on narrow lanes so lines stay easy to follow.
@@ -702,7 +707,9 @@ export const CommitGraph = memo(function CommitGraph({
   }
   /** Selects the commit (or keeps the multi-selection) and returns its menu, or null when there is none. */
   function commitMenuItems(id: string): MenuOptions["items"] | null {
-    if (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain) return null;
+    if (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain) {
+      return null;
+    }
     const ids = pickedIds.includes(id) ? pickedIds : [id];
     const commits = history.commits
       .filter((commit) => ids.includes(commit.id) && !stashIds.has(commit.id))
@@ -968,8 +975,9 @@ export const CommitGraph = memo(function CommitGraph({
   }
   // A branch label opens the branch's own menu; the commit it points at stays one step away.
   function showRefMenu(reference: GitRef, id: string, left: number, top: number) {
-    if (!branchMenuItems || (reference.kind !== "local" && reference.kind !== "remote"))
+    if (!branchMenuItems || (reference.kind !== "local" && reference.kind !== "remote")) {
       return showCommitMenu(id, left, top);
+    }
     const commit = commitMenuItems(id);
     return showMenu(
       [
@@ -1149,14 +1157,16 @@ export const CommitGraph = memo(function CommitGraph({
     const names = strandNames(nodes, layout.rows, allRefs, remotes);
     const headPos = head ? positions.get(head) : undefined;
     const headStrand = headPos !== undefined ? layout.rows[headPos].color : null;
-    if (headStrand !== null && !names.has(headStrand))
+    if (headStrand !== null && !names.has(headStrand)) {
       names.set(headStrand, currentBranch?.name ?? "HEAD");
+    }
     const subjects = new Map(history.commits.map((commit) => [commit.id, commit.subject]));
     const refsByTarget = new Map<string, GitRef[]>();
     for (const reference of history.refs) {
       if (hiddenSet.has(`${reference.kind}:${reference.name}`)) continue;
-      if ((reference.kind === "tag" && !showTags) || (reference.kind === "stash" && !showStashes))
+      if ((reference.kind === "tag" && !showTags) || (reference.kind === "stash" && !showStashes)) {
         continue;
+      }
       if (reference.kind === "head" && reference.target === currentBranchTarget) continue;
       let refs = refsByTarget.get(reference.target);
       if (!refs) refsByTarget.set(reference.target, (refs = []));
@@ -1164,8 +1174,11 @@ export const CommitGraph = memo(function CommitGraph({
       const displayReference = subject
         ? { ...reference, name: subject.replace(/^On [^:]+: /, "") || subject }
         : reference;
-      if (reference.current) refs.unshift(displayReference);
-      else refs.push(displayReference);
+      if (reference.current) {
+        refs.unshift(displayReference);
+      } else {
+        refs.push(displayReference);
+      }
     }
     // Each local branch against the remote branch it tracks, or else its copy on a remote (origin first): same commit, commits apart, or never pushed.
     const copies = new Map<string, GitRef[]>();
@@ -1179,7 +1192,7 @@ export const CommitGraph = memo(function CommitGraph({
         list.push(reference);
       }
     const syncs = new Map<string, RefSync>();
-    if (remotes.length)
+    if (remotes.length) {
       for (const local of history.refs) {
         if (local.kind !== "local") continue;
         const tracked = local.upstream ? remotesByName.get(local.upstream) : undefined;
@@ -1197,14 +1210,16 @@ export const CommitGraph = memo(function CommitGraph({
           continue;
         }
         const counts = aheadBehind(history.commits, local.target, copy.target);
-        if (counts && (counts[0] || counts[1]))
+        if (counts && (counts[0] || counts[1])) {
           syncs.set(local.name, {
             state: "diverged",
             remote: copy.name,
             ahead: counts[0],
             behind: counts[1],
           });
+        }
       }
+    }
     // A local branch and its remote on the same commit read as one label.
     if (aids.fuseRemotes) {
       const syncedRemotes = new Set<string>();
@@ -1299,8 +1314,9 @@ export const CommitGraph = memo(function CommitGraph({
       focusedIds.has(id) ||
       pickedSet.has(id) ||
       (id === "work-in-progress" && wip?.parent === head)
-    )
+    ) {
       return 1;
+    }
     return sideOpacity;
   }
   const refsBesideGraph =
@@ -1346,10 +1362,15 @@ export const CommitGraph = memo(function CommitGraph({
     event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean },
   ) {
     const id = nodes[index].id;
-    if (id === "work-in-progress") onWorktree?.();
-    else if (isWorktreeNode(id)) return;
-    else if (stashIds.has(id)) onSelect(id);
-    else selectCommit(id, event);
+    if (id === "work-in-progress") {
+      onWorktree?.();
+    } else if (isWorktreeNode(id)) {
+      return;
+    } else if (stashIds.has(id)) {
+      onSelect(id);
+    } else {
+      selectCommit(id, event);
+    }
   }
   const edgeElements: ReactNode[] = [];
   for (let index = 0; index < end; index++) {
@@ -1406,7 +1427,9 @@ export const CommitGraph = memo(function CommitGraph({
   if (refsBesideGraph) {
     for (let index = start; index < end; index++) {
       const node = nodes[index];
-      if (!refsByTarget.get(node.id)?.some((reference) => reference.kind !== "tag")) continue;
+      if (!refsByTarget.get(node.id)?.some((reference) => reference.kind !== "tag")) {
+        continue;
+      }
       const cy = index * rowHeight + rowHeight / 2;
       refLinkElements.push(
         <line
@@ -1438,8 +1461,9 @@ export const CommitGraph = memo(function CommitGraph({
       .join("\n");
     const onContextMenu = (event: MouseEvent<SVGElement>) => {
       event.stopPropagation();
-      if (isWip || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain))
+      if (isWip || (!onCreateBranch && !onCherryPick && !onRevert && !onRebase && !onExplain)) {
         return;
+      }
       event.preventDefault();
       void showCommitMenu(node.id, event.clientX, event.clientY);
     };
@@ -1612,17 +1636,20 @@ export const CommitGraph = memo(function CommitGraph({
     if (!scroll || index < 0) return;
     const header = headerRef.current?.getBoundingClientRect().height ?? 0;
     const top = index * rowHeight;
-    if (top < scroll.scrollTop) scroll.scrollTop = top;
-    else if (top + rowHeight + header > scroll.scrollTop + scroll.clientHeight)
+    if (top < scroll.scrollTop) {
+      scroll.scrollTop = top;
+    } else if (top + rowHeight + header > scroll.scrollTop + scroll.clientHeight) {
       scroll.scrollTop = top + rowHeight + header - scroll.clientHeight;
+    }
     measure();
   }
   useEffect(() => {
     const index = nodes.findIndex(
       (node) => node.id === (selected ?? (wipSelected ? "work-in-progress" : null)),
     );
-    if (index >= 0 && (index < start + overscanRows || index >= end - overscanRows))
+    if (index >= 0 && (index < start + overscanRows || index >= end - overscanRows)) {
       revealRow(index);
+    }
   }, [selected, wipSelected, nodes.length]);
   useLayoutEffect(() => {
     if (!pendingFocus.current) return;
@@ -1656,7 +1683,9 @@ export const CommitGraph = memo(function CommitGraph({
             ? undefined
             : (allRefs.get(nodes[tip].id)?.find((reference) => reference.kind === "tag")?.name ??
               (nodes[tip].id === "work-in-progress" ? undefined : nodes[tip].id.slice(0, 7))));
-        if (name !== undefined) items.push({ strand: parent.color, name, tip, lane: parent.via });
+        if (name !== undefined) {
+          items.push({ strand: parent.color, name, tip, lane: parent.via });
+        }
       }
     }
     items.sort((a, b) => a.lane - b.lane);
@@ -1711,8 +1740,9 @@ export const CommitGraph = memo(function CommitGraph({
               if (
                 onLoadMore &&
                 element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 20
-              )
+              ) {
                 onLoadMore();
+              }
             }}
             role="region"
             aria-label={t("graph.historyGraph")}
@@ -1743,8 +1773,11 @@ export const CommitGraph = memo(function CommitGraph({
               )
                 next += step;
               if (isWorktreeNode(nodes[next].id)) return;
-              if (nodes[next].id === "work-in-progress") onWorktree?.();
-              else onSelect(nodes[next].id);
+              if (nodes[next].id === "work-in-progress") {
+                onWorktree?.();
+              } else {
+                onSelect(nodes[next].id);
+              }
               pendingFocus.current = nodes[next].id;
               revealRow(next);
             }}
@@ -1834,8 +1867,9 @@ export const CommitGraph = memo(function CommitGraph({
                           event.button !== 0 ||
                           (event.target instanceof Element &&
                             event.target.closest(".graph-column-resizer"))
-                        )
+                        ) {
                           return;
+                        }
                         event.currentTarget.focus({ preventScroll: true });
                         dragging.current = {
                           id: column.id,
@@ -1854,8 +1888,9 @@ export const CommitGraph = memo(function CommitGraph({
                         drag.active = true;
                         const scroll = event.currentTarget.closest<HTMLElement>(".graph-scroll")!;
                         const viewport = scroll.getBoundingClientRect();
-                        if (event.clientX < viewport.left + 28) scroll.scrollLeft -= 16;
-                        else if (event.clientX > viewport.right - 28) scroll.scrollLeft += 16;
+                        if (event.clientX < viewport.left + 28) {
+                          scroll.scrollLeft -= 16;
+                        } else if (event.clientX > viewport.right - 28) scroll.scrollLeft += 16;
                         const headers = Array.from(
                           headerRef.current!.querySelectorAll<HTMLTableCellElement>(
                             "th[data-column]",
@@ -1877,12 +1912,14 @@ export const CommitGraph = memo(function CommitGraph({
                       }}
                       onPointerUp={(event) => {
                         const drag = dragging.current;
-                        if (drag?.active && drag.target && drag.target !== drag.id)
+                        if (drag?.active && drag.target && drag.target !== drag.id) {
                           moveColumn(drag.id, drag.target, drag.after);
+                        }
                         dragging.current = null;
                         setColumnDrag(null);
-                        if (event.currentTarget.hasPointerCapture(event.pointerId))
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                           event.currentTarget.releasePointerCapture(event.pointerId);
+                        }
                       }}
                       onPointerCancel={() => {
                         dragging.current = null;
@@ -1899,8 +1936,9 @@ export const CommitGraph = memo(function CommitGraph({
                           const pointer = dragging.current.pointer;
                           dragging.current = null;
                           setColumnDrag(null);
-                          if (event.currentTarget.hasPointerCapture(pointer))
+                          if (event.currentTarget.hasPointerCapture(pointer)) {
                             event.currentTarget.releasePointerCapture(pointer);
+                          }
                           return;
                         }
                         if (
@@ -1968,15 +2006,17 @@ export const CommitGraph = memo(function CommitGraph({
                           }));
                         }}
                         onPointerUp={(event) => {
-                          if (event.currentTarget.hasPointerCapture(event.pointerId))
+                          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                             event.currentTarget.releasePointerCapture(event.pointerId);
+                          }
                         }}
                         onLostPointerCapture={() => {
                           resize.current = null;
                         }}
                         onKeyDown={(event) => {
-                          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+                          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
                             return;
+                          }
                           event.preventDefault();
                           event.stopPropagation();
                           const width =
@@ -2040,8 +2080,13 @@ export const CommitGraph = memo(function CommitGraph({
                   );
                   const hovered = row >= start && row < end ? row : null;
                   if (hovered !== hoverRow) setHoverRow(hovered);
-                  if (aids.hover && hovered !== null && layout.rows[hovered].color !== hoverStrand)
+                  if (
+                    aids.hover &&
+                    hovered !== null &&
+                    layout.rows[hovered].color !== hoverStrand
+                  ) {
                     setHoverStrand(layout.rows[hovered].color);
+                  }
                 }}
               >
                 {start > 0 && (
@@ -2098,8 +2143,9 @@ export const CommitGraph = memo(function CommitGraph({
                             !onRebase &&
                             !onExplain) ||
                           (event.target instanceof Element && event.target.closest(".graph-cell"))
-                        )
+                        ) {
                           return;
+                        }
                         event.preventDefault();
                         event.stopPropagation();
                         void showCommitMenu(node.id, event.clientX, event.clientY);
@@ -2108,8 +2154,9 @@ export const CommitGraph = memo(function CommitGraph({
                         if (
                           event.target instanceof Element &&
                           !event.target.closest("button, .graph-cell")
-                        )
+                        ) {
                           activateRow(index, event);
+                        }
                       }}
                     >
                       {shown.map((column) => {
@@ -2296,8 +2343,9 @@ export const CommitGraph = memo(function CommitGraph({
                                           event.key === "ContextMenu" ||
                                           (event.shiftKey && event.key === "F10")
                                         )
-                                      )
+                                      ) {
                                         return;
+                                      }
                                       event.preventDefault();
                                       event.stopPropagation();
                                       const bounds = event.currentTarget.getBoundingClientRect();
@@ -2447,20 +2495,20 @@ export function graphViewMenuItems(
 }
 
 // Lists what is hidden from the graph so it can be shown again without hunting for it in the sidebar.
-export function HiddenRefs({
-  visibility,
-  refs,
-  onChange,
-}: {
+type HiddenRefsProps = {
   visibility: GraphVisibility;
   refs: readonly GitRef[];
   onChange: (value: GraphVisibility) => void;
-}) {
+};
+
+export function HiddenRefs({ visibility, refs, onChange }: HiddenRefsProps) {
   const { t } = useI18n();
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = (event: PointerEvent) => {
-      if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false;
+      if (menu.current && !menu.current.contains(event.target as Node)) {
+        menu.current.open = false;
+      }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -2559,6 +2607,50 @@ export function HiddenRefs({
   );
 }
 
+type HistoryGraphProps = {
+  branchMenuItems?: (kind: "local" | "remote", name: string) => MenuOptions["items"];
+  worktrees?: Worktree[];
+  onOpenWorktree?: (path: string) => void;
+  onCreateWorktree?: (source: WorktreeSource) => void;
+  filterRequest?: { query: string; advanced: boolean; id: number } | null;
+  onStashAction?: (id: string, action: StashAction) => void;
+  stashDisabled?: boolean;
+  onCheckoutRef?: (reference: GitRef) => void;
+  onMerge?: (reference: GitRef, x: number, y: number) => void;
+  mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>;
+  mergeDisabled?: boolean;
+  compact?: boolean;
+  onCheckoutCommit?: (id: string) => void;
+  onTag?: (id: string) => void;
+  onTagMenu?: (name: string, x: number, y: number) => void;
+  onReset?: (id: string, mode: ResetMode) => void;
+  active?: boolean;
+  visibility: GraphVisibility;
+  onVisibilityChange: (value: GraphVisibility) => void;
+  repositoryPath: string;
+  refreshRevision: number;
+  onRefresh: () => void;
+  onHistory: (history: History) => void;
+  onOpenSearch?: () => void;
+  onSettings?: () => void;
+  selected: string | null;
+  worktreeSelected?: boolean;
+  onSelect: (id: string) => void;
+  onWorktree: () => void;
+  onCreateBranch: (id: string) => void;
+  onBisect?: (ids: string[]) => void;
+  onCherryPick: (commits: Commit[]) => void;
+  onRevert: (commit: Commit) => void;
+  onRebase: (onto: string, interactive: boolean) => void;
+  onReword?: (id: string) => void;
+  onSquash?: (ids: string[]) => void;
+  onDrop?: (ids: string[], onto: string) => void;
+  onExplain?: (ids: string[]) => void;
+  commitOperationDisabled: boolean;
+  branchDisabled: boolean;
+  tagDisabled?: boolean;
+};
+
 export default function HistoryGraph({
   branchMenuItems,
   onStashAction,
@@ -2601,49 +2693,7 @@ export default function HistoryGraph({
   worktrees,
   onOpenWorktree,
   onCreateWorktree,
-}: {
-  branchMenuItems?: (kind: "local" | "remote", name: string) => MenuOptions["items"];
-  worktrees?: Worktree[];
-  onOpenWorktree?: (path: string) => void;
-  onCreateWorktree?: (source: WorktreeSource) => void;
-  filterRequest?: { query: string; advanced: boolean; id: number } | null;
-  onStashAction?: (id: string, action: StashAction) => void;
-  stashDisabled?: boolean;
-  onCheckoutRef?: (reference: GitRef) => void;
-  onMerge?: (reference: GitRef, x: number, y: number) => void;
-  mergeItems?: (reference: GitRef) => NonNullable<MenuOptions["items"]>;
-  mergeDisabled?: boolean;
-  compact?: boolean;
-  onCheckoutCommit?: (id: string) => void;
-  onTag?: (id: string) => void;
-  onTagMenu?: (name: string, x: number, y: number) => void;
-  onReset?: (id: string, mode: ResetMode) => void;
-  active?: boolean;
-  visibility: GraphVisibility;
-  onVisibilityChange: (value: GraphVisibility) => void;
-  repositoryPath: string;
-  refreshRevision: number;
-  onRefresh: () => void;
-  onHistory: (history: History) => void;
-  onOpenSearch?: () => void;
-  onSettings?: () => void;
-  selected: string | null;
-  worktreeSelected?: boolean;
-  onSelect: (id: string) => void;
-  onWorktree: () => void;
-  onCreateBranch: (id: string) => void;
-  onBisect?: (ids: string[]) => void;
-  onCherryPick: (commits: Commit[]) => void;
-  onRevert: (commit: Commit) => void;
-  onRebase: (onto: string, interactive: boolean) => void;
-  onReword?: (id: string) => void;
-  onSquash?: (ids: string[]) => void;
-  onDrop?: (ids: string[], onto: string) => void;
-  onExplain?: (ids: string[]) => void;
-  commitOperationDisabled: boolean;
-  branchDisabled: boolean;
-  tagDisabled?: boolean;
-}) {
+}: HistoryGraphProps) {
   const { t, message } = useI18n();
   const historyId = useId();
   const [avatars, setAvatars] = useLayoutValue("authorPhotos");
@@ -2696,12 +2746,13 @@ export default function HistoryGraph({
           [email, await authorAvatar(email, !!githubRepository).catch(() => null)] as const,
       ),
     ).then((entries) => {
-      if (current)
+      if (current) {
         setAuthorAvatars(
           Object.fromEntries(
             entries.filter((entry): entry is readonly [string, string] => entry[1] !== null),
           ),
         );
+      }
     });
     return () => {
       current = false;
@@ -2788,8 +2839,9 @@ export default function HistoryGraph({
         onHistory(result);
         setBusy(false);
         if (!reveal) return;
-        if (!result.commits.some((commit) => commit.id === reveal))
+        if (!result.commits.some((commit) => commit.id === reveal)) {
           showToast({ text: t("graph.commitNotInGraph", { count: maxCommits }) });
+        }
         const loaded = Math.max(limit, result.commits.length);
         revealedKey.current = JSON.stringify([
           repositoryPath,
@@ -2833,11 +2885,15 @@ export default function HistoryGraph({
       revealTried.current === selected ||
       history.commits.some((commit) => commit.id === selected) ||
       !history.hasMore
-    )
+    ) {
       return;
+    }
     revealTried.current = selected;
-    if (limit < maxCommits) setReveal(selected);
-    else showToast({ text: t("graph.commitNotInGraph", { count: maxCommits }) });
+    if (limit < maxCommits) {
+      setReveal(selected);
+    } else {
+      showToast({ text: t("graph.commitNotInGraph", { count: maxCommits }) });
+    }
   }, [selected, history, busy, reveal, limit]);
 
   useEffect(() => {
@@ -2850,22 +2906,26 @@ export default function HistoryGraph({
         event.shiftKey ||
         event.key.toLowerCase() !== "f" ||
         document.querySelector("dialog[open]")
-      )
+      ) {
         return;
+      }
       // An open file view keeps ⌘F for its own find bar.
       if (
         Array.from(document.querySelectorAll<HTMLElement>("[data-file-find]")).some(
           (element) => element.offsetParent,
         )
-      )
+      ) {
         return;
+      }
       event.preventDefault();
       onOpenSearch?.();
       // With a filter on, ⌘F goes back to it; otherwise it opens the palette on commits.
       if (searchInput.current) {
         searchInput.current.focus();
         searchInput.current.select();
-      } else window.dispatchEvent(new CustomEvent(paletteEvent, { detail: "#" }));
+      } else {
+        window.dispatchEvent(new CustomEvent(paletteEvent, { detail: "#" }));
+      }
     };
     window.addEventListener("keydown", keys, true);
     return () => window.removeEventListener("keydown", keys, true);
