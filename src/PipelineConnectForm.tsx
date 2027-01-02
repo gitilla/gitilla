@@ -165,7 +165,7 @@ export function PipelineConnectForm({
             spellCheck={false}
             onChange={(event) => onUrlChange(event.target.value)}
           />
-          <small>{t(fields.hint)} </small>
+          <small>{t(fields.hint)}</small>
         </label>
         {connectProvider === "forgejo" ? (
           <label className="pipelines-connect-field">
