@@ -4508,3 +4508,32 @@ test("AI commit menu stays inside the panel and viewport whether the split contr
     { left: 972, top: 112 },
   );
 });
+
+test("pipeline progress uses downstream status and keeps segment order and percentages", async () => {
+  const { PipelineProgress } = await server.ssrLoadModule("/src/PipelineProgress.tsx");
+  const { I18nProvider } = await server.ssrLoadModule("/src/i18n.tsx");
+  const render = (pipelineJobs) =>
+    renderToStaticMarkup(
+      createElement(
+        I18nProvider,
+        { initialLanguage: "en" },
+        createElement(PipelineProgress, { pipelineJobs, duration: null }),
+      ),
+    );
+  const job = (status) => ({ job: { status }, trigger: false });
+  assert.equal(render([]), "");
+  const queued = ["pending", "created", "preparing", "waiting_for_resource"].map(job);
+  assert.match(render([...queued, job("running")]), /1 running · 4 pending/);
+  const html = render([
+    job("manual"),
+    job("running"),
+    job("success"),
+    job("created"),
+    { trigger: true, job: { status: "success", downstream_pipeline: { status: "failed" } } },
+  ]);
+  assert.match(html, /1 failed · 1\/5 passed/);
+  assert.deepEqual(
+    [...html.matchAll(/data-status="(\w+)" style="width:20%"/g)].map((match) => match[1]),
+    ["success", "failed", "running", "pending", "skipped"],
+  );
+});
