@@ -13,9 +13,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -33,7 +31,6 @@ import GitAccountSelector from "./GitAccountSelector";
 import type { SettingsSection } from "./ThemeSettings";
 import { RepositoryLayoutProvider, LayoutDetails, useLayoutValue } from "./LayoutPreferences";
 import ResizeHandle from "./ResizeHandle";
-import { moveRailItem, railItems, setRailOrder, useRailOrder, type RailItem } from "./railOrder";
 import { useAppUpdate } from "./appUpdater";
 import UpdateStatusControl, { type PostUpdateNotice } from "./UpdateStatusControl";
 import {
@@ -48,7 +45,6 @@ import type { FileSelection, WorktreeChanges } from "./worktree";
 import { ignoresShortcuts, nextItemIndex } from "./keyboard";
 import { GraphVisibilityButton, Icon, WipButton } from "./WorkspaceControls";
 import ErrorBoundary from "./ErrorBoundary";
-import KeyboardHelp from "./KeyboardHelp";
 import CommandPalette, { modifierKey, paletteEvent, type Command } from "./CommandPalette";
 import PushButton from "./PushButton";
 import PullButton from "./PullButton";
@@ -90,6 +86,7 @@ import {
 } from "./gitlabNotifications";
 import "./Workflows.css";
 import "./RepositoryWorkspace.css";
+import { NavigationRail } from "./NavigationRail";
 
 const loadDiffPanel = () => import("./DiffPanel");
 const loadGitLabPipelines = () => import("./GitLabPipelines");
@@ -2599,130 +2596,7 @@ function RepositoryWorkspaceContent({
       </div>
     </div>
   );
-  const railOrder = useRailOrder();
   const appUpdate = useAppUpdate();
-  const railDrag = useRef<{
-    item: RailItem;
-    pointer: number;
-    y: number;
-    active: boolean;
-    target: RailItem | null;
-    after: boolean;
-  } | null>(null);
-  const railDragged = useRef(false);
-  const [railDrop, setRailDrop] = useState<{
-    item: RailItem;
-    target: RailItem | null;
-    after: boolean;
-  } | null>(null);
-  // Activity bar entries are reordered by dragging them along the rail, or with Alt+↑ / ↓ from the keyboard.
-  function railProps(item: RailItem) {
-    return {
-      "data-rail-item": item,
-      "data-rail-drop":
-        railDrop?.item === item
-          ? "source"
-          : railDrop?.target === item && railDrop.target !== railDrop.item
-            ? railDrop.after
-              ? "after"
-              : "before"
-            : undefined,
-      "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
-    };
-  }
-  function railItemAt(target: EventTarget | null) {
-    return target instanceof Element ? target.closest<HTMLElement>("[data-rail-item]") : null;
-  }
-  function startRailDrag(event: ReactPointerEvent<HTMLElement>) {
-    const element = railItemAt(event.target);
-    if (event.button !== 0 || !element) return;
-    railDragged.current = false;
-    railDrag.current = {
-      item: element.dataset.railItem as RailItem,
-      pointer: event.pointerId,
-      y: event.clientY,
-      active: false,
-      target: null,
-      after: false,
-    };
-  }
-  function moveRailDrag(event: ReactPointerEvent<HTMLElement>) {
-    const drag = railDrag.current;
-    if (!drag || drag.pointer !== event.pointerId) return;
-    if (!drag.active) {
-      if (Math.abs(event.clientY - drag.y) < 6) return;
-      drag.active = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-    const entries = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>("[data-rail-item]"),
-    );
-    const target =
-      entries.find((entry) => event.clientY < entry.getBoundingClientRect().bottom + 9) ??
-      entries[entries.length - 1];
-    const bounds = target?.getBoundingClientRect();
-    drag.target = (target?.dataset.railItem as RailItem | undefined) ?? null;
-    drag.after = !!bounds && event.clientY > bounds.top + bounds.height / 2;
-    setRailDrop({ item: drag.item, target: drag.target, after: drag.after });
-  }
-  function endRailDrag(event: ReactPointerEvent<HTMLElement>) {
-    const drag = railDrag.current;
-    if (!drag || drag.pointer !== event.pointerId) return;
-    railDrag.current = null;
-    setRailDrop(null);
-    if (!drag.active) return;
-    railDragged.current = true;
-    requestAnimationFrame(() => {
-      railDragged.current = false;
-    });
-    if (drag.target && drag.target !== drag.item) {
-      setRailOrder(moveRailItem(railOrder, drag.item, drag.target, drag.after));
-    }
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  }
-  function cancelRailDrag() {
-    railDrag.current = null;
-    setRailDrop(null);
-  }
-  function railKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    const element = railItemAt(event.target);
-    if (event.key === "Escape" && railDrag.current?.active) {
-      event.preventDefault();
-      event.stopPropagation();
-      const pointer = railDrag.current.pointer;
-      cancelRailDrag();
-      if (event.currentTarget.hasPointerCapture(pointer)) {
-        event.currentTarget.releasePointerCapture(pointer);
-      }
-      return;
-    }
-    if (
-      !element ||
-      !event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      !["ArrowUp", "ArrowDown"].includes(event.key)
-    ) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    const item = element.dataset.railItem as RailItem,
-      rail = event.currentTarget;
-    const shown = Array.from(rail.querySelectorAll<HTMLElement>("[data-rail-item]")).map(
-      (entry) => entry.dataset.railItem as RailItem,
-    );
-    const next = shown[shown.indexOf(item) + (event.key === "ArrowUp" ? -1 : 1)];
-    if (next) {
-      setRailOrder(moveRailItem(railOrder, item, next, event.key === "ArrowDown"));
-    }
-    requestAnimationFrame(() =>
-      rail.querySelector<HTMLElement>(`[data-rail-item="${item}"]`)?.focus(),
-    );
-  }
   return (
     <div
       className={`workspace-root${diffOpen && !overlayOpen ? " diff-open" : ""}${diffOpen && diffMaximized && !overlayOpen ? " diff-fullscreen" : ""}`}
@@ -2741,33 +2615,14 @@ function RepositoryWorkspaceContent({
           } as CSSProperties
         }
       >
-        <nav
-          className="navigation-rail"
-          data-grouped={railOrder.every((item, index) => item === railItems[index]) || undefined}
-          aria-label={t("repository.mainNavigation")}
-          onClickCapture={(event) => {
-            if (railDragged.current) {
-              railDragged.current = false;
-              event.preventDefault();
-              event.stopPropagation();
-              return;
-            }
-            leavePipelines(event);
-          }}
-          onPointerDown={startRailDrag}
-          onPointerMove={moveRailDrag}
-          onPointerUp={endRailDrag}
-          onPointerCancel={cancelRailDrag}
-          onLostPointerCapture={cancelRailDrag}
-          onKeyDown={railKeyDown}
-        >
-          {railOrder.map((item) => {
+        <NavigationRail onViewClick={leavePipelines} onSettings={onSettings}>
+          {(item, railProps) => {
             switch (item) {
               case "repository":
                 return (
                   <button
                     key={item}
-                    {...railProps("repository")}
+                    {...railProps}
                     data-view
                     className="icon-button sidebar-toggle"
                     onClick={toggleSidebar}
@@ -2792,7 +2647,7 @@ function RepositoryWorkspaceContent({
                 return (
                   <button
                     key={item}
-                    {...railProps("group")}
+                    {...railProps}
                     data-view
                     className="icon-button group-view-toggle"
                     onClick={() => {
@@ -2817,7 +2672,7 @@ function RepositoryWorkspaceContent({
                 return commitPanelInMenu ? (
                   <button
                     key={item}
-                    {...railProps("commit")}
+                    {...railProps}
                     data-view
                     className="icon-button commit-panel-toggle"
                     onClick={() => {
@@ -2844,7 +2699,7 @@ function RepositoryWorkspaceContent({
                 return (
                   <button
                     key={item}
-                    {...railProps("issues")}
+                    {...railProps}
                     type="button"
                     className="icon-button"
                     aria-label={t("issues.title")}
@@ -2865,7 +2720,7 @@ function RepositoryWorkspaceContent({
                 return (
                   <button
                     key={item}
-                    {...railProps("pull-requests")}
+                    {...railProps}
                     type="button"
                     className="icon-button"
                     aria-label={t("repository.pullRequests")}
@@ -2886,7 +2741,7 @@ function RepositoryWorkspaceContent({
                 return (
                   <button
                     key={item}
-                    {...railProps("pipelines")}
+                    {...railProps}
                     type="button"
                     className="icon-button"
                     aria-label={t("pipelines.title")}
@@ -2914,7 +2769,7 @@ function RepositoryWorkspaceContent({
                 return (
                   <button
                     key={item}
-                    {...railProps("workflows")}
+                    {...railProps}
                     type="button"
                     className="icon-button"
                     aria-label={t("workflows.title")}
@@ -2939,7 +2794,7 @@ function RepositoryWorkspaceContent({
                 return (
                   <button
                     key={item}
-                    {...railProps("terminal")}
+                    {...railProps}
                     data-view
                     ref={terminalTrigger}
                     className="icon-button"
@@ -2957,18 +2812,8 @@ function RepositoryWorkspaceContent({
                   </button>
                 );
             }
-          })}
-          <div className="rail-spacer" />
-          <KeyboardHelp />
-          <button
-            className="icon-button"
-            onClick={() => onSettings?.()}
-            aria-label={t("settings.title")}
-            title={t("settings.title")}
-          >
-            <Icon name="settings-2" size={20} />
-          </button>
-        </nav>
+          }}
+        </NavigationRail>
         {(preloadOverlays ? pipelinesMounted : pipelinesOpen) && (
           <Suspense
             fallback={
