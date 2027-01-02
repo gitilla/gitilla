@@ -21,7 +21,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Menu, type MenuOptions } from "@tauri-apps/api/menu";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { toWindowPoint } from "./zoom";
-import HistoryGraph, { type Commit, type History, type GitRef } from "./HistoryGraph";
+import HistoryGraph, { type Commit, type History } from "./HistoryGraph";
 import WorktreePanel from "./WorktreePanel";
 import FileEditor, { FileDialog, type FileDraft, type FileRequest } from "./FileEditor";
 import FilePickerDialog from "./FilePickerDialog";
@@ -49,14 +49,11 @@ import CommandPalette, { modifierKey, paletteEvent, type Command } from "./Comma
 import PushButton from "./PushButton";
 import PullButton from "./PullButton";
 import CommitDetailsPanel from "./CommitDetailsPanel";
-import BranchDialog, { type BranchRequest, type ResetMode } from "./BranchDialog";
-import BranchWorktreeDialog, { type BranchWorktree } from "./BranchWorktreeDialog";
+import BranchDialog, { type BranchRequest } from "./BranchDialog";
+import BranchWorktreeDialog from "./BranchWorktreeDialog";
 import useWorktrees from "./WorktreeControls";
 import { folderName } from "./worktrees";
-import CheckoutStashDialog, {
-  blockedByLocalChanges,
-  type BlockedCheckout,
-} from "./CheckoutStashDialog";
+import CheckoutStashDialog from "./CheckoutStashDialog";
 import DeleteBranchesDialog, { type BranchKey } from "./DeleteBranchesDialog";
 import RemoteDialog, { type RemoteInfo } from "./RemoteDialog";
 import { ForkDialog, MergeRequestsDialog } from "./GitLabRemoteDialogs";
@@ -67,10 +64,10 @@ import SquashDialog from "./SquashDialog";
 import CommitExplanationDialog from "./CommitExplanationDialog";
 import CopyButton from "./CopyButton";
 import { buildRefTree, refTreeRefs, type RefTree } from "./refTree";
-import useStashes, { type Stash } from "./StashControls";
+import useStashes from "./StashControls";
 import useTags from "./TagControls";
 import useCommitOperation from "./CommitOperationControls";
-import useUndo, { requestUndo } from "./UndoControls";
+import useUndo from "./UndoControls";
 import { showToast } from "./Toasts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openInExternalEditor, openInExternalTerminal, openWithDefaultApp } from "./externalTools";
@@ -87,6 +84,7 @@ import {
 import "./Workflows.css";
 import "./RepositoryWorkspace.css";
 import { NavigationRail } from "./NavigationRail";
+import { useBranchOperations } from "./useBranchOperations";
 
 const loadDiffPanel = () => import("./DiffPanel");
 const loadGitLabPipelines = () => import("./GitLabPipelines");
@@ -852,174 +850,24 @@ function RepositoryWorkspaceContent({
     onReveal: (id) => openCommit.current(id),
     onCheckout: checkoutTag,
   });
-  const [heldBranch, setHeldBranch] = useState<{ name: string; worktree: BranchWorktree } | null>(
-    null,
-  );
-  // Git refuses a branch that another worktree has checked out; finding which one turns its error into a choice.
-  const findBranchWorktree = (name: string) =>
-    invoke<BranchWorktree | null>("repository_branch_worktree", {
-      path: repositoryPath,
-      name,
-    }).catch(() => null);
-  async function checkoutReference(reference: GitRef) {
-    if (operation.current || mutating || bare || commitOperation.disabled || reference.current) {
-      return;
-    }
-    operation.current = true;
-    setOperationBusy(true);
-    try {
-      // A remote branch checks out as the local branch the backend picked, which may carry the remote's name.
-      const result = await invoke<{ branch: string | null }>("repository_branch", {
-        path: repositoryPath,
-        action: "checkout",
-        kind: reference.kind,
-        name: reference.name,
-        newName: "",
-      });
-      showWorktree();
-      showToast({
-        text: t("repository.checkoutNamed", { name: result.branch ?? reference.name }),
-        action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "checkout") },
-      });
-    } catch (error) {
-      if (blockedByLocalChanges(error)) {
-        setBlockedCheckout({
-          label: reference.name,
-          request: { action: "checkout", kind: reference.kind, name: reference.name, newName: "" },
-        });
-        return;
-      }
-      const worktree = reference.kind === "local" ? await findBranchWorktree(reference.name) : null;
-      if (worktree) {
-        setHeldBranch({ name: reference.name, worktree });
-      } else {
-        showToast({ text: message(String(error)), error: true });
-      }
-    } finally {
-      operation.current = false;
-      setOperationBusy(false);
-      onRefresh();
-    }
-  }
-  const [blockedCheckout, setBlockedCheckout] = useState<BlockedCheckout | null>(null);
-  // Stashes everything, checks out, and pops the stash back on the target when asked; a failed checkout gets the changes back.
-  async function stashAndCheckout(reapply: boolean) {
-    if (!blockedCheckout || operation.current) return;
-    const { label, request } = blockedCheckout;
-    operation.current = true;
-    setOperationBusy(true);
-    try {
-      const listStashes = () => invoke<Stash[]>("repository_stashes", { path: repositoryPath });
-      const before = new Set((await listStashes()).map((entry) => entry.id));
-      await invoke("repository_stash_create", {
-        path: repositoryPath,
-        message: t("branch.stash.message", { name: label }),
-        paths: null,
-      });
-      const id = (await listStashes()).find((entry) => !before.has(entry.id))?.id;
-      try {
-        await invoke("repository_branch", { path: repositoryPath, ...request });
-      } catch (error) {
-        if (id) {
-          await invoke("repository_stash_action", {
-            path: repositoryPath,
-            id,
-            action: "pop",
-          }).catch(() => undefined);
-        }
-        throw error;
-      }
-      setBlockedCheckout(null);
-      showWorktree();
-      if (reapply && id) {
-        const { conflicts } = await invoke<{ conflicts: boolean }>("repository_stash_action", {
-          path: repositoryPath,
-          id,
-          action: "pop",
-        });
-        showToast({
-          text: t(conflicts ? "branch.stash.conflicts" : "branch.stash.reapplied", { name: label }),
-          error: conflicts,
-        });
-      } else {
-        showToast({ text: t("branch.stash.kept", { name: label }) });
-      }
-    } catch (error) {
-      setBlockedCheckout(null);
-      showToast({ text: message(String(error)), error: true });
-    } finally {
-      operation.current = false;
-      setOperationBusy(false);
-      onRefresh();
-    }
-  }
-  async function resolveHeldBranch(choice: "detach" | "prune") {
-    if (!heldBranch || operation.current) return;
-    const { name, worktree } = heldBranch;
-    operation.current = true;
-    setOperationBusy(true);
-    try {
-      if (choice === "prune") {
-        await invoke("repository_prune_worktrees", { path: repositoryPath });
-      }
-      await invoke(
-        "repository_branch",
-        choice === "prune"
-          ? { path: repositoryPath, action: "checkout", kind: "local", name, newName: "" }
-          : {
-              path: repositoryPath,
-              action: "checkout",
-              kind: "commit",
-              name: worktree.head,
-              newName: "",
-            },
-      );
-      setHeldBranch(null);
-      showWorktree();
-      showToast({
-        text: t("repository.checkoutNamed", {
-          name: choice === "prune" ? name : worktree.head.slice(0, 7),
-        }),
-      });
-    } catch (error) {
-      setHeldBranch(null);
-      showToast({ text: message(String(error)), error: true });
-    } finally {
-      operation.current = false;
-      setOperationBusy(false);
-      onRefresh();
-    }
-  }
-  // Soft and mixed keep every change and can be undone, so the menu runs them without a dialog.
-  async function resetTo(id: string, mode: ResetMode) {
-    if (operation.current || mutating || bare || commitOperation.disabled) return;
-    operation.current = true;
-    setOperationBusy(true);
-    try {
-      await invoke("repository_branch", {
-        path: repositoryPath,
-        action: "reset",
-        kind: "commit",
-        name: id,
-        newName: mode,
-      });
-      showWorktree();
-      showToast({
-        text: t("reset.done", {
-          branch: history?.refs.find((ref) => ref.kind === "local" && ref.current)?.name ?? "HEAD",
-          mode: mode[0].toUpperCase() + mode.slice(1),
-          commit: id.slice(0, 7),
-        }),
-        action: { label: "undo.undo", run: () => requestUndo(repositoryPath, "reset") },
-      });
-    } catch (error) {
-      showToast({ text: message(String(error)), error: true });
-    } finally {
-      operation.current = false;
-      setOperationBusy(false);
-      onRefresh();
-    }
-  }
+  const {
+    checkoutReference,
+    resetTo,
+    heldBranch,
+    setHeldBranch,
+    resolveHeldBranch,
+    blockedCheckout,
+    setBlockedCheckout,
+    stashAndCheckout,
+  } = useBranchOperations({
+    repositoryPath,
+    operation,
+    disabled: mutating || bare || commitOperation.disabled,
+    history,
+    onBusyChange: setOperationBusy,
+    onCheckout: showWorktree,
+    onRefresh,
+  });
   async function fetchRemotes(remote: string | null) {
     if (operation.current || mutating) return;
     operation.current = true;
