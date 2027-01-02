@@ -90,7 +90,10 @@ function rememberStopped(key: string) {
   }
 }
 
-export function configureForgejoNotifier(options: { translate?: Translator; navigate?: Navigator | null }) {
+export function configureForgejoNotifier(options: {
+  translate?: Translator;
+  navigate?: Navigator | null;
+}) {
   if (options.translate) translator = options.translate;
   if ("navigate" in options) navigatorHandler = options.navigate ?? null;
 }
@@ -102,7 +105,12 @@ export function isForgejoRunWatched(targetKey: string, runId: number) {
 
 export function useForgejoWatches() {
   return useSyncExternalStore(
-    (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     () => snapshot,
     () => snapshot,
   );
@@ -117,14 +125,14 @@ function registerWatch(input: ForgejoWatchInput): boolean {
       watched: snapshot.watched.map((entry) =>
         entry.key === key
           ? {
-            ...entry,
-            projectLabel: input.projectLabel || entry.projectLabel,
-            runNumber: input.runNumber || entry.runNumber,
-            ref: input.ref || entry.ref,
-            title: input.title ?? entry.title,
-            status: input.status,
-            lastCheckedAt: now,
-          }
+              ...entry,
+              projectLabel: input.projectLabel || entry.projectLabel,
+              runNumber: input.runNumber || entry.runNumber,
+              ref: input.ref || entry.ref,
+              title: input.title ?? entry.title,
+              status: input.status,
+              lastCheckedAt: now,
+            }
           : entry,
       ),
     });
@@ -152,7 +160,9 @@ export function unwatchForgejoRun(targetKey: string, runId: number) {
   if (!snapshot.watched.some((entry) => entry.key === key)) return;
   try {
     rememberStopped(forgejoWatchKey(JSON.parse(targetKey).instance, runId));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   updateSnapshot({
     watched: snapshot.watched.filter((entry) => entry.key !== key),
   });
@@ -166,7 +176,11 @@ export function toggleWatchForgejoRun(input: ForgejoWatchInput): boolean {
   return watchForgejoRun(input);
 }
 
-function deliverForgejoNotification(watch: WatchedForgejoRun, run: ForgejoActionRun, outcome: "success" | "failed") {
+function deliverForgejoNotification(
+  watch: WatchedForgejoRun,
+  run: ForgejoActionRun,
+  outcome: "success" | "failed",
+) {
   const isFailed = outcome === "failed";
   const id = run.run_number || watch.runNumber || watch.runId;
   const toastTitle = translator(
@@ -184,7 +198,8 @@ function deliverForgejoNotification(watch: WatchedForgejoRun, run: ForgejoAction
     parts.push(translator("pipelines.progressCompleted", { done: passed, total: run.jobs.length }));
   }
   const detail = parts.join(" · ");
-  const actionLabelKey = isFailed && failedJob ? "pipelines.notify.openLog" : "pipelines.notify.openPipeline";
+  const actionLabelKey =
+    isFailed && failedJob ? "pipelines.notify.openLog" : "pipelines.notify.openPipeline";
   const openTarget = () => {
     navigatorHandler?.({
       repositoryPath: watch.repositoryPath,
@@ -201,9 +216,9 @@ function deliverForgejoNotification(watch: WatchedForgejoRun, run: ForgejoAction
     error: isFailed,
     action: navigatorHandler
       ? {
-        label: actionLabelKey,
-        run: openTarget,
-      }
+          label: actionLabelKey,
+          run: openTarget,
+        }
       : undefined,
   });
 
@@ -240,7 +255,11 @@ function finalizeWatch(watch: WatchedForgejoRun, run: ForgejoActionRun) {
   deliverForgejoNotification(watch, run, outcome);
 }
 
-export function syncObservedForgejoRuns(targetKey: string, runs: ForgejoActionRun[], projectLabel?: string) {
+export function syncObservedForgejoRuns(
+  targetKey: string,
+  runs: ForgejoActionRun[],
+  projectLabel?: string,
+) {
   if (!snapshot.watched.length || !runs.length) return;
   const byId = new Map(runs.map((run) => [run.id, run]));
   const now = Date.now();
@@ -292,7 +311,9 @@ function schedulePoll() {
     return Math.min(earliest, due);
   }, Infinity);
   const delay = Math.max(1500, Math.min(30000, nextAt - now));
-  pollTimer = window.setTimeout(() => { void pollWatchedRuns(); }, delay);
+  pollTimer = window.setTimeout(() => {
+    void pollWatchedRuns();
+  }, delay);
 }
 
 async function pollWatchedRuns() {
@@ -320,7 +341,14 @@ async function pollWatchedRuns() {
         syncObservedForgejoRuns(targetKey, page.items);
       } catch (cause) {
         const err = forgejoError(cause);
-        const drop = ["unauthorized", "forbidden", "not_found", "actions_unavailable", "not_connected", "keychain"].includes(err.code);
+        const drop = [
+          "unauthorized",
+          "forbidden",
+          "not_found",
+          "actions_unavailable",
+          "not_connected",
+          "keychain",
+        ].includes(err.code);
         const waitMs = err.retryAfter ? err.retryAfter * 1000 : 30000;
         const checkedAt = Date.now();
         updateSnapshot({
@@ -357,8 +385,10 @@ export async function watchPushedForgejoRuns(push: PushedRefs) {
   const targetKey = JSON.stringify(target);
   const enabled = () => {
     const current = getForgejoPreferences();
-    return forgejoNotificationPreferences(current).autoWatch
-      && current.connections.some((connection) => connection.instance === instance);
+    return (
+      forgejoNotificationPreferences(current).autoWatch &&
+      current.connections.some((connection) => connection.instance === instance)
+    );
   };
 
   const pending = new Set(refs);
@@ -375,17 +405,29 @@ export async function watchPushedForgejoRuns(push: PushedRefs) {
       if (!enabled()) return;
       const matches = page.items.filter((run) => {
         const expectedSha = push.refs[run.ref];
-        return expectedSha && run.sha && (run.sha === expectedSha || run.sha.startsWith(expectedSha) || expectedSha.startsWith(run.sha));
+        return (
+          expectedSha &&
+          run.sha &&
+          (run.sha === expectedSha ||
+            run.sha.startsWith(expectedSha) ||
+            expectedSha.startsWith(run.sha))
+        );
       });
       const finished: ForgejoActionRun[] = [];
       const { mode } = forgejoNotificationPreferences(getForgejoPreferences());
       for (const run of matches) {
         pending.delete(run.ref);
         const stopKey = forgejoWatchKey(instance, run.id);
-        if (recentlyStopped.has(stopKey) || snapshot.watched.some((entry) => entry.target.instance === instance && entry.runId === run.id)) {
+        if (
+          recentlyStopped.has(stopKey) ||
+          snapshot.watched.some(
+            (entry) => entry.target.instance === instance && entry.runId === run.id,
+          )
+        ) {
           continue;
         }
-        if (!isForgejoActiveStatus(run.status) && !shouldNotifyPipelineStatus(run.status, mode)) continue;
+        if (!isForgejoActiveStatus(run.status) && !shouldNotifyPipelineStatus(run.status, mode))
+          continue;
         registerWatch({
           targetKey,
           repositoryPath: push.path,
@@ -403,7 +445,17 @@ export async function watchPushedForgejoRuns(push: PushedRefs) {
       if (!pending.size) return;
     } catch (cause) {
       const err = forgejoError(cause);
-      if (err.retryAfter || ["unauthorized", "forbidden", "not_found", "actions_unavailable", "not_connected", "keychain"].includes(err.code)) {
+      if (
+        err.retryAfter ||
+        [
+          "unauthorized",
+          "forbidden",
+          "not_found",
+          "actions_unavailable",
+          "not_connected",
+          "keychain",
+        ].includes(err.code)
+      ) {
         return;
       }
     }

@@ -38,15 +38,25 @@ const htmlPreOpen = /^\s*<pre\b[^>]*>(.*)$/i;
 const htmlTableOpen = /^\s*<table\b[^>]*>(.*)$/i;
 
 const tableRowInterrupts = [
-  fence, heading, quote, bullet, numbered,
-  htmlDetailsOpen, htmlBlockquoteOpen, htmlListOpen, htmlPreOpen, htmlTableOpen,
-  htmlHeadingLine, htmlParagraphLine, htmlHrLine,
+  fence,
+  heading,
+  quote,
+  bullet,
+  numbered,
+  htmlDetailsOpen,
+  htmlBlockquoteOpen,
+  htmlListOpen,
+  htmlPreOpen,
+  htmlTableOpen,
+  htmlHeadingLine,
+  htmlParagraphLine,
+  htmlHrLine,
 ];
 
 function decodeHtmlEntities(raw: string): string {
   return raw
     .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, "\"")
+    .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
@@ -68,10 +78,7 @@ function stripCommentsOutsideFences(source: string): string {
       .map((part, i) =>
         i % 2 === 1
           ? part
-          : part
-              .replace(htmlComment, "")
-              .replace(pictureWrapperTag, "")
-              .replace(brTag, "\n"),
+          : part.replace(htmlComment, "").replace(pictureWrapperTag, "").replace(brTag, "\n"),
       )
       .join("");
     out.push(cleaned);
@@ -137,7 +144,10 @@ function parseHtmlListItems(inner: string): string[] {
   const items: string[] = [];
   const liPattern = /<li\b[^>]*>([\s\S]*?)<\/li>/gi;
   for (const match of inner.matchAll(liPattern)) {
-    const item = match[1].replace(/<\/?p\b[^>]*>/gi, " ").replace(/\s+/g, " ").trim();
+    const item = match[1]
+      .replace(/<\/?p\b[^>]*>/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     if (item) items.push(item);
   }
   return items;
@@ -152,7 +162,10 @@ function parseHtmlTable(inner: string): { headers: string[]; rows: string[][] } 
     const rowHtml = rowMatch[1];
     const cells: { tag: string; text: string }[] = [];
     for (const cellMatch of rowHtml.matchAll(cellPattern)) {
-      const text = cellMatch[2].replace(/<\/?p\b[^>]*>/gi, " ").replace(/\s+/g, " ").trim();
+      const text = cellMatch[2]
+        .replace(/<\/?p\b[^>]*>/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
       cells.push({ tag: cellMatch[1].toLowerCase(), text });
     }
     if (!cells.length) continue;
@@ -181,7 +194,9 @@ function tableHeaders(line: string, next: string | undefined): string[] | null {
   if (!line.includes("|") || !next?.includes("|")) return null;
   const headers = splitTableRow(line);
   const dashes = splitTableRow(next);
-  return dashes.length === headers.length && dashes.every((cell) => /^:?-+:?$/.test(cell)) ? headers : null;
+  return dashes.length === headers.length && dashes.every((cell) => /^:?-+:?$/.test(cell))
+    ? headers
+    : null;
 }
 
 function parseMarkdownInternal(
@@ -233,8 +248,13 @@ function parseMarkdownInternal(
       flushAll();
       const language = fenceMatch[1]?.trim() || undefined;
       const code: string[] = [];
-      for (index++; index < lines.length && !fence.test(lines[index]); index++) code.push(lines[index]);
-      blocks.push(language ? { kind: "code", text: code.join("\n"), language } : { kind: "code", text: code.join("\n") });
+      for (index++; index < lines.length && !fence.test(lines[index]); index++)
+        code.push(lines[index]);
+      blocks.push(
+        language
+          ? { kind: "code", text: code.join("\n"), language }
+          : { kind: "code", text: code.join("\n") },
+      );
       continue;
     }
     if (!line.trim()) {
@@ -270,7 +290,12 @@ function parseMarkdownInternal(
       const bqHtmlMatch = htmlBlockquoteOpen.exec(line);
       if (bqHtmlMatch) {
         flushAll();
-        const collected = collectBalancedHtmlBlock(lines, index, "blockquote", bqHtmlMatch[1] ?? "");
+        const collected = collectBalancedHtmlBlock(
+          lines,
+          index,
+          "blockquote",
+          bqHtmlMatch[1] ?? "",
+        );
         index = collected.endIndex;
         const inner = collected.inner.replace(htmlBlockquoteClose, "");
         const childBlocks = parseMarkdownInternal(inner, options, depth + 1);
@@ -323,7 +348,11 @@ function parseMarkdownInternal(
       const headingHtmlMatch = htmlHeadingLine.exec(line);
       if (headingHtmlMatch) {
         flushAll();
-        blocks.push({ kind: "heading", level: Number(headingHtmlMatch[1]), text: headingHtmlMatch[2].trim() });
+        blocks.push({
+          kind: "heading",
+          level: Number(headingHtmlMatch[1]),
+          text: headingHtmlMatch[2].trim(),
+        });
         continue;
       }
 
@@ -483,7 +512,10 @@ export function resolveMarkdownImageUrl(raw: string, options?: ParseInlineOption
     try {
       const parsedBase = new URL(base);
       const marker = parsedBase.pathname.indexOf("/-/");
-      const projectPath = marker >= 0 ? parsedBase.pathname.slice(0, marker) : parsedBase.pathname.replace(/\/+$/, "");
+      const projectPath =
+        marker >= 0
+          ? parsedBase.pathname.slice(0, marker)
+          : parsedBase.pathname.replace(/\/+$/, "");
       return safeMarkdownHref(`${parsedBase.origin}${projectPath}${trimmed}`);
     } catch {
       return null;
@@ -604,9 +636,10 @@ function parseInlineInternal(
       const inner = value.slice(openEnd + 1, value.length - 4);
       const aAttrs = parseHtmlAttributes(openTag);
       const href = aAttrs.href ? safeMarkdownHref(aAttrs.href) : null;
-      const children = depth < 4
-        ? parseInlineInternal(inner, options, depth + 1)
-        : [{ text: decodeHtmlEntities(inner) }];
+      const children =
+        depth < 4
+          ? parseInlineInternal(inner, options, depth + 1)
+          : [{ text: decodeHtmlEntities(inner) }];
       const normalized = children.length ? children : [{ text: aAttrs.href ?? "" }];
       if (href) {
         tokens.push(...applyTokenDecorator(normalized, { href }));
@@ -623,27 +656,30 @@ function parseInlineInternal(
       const openEnd = value.indexOf(">");
       const closeStart = value.lastIndexOf("</");
       const inner = value.slice(openEnd + 1, closeStart);
-      const children = depth < 4
-        ? parseInlineInternal(inner, options, depth + 1)
-        : [{ text: decodeHtmlEntities(inner) }];
+      const children =
+        depth < 4
+          ? parseInlineInternal(inner, options, depth + 1)
+          : [{ text: decodeHtmlEntities(inner) }];
       tokens.push(...applyTokenDecorator(children, { bold: true }));
     } else if (match[11]) {
       // Safe HTML italic: <em>...</em> or <i>...</i>
       const openEnd = value.indexOf(">");
       const closeStart = value.lastIndexOf("</");
       const inner = value.slice(openEnd + 1, closeStart);
-      const children = depth < 4
-        ? parseInlineInternal(inner, options, depth + 1)
-        : [{ text: decodeHtmlEntities(inner) }];
+      const children =
+        depth < 4
+          ? parseInlineInternal(inner, options, depth + 1)
+          : [{ text: decodeHtmlEntities(inner) }];
       tokens.push(...applyTokenDecorator(children, { italic: true }));
     } else if (match[12]) {
       // Safe HTML strikethrough: <del>...</del> or <s>...</s>
       const openEnd = value.indexOf(">");
       const closeStart = value.lastIndexOf("</");
       const inner = value.slice(openEnd + 1, closeStart);
-      const children = depth < 4
-        ? parseInlineInternal(inner, options, depth + 1)
-        : [{ text: decodeHtmlEntities(inner) }];
+      const children =
+        depth < 4
+          ? parseInlineInternal(inner, options, depth + 1)
+          : [{ text: decodeHtmlEntities(inner) }];
       tokens.push(...applyTokenDecorator(children, { strike: true }));
     } else if (match[13]) {
       const isImage = value.startsWith("!");

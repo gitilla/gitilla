@@ -14,8 +14,7 @@ const assetsDir = join(root, "website", "assets");
 mkdirSync(outDir, { recursive: true });
 
 const CHROME =
-  process.env.CHROME_PATH ||
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const PORT = 4179;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -254,8 +253,12 @@ function buildOgImage() {
     execFileSync("magick", [tmpPng, "-strip", "-define", "png:compression-level=9", finalOg]);
     console.log("Generated website/assets/og-image.png");
   } finally {
-    try { unlinkSync(tmpHtml); } catch {}
-    try { unlinkSync(tmpPng); } catch {}
+    try {
+      unlinkSync(tmpHtml);
+    } catch {}
+    try {
+      unlinkSync(tmpPng);
+    } catch {}
   }
 }
 
@@ -267,7 +270,9 @@ async function main() {
     { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
   );
   let viteStderr = "";
-  vite.stderr.on("data", (chunk) => { viteStderr += chunk.toString(); });
+  vite.stderr.on("data", (chunk) => {
+    viteStderr += chunk.toString();
+  });
 
   try {
     try {
@@ -285,7 +290,9 @@ async function main() {
         console.log(`Capturing ${scene} (${theme.suffix})...`);
         captureUrl(url, rawPng, { width: 1440, height: 900, scale: 2, budget: 5000 });
         optimizeImage(rawPng, finalPng, finalWebp, 1920);
-        try { unlinkSync(rawPng); } catch {}
+        try {
+          unlinkSync(rawPng);
+        } catch {}
       }
     }
     buildOgImage();

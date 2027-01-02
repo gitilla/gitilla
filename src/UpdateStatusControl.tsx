@@ -52,11 +52,14 @@ export default function UpdateStatusControl({
     isDownloading ? "is-downloading" : "",
     isReady ? "is-ready" : "",
     isPostUpdate ? "is-post-update" : "",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-  const progressStyle = isDownloading && updateState.percent !== null
-    ? ({ "--update-progress": `${updateState.percent}%` } as CSSProperties)
-    : undefined;
+  const progressStyle =
+    isDownloading && updateState.percent !== null
+      ? ({ "--update-progress": `${updateState.percent}%` } as CSSProperties)
+      : undefined;
 
   const handleVersionClick = () => {
     if (isReady) {
@@ -75,9 +78,9 @@ export default function UpdateStatusControl({
     : isAvailable && incoming
       ? t("updates.statusAvailableHint", { version: incoming })
       : isDownloading
-        ? (updateState.percent !== null
-            ? t("updates.downloadingPercent", { percent: updateState.percent })
-            : t("updates.downloading"))
+        ? updateState.percent !== null
+          ? t("updates.downloadingPercent", { percent: updateState.percent })
+          : t("updates.downloading")
         : isPostUpdate && current
           ? t("updates.statusPostUpdateHint", { version: current })
           : t("updates.openReleaseNotesHint", { version: current || incoming });
@@ -88,7 +91,8 @@ export default function UpdateStatusControl({
         <div className="status-update-callout" role="status" aria-live="polite">
           <span className="status-callout-dot is-accent" aria-hidden="true" />
           <span className="status-callout-text">
-            {t("updates.calloutAvailable")} <span className="status-callout-version">{incoming}</span>
+            {t("updates.calloutAvailable")}{" "}
+            <span className="status-callout-version">{incoming}</span>
           </span>
           <button
             type="button"
@@ -153,9 +157,7 @@ export default function UpdateStatusControl({
         {isAvailable ? (
           <>
             <Icon name="arrow-down-to-line" size={11} />
-            <span>
-              {t("updates.statusUpdateVersion", { version: incoming })}
-            </span>
+            <span>{t("updates.statusUpdateVersion", { version: incoming })}</span>
           </>
         ) : isDownloading ? (
           <>
@@ -176,12 +178,7 @@ export default function UpdateStatusControl({
           </>
         ) : (
           <>
-            {isPostUpdate && (
-              <span
-                className="status-version-dot is-post"
-                aria-hidden="true"
-              />
-            )}
+            {isPostUpdate && <span className="status-version-dot is-post" aria-hidden="true" />}
             <span>{current || incoming}</span>
           </>
         )}

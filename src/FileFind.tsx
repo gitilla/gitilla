@@ -6,18 +6,29 @@ import type { ModelSearchMatch } from "./diffVirtual";
 import "./FileFind.css";
 
 // Code cells of the diff (split and unified), the file contents, blame and the Markdown preview.
-const searchedCells = ".diff-code, .file-code-line, .markdown-preview > :not(ul), .markdown-preview li";
+const searchedCells =
+  ".diff-code, .file-code-line, .markdown-preview > :not(ul), .markdown-preview li";
 // Diff markers that are not part of the file's text.
 const skippedText = ".diff-sign, .diff-newline-note";
 const maxMatches = 10_000;
 // The highlight registry is global: the find bar that ran last owns it.
 let highlightOwner: symbol | null = null;
-const highlights = () => typeof Highlight === "undefined" || typeof CSS === "undefined" || !CSS.highlights ? null : CSS.highlights;
+const highlights = () =>
+  typeof Highlight === "undefined" || typeof CSS === "undefined" || !CSS.highlights
+    ? null
+    : CSS.highlights;
 
-function collectCellTextNodes(cell: HTMLElement): { nodes: Text[]; offsets: number[]; text: string } {
+function collectCellTextNodes(cell: HTMLElement): {
+  nodes: Text[];
+  offsets: number[];
+  text: string;
+} {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => node.parentElement?.closest(skippedText) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    acceptNode: (node) =>
+      node.parentElement?.closest(skippedText)
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
   const offsets: number[] = [];
@@ -29,7 +40,12 @@ function collectCellTextNodes(cell: HTMLElement): { nodes: Text[]; offsets: numb
   return { nodes, offsets, text };
 }
 
-function createRangeInCell(nodes: Text[], offsets: number[], start: number, end: number): Range | null {
+function createRangeInCell(
+  nodes: Text[],
+  offsets: number[],
+  start: number,
+  end: number,
+): Range | null {
   if (!nodes.length) return null;
   const locate = (offset: number, isEnd: boolean) => {
     let index = nodes.length - 1;
@@ -97,7 +113,8 @@ function collectMountedModelRanges(
 
 // Scrolls the container only as far as needed to show the match, horizontally too for long lines.
 function reveal(container: HTMLElement, range: Range, horizontalOnly = false) {
-  const box = range.getBoundingClientRect(), view = container.getBoundingClientRect();
+  const box = range.getBoundingClientRect(),
+    view = container.getBoundingClientRect();
   if (!box.width && !box.height) return;
   const margin = 40;
   if (!horizontalOnly && (box.top < view.top + margin || box.bottom > view.bottom - margin)) {
@@ -148,29 +165,48 @@ export default function FileFind({
 
   // Model-based search: scans the full underlying data model regardless of virtualized DOM rows.
   useEffect(() => {
-    if (!useModel) { setModelMatches([]); return; }
-    if (!open || !query) { setModelMatches([]); setCurrent(-1); return; }
+    if (!useModel) {
+      setModelMatches([]);
+      return;
+    }
+    if (!open || !query) {
+      setModelMatches([]);
+      setCurrent(-1);
+      return;
+    }
     const found = modelSearch.search(query);
     setModelMatches(found);
-    setCurrent((index) => found.length ? Math.min(Math.max(index, 0), found.length - 1) : -1);
+    setCurrent((index) => (found.length ? Math.min(Math.max(index, 0), found.length - 1) : -1));
   }, [useModel, open, query, modelSearch?.revision]);
 
   // DOM-based search (Code / Preview / Blame views).
   useEffect(() => {
-    if (useModel) { setDomMatches([]); return; }
+    if (useModel) {
+      setDomMatches([]);
+      return;
+    }
     const element = scope.current;
-    if (!open || !element || !query) { setDomMatches([]); setCurrent(-1); return; }
+    if (!open || !element || !query) {
+      setDomMatches([]);
+      setCurrent(-1);
+      return;
+    }
     let frame = 0;
     const update = () => {
       frame = 0;
       const found = collectMatches(element, query);
       setDomMatches(found);
-      setCurrent((index) => found.length ? Math.min(Math.max(index, 0), found.length - 1) : -1);
+      setCurrent((index) => (found.length ? Math.min(Math.max(index, 0), found.length - 1) : -1));
     };
     update();
-    const observer = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(update); });
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(update);
+    });
     observer.observe(element, { childList: true, subtree: true, characterData: true });
-    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+    return () => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [useModel, open, query, scope]);
 
   // Apply CSS.highlights for DOM mode.
@@ -208,7 +244,11 @@ export default function FileFind({
     let frame = 0;
     const sync = () => {
       frame = 0;
-      const { all, current: currentRange } = collectMountedModelRanges(element, modelMatches, current);
+      const { all, current: currentRange } = collectMountedModelRanges(
+        element,
+        modelMatches,
+        current,
+      );
       if (registry) {
         highlightOwner = owner.current;
         if (all.length) registry.set("file-find-match", new Highlight(...all));
@@ -218,7 +258,9 @@ export default function FileFind({
       }
     };
     sync();
-    const observer = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(sync); });
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(sync);
+    });
     observer.observe(element, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
@@ -226,14 +268,17 @@ export default function FileFind({
     };
   }, [useModel, open, modelMatches, current, scope]);
 
-  useEffect(() => () => {
-    const registry = highlights();
-    if (registry && highlightOwner === owner.current) {
-      registry.delete("file-find-match");
-      registry.delete("file-find-current");
-      highlightOwner = null;
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      const registry = highlights();
+      if (registry && highlightOwner === owner.current) {
+        registry.delete("file-find-match");
+        registry.delete("file-find-current");
+        highlightOwner = null;
+      }
+    },
+    [],
+  );
 
   // Reveal active match in DOM mode.
   useEffect(() => {
@@ -255,7 +300,9 @@ export default function FileFind({
       const { current: range } = collectMountedModelRanges(element, modelMatches, current);
       if (range) reveal(element, range, true);
     });
-    return () => { if (frame) cancelAnimationFrame(frame); };
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [useModel, modelMatches, current, modelSearch, scope]);
 
   const step = (backwards: boolean) => {
@@ -264,16 +311,72 @@ export default function FileFind({
     setCurrent((index) => nextMatchIndex(index, totalCount, backwards));
   };
   if (!open) return null;
-  const status = !query ? "" : totalCount ? t("find.position", { current: current + 1, total: totalCount }) : t("find.noResults");
-  return <div className="file-find" role="search" aria-label={t("find.label")}>
-    <Icon name="search" size={14} />
-    <input ref={input} type="search" value={query} placeholder={t("find.placeholder")} aria-label={t("find.label")} spellCheck={false} autoComplete="off" onChange={(event) => { pendingReveal.current = true; setCurrent(0); setQuery(event.target.value); }} onKeyDown={(event) => {
-      if (event.key === "Enter") { event.preventDefault(); step(event.shiftKey); }
-      else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
-    }} />
-    <span className="file-find-count" role="status" aria-live="polite" data-empty={query && !totalCount ? "true" : undefined}>{status}</span>
-    <button className="icon-button file-find-previous" disabled={!totalCount} aria-label={t("find.previous")} title={t("find.previousShortcut")} onClick={() => step(true)}><Icon name="chevron-down" size={14} /></button>
-    <button className="icon-button" disabled={!totalCount} aria-label={t("find.next")} title={t("find.nextShortcut")} onClick={() => step(false)}><Icon name="chevron-down" size={14} /></button>
-    <button className="icon-button" aria-label={t("find.close")} title={t("find.closeShortcut")} onClick={onClose}><Icon name="x" size={14} /></button>
-  </div>;
+  const status = !query
+    ? ""
+    : totalCount
+      ? t("find.position", { current: current + 1, total: totalCount })
+      : t("find.noResults");
+  return (
+    <div className="file-find" role="search" aria-label={t("find.label")}>
+      <Icon name="search" size={14} />
+      <input
+        ref={input}
+        type="search"
+        value={query}
+        placeholder={t("find.placeholder")}
+        aria-label={t("find.label")}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => {
+          pendingReveal.current = true;
+          setCurrent(0);
+          setQuery(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            step(event.shiftKey);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+      />
+      <span
+        className="file-find-count"
+        role="status"
+        aria-live="polite"
+        data-empty={query && !totalCount ? "true" : undefined}
+      >
+        {status}
+      </span>
+      <button
+        className="icon-button file-find-previous"
+        disabled={!totalCount}
+        aria-label={t("find.previous")}
+        title={t("find.previousShortcut")}
+        onClick={() => step(true)}
+      >
+        <Icon name="chevron-down" size={14} />
+      </button>
+      <button
+        className="icon-button"
+        disabled={!totalCount}
+        aria-label={t("find.next")}
+        title={t("find.nextShortcut")}
+        onClick={() => step(false)}
+      >
+        <Icon name="chevron-down" size={14} />
+      </button>
+      <button
+        className="icon-button"
+        aria-label={t("find.close")}
+        title={t("find.closeShortcut")}
+        onClick={onClose}
+      >
+        <Icon name="x" size={14} />
+      </button>
+    </div>
+  );
 }

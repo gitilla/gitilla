@@ -4,18 +4,24 @@ export function normalizeForgejoInstance(raw: string): string {
   const slashIndex = afterScheme.indexOf("/");
   if (slashIndex !== -1) {
     const rawPath = afterScheme.slice(slashIndex + 1);
-    if (rawPath.split("/").some((segment) => segment === "." || segment === ".." || segment.includes("%"))) {
+    if (
+      rawPath
+        .split("/")
+        .some((segment) => segment === "." || segment === ".." || segment.includes("%"))
+    ) {
       throw new Error("invalid_instance");
     }
   }
   const url = new URL(trimmed);
   if (
-    (url.protocol !== "https:" && url.protocol !== "http:")
-    || url.username
-    || url.password
-    || url.search
-    || url.hash
-    || url.pathname.split("/").some((segment) => segment === "." || segment === ".." || segment.includes("%"))
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname
+      .split("/")
+      .some((segment) => segment === "." || segment === ".." || segment.includes("%"))
   ) {
     throw new Error("invalid_instance");
   }
@@ -123,11 +129,11 @@ export function safeForgejoUrl(raw: string, instance: string): string | null {
   try {
     const url = new URL(raw);
     const base = new URL(instance);
-    return (url.protocol === "https:" || url.protocol === "http:")
-      && url.origin === base.origin
-      && !url.username
-      && !url.password
-      && url.pathname.startsWith(base.pathname)
+    return (url.protocol === "https:" || url.protocol === "http:") &&
+      url.origin === base.origin &&
+      !url.username &&
+      !url.password &&
+      url.pathname.startsWith(base.pathname)
       ? url.href
       : null;
   } catch {
@@ -142,13 +148,20 @@ export function readForgejoPreferences(raw: string | null): ForgejoPreferences {
     if (!parsed || !Array.isArray(parsed.connections)) return empty;
     const connections: ForgejoConnection[] = [];
     for (const item of parsed.connections) {
-      if (typeof item?.instance !== "string" || typeof item?.username !== "string" || typeof item?.name !== "string") continue;
+      if (
+        typeof item?.instance !== "string" ||
+        typeof item?.username !== "string" ||
+        typeof item?.name !== "string"
+      )
+        continue;
       try {
         const instance = normalizeForgejoInstance(item.instance);
         if (!connections.some((c) => c.instance === instance)) {
           connections.push({ instance, username: item.username, name: item.name });
         }
-      } catch { /* Ignore malformed saved metadata, never credentials. */ }
+      } catch {
+        /* Ignore malformed saved metadata, never credentials. */
+      }
     }
     const repositories: ForgejoPreferences["repositories"] = {};
     for (const [path, value] of Object.entries(parsed.repositories ?? {})) {
@@ -156,7 +169,8 @@ export function readForgejoPreferences(raw: string | null): ForgejoPreferences {
       if (!entry || typeof entry !== "object") continue;
       const bindings = Object.fromEntries(
         Object.entries(entry.bindings ?? {}).filter(
-          (pair): pair is [string, string] => typeof pair[1] === "string" && connections.some((c) => c.instance === pair[1]),
+          (pair): pair is [string, string] =>
+            typeof pair[1] === "string" && connections.some((c) => c.instance === pair[1]),
         ),
       );
       Object.defineProperty(repositories, path, {
@@ -166,14 +180,20 @@ export function readForgejoPreferences(raw: string | null): ForgejoPreferences {
         value: { remote: typeof entry.remote === "string" ? entry.remote : undefined, bindings },
       });
     }
-    const notifications = parsed.notifications && typeof parsed.notifications === "object"
-      ? {
-        mode: parsed.notifications.mode === "failed" ? "failed" as const : "both" as const,
-        os: typeof parsed.notifications.os === "boolean" ? parsed.notifications.os : true,
-        autoWatch: typeof parsed.notifications.autoWatch === "boolean" ? parsed.notifications.autoWatch : true,
-      }
-      : undefined;
-    return notifications ? { connections, repositories, notifications } : { connections, repositories };
+    const notifications =
+      parsed.notifications && typeof parsed.notifications === "object"
+        ? {
+            mode: parsed.notifications.mode === "failed" ? ("failed" as const) : ("both" as const),
+            os: typeof parsed.notifications.os === "boolean" ? parsed.notifications.os : true,
+            autoWatch:
+              typeof parsed.notifications.autoWatch === "boolean"
+                ? parsed.notifications.autoWatch
+                : true,
+          }
+        : undefined;
+    return notifications
+      ? { connections, repositories, notifications }
+      : { connections, repositories };
   } catch {
     return empty;
   }
@@ -185,9 +205,11 @@ export function selectForgejoRemote(
   bindings: Record<string, string>,
 ): ForgejoRemote | undefined {
   const supported = remotes.filter((r) => r.instance || typeof bindings[r.name] === "string");
-  return supported.find((r) => r.name === saved)
-    ?? supported.find((r) => r.name === "origin")
-    ?? (supported.length === 1 ? supported[0] : undefined);
+  return (
+    supported.find((r) => r.name === saved) ??
+    supported.find((r) => r.name === "origin") ??
+    (supported.length === 1 ? supported[0] : undefined)
+  );
 }
 
 type PullRef = { ref: string; sha: string; repo: { id: number } | null };

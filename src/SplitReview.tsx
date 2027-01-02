@@ -25,21 +25,29 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
     const paths = grid.querySelectorAll<SVGGElement>("g");
     const targets = grid.querySelectorAll<HTMLElement>(".review-target");
     const rows = blocks.map((block, i) => ({
-      block, left: tracks[0].children[i] as HTMLElement, right: tracks[1].children[i] as HTMLElement,
-      top: 0, height: 0, a: 0, b: 0,
+      block,
+      left: tracks[0].children[i] as HTMLElement,
+      right: tracks[1].children[i] as HTMLElement,
+      top: 0,
+      height: 0,
+      a: 0,
+      b: 0,
     }));
-    let total = 0, lineHeight = 20;
+    let total = 0,
+      lineHeight = 20;
     let previousGeometry = "";
     let frame = 0;
     function draw() {
       const top = grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      if (!total || !scroller.clientHeight || top > scroller.clientHeight || top + total < 0) return;
+      if (!total || !scroller.clientHeight || top > scroller.clientHeight || top + total < 0)
+        return;
       // A partial last row is easy to mistake for truncated file content.
       const bottom = scroller.clientHeight - top;
       const trim = bottom < total && bottom > lineHeight ? bottom % lineHeight : 0;
       grid.style.clipPath = trim ? `inset(0 0 ${total - bottom + trim}px)` : "";
       const center = scroller.clientHeight / 2 - top;
-      let left = 0, right = 0;
+      let left = 0,
+        right = 0;
       for (const row of rows) {
         if (row.top >= center) break;
         if (!row.height) continue;
@@ -63,7 +71,9 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
       }
       tracks[0].style.transform = `translateY(${left}px)`;
       tracks[1].style.transform = `translateY(${right}px)`;
-      let y1 = left, y2 = right, i = 0;
+      let y1 = left,
+        y2 = right,
+        i = 0;
       const cullTop = visibleStart - 80;
       const cullBottom = visibleEnd + 80;
       for (const { block, a, b } of rows) {
@@ -85,7 +95,8 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
             g.children[3].setAttribute("d", b ? `M${GUTTER_WIDTH} ${y2}v${b}` : "");
           }
         }
-        y1 += a; y2 += b;
+        y1 += a;
+        y2 += b;
       }
     }
     function scheduleDraw() {
@@ -109,34 +120,46 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
       }
       grid.style.height = total + "px";
       let i = 0;
-      for (const row of rows) if (row.block.kind === "change") {
-        const target = targets[i++];
-        target.style.top = row.top + "px";
-        target.style.height = row.height + "px";
-      }
+      for (const row of rows)
+        if (row.block.kind === "change") {
+          const target = targets[i++];
+          target.style.top = row.top + "px";
+          target.style.height = row.height + "px";
+        }
       draw();
     }
     measure();
     const observer = new ResizeObserver(measure);
-    tracks.forEach(track => observer.observe(track));
+    tracks.forEach((track) => observer.observe(track));
     observer.observe(scroller);
     function settle() {
       const offset = scroller.getBoundingClientRect().top - grid.getBoundingClientRect().top;
-      if (offset <= 0 || offset >= total || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) return;
+      if (
+        offset <= 0 ||
+        offset >= total ||
+        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1
+      )
+        return;
       const delta = Math.round(offset / lineHeight) * lineHeight - offset;
       if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
     }
-    const visible = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        draw();
-        scroller.addEventListener("scroll", scheduleDraw, { passive: true });
-        scroller.addEventListener("scrollend", settle);
-      } else {
-        if (frame) { cancelAnimationFrame(frame); frame = 0; }
-        scroller.removeEventListener("scroll", scheduleDraw);
-        scroller.removeEventListener("scrollend", settle);
-      }
-    }, { root: scroller });
+    const visible = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          draw();
+          scroller.addEventListener("scroll", scheduleDraw, { passive: true });
+          scroller.addEventListener("scrollend", settle);
+        } else {
+          if (frame) {
+            cancelAnimationFrame(frame);
+            frame = 0;
+          }
+          scroller.removeEventListener("scroll", scheduleDraw);
+          scroller.removeEventListener("scrollend", settle);
+        }
+      },
+      { root: scroller },
+    );
     visible.observe(grid);
     return () => {
       if (frame) cancelAnimationFrame(frame);
@@ -147,38 +170,81 @@ export default memo(function SplitReview({ blocks, renderLine, jump, current, it
     };
   }, [blocks]);
 
-  return <div className="review-grid" ref={root}>
-    {(["old", "new"] as const).map(side => <div className={`review-track review-track-${side === "old" ? "left" : "right"}`} key={side}>
-      {blocks.map((block, i) => {
-        if (block.kind === "context") {
-          return <div key={i}>{renderLine(block.line, side, itemId ? `${itemId}:${i}:${side}` : undefined)}</div>;
-        }
-        const sideLines = side === "old" ? block.left : block.right;
-        return <div key={i} data-change={block.index}>
-          {sideLines.length
-            ? sideLines.map((line, j) => renderLine(line, side, itemId ? `${itemId}:${i}:${side}:${j}` : undefined))
-            : <div className={`review-seam ${side === "old" ? "added" : "removed"}`} aria-hidden="true" />}
-        </div>;
-      })}
-    </div>)}
-    {blocks.map(block => block.kind === "change" && <div key={block.index} className="review-target" data-target={block.index} tabIndex={-1} />)}
-    <svg aria-hidden="true" className="review-links">
-      {blocks.map(block => {
-        if (block.kind !== "change") return null;
-        const kind = !block.left.length ? "added" : !block.right.length ? "removed" : "modified";
-        return <g key={block.index} data-change={block.index}
-          className={`review-ribbon kind-${kind}${current === block.index ? " current" : ""}`} onClick={() => jump(block.index)}>
-          <path className="review-ribbon-fill" />
-          <path className="review-ribbon-edge" />
-          <path className="review-ribbon-bar removed" />
-          <path className="review-ribbon-bar added" />
-        </g>;
-      })}
-    </svg>
-  </div>;
+  return (
+    <div className="review-grid" ref={root}>
+      {(["old", "new"] as const).map((side) => (
+        <div
+          className={`review-track review-track-${side === "old" ? "left" : "right"}`}
+          key={side}
+        >
+          {blocks.map((block, i) => {
+            if (block.kind === "context") {
+              return (
+                <div key={i}>
+                  {renderLine(block.line, side, itemId ? `${itemId}:${i}:${side}` : undefined)}
+                </div>
+              );
+            }
+            const sideLines = side === "old" ? block.left : block.right;
+            return (
+              <div key={i} data-change={block.index}>
+                {sideLines.length ? (
+                  sideLines.map((line, j) =>
+                    renderLine(line, side, itemId ? `${itemId}:${i}:${side}:${j}` : undefined),
+                  )
+                ) : (
+                  <div
+                    className={`review-seam ${side === "old" ? "added" : "removed"}`}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {blocks.map(
+        (block) =>
+          block.kind === "change" && (
+            <div
+              key={block.index}
+              className="review-target"
+              data-target={block.index}
+              tabIndex={-1}
+            />
+          ),
+      )}
+      <svg aria-hidden="true" className="review-links">
+        {blocks.map((block) => {
+          if (block.kind !== "change") return null;
+          const kind = !block.left.length ? "added" : !block.right.length ? "removed" : "modified";
+          return (
+            <g
+              key={block.index}
+              data-change={block.index}
+              className={`review-ribbon kind-${kind}${current === block.index ? " current" : ""}`}
+              onClick={() => jump(block.index)}
+            >
+              <path className="review-ribbon-fill" />
+              <path className="review-ribbon-edge" />
+              <path className="review-ribbon-bar removed" />
+              <path className="review-ribbon-bar added" />
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
 });
 
-export const ChangeRuler = memo(function ChangeRuler({ scroll, buckets, totalChanges, current, connected, jump }: {
+export const ChangeRuler = memo(function ChangeRuler({
+  scroll,
+  buckets,
+  totalChanges,
+  current,
+  connected,
+  jump,
+}: {
   scroll: RefObject<HTMLDivElement | null>;
   buckets: RulerBucket[];
   totalChanges: number;
@@ -195,7 +261,7 @@ export const ChangeRuler = memo(function ChangeRuler({ scroll, buckets, totalCha
     if (!element || !table || !rulerEl) return;
     let highlighted: Element[] = [];
     function clear() {
-      highlighted.forEach(node => node.classList.remove("review-hover"));
+      highlighted.forEach((node) => node.classList.remove("review-hover"));
       highlighted = [];
     }
     const hover = (event: Event) => {
@@ -206,8 +272,11 @@ export const ChangeRuler = memo(function ChangeRuler({ scroll, buckets, totalCha
       if (!button) return clear();
       if (highlighted.includes(item)) return;
       clear();
-      highlighted = [...Array.from(table.querySelectorAll(`[data-change="${id}"], tr[data-target="${id}"]`)), button];
-      highlighted.forEach(node => node.classList.add("review-hover"));
+      highlighted = [
+        ...Array.from(table.querySelectorAll(`[data-change="${id}"], tr[data-target="${id}"]`)),
+        button,
+      ];
+      highlighted.forEach((node) => node.classList.add("review-hover"));
     };
     const viewport = element.parentElement!;
     viewport.addEventListener("pointermove", hover);
@@ -225,20 +294,32 @@ export const ChangeRuler = memo(function ChangeRuler({ scroll, buckets, totalCha
     };
   }, [scroll, buckets, connected]);
 
-  return <div ref={ruler} className="change-ruler">
-    {buckets.map((bucket) => {
-      const title = t("diff.jumpChange", { current: bucket.firstChangeIndex + 1, total: totalChanges, line: bucket.line });
-      const isCurrent = current >= bucket.firstChangeIndex && current < bucket.firstChangeIndex + bucket.count;
-      return <button
-        key={bucket.key}
-        data-change={bucket.firstChangeIndex}
-        title={title}
-        aria-label={title}
-        aria-current={isCurrent ? "true" : undefined}
-        className={bucket.kind}
-        style={{ top: `min(calc(100% - 5px), ${bucket.topPercent}%)`, height: `${bucket.heightPercent}%` }}
-        onClick={() => jump(bucket.firstChangeIndex)}
-      />;
-    })}
-  </div>;
+  return (
+    <div ref={ruler} className="change-ruler">
+      {buckets.map((bucket) => {
+        const title = t("diff.jumpChange", {
+          current: bucket.firstChangeIndex + 1,
+          total: totalChanges,
+          line: bucket.line,
+        });
+        const isCurrent =
+          current >= bucket.firstChangeIndex && current < bucket.firstChangeIndex + bucket.count;
+        return (
+          <button
+            key={bucket.key}
+            data-change={bucket.firstChangeIndex}
+            title={title}
+            aria-label={title}
+            aria-current={isCurrent ? "true" : undefined}
+            className={bucket.kind}
+            style={{
+              top: `min(calc(100% - 5px), ${bucket.topPercent}%)`,
+              height: `${bucket.heightPercent}%`,
+            }}
+            onClick={() => jump(bucket.firstChangeIndex)}
+          />
+        );
+      })}
+    </div>
+  );
 });

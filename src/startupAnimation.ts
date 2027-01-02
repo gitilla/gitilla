@@ -64,7 +64,11 @@ function createRenderer(c: CanvasRenderingContext2D) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", d);
     const length = path.getTotalLength();
-    return { shape: new Path2D(d), at: (k: number) => path.getPointAtLength(clamp(k) * length), length };
+    return {
+      shape: new Path2D(d),
+      at: (k: number) => path.getPointAtLength(clamp(k) * length),
+      length,
+    };
   }
   // Geometry in the original 64 × 64 logo coordinate system.
   const letter = track("M34 36.37 H48.83 A17 17 0 1 1 45.4 23.53");
@@ -76,9 +80,28 @@ function createRenderer(c: CanvasRenderingContext2D) {
     track("M-90 61 H-8 C14 61 6 36.37 34 36.37"),
   ];
   const tips = fins.map(([, , a, b], i) =>
-    track("M" + (-96 - 15 * i) + " 12 H-18 C" + (5 + i * 4) + " 12 " + (a - 19) + " " + (b - 7) + " " + a + " " + b),
+    track(
+      "M" +
+        (-96 - 15 * i) +
+        " 12 H-18 C" +
+        (5 + i * 4) +
+        " 12 " +
+        (a - 19) +
+        " " +
+        (b - 7) +
+        " " +
+        a +
+        " " +
+        b,
+    ),
   );
-  function line(path: ReturnType<typeof track>, from: number, to: number, color: Paint, width: number) {
+  function line(
+    path: ReturnType<typeof track>,
+    from: number,
+    to: number,
+    color: Paint,
+    width: number,
+  ) {
     if (to <= from) return;
     c.save();
     c.strokeStyle = color;
@@ -126,7 +149,9 @@ function createRenderer(c: CanvasRenderingContext2D) {
       alpha(fade, () => {
         for (let j = 1; j <= 16; j++) {
           const f = q - j * 0.021;
-          alpha(1 - j / 17, () => line(path, Math.max(0, f), Math.max(0, f + 0.021), mint, 1.15 - j * 0.06));
+          alpha(1 - j / 17, () =>
+            line(path, Math.max(0, f), Math.max(0, f + 0.021), mint, 1.15 - j * 0.06),
+          );
         }
         glow(p.x, p.y, 8, mint, 0.45);
         dot(p.x, p.y, 1.8, mint);
@@ -172,7 +197,13 @@ function createRenderer(c: CanvasRenderingContext2D) {
       line(letter, 0, p, gradient(20, 12, 39, 52, ["#ffe28a", "#ffbd3c", "#f89915"]), w);
       line(letter, 0, p, gradient(20, 16, 46, 51, ["#ffce54", "#ffad21", "#f58a10"]), w * 0.89);
       const x = -1 + 72 * ease((t - 1020) / 545);
-      line(letter, 0, p, gradient(x - 8, 34, x + 8, 27, ["#fff9de00", "#fff5c28a", "#fff9de00"]), w);
+      line(
+        letter,
+        0,
+        p,
+        gradient(x - 8, 34, x + 8, 27, ["#fff9de00", "#fff5c28a", "#fff9de00"]),
+        w,
+      );
       alpha(1 - ease((t - 1010) / 210), () => {
         glow(tip.x, tip.y, 11, gold, 0.46);
         dot(tip.x, tip.y, w * 0.32, "#fff0ac");
@@ -199,7 +230,8 @@ function createRenderer(c: CanvasRenderingContext2D) {
     const end = ease((t - 1100) / 495),
       hit = Math.sin(Math.PI * clamp((t - 485) / 340));
     alpha(0.24 * (1 - end), () => {
-      for (let x = -64; x < 132; x += 6) for (let y = -16; y < 82; y += 6) dot(x, y, 0.155, "#919aaa");
+      for (let x = -64; x < 132; x += 6)
+        for (let y = -16; y < 82; y += 6) dot(x, y, 0.155, "#919aaa");
     });
     c.save();
     c.translate(32, 32 - 8 * end);
@@ -257,7 +289,9 @@ export function playStartupAnimation() {
   const canvas = document.createElement("canvas");
   canvas.style.cssText =
     "width:min(100vw,180vh,860px);mask-image:radial-gradient(ellipse closest-side,black 72%,transparent)";
-  canvas.height = Math.round(Math.min(innerWidth / 2, innerHeight * 0.9, 430) * Math.min(devicePixelRatio, 2));
+  canvas.height = Math.round(
+    Math.min(innerWidth / 2, innerHeight * 0.9, 430) * Math.min(devicePixelRatio, 2),
+  );
   canvas.width = canvas.height * 2;
   const context = canvas.getContext("2d");
   if (!context || !canvas.width) {

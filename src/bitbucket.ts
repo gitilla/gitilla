@@ -5,12 +5,15 @@ export type BitbucketError = { code: string; retryAfter?: number | null; reason?
 
 export function bitbucketError(error: unknown): BitbucketError {
   return error && typeof error === "object" && "code" in error && typeof error.code === "string"
-    ? error as BitbucketError
+    ? (error as BitbucketError)
     : { code: "internal" };
 }
 
 /** Without a Bitbucket account, a mirror on another provider comes first: `gh` or `glab` may be signed in without a saved connection. */
-export function usableRemotes<T extends { provider: string }>(remotes: T[], bitbucketConnected: boolean): T[] {
+export function usableRemotes<T extends { provider: string }>(
+  remotes: T[],
+  bitbucketConnected: boolean,
+): T[] {
   if (bitbucketConnected) return remotes;
   const mirrors = remotes.filter((remote) => remote.provider !== "bitbucket");
   return mirrors.length ? mirrors : remotes;

@@ -47,8 +47,14 @@ test("chooses branch prefix from labels and generates clean git-safe slugs", () 
 test("inserts #N into commit summaries idempotently", () => {
   assert.equal(insertIssueReference("", 42), "#42 ");
   assert.equal(insertIssueReference("fix: handle empty diff", 42), "fix: handle empty diff #42");
-  assert.equal(insertIssueReference("fix: handle empty diff #42", 42), "fix: handle empty diff #42");
-  assert.equal(insertIssueReference("fix: handle (#42) empty diff", 42), "fix: handle (#42) empty diff");
+  assert.equal(
+    insertIssueReference("fix: handle empty diff #42", 42),
+    "fix: handle empty diff #42",
+  );
+  assert.equal(
+    insertIssueReference("fix: handle (#42) empty diff", 42),
+    "fix: handle (#42) empty diff",
+  );
   // #420 must not block inserting #42
   assert.equal(insertIssueReference("fix: relate #420", 42), "fix: relate #420 #42");
 });
@@ -88,17 +94,32 @@ test("filters issues locally by search, label, assignee and unassigned", () => {
   assert.equal(filterIssuesLocally(sample, { search: "#10", label: "", assignee: "" }).length, 1);
   assert.equal(filterIssuesLocally(sample, { search: "", label: "bug", assignee: "" }).length, 1);
   assert.equal(filterIssuesLocally(sample, { search: "", label: "", assignee: "luca" }).length, 1);
-  assert.equal(filterIssuesLocally(sample, { search: "", label: "", assignee: UNASSIGNED_FILTER })[0].number, 11);
+  assert.equal(
+    filterIssuesLocally(sample, { search: "", label: "", assignee: UNASSIGNED_FILTER })[0].number,
+    11,
+  );
 
   const facets = collectIssueFacets(sample);
-  assert.deepEqual(facets.labels.map((l) => l.name), ["bug", "enhancement"]);
+  assert.deepEqual(
+    facets.labels.map((l) => l.name),
+    ["bug", "enhancement"],
+  );
   assert.deepEqual(facets.assignees, ["luca"]);
 });
 
 test("maps provider command names and validates safe issue URLs", () => {
-  assert.deepEqual(issuesCommandNames("github"), { list: "github_issues", detail: "github_issue_detail" });
-  assert.deepEqual(issuesCommandNames("gitlab"), { list: "gitlab_issues", detail: "gitlab_issue_detail" });
-  assert.deepEqual(issuesCommandNames("forgejo"), { list: "forgejo_issues", detail: "forgejo_issue_detail" });
+  assert.deepEqual(issuesCommandNames("github"), {
+    list: "github_issues",
+    detail: "github_issue_detail",
+  });
+  assert.deepEqual(issuesCommandNames("gitlab"), {
+    list: "gitlab_issues",
+    detail: "gitlab_issue_detail",
+  });
+  assert.deepEqual(issuesCommandNames("forgejo"), {
+    list: "forgejo_issues",
+    detail: "forgejo_issue_detail",
+  });
 
   assert.equal(
     safeIssueUrl("github", "https://github.com/gitilla/gitilla/issues/10", "https://github.com/"),
@@ -108,10 +129,7 @@ test("maps provider command names and validates safe issue URLs", () => {
     safeIssueUrl("github", "https://evil.example/issues/10", "https://github.com/"),
     null,
   );
-  assert.equal(
-    safeIssueUrl("gitlab", "javascript:alert(1)", "https://gitlab.com/"),
-    null,
-  );
+  assert.equal(safeIssueUrl("gitlab", "javascript:alert(1)", "https://gitlab.com/"), null);
   // Subpath prefix bypass must be rejected when instance has no trailing slash.
   assert.equal(
     safeIssueUrl("forgejo", "https://example.com/git-evil/issues/1", "https://example.com/git"),

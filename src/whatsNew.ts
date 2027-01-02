@@ -58,14 +58,19 @@ const SUB_BULLET_RE = /^(?: {2,}|\t+)-\s+(.+)$/;
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export function normalizeVersion(version: string | null | undefined): string {
-  return String(version ?? "").trim().replace(/^v/i, "");
+  return String(version ?? "")
+    .trim()
+    .replace(/^v/i, "");
 }
 
 /**
  * Compares two SemVer strings (optional leading `v`).
  * Returns -1 if a < b, 0 if equal, 1 if a > b, or null if either is not SemVer.
  */
-export function compareSemver(a: string | null | undefined, b: string | null | undefined): -1 | 0 | 1 | null {
+export function compareSemver(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): -1 | 0 | 1 | null {
   const ma = SEMVER_RE.exec(normalizeVersion(a));
   const mb = SEMVER_RE.exec(normalizeVersion(b));
   if (!ma || !mb) return null;
@@ -184,10 +189,15 @@ function parseReleaseSections(lines: string[], allowLevel2Sections = false): Cha
  * Converts Tauri updater / GitHub release body Markdown into a structured ChangelogRelease
  * so incoming updates render with the exact same editorial layout as bundled releases.
  */
-export function parseIncomingReleaseNotes(version: string, notes: string | null | undefined): ChangelogRelease | null {
+export function parseIncomingReleaseNotes(
+  version: string,
+  notes: string | null | undefined,
+): ChangelogRelease | null {
   const clean = normalizeVersion(version);
   if (!clean) return null;
-  const raw = String(notes ?? "").replace(/\r\n?/g, "\n").trim();
+  const raw = String(notes ?? "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
   const lines = raw ? raw.split("\n") : [];
   let sections = parseReleaseSections(lines, true);
 
@@ -197,11 +207,13 @@ export function parseIncomingReleaseNotes(version: string, notes: string | null 
       .map((block) => block.replace(/\n+/g, " ").trim())
       .filter((block) => block && !/^#{1,6}\s+/.test(block));
     if (paragraphs.length > 0) {
-      sections = [{
-        heading: "Changes",
-        kind: "other",
-        items: paragraphs.map((text) => ({ text, subitems: [] })),
-      }];
+      sections = [
+        {
+          heading: "Changes",
+          kind: "other",
+          items: paragraphs.map((text) => ({ text, subitems: [] })),
+        },
+      ];
     }
   }
 
@@ -219,7 +231,13 @@ export function parseIncomingReleaseNotes(version: string, notes: string | null 
  */
 export function parseChangelog(markdown: string): ChangelogRelease[] {
   const lines = String(markdown).replace(/\r\n?/g, "\n").split("\n");
-  const rawReleases: { rawVersion: string; version: string; tag: string; date: string | null; lines: string[] }[] = [];
+  const rawReleases: {
+    rawVersion: string;
+    version: string;
+    tag: string;
+    date: string | null;
+    lines: string[];
+  }[] = [];
   let current: (typeof rawReleases)[number] | null = null;
   let inFence = false;
 
@@ -272,7 +290,8 @@ export function parseChangelog(markdown: string): ChangelogRelease[] {
  */
 export function parseChangelogInline(text: string): InlineChangelogToken[] {
   const tokens: InlineChangelogToken[] = [];
-  const pattern = /(`[^`]+`)|(\[([^\]]+)\]\((https:\/\/[^\s)]+)\))|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)/g;
+  const pattern =
+    /(`[^`]+`)|(\[([^\]]+)\]\((https:\/\/[^\s)]+)\))|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)/g;
   let last = 0;
 
   for (const match of text.matchAll(pattern)) {
@@ -315,7 +334,8 @@ function capitalizeSentenceStart(text: string): string {
   const match = /^([a-z])([a-z]{2,}\b)/.exec(text);
   if (!match) return text;
   const word = match[1] + match[2];
-  if (["gh", "glab", "git", "brew", "npm", "npx", "curl", "macOS", "iOS"].includes(word)) return text;
+  if (["gh", "glab", "git", "brew", "npm", "npx", "curl", "macOS", "iOS"].includes(word))
+    return text;
   return match[1].toUpperCase() + text.slice(1);
 }
 
@@ -413,9 +433,7 @@ export function selectWhatsNewReleases(
     }
   }
 
-  const exact = cleanCurrent
-    ? eligible.find((entry) => entry.version === cleanCurrent)
-    : undefined;
+  const exact = cleanCurrent ? eligible.find((entry) => entry.version === cleanCurrent) : undefined;
   const first = exact ?? eligible[0];
   return {
     highlighted: [first],
@@ -451,21 +469,41 @@ export function evaluateUpdateWhatsNew(
   const cleanLast = normalizeVersion(params.lastSeenVersion);
   if (!cleanLast) {
     if (!params.hasPriorInstall || !params.showOnUpdate) {
-      return { shouldShow: false, nextLastSeenVersion: cleanCurrent, fromVersion: null, releases: [] };
+      return {
+        shouldShow: false,
+        nextLastSeenVersion: cleanCurrent,
+        fromVersion: null,
+        releases: [],
+      };
     }
     const matching = releases.find((entry) => entry.version === cleanCurrent);
     return matching
-      ? { shouldShow: true, nextLastSeenVersion: cleanCurrent, fromVersion: null, releases: [matching] }
+      ? {
+          shouldShow: true,
+          nextLastSeenVersion: cleanCurrent,
+          fromVersion: null,
+          releases: [matching],
+        }
       : { shouldShow: false, nextLastSeenVersion: cleanCurrent, fromVersion: null, releases: [] };
   }
 
   const cmp = compareSemver(cleanCurrent, cleanLast);
   if (cmp === null || cmp <= 0) {
-    return { shouldShow: false, nextLastSeenVersion: cleanCurrent, fromVersion: null, releases: [] };
+    return {
+      shouldShow: false,
+      nextLastSeenVersion: cleanCurrent,
+      fromVersion: null,
+      releases: [],
+    };
   }
 
   if (!params.showOnUpdate) {
-    return { shouldShow: false, nextLastSeenVersion: cleanCurrent, fromVersion: null, releases: [] };
+    return {
+      shouldShow: false,
+      nextLastSeenVersion: cleanCurrent,
+      fromVersion: null,
+      releases: [],
+    };
   }
 
   const newlyInstalled = releases.filter((entry) => {
@@ -475,7 +513,12 @@ export function evaluateUpdateWhatsNew(
   });
 
   if (newlyInstalled.length === 0) {
-    return { shouldShow: false, nextLastSeenVersion: cleanCurrent, fromVersion: null, releases: [] };
+    return {
+      shouldShow: false,
+      nextLastSeenVersion: cleanCurrent,
+      fromVersion: null,
+      releases: [],
+    };
   }
 
   return {

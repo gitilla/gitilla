@@ -7,13 +7,16 @@ export function tagNumbers(name: string) {
 }
 
 function compareNumbers(a: bigint[], b: bigint[]) {
-  for (let index = 0; index < Math.min(a.length, b.length); index++) if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
+  for (let index = 0; index < Math.min(a.length, b.length); index++)
+    if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
   return a.length - b.length;
 }
 
 export function compareTagNames(a: string, b: string, descending = false) {
-  const left = tagNumbers(a), right = tagNumbers(b);
-  if (!left.length || !right.length) return left.length ? -1 : right.length ? 1 : nameCollator.compare(a, b);
+  const left = tagNumbers(a),
+    right = tagNumbers(b);
+  if (!left.length || !right.length)
+    return left.length ? -1 : right.length ? 1 : nameCollator.compare(a, b);
   return (descending ? -1 : 1) * (compareNumbers(left, right) || nameCollator.compare(a, b));
 }
 

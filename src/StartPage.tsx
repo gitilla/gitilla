@@ -1,4 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { TabStatus } from "./RepositoryTabs";
 import type { GroupStatus } from "./RepoGroupViews";
@@ -38,7 +47,10 @@ export function looksLikePath(text: string) {
 export function parentFolder(path: string) {
   const trimmed = path.replace(/[\\/]+$/, "");
   const parent = trimmed.slice(0, Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")));
-  return (parent || trimmed.slice(0, 1)).replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[a-z]:\\Users\\[^\\]+)(?=$|[\\/])/i, "~");
+  return (parent || trimmed.slice(0, 1)).replace(
+    /^(\/Users\/[^/]+|\/home\/[^/]+|[a-z]:\\Users\\[^\\]+)(?=$|[\\/])/i,
+    "~",
+  );
 }
 
 /** Returns the nested subfolder prefix (e.g. `snc/`) only when the repo is nested below the linked root. */
@@ -48,7 +60,20 @@ function subfolderPrefix(repo: ProjectFolderRepository): string {
 }
 
 function RepositoryInitial({ name }: { name: string }) {
-  return <span className="start-initial" aria-hidden="true" style={{ "--lane": `var(--lane-${branchColorIndex(name)})`, "--on-lane": `var(--on-lane-${branchColorIndex(name)})` } as CSSProperties}>{name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "#"}</span>;
+  return (
+    <span
+      className="start-initial"
+      aria-hidden="true"
+      style={
+        {
+          "--lane": `var(--lane-${branchColorIndex(name)})`,
+          "--on-lane": `var(--on-lane-${branchColorIndex(name)})`,
+        } as CSSProperties
+      }
+    >
+      {name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "#"}
+    </span>
+  );
 }
 
 type RepoLiveStatus = {
@@ -67,9 +92,30 @@ function StatusBadges({ info }: { info: RepoLiveStatus | undefined }) {
   if (!info || (!info.ahead && !info.behind && !info.changes)) return null;
   return (
     <span className="start-status-group">
-      {info.ahead > 0 && <span className="start-status-ahead" title={t("startFolders.aheadTooltip", { count: info.ahead })}>↑{info.ahead}</span>}
-      {info.behind > 0 && <span className="start-status-behind" title={t("startFolders.behindTooltip", { count: info.behind })}>↓{info.behind}</span>}
-      {info.changes > 0 && <span className="start-status-dirty" title={t("startFolders.changesTooltip", { count: info.changes })}>{t("startFolders.changesBadge", { count: info.changes })}</span>}
+      {info.ahead > 0 && (
+        <span
+          className="start-status-ahead"
+          title={t("startFolders.aheadTooltip", { count: info.ahead })}
+        >
+          ↑{info.ahead}
+        </span>
+      )}
+      {info.behind > 0 && (
+        <span
+          className="start-status-behind"
+          title={t("startFolders.behindTooltip", { count: info.behind })}
+        >
+          ↓{info.behind}
+        </span>
+      )}
+      {info.changes > 0 && (
+        <span
+          className="start-status-dirty"
+          title={t("startFolders.changesTooltip", { count: info.changes })}
+        >
+          {t("startFolders.changesBadge", { count: info.changes })}
+        </span>
+      )}
     </span>
   );
 }
@@ -99,7 +145,9 @@ function useStartRepoStatuses(paths: string[], enabled: boolean, revision: numbe
         }
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [key, enabled, revision]);
   return statuses;
 }
@@ -162,10 +210,14 @@ export default function StartPage({
   const [selected, setSelected] = useState(-1);
   const [onlyPending, setOnlyPending] = useState(false);
   const [openMenuFolder, setOpenMenuFolder] = useState<string | null>(null);
-  const [dragState, setDragState] = useState<{ fromPath: string; targetPath: string | null; position: "before" | "after" } | null>(null);
+  const [dragState, setDragState] = useState<{
+    fromPath: string;
+    targetPath: string | null;
+    position: "before" | "after";
+  } | null>(null);
 
   const expandedState = expandedFolderPath
-    ? linkedFolders.find((item) => item.folder.path === expandedFolderPath) ?? null
+    ? (linkedFolders.find((item) => item.folder.path === expandedFolderPath) ?? null)
     : null;
 
   useEffect(() => {
@@ -179,10 +231,14 @@ export default function StartPage({
   useEffect(() => {
     if (!openMenuFolder) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !folderMenuRef.current?.contains(event.target)) setOpenMenuFolder(null);
+      if (event.target instanceof Node && !folderMenuRef.current?.contains(event.target))
+        setOpenMenuFolder(null);
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") { event.stopPropagation(); setOpenMenuFolder(null); }
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpenMenuFolder(null);
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown, true);
@@ -196,7 +252,14 @@ export default function StartPage({
   useEffect(() => {
     if (!expandedState) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") return;
+      if (
+        event.defaultPrevented ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "f"
+      )
+        return;
       if (document.querySelector("dialog[open]")) return;
       event.preventDefault();
       searchInput.current?.focus();
@@ -206,9 +269,15 @@ export default function StartPage({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [expandedState]);
 
-  const openTabsByPath = useMemo(() => new Map(tabs.map((tab) => [tab.repository.path, tab])), [tabs]);
+  const openTabsByPath = useMemo(
+    () => new Map(tabs.map((tab) => [tab.repository.path, tab])),
+    [tabs],
+  );
   const openPaths = useMemo(() => new Set(tabs.map((tab) => tab.repository.path)), [tabs]);
-  const closedRecent = useMemo(() => recent.filter((entry) => !openPaths.has(entry.path)), [recent, openPaths]);
+  const closedRecent = useMemo(
+    () => recent.filter((entry) => !openPaths.has(entry.path)),
+    [recent, openPaths],
+  );
   const visibleClosedRecent = useMemo(() => closedRecent.slice(0, recentLimit), [closedRecent]);
   const hiddenRecentCount = Math.max(0, closedRecent.length - visibleClosedRecent.length);
 
@@ -272,7 +341,11 @@ export default function StartPage({
     const matches = searchStartRepositories(
       text,
       recent,
-      tabs.map((tab) => ({ path: tab.repository.path, name: tab.repository.name, branch: tab.repository.branch })),
+      tabs.map((tab) => ({
+        path: tab.repository.path,
+        name: tab.repository.name,
+        branch: tab.repository.branch,
+      })),
       linkedFolders,
     ).map((entry): SearchItem => ({ kind: "repository", entry }));
     return [...direct, ...matches];
@@ -291,7 +364,9 @@ export default function StartPage({
         (info?.branch?.toLowerCase().includes(lower) ?? false)
       );
     });
-    return sortProjectRepositories(filtered, expandedState.folder.sort ?? "name", (path) => liveStatusFor(path));
+    return sortProjectRepositories(filtered, expandedState.folder.sort ?? "name", (path) =>
+      liveStatusFor(path),
+    );
   }, [expandedState, text, onlyPending, groupStatuses, status]);
 
   const expandedPendingCount = useMemo(() => {
@@ -329,9 +404,12 @@ export default function StartPage({
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (navCount > 0) {
-        const next = activeIndex < 0
-          ? (event.key === "ArrowDown" ? 0 : navCount - 1)
-          : (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + navCount) % navCount;
+        const next =
+          activeIndex < 0
+            ? event.key === "ArrowDown"
+              ? 0
+              : navCount - 1
+            : (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + navCount) % navCount;
         setSelected(next);
       }
     } else if (event.key === "Enter") {
@@ -358,7 +436,10 @@ export default function StartPage({
     if (event.button !== 0 || !onReorderFolder || linkedFolders.length < 2) return;
     const startY = event.clientY;
     let started = false;
-    let latest: { targetPath: string | null; position: "before" | "after" } = { targetPath: null, position: "before" };
+    let latest: { targetPath: string | null; position: "before" | "after" } = {
+      targetPath: null,
+      position: "before",
+    };
 
     const onMove = (moveEvent: PointerEvent) => {
       if (!started && Math.abs(moveEvent.clientY - startY) < 6) return;
@@ -419,7 +500,11 @@ export default function StartPage({
           autoComplete="off"
           spellCheck={false}
           disabled={busy}
-          aria-label={expandedState ? t("startFolders.searchInFolder", { name: expandedState.folder.name }) : t("start.searchLabel")}
+          aria-label={
+            expandedState
+              ? t("startFolders.searchInFolder", { name: expandedState.folder.name })
+              : t("start.searchLabel")
+          }
           aria-controls={`${listId}-results`}
           placeholder={searchPlaceholder}
           onKeyDown={onSearchKeyDown}
@@ -438,7 +523,10 @@ export default function StartPage({
 
       {/* Dedicated full-page linked folder view */}
       {expandedState ? (
-        <section className="start-panel start-folder-detail" aria-labelledby="start-folder-detail-title">
+        <section
+          className="start-panel start-folder-detail"
+          aria-labelledby="start-folder-detail-title"
+        >
           <div className="start-panel-head">
             <h2 id="start-folder-detail-title" className="start-panel-title">
               <Icon name="folders" size={14} />
@@ -446,36 +534,48 @@ export default function StartPage({
               <span className="start-panel-count">
                 {expandedState.loading
                   ? t("common.loading")
-                  : t("startFolders.shownCount", { shown: expandedRepos.length, total: expandedState.repositories.length })}
+                  : t("startFolders.shownCount", {
+                      shown: expandedRepos.length,
+                      total: expandedState.repositories.length,
+                    })}
               </span>
             </h2>
-            {!expandedState.error && !expandedState.loading && expandedState.repositories.length > 0 && (
-              <div className="start-panel-tools">
-                <button
-                  type="button"
-                  className={`start-filter-chip${onlyPending ? " is-active" : ""}`}
-                  aria-pressed={onlyPending}
-                  onClick={() => {
-                    setOnlyPending((value) => !value);
-                    setSelected(-1);
-                  }}
-                >
-                  {t("startFolders.withChanges", { count: expandedPendingCount })}
-                </button>
-                {onSetFolderSort && (
-                  <select
-                    className="start-sort-select"
-                    aria-label={t("startFolders.sortLabel")}
-                    value={expandedState.folder.sort ?? "name"}
-                    onChange={(event) => onSetFolderSort(expandedState.folder.path, event.target.value as FolderSortMode)}
+            {!expandedState.error &&
+              !expandedState.loading &&
+              expandedState.repositories.length > 0 && (
+                <div className="start-panel-tools">
+                  <button
+                    type="button"
+                    className={`start-filter-chip${onlyPending ? " is-active" : ""}`}
+                    aria-pressed={onlyPending}
+                    onClick={() => {
+                      setOnlyPending((value) => !value);
+                      setSelected(-1);
+                    }}
                   >
-                    {folderSortModes.map((mode) => (
-                      <option key={mode} value={mode}>{t(`startFolders.sort.${mode}`)}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
+                    {t("startFolders.withChanges", { count: expandedPendingCount })}
+                  </button>
+                  {onSetFolderSort && (
+                    <select
+                      className="start-sort-select"
+                      aria-label={t("startFolders.sortLabel")}
+                      value={expandedState.folder.sort ?? "name"}
+                      onChange={(event) =>
+                        onSetFolderSort(
+                          expandedState.folder.path,
+                          event.target.value as FolderSortMode,
+                        )
+                      }
+                    >
+                      {folderSortModes.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {t(`startFolders.sort.${mode}`)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
           </div>
 
           {expandedState.loading ? (
@@ -488,8 +588,25 @@ export default function StartPage({
               <strong>{t("startFolders.unavailableTitle")}</strong>
               <p>{message(expandedState.error)}</p>
               <div className="start-folder-message-actions">
-                {onRefreshFolder && <button type="button" className="primary" disabled={busy} onClick={() => onRefreshFolder(expandedState.folder.path)}>{t("common.retry")}</button>}
-                {onUnlinkFolder && <button type="button" disabled={busy} onClick={() => onUnlinkFolder(expandedState.folder.path)}>{t("startFolders.unlink")}</button>}
+                {onRefreshFolder && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => onRefreshFolder(expandedState.folder.path)}
+                  >
+                    {t("common.retry")}
+                  </button>
+                )}
+                {onUnlinkFolder && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onUnlinkFolder(expandedState.folder.path)}
+                  >
+                    {t("startFolders.unlink")}
+                  </button>
+                )}
               </div>
             </div>
           ) : expandedState.repositories.length === 0 ? (
@@ -498,9 +615,15 @@ export default function StartPage({
               <p>{t("startFolders.emptyDetail")}</p>
             </div>
           ) : expandedRepos.length === 0 ? (
-            <p className="start-empty" role="status">{t("start.noMatches")}</p>
+            <p className="start-empty" role="status">
+              {t("start.noMatches")}
+            </p>
           ) : (
-            <ul id={`${listId}-results`} role="listbox" className="start-list start-folder-compact-list">
+            <ul
+              id={`${listId}-results`}
+              role="listbox"
+              className="start-list start-folder-compact-list"
+            >
               {expandedRepos.map((repo, index) => {
                 const isOpen = openPaths.has(repo.path);
                 const info = liveStatusFor(repo.path);
@@ -532,7 +655,9 @@ export default function StartPage({
                         {sub && <small>{sub}</small>}
                       </span>
                       <StatusBadges info={info} />
-                      {isOpen && <span className="start-open-tag">{t("startFolders.goToTabTag")}</span>}
+                      {isOpen && (
+                        <span className="start-open-tag">{t("startFolders.goToTabTag")}</span>
+                      )}
                     </button>
                   </li>
                 );
@@ -542,7 +667,10 @@ export default function StartPage({
         </section>
       ) : text ? (
         /* Unified deduplicated search results */
-        <section className="start-panel recent-repositories" aria-labelledby="recent-repositories-title">
+        <section
+          className="start-panel recent-repositories"
+          aria-labelledby="recent-repositories-title"
+        >
           <div className="start-panel-head">
             <h2 id="recent-repositories-title" className="start-panel-title">
               <span>{t("start.results")}</span>
@@ -561,7 +689,9 @@ export default function StartPage({
                       role="option"
                       aria-selected={isSelected}
                       data-selected={isSelected || undefined}
-                      onMouseMove={() => { if (index !== activeIndex) setSelected(index); }}
+                      onMouseMove={() => {
+                        if (index !== activeIndex) setSelected(index);
+                      }}
                     >
                       <button
                         type="button"
@@ -569,9 +699,16 @@ export default function StartPage({
                         disabled={busy || (item.kind === "path" && !desktop)}
                         onClick={() => runSearchItem(item)}
                       >
-                        <Icon name={item.kind === "clone" ? "arrow-down-to-line" : "folder-open"} size={15} />
-                        <strong>{item.kind === "clone" ? t("start.clone") : t("common.open")}</strong>
-                        <span className="recent-repository-meta"><small>{item.text}</small></span>
+                        <Icon
+                          name={item.kind === "clone" ? "arrow-down-to-line" : "folder-open"}
+                          size={15}
+                        />
+                        <strong>
+                          {item.kind === "clone" ? t("start.clone") : t("common.open")}
+                        </strong>
+                        <span className="recent-repository-meta">
+                          <small>{item.text}</small>
+                        </span>
                         <time />
                       </button>
                     </li>
@@ -586,7 +723,9 @@ export default function StartPage({
                     role="option"
                     aria-selected={isSelected}
                     data-selected={isSelected || undefined}
-                    onMouseMove={() => { if (index !== activeIndex) setSelected(index); }}
+                    onMouseMove={() => {
+                      if (index !== activeIndex) setSelected(index);
+                    }}
                   >
                     <button
                       type="button"
@@ -607,22 +746,31 @@ export default function StartPage({
                         <small>{parentFolder(item.entry.path)}</small>
                       </span>
                       <StatusBadges info={info} />
-                      {item.entry.open && <span className="start-open-tag">{t("startFolders.goToTabTag")}</span>}
-                      {!item.entry.open && item.entry.sourceLabel && <span className="start-source-tag">{item.entry.sourceLabel}</span>}
+                      {item.entry.open && (
+                        <span className="start-open-tag">{t("startFolders.goToTabTag")}</span>
+                      )}
+                      {!item.entry.open && item.entry.sourceLabel && (
+                        <span className="start-source-tag">{item.entry.sourceLabel}</span>
+                      )}
                     </button>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="start-empty" role="status">{t("start.noMatches")}</p>
+            <p className="start-empty" role="status">
+              {t("start.noMatches")}
+            </p>
           )}
         </section>
       ) : (
         /* Home overview: Block 1 = closed Recent repositories, Block 2+ = collapsible reorderable Linked project folders */
         <div className="start-sections">
           {closedRecent.length > 0 && (
-            <section className="start-panel recent-repositories" aria-labelledby="recent-repositories-title">
+            <section
+              className="start-panel recent-repositories"
+              aria-labelledby="recent-repositories-title"
+            >
               <div className="start-panel-head">
                 <h2 id="recent-repositories-title" className="start-panel-title">
                   <Icon name="clock" size={14} />
@@ -661,7 +809,11 @@ export default function StartPage({
                           <small>{parentFolder(entry.path)}</small>
                         </span>
                         <StatusBadges info={info} />
-                        {entry.openedAt ? <time>{formatRelativeTime(entry.openedAt, locale)}</time> : <time />}
+                        {entry.openedAt ? (
+                          <time>{formatRelativeTime(entry.openedAt, locale)}</time>
+                        ) : (
+                          <time />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -677,7 +829,9 @@ export default function StartPage({
                   );
                 })}
               </ul>
-              {hiddenRecentCount > 0 && <p className="start-more">{t("start.moreRecent", { count: hiddenRecentCount })}</p>}
+              {hiddenRecentCount > 0 && (
+                <p className="start-more">{t("start.moreRecent", { count: hiddenRecentCount })}</p>
+              )}
             </section>
           )}
 
@@ -685,17 +839,20 @@ export default function StartPage({
             const { folder, loading, repositories, error } = folderState;
             const collapsed = Boolean(folder.collapsed);
             const sortMode = folder.sort ?? "name";
-            const sortedRepos = sortProjectRepositories(repositories, sortMode, (path) => liveStatusFor(path));
+            const sortedRepos = sortProjectRepositories(repositories, sortMode, (path) =>
+              liveStatusFor(path),
+            );
             const preview = sortedRepos.slice(0, folderPreviewLimit);
             const remaining = Math.max(0, sortedRepos.length - preview.length);
             const dirtyCount = repositories.filter((repo) => hasPendingWork(repo.path)).length;
             const isDragging = dragState?.fromPath === folder.path;
             const menuOpen = openMenuFolder === folder.path;
-            const dropClass = dragState?.targetPath === folder.path
-              ? dragState.position === "before"
-                ? " is-drop-before"
-                : " is-drop-after"
-              : "";
+            const dropClass =
+              dragState?.targetPath === folder.path
+                ? dragState.position === "before"
+                  ? " is-drop-before"
+                  : " is-drop-after"
+                : "";
 
             return (
               <section
@@ -763,7 +920,10 @@ export default function StartPage({
                         </button>
                       </span>
                     )}
-                    <div className="start-folder-menu-wrap" ref={menuOpen ? folderMenuRef : undefined}>
+                    <div
+                      className="start-folder-menu-wrap"
+                      ref={menuOpen ? folderMenuRef : undefined}
+                    >
                       <button
                         type="button"
                         className="icon-button"
@@ -772,7 +932,11 @@ export default function StartPage({
                         aria-expanded={menuOpen}
                         aria-label={t("startFolders.folderActions", { name: folder.name })}
                         title={t("startFolders.folderActions", { name: folder.name })}
-                        onClick={() => setOpenMenuFolder((current) => current === folder.path ? null : folder.path)}
+                        onClick={() =>
+                          setOpenMenuFolder((current) =>
+                            current === folder.path ? null : folder.path,
+                          )
+                        }
                       >
                         <Icon name="ellipsis" size={14} />
                       </button>
@@ -787,9 +951,14 @@ export default function StartPage({
                                   type="button"
                                   role="menuitemradio"
                                   aria-checked={sortMode === mode}
-                                  onClick={() => { setOpenMenuFolder(null); onSetFolderSort(folder.path, mode); }}
+                                  onClick={() => {
+                                    setOpenMenuFolder(null);
+                                    onSetFolderSort(folder.path, mode);
+                                  }}
                                 >
-                                  <span className="start-menu-check">{sortMode === mode && <Icon name="check" size={12} />}</span>
+                                  <span className="start-menu-check">
+                                    {sortMode === mode && <Icon name="check" size={12} />}
+                                  </span>
                                   <span>{t(`startFolders.sort.${mode}`)}</span>
                                 </button>
                               ))}
@@ -797,19 +966,42 @@ export default function StartPage({
                             </>
                           )}
                           {onOpenFolder && (
-                            <button type="button" role="menuitem" onClick={() => { setOpenMenuFolder(null); onOpenFolder(folder.path); }}>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuFolder(null);
+                                onOpenFolder(folder.path);
+                              }}
+                            >
                               <Icon name="list" size={13} />
                               <span>{t("startFolders.openList")}</span>
                             </button>
                           )}
                           {onRefreshFolder && (
-                            <button type="button" role="menuitem" disabled={!desktop} onClick={() => { setOpenMenuFolder(null); onRefreshFolder(folder.path); }}>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={!desktop}
+                              onClick={() => {
+                                setOpenMenuFolder(null);
+                                onRefreshFolder(folder.path);
+                              }}
+                            >
                               <Icon name="refresh-cw" size={13} />
                               <span>{t("startFolders.refreshList")}</span>
                             </button>
                           )}
                           {onUnlinkFolder && (
-                            <button type="button" role="menuitem" className="is-danger" onClick={() => { setOpenMenuFolder(null); onUnlinkFolder(folder.path); }}>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => {
+                                setOpenMenuFolder(null);
+                                onUnlinkFolder(folder.path);
+                              }}
+                            >
                               <Icon name="x" size={13} />
                               <span>{t("startFolders.unlink")}</span>
                             </button>
@@ -820,8 +1012,8 @@ export default function StartPage({
                   </div>
                 </div>
 
-                {!collapsed && (
-                  loading ? (
+                {!collapsed &&
+                  (loading ? (
                     <div className="start-folder-skeleton" aria-busy="true">
                       <Skeleton rows={3} label={t("common.loading")} />
                     </div>
@@ -831,8 +1023,25 @@ export default function StartPage({
                       <strong>{t("startFolders.unavailableTitle")}</strong>
                       <p>{message(error)}</p>
                       <div className="start-folder-message-actions">
-                        {onRefreshFolder && <button type="button" className="primary" disabled={busy} onClick={() => onRefreshFolder(folder.path)}>{t("common.retry")}</button>}
-                        {onUnlinkFolder && <button type="button" disabled={busy} onClick={() => onUnlinkFolder(folder.path)}>{t("startFolders.unlink")}</button>}
+                        {onRefreshFolder && (
+                          <button
+                            type="button"
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => onRefreshFolder(folder.path)}
+                          >
+                            {t("common.retry")}
+                          </button>
+                        )}
+                        {onUnlinkFolder && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onUnlinkFolder(folder.path)}
+                          >
+                            {t("startFolders.unlink")}
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : repositories.length === 0 ? (
@@ -860,7 +1069,9 @@ export default function StartPage({
                                 <RepositoryInitial name={repo.name} />
                                 <span className="start-folder-cell-name">{repo.name}</span>
                                 {sub && <span className="start-folder-cell-sub">{sub}</span>}
-                                {isOpen && <span className="start-open-tag">{t("start.openTag")}</span>}
+                                {isOpen && (
+                                  <span className="start-open-tag">{t("start.openTag")}</span>
+                                )}
                               </span>
                               <span className="start-folder-cell-mid">
                                 <span className="start-folder-cell-branch">
@@ -879,26 +1090,42 @@ export default function StartPage({
                       </div>
                       {remaining > 0 && onOpenFolder && (
                         <div className="start-panel-foot">
-                          <span>{t("startFolders.showingOrder", { shown: preview.length, total: repositories.length, sort: t(`startFolders.sort.${sortMode}`) })}</span>
-                          <button type="button" className="start-foot-link" disabled={busy} onClick={() => onOpenFolder(folder.path)}>
+                          <span>
+                            {t("startFolders.showingOrder", {
+                              shown: preview.length,
+                              total: repositories.length,
+                              sort: t(`startFolders.sort.${sortMode}`),
+                            })}
+                          </span>
+                          <button
+                            type="button"
+                            className="start-foot-link"
+                            disabled={busy}
+                            onClick={() => onOpenFolder(folder.path)}
+                          >
                             <span>{t("startFolders.showAll", { count: repositories.length })}</span>
                             <Icon name="chevron-right" size={12} />
                           </button>
                         </div>
                       )}
                     </>
-                  )
-                )}
+                  ))}
               </section>
             );
           })}
         </div>
       )}
 
-      {desktop && !expandedState && (
-        linkedFolders.length > 0 && onLinkFolder ? (
+      {desktop &&
+        !expandedState &&
+        (linkedFolders.length > 0 && onLinkFolder ? (
           <div className="start-bottom-bar">
-            <button type="button" className="start-link-more" disabled={busy} onClick={onLinkFolder}>
+            <button
+              type="button"
+              className="start-link-more"
+              disabled={busy}
+              onClick={onLinkFolder}
+            >
               <Icon name="folder-plus" size={13} />
               <span>{t("startFolders.linkAnother")}</span>
             </button>
@@ -906,8 +1133,7 @@ export default function StartPage({
           </div>
         ) : (
           <p className="hint start-drop">{t("start.dropHint")}</p>
-        )
-      )}
+        ))}
     </>
   );
 }

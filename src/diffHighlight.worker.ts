@@ -20,14 +20,19 @@ export type DiffHighlightResponse = {
 
 const emptySyntax: HighlightedDiff = { old: new Map(), new: new Map() };
 
-export function computeDiffHighlighting(request: Omit<DiffHighlightRequest, "id">): HighlightedDiff {
+export function computeDiffHighlighting(
+  request: Omit<DiffHighlightRequest, "id">,
+): HighlightedDiff {
   const base = request.enableSyntax
     ? highlightDiff(request.hunks, request.path, request.originalPath, { chunkLarge: true })
     : emptySyntax;
   return request.enableWordDiff ? highlightEdits(request.groups, base) : base;
 }
 
-if (typeof self !== "undefined" && typeof (self as unknown as { postMessage?: unknown }).postMessage === "function") {
+if (
+  typeof self !== "undefined" &&
+  typeof (self as unknown as { postMessage?: unknown }).postMessage === "function"
+) {
   self.onmessage = (event: MessageEvent<DiffHighlightRequest>) => {
     const request = event.data;
     const result = computeDiffHighlighting(request);

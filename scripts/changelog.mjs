@@ -19,8 +19,16 @@ export function escapeHtml(text) {
  * Returns -1 if a < b, 0 if equal, 1 if a > b, or null if either is not SemVer.
  */
 export function compareSemver(a, b) {
-  const ma = SEMVER_RE.exec(String(a ?? "").trim().replace(/^v/i, ""));
-  const mb = SEMVER_RE.exec(String(b ?? "").trim().replace(/^v/i, ""));
+  const ma = SEMVER_RE.exec(
+    String(a ?? "")
+      .trim()
+      .replace(/^v/i, ""),
+  );
+  const mb = SEMVER_RE.exec(
+    String(b ?? "")
+      .trim()
+      .replace(/^v/i, ""),
+  );
   if (!ma || !mb) return null;
 
   for (let i = 1; i <= 3; i++) {
@@ -55,7 +63,11 @@ export function compareSemver(a, b) {
 }
 
 export function isPrereleaseVersion(version) {
-  const m = SEMVER_RE.exec(String(version ?? "").trim().replace(/^v/i, ""));
+  const m = SEMVER_RE.exec(
+    String(version ?? "")
+      .trim()
+      .replace(/^v/i, ""),
+  );
   return Boolean(m?.[4]);
 }
 
@@ -279,12 +291,16 @@ export function renderRecentReleasesHtml(releases, { locale = "en", limit = 4 } 
     const itemsHtml = rel.sections
       .flatMap((section) => {
         const badgeLabel =
-          locale === "it" ? SECTION_LABELS_IT[section.heading] ?? section.heading : section.heading;
+          locale === "it"
+            ? (SECTION_LABELS_IT[section.heading] ?? section.heading)
+            : section.heading;
         const badgeKind = section.heading.toLowerCase().replace(/[^a-z0-9-]/g, "");
-        return section.items.slice(0, 3).map(
-          (item) =>
-            `                <li><span class="release-kind release-kind-${escapeHtml(badgeKind)}">${escapeHtml(badgeLabel)}</span>${descSpanOpen}${renderInlineMarkdown(item)}</span></li>`,
-        );
+        return section.items
+          .slice(0, 3)
+          .map(
+            (item) =>
+              `                <li><span class="release-kind release-kind-${escapeHtml(badgeKind)}">${escapeHtml(badgeLabel)}</span>${descSpanOpen}${renderInlineMarkdown(item)}</span></li>`,
+          );
       })
       .join("\n");
 

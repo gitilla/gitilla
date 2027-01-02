@@ -80,15 +80,29 @@ const CHORE_LABELS = new Set(["chore", "refactor", "maintenance", "dependencies"
 /** Picks a conventional branch prefix from an issue's labels, falling back to `issue`. */
 export function issueBranchPrefix(labels: readonly Pick<IssueLabel, "name">[]): string {
   const names = labels.map((label) => label.name.trim().toLowerCase());
-  if (names.some((name) => BUG_LABELS.has(name) || name.startsWith("type: bug") || name.startsWith("kind/bug"))) return "fix";
-  if (names.some((name) => FEAT_LABELS.has(name) || name.startsWith("type: feat") || name.startsWith("kind/feature"))) return "feat";
+  if (
+    names.some(
+      (name) => BUG_LABELS.has(name) || name.startsWith("type: bug") || name.startsWith("kind/bug"),
+    )
+  )
+    return "fix";
+  if (
+    names.some(
+      (name) =>
+        FEAT_LABELS.has(name) || name.startsWith("type: feat") || name.startsWith("kind/feature"),
+    )
+  )
+    return "feat";
   if (names.some((name) => DOCS_LABELS.has(name))) return "docs";
   if (names.some((name) => CHORE_LABELS.has(name))) return "chore";
   return "issue";
 }
 
 /** Generates a clean, Git-safe branch name suggestion from an issue (e.g. `fix/142-crash-on-empty-diff`). */
-export function slugifyIssueBranch(issue: Pick<IssueSummary, "number" | "title" | "labels">, maxSlugLength = 48): string {
+export function slugifyIssueBranch(
+  issue: Pick<IssueSummary, "number" | "title" | "labels">,
+  maxSlugLength = 48,
+): string {
   const prefix = issueBranchPrefix(issue.labels);
   const normalized = issue.title
     .normalize("NFD")
@@ -127,7 +141,12 @@ export function filterIssuesLocally(
   return items.filter((issue) => {
     if (label && !issue.labels.some((entry) => entry.name.toLowerCase() === label)) return false;
     if (assignee === UNASSIGNED_FILTER && issue.assignees.length > 0) return false;
-    if (assignee && assignee !== UNASSIGNED_FILTER && !issue.assignees.some((u) => u.username.toLowerCase() === assignee)) return false;
+    if (
+      assignee &&
+      assignee !== UNASSIGNED_FILTER &&
+      !issue.assignees.some((u) => u.username.toLowerCase() === assignee)
+    )
+      return false;
     if (q) {
       const hay = [
         `#${issue.number}`,
@@ -137,7 +156,9 @@ export function filterIssuesLocally(
         issue.milestone ?? "",
         ...issue.labels.map((l) => l.name),
         ...issue.assignees.map((a) => a.username),
-      ].join(" ").toLowerCase();
+      ]
+        .join(" ")
+        .toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -145,7 +166,10 @@ export function filterIssuesLocally(
 }
 
 /** Collects sorted unique labels and assignees across loaded issues for filter dropdowns. */
-export function collectIssueFacets(items: readonly IssueSummary[]): { labels: IssueLabel[]; assignees: string[] } {
+export function collectIssueFacets(items: readonly IssueSummary[]): {
+  labels: IssueLabel[];
+  assignees: string[];
+} {
   const labelMap = new Map<string, IssueLabel>();
   const assigneeSet = new Set<string>();
   for (const issue of items) {
@@ -157,25 +181,34 @@ export function collectIssueFacets(items: readonly IssueSummary[]): { labels: Is
       if (assignee.username) assigneeSet.add(assignee.username);
     }
   }
-  const labels = [...labelMap.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  const assignees = [...assigneeSet].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  const labels = [...labelMap.values()].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
+  const assignees = [...assigneeSet].sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: "base" }),
+  );
   return { labels, assignees };
 }
 
-export function safeIssueUrl(provider: IssueProvider, raw: string | null | undefined, instance: string): string | null {
+export function safeIssueUrl(
+  provider: IssueProvider,
+  raw: string | null | undefined,
+  instance: string,
+): string | null {
   if (!raw) return null;
   try {
     const url = new URL(raw);
     const base = new URL(instance);
     const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
-    const protocolOk = provider === "forgejo"
-      ? (url.protocol === "https:" || url.protocol === "http:")
-      : url.protocol === "https:";
-    return protocolOk
-      && url.origin === base.origin
-      && !url.username
-      && !url.password
-      && url.pathname.startsWith(basePath)
+    const protocolOk =
+      provider === "forgejo"
+        ? url.protocol === "https:" || url.protocol === "http:"
+        : url.protocol === "https:";
+    return protocolOk &&
+      url.origin === base.origin &&
+      !url.username &&
+      !url.password &&
+      url.pathname.startsWith(basePath)
       ? url.href
       : null;
   } catch {

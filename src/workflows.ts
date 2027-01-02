@@ -163,7 +163,10 @@ export function moveStep(steps: readonly WorkflowStep[], from: number, to: numbe
   return next;
 }
 
-export function createEmptyStep(type: WorkflowStepType, currentBranch?: string | null): WorkflowStep {
+export function createEmptyStep(
+  type: WorkflowStepType,
+  currentBranch?: string | null,
+): WorkflowStep {
   const base = currentBranch?.trim() || "dev";
   switch (type) {
     case "fetch":

@@ -26,12 +26,14 @@ test("linkedFolders store normalizes, adds, removes, collapses, moves and reorde
 
   assert.deepEqual(readLinkedFolders("not-json"), []);
   assert.deepEqual(
-    readLinkedFolders(JSON.stringify([
-      { path: "/Users/ada/Work/", name: "Lavoro" },
-      { path: "/Users/ada/Work", name: "Duplicate" },
-      { path: "/Users/ada/OSS", collapsed: true },
-      { path: "   " },
-    ])),
+    readLinkedFolders(
+      JSON.stringify([
+        { path: "/Users/ada/Work/", name: "Lavoro" },
+        { path: "/Users/ada/Work", name: "Duplicate" },
+        { path: "/Users/ada/OSS", collapsed: true },
+        { path: "   " },
+      ]),
+    ),
     [
       { path: "/Users/ada/Work", name: "Lavoro" },
       { path: "/Users/ada/OSS", name: "OSS", collapsed: true },
@@ -41,7 +43,10 @@ test("linkedFolders store normalizes, adds, removes, collapses, moves and reorde
   let folders = addLinkedFolder([], "/Users/ada/Work/", "Lavoro");
   folders = addLinkedFolder(folders, "/Users/ada/OSS");
   folders = addLinkedFolder(folders, "/Users/ada/Clienti");
-  assert.deepEqual(folders.map((f) => f.name), ["Lavoro", "OSS", "Clienti"]);
+  assert.deepEqual(
+    folders.map((f) => f.name),
+    ["Lavoro", "OSS", "Clienti"],
+  );
 
   // Re-adding an existing folder expands it and keeps its position.
   folders = toggleLinkedFolderCollapsed(folders, "/Users/ada/OSS");
@@ -51,14 +56,26 @@ test("linkedFolders store normalizes, adds, removes, collapses, moves and reorde
 
   // Move up/down and pointer reorder.
   folders = moveLinkedFolder(folders, "/Users/ada/Clienti", -1);
-  assert.deepEqual(folders.map((f) => f.name), ["Lavoro", "Clienti", "OSS"]);
+  assert.deepEqual(
+    folders.map((f) => f.name),
+    ["Lavoro", "Clienti", "OSS"],
+  );
   folders = reorderLinkedFolders(folders, "/Users/ada/OSS", "/Users/ada/Work", "before");
-  assert.deepEqual(folders.map((f) => f.name), ["OSS", "Lavoro", "Clienti"]);
+  assert.deepEqual(
+    folders.map((f) => f.name),
+    ["OSS", "Lavoro", "Clienti"],
+  );
   folders = reorderLinkedFolders(folders, "/Users/ada/OSS", "/Users/ada/Clienti", "after");
-  assert.deepEqual(folders.map((f) => f.name), ["Lavoro", "Clienti", "OSS"]);
+  assert.deepEqual(
+    folders.map((f) => f.name),
+    ["Lavoro", "Clienti", "OSS"],
+  );
 
   folders = removeLinkedFolder(folders, "/Users/ada/Clienti");
-  assert.deepEqual(folders.map((f) => f.name), ["Lavoro", "OSS"]);
+  assert.deepEqual(
+    folders.map((f) => f.name),
+    ["Lavoro", "OSS"],
+  );
 
   folders = setLinkedFolderSort(folders, "/Users/ada/Work", "lastPush");
   assert.equal(folders[0].sort, "lastPush");
@@ -102,9 +119,7 @@ test("searchStartRepositories deduplicates recent, open tabs and linked folders 
     { name: "api-gateway", path: "/work/api-gateway", branch: "feat/oauth", openedAt: 100 },
     { name: "billing", path: "/work/billing", branch: "main", openedAt: 90 },
   ];
-  const openTabs = [
-    { name: "api-gateway", path: "/work/api-gateway", branch: "feat/oauth" },
-  ];
+  const openTabs = [{ name: "api-gateway", path: "/work/api-gateway", branch: "feat/oauth" }];
   const linkedStates = [
     {
       folder: { path: "/work", name: "Lavoro" },
@@ -135,7 +150,11 @@ test("searchStartRepositories deduplicates recent, open tabs and linked folders 
 });
 
 test("StartPage renders linked folders preview, collapsed state, reorder controls and expanded folder view", async () => {
-  const server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+  const server = await createServer({
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "error",
+  });
   try {
     const { default: StartPage } = await server.ssrLoadModule("/src/StartPage.tsx");
     const linkedFolders = [
@@ -153,26 +172,30 @@ test("StartPage renders linked folders preview, collapsed state, reorder control
         folder: { path: "/Users/ada/OSS", name: "Open Source", collapsed: true },
         loading: false,
         error: null,
-        repositories: [{ name: "gitilla", path: "/Users/ada/OSS/gitilla", relativePath: "gitilla" }],
+        repositories: [
+          { name: "gitilla", path: "/Users/ada/OSS/gitilla", relativePath: "gitilla" },
+        ],
       },
     ];
 
-    const overviewHtml = renderToStaticMarkup(createElement(StartPage, {
-      recent: [{ name: "solo-recent", path: "/Users/ada/solo-recent", branch: "main" }],
-      tabs: [],
-      linkedFolders,
-      busy: false,
-      desktop: true,
-      onOpen() {},
-      onActivate() {},
-      onClone() {},
-      onRemove() {},
-      onLinkFolder() {},
-      onOpenFolder() {},
-      onToggleFolderCollapse() {},
-      onMoveFolder() {},
-      onReorderFolder() {},
-    }));
+    const overviewHtml = renderToStaticMarkup(
+      createElement(StartPage, {
+        recent: [{ name: "solo-recent", path: "/Users/ada/solo-recent", branch: "main" }],
+        tabs: [],
+        linkedFolders,
+        busy: false,
+        desktop: true,
+        onOpen() {},
+        onActivate() {},
+        onClone() {},
+        onRemove() {},
+        onLinkFolder() {},
+        onOpenFolder() {},
+        onToggleFolderCollapse() {},
+        onMoveFolder() {},
+        onReorderFolder() {},
+      }),
+    );
 
     assert.match(overviewHtml, /Repository recenti/);
     assert.match(overviewHtml, /Lavoro/);
@@ -182,18 +205,20 @@ test("StartPage renders linked folders preview, collapsed state, reorder control
     assert.match(overviewHtml, /Sposta su Open Source/);
     assert.doesNotMatch(overviewHtml, /\/Users\/ada\/OSS\/gitilla/);
 
-    const expandedHtml = renderToStaticMarkup(createElement(StartPage, {
-      recent: [],
-      tabs: [],
-      linkedFolders,
-      expandedFolderPath: "/Users/ada/Lavoro",
-      busy: false,
-      desktop: true,
-      onOpen() {},
-      onActivate() {},
-      onClone() {},
-      onRemove() {},
-    }));
+    const expandedHtml = renderToStaticMarkup(
+      createElement(StartPage, {
+        recent: [],
+        tabs: [],
+        linkedFolders,
+        expandedFolderPath: "/Users/ada/Lavoro",
+        busy: false,
+        desktop: true,
+        onOpen() {},
+        onActivate() {},
+        onClone() {},
+        onRemove() {},
+      }),
+    );
 
     assert.match(expandedHtml, /repo-8/);
     assert.match(expandedHtml, /Cerca in Lavoro/);

@@ -41,17 +41,19 @@ export function parseNotificationAction(raw: string): DesktopNotificationAction 
   if (value.provider !== "gitlab" && value.provider !== "forgejo") return null;
   if (typeof value.repositoryPath !== "string" || !value.repositoryPath.trim()) return null;
   if (
-    typeof value.pipelineId !== "number"
-    || !Number.isSafeInteger(value.pipelineId)
-    || value.pipelineId <= 0
+    typeof value.pipelineId !== "number" ||
+    !Number.isSafeInteger(value.pipelineId) ||
+    value.pipelineId <= 0
   ) {
     return null;
   }
   const remote = typeof value.remote === "string" && value.remote.trim() ? value.remote : undefined;
-  const instance = typeof value.instance === "string" && value.instance.trim() ? value.instance : undefined;
-  const jobId = typeof value.jobId === "number" && Number.isSafeInteger(value.jobId) && value.jobId > 0
-    ? value.jobId
-    : null;
+  const instance =
+    typeof value.instance === "string" && value.instance.trim() ? value.instance : undefined;
+  const jobId =
+    typeof value.jobId === "number" && Number.isSafeInteger(value.jobId) && value.jobId > 0
+      ? value.jobId
+      : null;
   return {
     kind: "pipeline",
     provider: value.provider,

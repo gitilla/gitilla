@@ -1,8 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readGraphColumns, fitGraphColumns } from './graphColumns.ts';
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readGraphColumns, fitGraphColumns } from "./graphColumns.ts";
 
-test('manual column sizes survive a reload and take priority over automatic fitting', () => {
+test("manual column sizes survive a reload and take priority over automatic fitting", () => {
   const columns = readGraphColumns(null);
   const ids = Object.keys(columns);
   for (const id of ids) {

@@ -9,7 +9,10 @@ export function buildRefTree<T extends { name: string }>(refs: readonly T[]): Re
     let node = root;
     for (const segment of segments) {
       let next = node.folders.find(([name]) => name === segment)?.[1];
-      if (!next) { next = { folders: [], leaves: [] }; node.folders.push([segment, next]); }
+      if (!next) {
+        next = { folders: [], leaves: [] };
+        node.folders.push([segment, next]);
+      }
       node = next;
     }
     node.leaves.push({ label, ref });
@@ -19,5 +22,8 @@ export function buildRefTree<T extends { name: string }>(refs: readonly T[]): Re
 
 // Every reference inside a folder, nested folders included.
 export function refTreeRefs<T>(node: RefTree<T>): T[] {
-  return [...node.leaves.map((leaf) => leaf.ref), ...node.folders.flatMap(([, folder]) => refTreeRefs(folder))];
+  return [
+    ...node.leaves.map((leaf) => leaf.ref),
+    ...node.folders.flatMap(([, folder]) => refTreeRefs(folder)),
+  ];
 }

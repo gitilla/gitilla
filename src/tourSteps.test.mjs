@@ -8,7 +8,10 @@ test("tour invite is offered on first launch for new users and suppressed otherw
   assert.equal(shouldOfferTourInvite({ recentCount: 0, sessionCount: 0, completed: true }), false);
   assert.equal(shouldOfferTourInvite({ recentCount: 1, sessionCount: 0, completed: false }), false);
   assert.equal(shouldOfferTourInvite({ recentCount: 0, sessionCount: 1, completed: false }), false);
-  assert.equal(shouldOfferTourInvite({ recentCount: 0, sessionCount: 0, sandbox: true, completed: false }), false);
+  assert.equal(
+    shouldOfferTourInvite({ recentCount: 0, sessionCount: 0, sandbox: true, completed: false }),
+    false,
+  );
 });
 
 test("tour card stays anchored cleanly at bottom-right across steps and viewport sizes", () => {
@@ -24,7 +27,9 @@ test("each tour step has metadata and localized title, hint, explanation and act
     assert.ok(tourStepMeta[step]?.icon, `missing icon for ${step}`);
   }
   for (const language of ["en", "it"]) {
-    const catalog = JSON.parse(readFileSync(new URL(`./locales/${language}.json`, import.meta.url), "utf8"));
+    const catalog = JSON.parse(
+      readFileSync(new URL(`./locales/${language}.json`, import.meta.url), "utf8"),
+    );
     for (const step of tourSteps) {
       for (const field of ["title", "hint", "body", "try"]) {
         const key = `tour.${step}.${field}`;

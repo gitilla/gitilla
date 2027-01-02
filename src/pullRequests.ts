@@ -153,9 +153,9 @@ export function filterPullRequestsLocally(
     if (author && item.author?.username.toLowerCase() !== author) return false;
     if (reviewer === NO_REVIEWER_FILTER && item.reviewers.length > 0) return false;
     if (
-      reviewer
-      && reviewer !== NO_REVIEWER_FILTER
-      && !item.reviewers.some((u) => u.username.toLowerCase() === reviewer)
+      reviewer &&
+      reviewer !== NO_REVIEWER_FILTER &&
+      !item.reviewers.some((u) => u.username.toLowerCase() === reviewer)
     ) {
       return false;
     }
@@ -172,7 +172,9 @@ export function filterPullRequestsLocally(
         item.author?.name ?? "",
         ...item.reviewers.map((r) => r.username),
         ...item.labels.map((l) => l.name),
-      ].join(" ").toLowerCase();
+      ]
+        .join(" ")
+        .toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -244,7 +246,10 @@ export function appendCommentToDetail(
         ...detail,
         pullRequest: {
           ...detail.pullRequest,
-          commentsCount: Math.max(detail.pullRequest.commentsCount + 1, countDiscussionComments(discussions)),
+          commentsCount: Math.max(
+            detail.pullRequest.commentsCount + 1,
+            countDiscussionComments(discussions),
+          ),
         },
         discussions,
       };
@@ -261,7 +266,10 @@ export function appendCommentToDetail(
     ...detail,
     pullRequest: {
       ...detail.pullRequest,
-      commentsCount: Math.max(detail.pullRequest.commentsCount + 1, countDiscussionComments(discussions)),
+      commentsCount: Math.max(
+        detail.pullRequest.commentsCount + 1,
+        countDiscussionComments(discussions),
+      ),
     },
     discussions,
   };
@@ -325,14 +333,15 @@ export function safePullRequestUrl(
     const url = new URL(raw);
     const base = new URL(instance);
     const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
-    const protocolOk = provider === "forgejo"
-      ? (url.protocol === "https:" || url.protocol === "http:")
-      : url.protocol === "https:";
-    return protocolOk
-      && url.origin === base.origin
-      && !url.username
-      && !url.password
-      && url.pathname.startsWith(basePath)
+    const protocolOk =
+      provider === "forgejo"
+        ? url.protocol === "https:" || url.protocol === "http:"
+        : url.protocol === "https:";
+    return protocolOk &&
+      url.origin === base.origin &&
+      !url.username &&
+      !url.password &&
+      url.pathname.startsWith(basePath)
       ? url.href
       : null;
   } catch {
@@ -368,7 +377,10 @@ export function prDraftKey(
   return `${DRAFT_PREFIX}${provider}|${instance}|${remote}|${number}|${scope}`;
 }
 
-export function readPrDraft(key: string, storage: DraftStorage | null = defaultDraftStorage()): string {
+export function readPrDraft(
+  key: string,
+  storage: DraftStorage | null = defaultDraftStorage(),
+): string {
   if (memoryDrafts.has(key)) return memoryDrafts.get(key) ?? "";
   try {
     const saved = storage?.getItem(key);
@@ -376,7 +388,9 @@ export function readPrDraft(key: string, storage: DraftStorage | null = defaultD
       memoryDrafts.set(key, saved);
       return saved;
     }
-  } catch { /* ignore storage restrictions */ }
+  } catch {
+    /* ignore storage restrictions */
+  }
   return "";
 }
 
@@ -392,7 +406,9 @@ export function writePrDraft(
   memoryDrafts.set(key, value);
   try {
     storage?.setItem(key, value);
-  } catch { /* ignore storage quota/restrictions */ }
+  } catch {
+    /* ignore storage quota/restrictions */
+  }
 }
 
 export function clearPrDraft(
@@ -402,5 +418,7 @@ export function clearPrDraft(
   memoryDrafts.delete(key);
   try {
     storage?.removeItem(key);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }

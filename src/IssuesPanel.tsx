@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "./i18n";
@@ -52,28 +61,47 @@ function sameStringArray(a: string[], b: string[]): boolean {
 }
 
 function sameLabelArray(a: IssueLabel[], b: IssueLabel[]): boolean {
-  return a.length === b.length && a.every((v, i) => v.name === b[i].name && v.color === b[i].color && v.description === b[i].description);
+  return (
+    a.length === b.length &&
+    a.every(
+      (v, i) =>
+        v.name === b[i].name && v.color === b[i].color && v.description === b[i].description,
+    )
+  );
 }
 
-function readSavedSelection(repositoryPath: string): { provider: IssueProvider; remote: string } | null {
+function readSavedSelection(
+  repositoryPath: string,
+): { provider: IssueProvider; remote: string } | null {
   try {
     const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "null");
     const entry = parsed?.[repositoryPath];
-    if (entry && (entry.provider === "github" || entry.provider === "gitlab" || entry.provider === "forgejo") && typeof entry.remote === "string") {
+    if (
+      entry &&
+      (entry.provider === "github" ||
+        entry.provider === "gitlab" ||
+        entry.provider === "forgejo") &&
+      typeof entry.remote === "string"
+    ) {
       return entry;
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return null;
 }
 
 function saveSelection(repositoryPath: string, provider: IssueProvider, remote: string) {
   try {
     const parsed = JSON.parse(localStorage.getItem(selectionStorageKey) ?? "{}");
-    const next = parsed && typeof parsed === "object"
-      ? { ...parsed, [repositoryPath]: { provider, remote } }
-      : { [repositoryPath]: { provider, remote } };
+    const next =
+      parsed && typeof parsed === "object"
+        ? { ...parsed, [repositoryPath]: { provider, remote } }
+        : { [repositoryPath]: { provider, remote } };
     localStorage.setItem(selectionStorageKey, JSON.stringify(next));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 function IssueStateGlyph({ state, size = 14 }: { state: string; size?: number }) {
@@ -81,12 +109,30 @@ function IssueStateGlyph({ state, size = 14 }: { state: string; size?: number })
   return (
     <span className="issue-state-glyph" data-state={isOpen ? "open" : "closed"} aria-hidden="true">
       {isOpen ? (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <circle cx="12" cy="12" r="9" />
           <circle cx="12" cy="12" r="1.6" fill="currentColor" />
         </svg>
       ) : (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <circle cx="12" cy="12" r="9" />
           <path d="m9 12 2 2 4-4" />
         </svg>
@@ -105,8 +151,17 @@ function setBoundedDetail(map: Map<string, IssueDetail>, key: string, value: Iss
   }
 }
 
-function formatErrorMessage(provider: IssueProvider, error: ForgeIssueError, t: (key: string, params?: Record<string, string | number>) => string): string {
-  const prefix = provider === "github" ? "github.error." : provider === "forgejo" ? "forgejo.error." : "gitlab.error.";
+function formatErrorMessage(
+  provider: IssueProvider,
+  error: ForgeIssueError,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  const prefix =
+    provider === "github"
+      ? "github.error."
+      : provider === "forgejo"
+        ? "forgejo.error."
+        : "gitlab.error.";
   const key = `${prefix}${error.code}`;
   const translated = t(key);
   return translated !== key ? translated : t("issues.error.loadFailed");
@@ -158,7 +213,10 @@ export default function IssuesPanel({
   const ghPreferences = useGitHubPreferences();
   const fjPreferences = useForgejoPreferences();
   const [listSize, setListSize] = useLayoutValue("issuesListSize");
-  const [pickedRemote, setPickedRemote] = useState<{ provider: IssueProvider; remote: string } | null>(() => readSavedSelection(repositoryPath));
+  const [pickedRemote, setPickedRemote] = useState<{
+    provider: IssueProvider;
+    remote: string;
+  } | null>(() => readSavedSelection(repositoryPath));
   const [glRemotes, setGlRemotes] = useState<GitLabRemote[] | null>(null);
   const [ghRemotes, setGhRemotes] = useState<GitHubRemote[] | null>(null);
   const [fjRemotes, setFjRemotes] = useState<ForgejoRemote[] | null>(null);
@@ -171,7 +229,10 @@ export default function IssuesPanel({
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [pageHistory, setPageHistory] = useState<number[]>([1]);
   const pageNumber = pageHistory[pageHistory.length - 1] ?? 1;
-  const resetPaging = useCallback(() => setPageHistory((prev) => (prev.length === 1 && prev[0] === 1 ? prev : [1])), []);
+  const resetPaging = useCallback(
+    () => setPageHistory((prev) => (prev.length === 1 && prev[0] === 1 ? prev : [1])),
+    [],
+  );
   const [refreshTick, setRefreshTick] = useState(0);
 
   const [pageState, setPageState] = useState<{ key: string; value: IssuePage } | null>(null);
@@ -214,7 +275,12 @@ export default function IssuesPanel({
   useEffect(() => {
     if (!visible) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        document.querySelector("dialog[open]")
+      )
+        return;
       event.preventDefault();
       if (document.activeElement === searchInputRef.current && searchInput) {
         setSearchInput("");
@@ -237,15 +303,28 @@ export default function IssuesPanel({
     if (!visible || discoveredKeyRef.current === discoveryKey) return;
     let active = true;
     Promise.allSettled([
-      invoke<GitLabRemote[]>("gitlab_remotes", { path: repositoryPath, instances: JSON.parse(glInstancesKey) }),
-      invoke<GitHubRemote[]>("github_remotes", { path: repositoryPath, instances: JSON.parse(ghInstancesKey) }),
-      invoke<ForgejoRemote[]>("forgejo_remotes", { path: repositoryPath, instances: JSON.parse(fjInstancesKey) }),
+      invoke<GitLabRemote[]>("gitlab_remotes", {
+        path: repositoryPath,
+        instances: JSON.parse(glInstancesKey),
+      }),
+      invoke<GitHubRemote[]>("github_remotes", {
+        path: repositoryPath,
+        instances: JSON.parse(ghInstancesKey),
+      }),
+      invoke<ForgejoRemote[]>("forgejo_remotes", {
+        path: repositoryPath,
+        instances: JSON.parse(fjInstancesKey),
+      }),
     ]).then(([glRes, ghRes, fjRes]) => {
       if (!active) return;
       if (glRes.status === "fulfilled") setIfJsonChanged(setGlRemotes, glRes.value);
       if (ghRes.status === "fulfilled") setIfJsonChanged(setGhRemotes, ghRes.value);
       if (fjRes.status === "fulfilled") setIfJsonChanged(setFjRemotes, fjRes.value);
-      if (glRes.status === "rejected" && ghRes.status === "rejected" && fjRes.status === "rejected") {
+      if (
+        glRes.status === "rejected" &&
+        ghRes.status === "rejected" &&
+        fjRes.status === "rejected"
+      ) {
         setDiscoveryError(forgeIssueError("github", ghRes.reason));
       } else {
         discoveredKeyRef.current = discoveryKey;
@@ -255,7 +334,9 @@ export default function IssuesPanel({
         if (fjRes.status === "rejected") setIfJsonChanged(setFjRemotes, []);
       }
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [repositoryPath, visible, glInstancesKey, ghInstancesKey, fjInstancesKey, discoveryKey]);
 
   const remotesLoaded = glRemotes !== null && ghRemotes !== null && fjRemotes !== null;
@@ -264,18 +345,37 @@ export default function IssuesPanel({
     const list: IssueRemote[] = [];
     for (const r of ghRemotes ?? []) {
       const inst = savedGh?.bindings[r.name] ?? r.instance;
-      if (inst) list.push({ provider: "github", name: r.name, host: r.host, project: r.project, instance: inst });
+      if (inst)
+        list.push({
+          provider: "github",
+          name: r.name,
+          host: r.host,
+          project: r.project,
+          instance: inst,
+        });
     }
     for (const r of glRemotes ?? []) {
       const inst = savedGl?.bindings[r.name] ?? r.instance;
       if (inst && !list.some((u) => u.name === r.name && u.provider === "gitlab")) {
-        list.push({ provider: "gitlab", name: r.name, host: r.host, project: r.project, instance: inst });
+        list.push({
+          provider: "gitlab",
+          name: r.name,
+          host: r.host,
+          project: r.project,
+          instance: inst,
+        });
       }
     }
     for (const r of fjRemotes ?? []) {
       const inst = savedFj?.bindings[r.name] ?? r.instance;
       if (inst && !list.some((u) => u.name === r.name && u.provider === "forgejo")) {
-        list.push({ provider: "forgejo", name: r.name, host: r.host, project: r.project, instance: inst });
+        list.push({
+          provider: "forgejo",
+          name: r.name,
+          host: r.host,
+          project: r.project,
+          instance: inst,
+        });
       }
     }
     return list;
@@ -283,23 +383,35 @@ export default function IssuesPanel({
 
   const activeRemote = useMemo<IssueRemote | undefined>(() => {
     if (jumpTarget?.remote) {
-      const exact = unifiedRemotes.find((u) => u.name === jumpTarget.remote && (!jumpTarget.provider || u.provider === jumpTarget.provider));
+      const exact = unifiedRemotes.find(
+        (u) =>
+          u.name === jumpTarget.remote &&
+          (!jumpTarget.provider || u.provider === jumpTarget.provider),
+      );
       if (exact) return exact;
     }
     if (pickedRemote) {
-      const exact = unifiedRemotes.find((u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote);
+      const exact = unifiedRemotes.find(
+        (u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote,
+      );
       if (exact) return exact;
     }
     if (savedGh?.remote) {
-      const match = unifiedRemotes.find((u) => u.provider === "github" && u.name === savedGh.remote);
+      const match = unifiedRemotes.find(
+        (u) => u.provider === "github" && u.name === savedGh.remote,
+      );
       if (match) return match;
     }
     if (savedGl?.remote) {
-      const match = unifiedRemotes.find((u) => u.provider === "gitlab" && u.name === savedGl.remote);
+      const match = unifiedRemotes.find(
+        (u) => u.provider === "gitlab" && u.name === savedGl.remote,
+      );
       if (match) return match;
     }
     if (savedFj?.remote) {
-      const match = unifiedRemotes.find((u) => u.provider === "forgejo" && u.name === savedFj.remote);
+      const match = unifiedRemotes.find(
+        (u) => u.provider === "forgejo" && u.name === savedFj.remote,
+      );
       if (match) return match;
     }
     return unifiedRemotes.find((u) => u.name === "origin") ?? unifiedRemotes[0];
@@ -339,7 +451,15 @@ export default function IssuesPanel({
   }, [jumpTarget, onJumpHandled]);
 
   const listQueryKey = remoteKey
-    ? JSON.stringify([repositoryPath, remoteKey, stateFilter, debouncedSearch, labelFilter, assigneeFilter, pageNumber])
+    ? JSON.stringify([
+        repositoryPath,
+        remoteKey,
+        stateFilter,
+        debouncedSearch,
+        labelFilter,
+        assigneeFilter,
+        pageNumber,
+      ])
     : "";
   const listFetchSig = listQueryKey
     ? `${listQueryKey}|${glInstancesKey}|${ghInstancesKey}|${fjInstancesKey}|${refreshTick}|${refreshRevision}`
@@ -377,7 +497,9 @@ export default function IssuesPanel({
         });
         if (nextVisible.length > 0) {
           setSelectedNumber((prev) =>
-            prev !== null && nextVisible.some((item) => item.number === prev) ? prev : nextVisible[0].number,
+            prev !== null && nextVisible.some((item) => item.number === prev)
+              ? prev
+              : nextVisible[0].number,
           );
         }
         const facets = collectIssueFacets(result.items);
@@ -385,12 +507,16 @@ export default function IssuesPanel({
           const map = new Map<string, IssueLabel>();
           for (const entry of prev) map.set(entry.name.toLowerCase(), entry);
           for (const entry of facets.labels) map.set(entry.name.toLowerCase(), entry);
-          const next = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+          const next = [...map.values()].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+          );
           return sameLabelArray(prev, next) ? prev : next;
         });
         setKnownAssignees((prev) => {
           const set = new Set([...prev, ...facets.assignees]);
-          const next = [...set].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+          const next = [...set].sort((a, b) =>
+            a.localeCompare(b, undefined, { sensitivity: "base" }),
+          );
           return sameStringArray(prev, next) ? prev : next;
         });
       })
@@ -401,18 +527,33 @@ export default function IssuesPanel({
       .finally(() => {
         if (listRequestId.current === reqId) setListLoading(false);
       });
-  }, [visible, activeProvider, activeRemoteName, activeInstance, remoteKey, repositoryPath, stateFilter, debouncedSearch, labelFilter, assigneeFilter, pageNumber, listQueryKey, listFetchSig]);
+  }, [
+    visible,
+    activeProvider,
+    activeRemoteName,
+    activeInstance,
+    remoteKey,
+    repositoryPath,
+    stateFilter,
+    debouncedSearch,
+    labelFilter,
+    assigneeFilter,
+    pageNumber,
+    listQueryKey,
+    listFetchSig,
+  ]);
 
   const isTypingSearch = searchInput.trim() !== debouncedSearch;
 
   // Apply local text filtering only while typing (before the server search returns),
   // so body matches and forge search qualifiers from the server are never discarded.
   const visibleItems = useMemo(
-    () => filterIssuesLocally(page?.items ?? [], {
-      search: isTypingSearch ? searchInput : "",
-      label: labelFilter,
-      assignee: assigneeFilter,
-    }),
+    () =>
+      filterIssuesLocally(page?.items ?? [], {
+        search: isTypingSearch ? searchInput : "",
+        label: labelFilter,
+        assignee: assigneeFilter,
+      }),
     [page, isTypingSearch, searchInput, labelFilter, assigneeFilter],
   );
 
@@ -439,7 +580,11 @@ export default function IssuesPanel({
     const cached = detailCache.current.get(cacheKey);
     if (cached) {
       ++detailRequestId.current;
-      setDetailState((prev) => (prev && prev.key === remoteKey && prev.value === cached ? prev : { key: remoteKey, value: cached }));
+      setDetailState((prev) =>
+        prev && prev.key === remoteKey && prev.value === cached
+          ? prev
+          : { key: remoteKey, value: cached },
+      );
       setDetailError((prev) => (prev ? null : prev));
       setDetailLoading(false);
       return;
@@ -464,7 +609,16 @@ export default function IssuesPanel({
       .finally(() => {
         if (detailRequestId.current === reqId) setDetailLoading(false);
       });
-  }, [visible, activeProvider, activeRemoteName, activeInstance, remoteKey, repositoryPath, selectedNumber, refreshTick]);
+  }, [
+    visible,
+    activeProvider,
+    activeRemoteName,
+    activeInstance,
+    remoteKey,
+    repositoryPath,
+    selectedNumber,
+    refreshTick,
+  ]);
 
   const handleRefresh = useCallback(() => {
     detailCache.current.clear();
@@ -506,14 +660,17 @@ export default function IssuesPanel({
 
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!visibleItems.length || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)
+      return;
     event.preventDefault();
     const index = visibleItems.findIndex((item) => item.number === selectedNumber);
     const next = nextItemIndex(index, visibleItems.length, event.key === "ArrowUp");
     const target = visibleItems[next];
     if (target) {
       setSelectedNumber(target.number);
-      rowsRef.current?.querySelector<HTMLButtonElement>(`[data-issue-number="${target.number}"]`)?.focus({ preventScroll: true });
+      rowsRef.current
+        ?.querySelector<HTMLButtonElement>(`[data-issue-number="${target.number}"]`)
+        ?.focus({ preventScroll: true });
     }
   };
 
@@ -545,8 +702,13 @@ export default function IssuesPanel({
             <h2>{t("issues.title")}</h2>
             {activeRemote && (
               <>
-                <span className="issues-slash" aria-hidden="true">/</span>
-                <span className="issues-project" title={`${activeRemote.host}/${activeRemote.project}`}>
+                <span className="issues-slash" aria-hidden="true">
+                  /
+                </span>
+                <span
+                  className="issues-project"
+                  title={`${activeRemote.host}/${activeRemote.project}`}
+                >
                   {activeRemote.project}
                 </span>
                 <ProviderBadge provider={activeRemote.provider} />
@@ -557,7 +719,10 @@ export default function IssuesPanel({
         <div className="issues-bar-actions">
           {activeRemote && (
             <span className="issues-sync-pill" role="status">
-              <span className={`issues-sync-dot${listLoading || listPending || detailLoading ? " is-busy" : ""}`} aria-hidden="true" />
+              <span
+                className={`issues-sync-dot${listLoading || listPending || detailLoading ? " is-busy" : ""}`}
+                aria-hidden="true"
+              />
               {listLoading || listPending
                 ? t("common.loading")
                 : t("issues.countSummary", { count: visibleItems.length })}
@@ -593,7 +758,9 @@ export default function IssuesPanel({
         <div className="pipelines-empty-stage">
           <div className="pipelines-connect-card">
             <div className="pipelines-connect-head">
-              <span className="dialog-glyph"><Icon name="circle-dot" size={16} /></span>
+              <span className="dialog-glyph">
+                <Icon name="circle-dot" size={16} />
+              </span>
               <div>
                 <h3>{t("issues.connect.title")}</h3>
                 <p>{t("issues.connect.description")}</p>
@@ -623,13 +790,20 @@ export default function IssuesPanel({
         >
           <aside className="issues-list" aria-label={t("issues.listLabel")}>
             <div className="issues-sidebar-controls">
-              <div className="issues-state-filter" role="group" aria-label={t("issues.filter.stateLabel")}>
+              <div
+                className="issues-state-filter"
+                role="group"
+                aria-label={t("issues.filter.stateLabel")}
+              >
                 {(["open", "closed", "all"] as const).map((state) => (
                   <button
                     key={state}
                     type="button"
                     aria-pressed={stateFilter === state}
-                    onClick={() => { resetPaging(); setStateFilter(state); }}
+                    onClick={() => {
+                      resetPaging();
+                      setStateFilter(state);
+                    }}
                   >
                     {t(`issues.filter.${state}`)}
                   </button>
@@ -653,7 +827,11 @@ export default function IssuesPanel({
                     type="button"
                     className="issues-search-clear"
                     aria-label={t("issues.filter.clearSearch")}
-                    onClick={() => { setSearchInput(""); setDebouncedSearch(""); resetPaging(); }}
+                    onClick={() => {
+                      setSearchInput("");
+                      setDebouncedSearch("");
+                      resetPaging();
+                    }}
                   >
                     <Icon name="x" size={12} />
                   </button>
@@ -665,14 +843,19 @@ export default function IssuesPanel({
                   className={`issues-facet-select${labelFilter ? " is-filtered" : ""}`}
                   aria-label={t("issues.filter.label")}
                   value={labelFilter}
-                  onChange={(event) => { resetPaging(); setLabelFilter(event.target.value); }}
+                  onChange={(event) => {
+                    resetPaging();
+                    setLabelFilter(event.target.value);
+                  }}
                 >
                   <option value="">{t("issues.filter.allLabels")}</option>
                   {labelFilter && !knownLabels.some((l) => l.name === labelFilter) && (
                     <option value={labelFilter}>{labelFilter}</option>
                   )}
                   {knownLabels.map((label) => (
-                    <option key={label.name} value={label.name}>{label.name}</option>
+                    <option key={label.name} value={label.name}>
+                      {label.name}
+                    </option>
                   ))}
                 </select>
 
@@ -680,15 +863,22 @@ export default function IssuesPanel({
                   className={`issues-facet-select${assigneeFilter ? " is-filtered" : ""}`}
                   aria-label={t("issues.filter.assignee")}
                   value={assigneeFilter}
-                  onChange={(event) => { resetPaging(); setAssigneeFilter(event.target.value); }}
+                  onChange={(event) => {
+                    resetPaging();
+                    setAssigneeFilter(event.target.value);
+                  }}
                 >
                   <option value="">{t("issues.filter.allAssignees")}</option>
                   <option value={UNASSIGNED_FILTER}>{t("issues.filter.unassigned")}</option>
-                  {assigneeFilter && assigneeFilter !== UNASSIGNED_FILTER && !knownAssignees.includes(assigneeFilter) && (
-                    <option value={assigneeFilter}>@{assigneeFilter}</option>
-                  )}
+                  {assigneeFilter &&
+                    assigneeFilter !== UNASSIGNED_FILTER &&
+                    !knownAssignees.includes(assigneeFilter) && (
+                      <option value={assigneeFilter}>@{assigneeFilter}</option>
+                    )}
                   {knownAssignees.map((username) => (
-                    <option key={username} value={username}>@{username}</option>
+                    <option key={username} value={username}>
+                      @{username}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -717,7 +907,11 @@ export default function IssuesPanel({
                 <div className="pipelines-empty">
                   <Icon name="circle-dot" size={22} />
                   <h3>{t("issues.empty.title")}</h3>
-                  <p>{hasFilters ? t("issues.empty.filteredDescription") : t("issues.empty.description")}</p>
+                  <p>
+                    {hasFilters
+                      ? t("issues.empty.filteredDescription")
+                      : t("issues.empty.description")}
+                  </p>
                   {hasFilters && (
                     <button type="button" onClick={clearFilters}>
                       {t("issues.filter.reset")}
@@ -727,7 +921,9 @@ export default function IssuesPanel({
               ) : (
                 visibleItems.map((issue) => {
                   const updatedMs = Date.parse(issue.updatedAt ?? issue.createdAt);
-                  const relative = Number.isFinite(updatedMs) ? formatRelativeTime(updatedMs, locale) : "";
+                  const relative = Number.isFinite(updatedMs)
+                    ? formatRelativeTime(updatedMs, locale)
+                    : "";
                   return (
                     <button
                       key={issue.number}
@@ -746,7 +942,11 @@ export default function IssuesPanel({
                               <span
                                 key={label.name}
                                 className="issue-label-pill"
-                                style={label.color ? ({ "--label-color": label.color } as CSSProperties) : undefined}
+                                style={
+                                  label.color
+                                    ? ({ "--label-color": label.color } as CSSProperties)
+                                    : undefined
+                                }
                                 title={label.description ?? label.name}
                               >
                                 {label.name}
@@ -756,10 +956,15 @@ export default function IssuesPanel({
                         )}
                         <span className="issue-row-meta">
                           <span className="issue-row-num">#{issue.number}</span>
-                          {issue.author && <span className="issue-row-author">@{issue.author.username}</span>}
+                          {issue.author && (
+                            <span className="issue-row-author">@{issue.author.username}</span>
+                          )}
                           {relative && <span className="issue-row-time">· {relative}</span>}
                           {issue.commentsCount > 0 && (
-                            <span className="issue-row-comments" title={t("issues.commentsCount", { count: issue.commentsCount })}>
+                            <span
+                              className="issue-row-comments"
+                              title={t("issues.commentsCount", { count: issue.commentsCount })}
+                            >
                               <Icon name="message-square" size={11} />
                               {issue.commentsCount}
                             </span>
@@ -767,7 +972,9 @@ export default function IssuesPanel({
                           {issue.assignees[0] && (
                             <span
                               className="issue-avatar-dot"
-                              title={t("issues.assignedTo", { users: issue.assignees.map((u) => `@${u.username}`).join(", ") })}
+                              title={t("issues.assignedTo", {
+                                users: issue.assignees.map((u) => `@${u.username}`).join(", "),
+                              })}
                             >
                               {initialOf(issue.assignees[0].username)}
                             </span>
@@ -786,7 +993,9 @@ export default function IssuesPanel({
                   <button
                     type="button"
                     disabled={pageHistory.length <= 1 || listLoading}
-                    onClick={() => setPageHistory((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
+                    onClick={() =>
+                      setPageHistory((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))
+                    }
                   >
                     ← {t("issues.pagination.prev")}
                   </button>
@@ -812,20 +1021,30 @@ export default function IssuesPanel({
                     onChange={(event) => {
                       const [provider, ...rest] = event.target.value.split(":");
                       const name = rest.join(":");
-                      if (provider === "github" || provider === "gitlab" || provider === "forgejo") {
+                      if (
+                        provider === "github" ||
+                        provider === "gitlab" ||
+                        provider === "forgejo"
+                      ) {
                         setPickedRemote({ provider, remote: name });
                         saveSelection(repositoryPath, provider, name);
                       }
                     }}
                   >
                     {unifiedRemotes.map((entry) => (
-                      <option key={`${entry.provider}:${entry.name}`} value={`${entry.provider}:${entry.name}`}>
+                      <option
+                        key={`${entry.provider}:${entry.name}`}
+                        value={`${entry.provider}:${entry.name}`}
+                      >
                         {entry.name} · {entry.host}/{entry.project}
                       </option>
                     ))}
                   </select>
                 ) : (
-                  <span className="pipelines-remote-label" title={`${activeRemote.name} · ${activeRemote.host}/${activeRemote.project}`}>
+                  <span
+                    className="pipelines-remote-label"
+                    title={`${activeRemote.name} · ${activeRemote.host}/${activeRemote.project}`}
+                  >
                     {activeRemote.name} · {activeRemote.host}/{activeRemote.project}
                   </span>
                 )}
@@ -862,7 +1081,10 @@ export default function IssuesPanel({
               <>
                 <header className="issue-detail-header">
                   <div className="issue-detail-kicker">
-                    <span className="issue-status-badge" data-state={selectedSummary.state === "open" ? "open" : "closed"}>
+                    <span
+                      className="issue-status-badge"
+                      data-state={selectedSummary.state === "open" ? "open" : "closed"}
+                    >
                       <IssueStateGlyph state={selectedSummary.state} size={12} />
                       {t(
                         selectedSummary.state === "open"
@@ -880,14 +1102,24 @@ export default function IssuesPanel({
                         </>
                       )}
                       {(() => {
-                        const ms = Date.parse(selectedSummary.updatedAt ?? selectedSummary.createdAt);
-                        return Number.isFinite(ms) ? ` · ${t("issues.updatedRelative", { time: formatRelativeTime(ms, locale) })}` : "";
+                        const ms = Date.parse(
+                          selectedSummary.updatedAt ?? selectedSummary.createdAt,
+                        );
+                        return Number.isFinite(ms)
+                          ? ` · ${t("issues.updatedRelative", { time: formatRelativeTime(ms, locale) })}`
+                          : "";
                       })()}
                     </span>
                     <button
                       type="button"
                       className="issue-open-browser"
-                      disabled={!safeIssueUrl(activeRemote.provider, selectedSummary.webUrl, activeRemote.instance)}
+                      disabled={
+                        !safeIssueUrl(
+                          activeRemote.provider,
+                          selectedSummary.webUrl,
+                          activeRemote.instance,
+                        )
+                      }
                       onClick={() => openInBrowser(selectedSummary.webUrl)}
                     >
                       <span>{t("issues.actions.openInBrowser")}</span>
@@ -897,13 +1129,19 @@ export default function IssuesPanel({
 
                   <h3 className="issue-detail-title">{selectedSummary.title}</h3>
 
-                  {(selectedSummary.labels.length > 0 || selectedSummary.assignees.length > 0 || selectedSummary.milestone) && (
+                  {(selectedSummary.labels.length > 0 ||
+                    selectedSummary.assignees.length > 0 ||
+                    selectedSummary.milestone) && (
                     <div className="issue-detail-meta">
                       {selectedSummary.labels.map((label) => (
                         <span
                           key={label.name}
                           className="issue-label-pill"
-                          style={label.color ? ({ "--label-color": label.color } as CSSProperties) : undefined}
+                          style={
+                            label.color
+                              ? ({ "--label-color": label.color } as CSSProperties)
+                              : undefined
+                          }
                           title={label.description ?? label.name}
                         >
                           {label.name}
@@ -924,12 +1162,19 @@ export default function IssuesPanel({
                     </div>
                   )}
 
-                  <div className="issue-actions-bar" role="toolbar" aria-label={t("issues.actions.toolbarLabel")}>
+                  <div
+                    className="issue-actions-bar"
+                    role="toolbar"
+                    aria-label={t("issues.actions.toolbarLabel")}
+                  >
                     <button
                       type="button"
                       className="issue-action-btn is-primary"
                       disabled={branchActionDisabled}
-                      title={gitActionsTitle ?? t("issues.actions.createBranchHint", { name: suggestedBranch })}
+                      title={
+                        gitActionsTitle ??
+                        t("issues.actions.createBranchHint", { name: suggestedBranch })
+                      }
                       onClick={() => onCreateBranch(suggestedBranch)}
                     >
                       <Icon name="git-branch" size={13} />
@@ -938,8 +1183,12 @@ export default function IssuesPanel({
                     <button
                       type="button"
                       className="issue-action-btn"
-                      data-tour="issue-worktree" disabled={worktreeActionDisabled}
-                      title={worktreeActionTitle ?? t("issues.actions.createWorktreeHint", { name: suggestedBranch })}
+                      data-tour="issue-worktree"
+                      disabled={worktreeActionDisabled}
+                      title={
+                        worktreeActionTitle ??
+                        t("issues.actions.createWorktreeHint", { name: suggestedBranch })
+                      }
                       onClick={() => onCreateWorktree(suggestedBranch)}
                     >
                       <Icon name="folder-git-2" size={13} />
@@ -949,11 +1198,17 @@ export default function IssuesPanel({
                       type="button"
                       className="issue-action-btn"
                       disabled={bare}
-                      title={bare ? t("issues.actions.bareDisabled") : t("issues.actions.insertRefHint", { ref: `#${selectedSummary.number}` })}
+                      title={
+                        bare
+                          ? t("issues.actions.bareDisabled")
+                          : t("issues.actions.insertRefHint", { ref: `#${selectedSummary.number}` })
+                      }
                       onClick={() => onInsertCommitRef(selectedSummary.number)}
                     >
                       <Icon name="git-commit-horizontal" size={13} />
-                      <span>{t("issues.actions.insertRef")} <code>#{selectedSummary.number}</code></span>
+                      <span>
+                        {t("issues.actions.insertRef")} <code>#{selectedSummary.number}</code>
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -975,13 +1230,19 @@ export default function IssuesPanel({
                     </div>
                   )}
 
-                  {(detailLoading || (!detailError && (!detail || detail.issue.number !== selectedSummary.number))) && (!detail || detail.issue.number !== selectedSummary.number) ? (
+                  {(detailLoading ||
+                    (!detailError &&
+                      (!detail || detail.issue.number !== selectedSummary.number))) &&
+                  (!detail || detail.issue.number !== selectedSummary.number) ? (
                     <div className="issue-body-card">
                       <Skeleton rows={5} label={t("common.loading")} />
                     </div>
                   ) : detail && detail.issue.number === selectedSummary.number ? (
                     <>
-                      <article className="issue-body-card" aria-label={t("issues.detail.bodyLabel")}>
+                      <article
+                        className="issue-body-card"
+                        aria-label={t("issues.detail.bodyLabel")}
+                      >
                         {detail.body.trim() ? (
                           <MarkdownContent
                             source={detail.body}
@@ -997,7 +1258,9 @@ export default function IssuesPanel({
                       </article>
 
                       <div className="issue-comments-header">
-                        <span>{t("issues.detail.commentsTitle", { count: detail.comments.length })}</span>
+                        <span>
+                          {t("issues.detail.commentsTitle", { count: detail.comments.length })}
+                        </span>
                       </div>
 
                       {detail.comments.length === 0 ? (
@@ -1013,10 +1276,15 @@ export default function IssuesPanel({
                                   <span className="issue-avatar-dot">
                                     {initialOf(comment.author?.username ?? "?")}
                                   </span>
-                                  <strong>@{comment.author?.username ?? t("issues.unknownAuthor")}</strong>
+                                  <strong>
+                                    @{comment.author?.username ?? t("issues.unknownAuthor")}
+                                  </strong>
                                   {role && <span className="issue-comment-role">{role}</span>}
                                   {Number.isFinite(ms) && (
-                                    <time dateTime={comment.createdAt} title={new Date(ms).toLocaleString(locale)}>
+                                    <time
+                                      dateTime={comment.createdAt}
+                                      title={new Date(ms).toLocaleString(locale)}
+                                    >
                                       {formatRelativeTime(ms, locale)}
                                     </time>
                                   )}
@@ -1045,7 +1313,13 @@ export default function IssuesPanel({
                               <button
                                 type="button"
                                 className="issue-action-btn"
-                                disabled={!safeIssueUrl(activeRemote.provider, selectedSummary.webUrl, activeRemote.instance)}
+                                disabled={
+                                  !safeIssueUrl(
+                                    activeRemote.provider,
+                                    selectedSummary.webUrl,
+                                    activeRemote.instance,
+                                  )
+                                }
                                 onClick={() => openInBrowser(selectedSummary.webUrl)}
                               >
                                 <span>{t("issues.actions.openInBrowser")}</span>
