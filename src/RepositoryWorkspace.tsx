@@ -11,6 +11,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useReducer,
   useState,
   type CSSProperties,
   type MouseEvent,
@@ -84,6 +85,7 @@ import {
 } from "./gitlabNotifications";
 import "./Workflows.css";
 import "./RepositoryWorkspace.css";
+import { initialOverlayState, reduceOverlays, type WorkspaceOverlay } from "./workspaceOverlays";
 import { useBranchOperations } from "./useBranchOperations";
 
 const loadDiffPanel = () => import("./DiffPanel");
@@ -222,8 +224,15 @@ function RepositoryWorkspaceContent({
     );
     setAccountFeedback(null);
   }, [accountFeedback, t]);
-  const [pipelinesOpen, setPipelinesOpen] = useState(false);
-  const [pipelinesMounted, setPipelinesMounted] = useState(false);
+  const [{ active: activeOverlay, visited }, dispatchOverlay] = useReducer(
+    reduceOverlays,
+    initialOverlayState,
+  );
+  const pipelinesOpen = activeOverlay === "pipelines";
+  const issuesOpen = activeOverlay === "issues";
+  const pullRequestsOpen = activeOverlay === "pullRequests";
+  const workflowsOpen = activeOverlay === "workflows";
+  const overlayOpen = activeOverlay !== null;
   useExternalPushDiscovery(repositoryPath);
   const pipelineWatches = usePipelineWatches();
   const repoUnreadPipelineAlerts = pipelineWatches.unreadByRepo[repositoryPath] ?? [];
@@ -243,16 +252,8 @@ function RepositoryWorkspaceContent({
   useEffect(() => {
     if (!pipelineJump) return;
     setGitlabDialog(null);
-    setWorkflowsOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
-    setPipelinesMounted(true);
-    setPipelinesOpen(true);
+    dispatchOverlay({ type: "open", panel: "pipelines" });
   }, [pipelineJump]);
-  const [issuesOpen, setIssuesOpen] = useState(false);
-  const [issuesMounted, setIssuesMounted] = useState(false);
-  const [pullRequestsOpen, setPullRequestsOpen] = useState(false);
-  const [pullRequestsMounted, setPullRequestsMounted] = useState(false);
   const [pendingCommitIssueRef, setPendingCommitIssueRef] = useState<{
     id: number;
     number: number;
@@ -260,17 +261,12 @@ function RepositoryWorkspaceContent({
   useEffect(() => {
     setPendingCommitIssueRef(null);
   }, [repositoryPath]);
-  const [workflowsOpen, setWorkflowsOpen] = useState(false);
-  const [workflowsMounted, setWorkflowsMounted] = useState(false);
   // In the interactive demo tour, silently pre-mount overlay panels after initial paint
   // so switching to Issues, Pull Requests, Workflows, or Pipelines never flashes a Suspense fallback.
   useEffect(() => {
     if (!preloadOverlays) return;
     const timer = window.setTimeout(() => {
-      setIssuesMounted(true);
-      setPullRequestsMounted(true);
-      setWorkflowsMounted(true);
-      setPipelinesMounted(true);
+      dispatchOverlay({ type: "preload" });
     }, 150);
     return () => window.clearTimeout(timer);
   }, [preloadOverlays]);
@@ -278,7 +274,6 @@ function RepositoryWorkspaceContent({
   const [launchWorkflowId, setLaunchWorkflowId] = useState<string | null>(null);
   const [activeWorkflowRun, setActiveWorkflowRun] = useState<WorkflowRunSnapshot | null>(null);
   const quickRunMenu = useRef<HTMLDetailsElement>(null);
-  const overlayOpen = pipelinesOpen || workflowsOpen || issuesOpen || pullRequestsOpen;
   useEffect(() => {
     if (bare) return;
     let cancelled = false;
@@ -296,86 +291,36 @@ function RepositoryWorkspaceContent({
       cancelled = true;
     };
   }, [repositoryPath, bare, refreshRevision]);
-  function showPipelines() {
-    setWorkflowsOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
-    setPipelinesMounted(true);
-    setPipelinesOpen((value) => !value);
-  }
-  function showIssues() {
-    setPipelinesOpen(false);
-    setWorkflowsOpen(false);
-    setPullRequestsOpen(false);
-    setIssuesMounted(true);
-    setIssuesOpen((value) => !value);
-  }
-  function showPullRequests() {
-    setPipelinesOpen(false);
-    setWorkflowsOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsMounted(true);
-    setPullRequestsOpen((value) => !value);
-  }
-  function showWorkflows() {
-    setPipelinesOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
-    setWorkflowsMounted(true);
-    setWorkflowsOpen((value) => !value);
-  }
+  const showPipelines = () => dispatchOverlay({ type: "toggle", panel: "pipelines" });
+  const showIssues = () => dispatchOverlay({ type: "toggle", panel: "issues" });
+  const showPullRequests = () => dispatchOverlay({ type: "toggle", panel: "pullRequests" });
+  const showWorkflows = () => dispatchOverlay({ type: "toggle", panel: "workflows" });
+
   function openWorkflowRun(id: string) {
-    setPipelinesOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
-    setWorkflowsMounted(true);
-    setWorkflowsOpen(true);
+    dispatchOverlay({ type: "open", panel: "workflows" });
     setLaunchWorkflowId(id);
   }
   // Another activity bar view goes back to the graph; a view that is already open stays open.
-  function leavePipelines(event: MouseEvent<HTMLElement>) {
+  function leaveOverlays(event: MouseEvent<HTMLElement>) {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-view]");
-    if ((!pipelinesOpen && !workflowsOpen && !issuesOpen && !pullRequestsOpen) || !button) {
+    if (!overlayOpen || !button) {
       return;
     }
-    setPipelinesOpen(false);
-    setWorkflowsOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
+    dispatchOverlay({ type: "hide" });
     if (button.dataset.open === "true") event.stopPropagation();
   }
-  const closePipelines = useCallback(() => {
-    setPipelinesOpen(false);
+  const closeOverlay = useCallback((panel: WorkspaceOverlay) => {
+    dispatchOverlay({ type: "hide", panel });
     requestAnimationFrame(() =>
       workspace.current
         ?.querySelector<HTMLElement>(".graph-scroll")
         ?.focus({ preventScroll: true }),
     );
   }, []);
-  const closeIssues = useCallback(() => {
-    setIssuesOpen(false);
-    requestAnimationFrame(() =>
-      workspace.current
-        ?.querySelector<HTMLElement>(".graph-scroll")
-        ?.focus({ preventScroll: true }),
-    );
-  }, []);
-  const closePullRequests = useCallback(() => {
-    setPullRequestsOpen(false);
-    requestAnimationFrame(() =>
-      workspace.current
-        ?.querySelector<HTMLElement>(".graph-scroll")
-        ?.focus({ preventScroll: true }),
-    );
-  }, []);
-  const closeWorkflows = useCallback(() => {
-    setWorkflowsOpen(false);
-    requestAnimationFrame(() =>
-      workspace.current
-        ?.querySelector<HTMLElement>(".graph-scroll")
-        ?.focus({ preventScroll: true }),
-    );
-  }, []);
+  const closePipelines = useCallback(() => closeOverlay("pipelines"), [closeOverlay]);
+  const closeIssues = useCallback(() => closeOverlay("issues"), [closeOverlay]);
+  const closePullRequests = useCallback(() => closeOverlay("pullRequests"), [closeOverlay]);
+  const closeWorkflows = useCallback(() => closeOverlay("workflows"), [closeOverlay]);
   const [toolView, setToolView] = useState<"terminal" | "activity">("terminal");
   const [toolCommands, setToolCommands] = useState<Command[]>([]);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -530,10 +475,7 @@ function RepositoryWorkspaceContent({
     }
   };
   const showWorktree = () => {
-    setPipelinesOpen(false);
-    setWorkflowsOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
+    dispatchOverlay({ type: "hide" });
     setWorktreeSelected(true);
     setDiffMaximized(false);
     setSelectedCommit(null);
@@ -998,10 +940,7 @@ function RepositoryWorkspaceContent({
   };
   const focusGraph = () => {
     if (overlayOpen) {
-      setPipelinesOpen(false);
-      setWorkflowsOpen(false);
-      setIssuesOpen(false);
-      setPullRequestsOpen(false);
+      dispatchOverlay({ type: "hide" });
       return;
     }
     closeDiff();
@@ -1031,10 +970,7 @@ function RepositoryWorkspaceContent({
     if (prevInitialGraphFilter.current === initialGraphFilter) return;
     prevInitialGraphFilter.current = initialGraphFilter;
     if (!initialGraphFilter) return;
-    setPipelinesOpen(false);
-    setWorkflowsOpen(false);
-    setIssuesOpen(false);
-    setPullRequestsOpen(false);
+    dispatchOverlay({ type: "hide" });
     setDiffMaximized(false);
     setRevisionFile(null);
     setSelection(null);
@@ -2463,7 +2399,7 @@ function RepositoryWorkspaceContent({
           } as CSSProperties
         }
       >
-        <NavigationRail onViewClick={leavePipelines} onSettings={onSettings}>
+        <NavigationRail onViewClick={leaveOverlays} onSettings={onSettings}>
           {(item, railProps) => {
             switch (item) {
               case "repository":
@@ -2662,7 +2598,7 @@ function RepositoryWorkspaceContent({
             }
           }}
         </NavigationRail>
-        {(preloadOverlays ? pipelinesMounted : pipelinesOpen) && (
+        {(preloadOverlays ? visited.has("pipelines") : pipelinesOpen) && (
           <Suspense
             fallback={
               pipelinesOpen ? (
@@ -2685,7 +2621,7 @@ function RepositoryWorkspaceContent({
             />
           </Suspense>
         )}
-        {issuesMounted && (
+        {visited.has("issues") && (
           <Suspense
             fallback={
               issuesOpen ? (
@@ -2716,7 +2652,6 @@ function RepositoryWorkspaceContent({
                 if (!worktrees.disabled) worktrees.create(null, suggestedBranch);
               }}
               onInsertCommitRef={(issueNumber) => {
-                setIssuesOpen(false);
                 showWorktree();
                 revealChanges();
                 setPendingCommitIssueRef({ id: Date.now(), number: issueNumber });
@@ -2727,7 +2662,7 @@ function RepositoryWorkspaceContent({
             />
           </Suspense>
         )}
-        {pullRequestsMounted && (
+        {visited.has("pullRequests") && (
           <Suspense
             fallback={
               pullRequestsOpen ? (
@@ -2753,7 +2688,7 @@ function RepositoryWorkspaceContent({
           </Suspense>
         )}
         {(workflowsOpen ||
-          (preloadOverlays && workflowsMounted) ||
+          (preloadOverlays && visited.has("workflows")) ||
           activeWorkflowRun?.status === "running") && (
           <Suspense
             fallback={
@@ -2774,7 +2709,6 @@ function RepositoryWorkspaceContent({
               onLaunchHandled={() => setLaunchWorkflowId(null)}
               onRefresh={onRefresh}
               onOpenConflicts={() => {
-                setWorkflowsOpen(false);
                 showWorktree();
                 revealChanges();
                 onRefresh();
@@ -3312,9 +3246,7 @@ function RepositoryWorkspaceContent({
                 selected={selectedCommit}
                 worktreeSelected={worktreeSelected}
                 onSelect={(id) => {
-                  setPipelinesOpen(false);
-                  setIssuesOpen(false);
-                  setPullRequestsOpen(false);
+                  dispatchOverlay({ type: "selectCommit" });
                   setWorktreeSelected(false);
                   setSelectedCommit(id);
                   setCommitFile(null);
