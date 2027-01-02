@@ -100,7 +100,8 @@ export function WorkspaceStatus({
           })}
         </span>
       )}
-      {children} <Icon name="folder-git-2" size={12} />
+      {children}
+      <Icon name="folder-git-2" size={12} />
       <span>{t("repository.local")}</span>
     </footer>
   );
