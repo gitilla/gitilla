@@ -11,7 +11,7 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import "./App.css";
 import "./themes.css";
 import ThemeSettings, { themePaletteCommand, type SettingsSection } from "./ThemeSettings";
-import { applyTheme, savedTheme, systemDarkQuery } from "./themes";
+import { savedTheme } from "./themes";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -49,12 +49,8 @@ import {
   useExtendedLogging,
 } from "./diagnostics";
 import {
-  checkForUpdate,
-  downloadAndInstallUpdate,
-  formatVersion,
   getUpdateState,
   loadCurrentVersion,
-  openReleasesPage,
   restartToUpdate,
   startAutoUpdatePolling,
   useAppUpdate,
@@ -70,8 +66,7 @@ import {
   readLastSeenVersion,
   saveLastSeenVersion,
 } from "./whatsNew";
-import { defaultZoom, readZoom, setAppliedZoom, stepZoom, zoomLevels, zoomShortcut } from "./zoom";
-
+import { defaultZoom, stepZoom, zoomLevels } from "./zoom";
 import RepositoryTabs, { type TabStatus } from "./RepositoryTabs";
 import { GroupDialog, GroupPanel, GroupSwitcher } from "./RepoGroupViews";
 import {
@@ -87,17 +82,6 @@ import {
   type RepoGroup,
   type RepoGroups,
 } from "./repoGroups";
-import {
-  codeStyleProperties,
-  defaultEditorPreferences,
-  readEditorPreferences,
-  type EditorPreferences,
-} from "./editorPreferences";
-import {
-  defaultPanelPreferences,
-  readPanelPreferences,
-  type PanelPreferences,
-} from "./panelPreferences";
 import { readGitAccounts, type GitAccount, type RepositoryGitAccount } from "./gitAccounts";
 import {
   activateRepositoryTab,
@@ -119,6 +103,10 @@ import { configurePipelineNotifier, watchPushedPipelines } from "./gitlabNotific
 import { configureForgejoNotifier, watchPushedForgejoRuns } from "./forgejoNotifications";
 import { subscribeDesktopNotificationClicks } from "./desktopNotifications";
 import type { PipelineJumpTarget } from "./GitLabPipelines";
+import { useAppearancePreferences } from "./useAppearancePreferences";
+import { useUpdateActions } from "./useUpdateActions";
+import { VersionButton } from "./VersionButton";
+
 export type { Repository } from "./repositorySession";
 
 const RepositoryWorkspace = lazy(() => import("./RepositoryWorkspace"));
@@ -180,86 +168,15 @@ function App() {
       /* Account profiles remain usable for this session. */
     }
   }, [gitAccounts]);
-  const [editorPreferences, setEditorPreferences] = useState<EditorPreferences>(() => {
-    try {
-      return readEditorPreferences(localStorage.getItem("gitilla.editorPreferences"));
-    } catch {
-      return defaultEditorPreferences;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("gitilla.editorPreferences", JSON.stringify(editorPreferences));
-    } catch {
-      /* Editor settings also work without storage. */
-    }
-  }, [editorPreferences]);
-  useEffect(() => {
-    for (const [name, value] of Object.entries(codeStyleProperties(editorPreferences)))
-      document.documentElement.style.setProperty(name, value);
-  }, [editorPreferences]);
-  const [panelPreferences, setPanelPreferences] = useState<PanelPreferences>(() => {
-    try {
-      return readPanelPreferences(localStorage.getItem("gitilla.panelPreferences"));
-    } catch {
-      return defaultPanelPreferences;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("gitilla.panelPreferences", JSON.stringify(panelPreferences));
-    } catch {
-      /* Panel preference also works without storage. */
-    }
-  }, [panelPreferences]);
-  useEffect(() => {
-    applyTheme(theme);
-    try {
-      localStorage.setItem("gitilla.theme", theme);
-    } catch {
-      /* Theme selection works without storage. */
-    }
-    if (theme !== "system" || typeof matchMedia !== "function") return;
-    const query = matchMedia(systemDarkQuery);
-    const follow = () => applyTheme("system");
-    query.addEventListener("change", follow);
-    return () => query.removeEventListener("change", follow);
-  }, [theme]);
   const desktop = isTauri();
-  const [zoom, setZoom] = useState(() => {
-    try {
-      return readZoom(localStorage.getItem("gitilla.zoom"));
-    } catch {
-      return defaultZoom;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("gitilla.zoom", String(zoom));
-    } catch {
-      /* Zoom works without storage. */
-    }
-    setAppliedZoom(desktop ? zoom : defaultZoom);
-    document.documentElement.style.setProperty("--app-zoom", String(zoom));
-    if (desktop) {
-      getCurrentWebview()
-        .setZoom(zoom)
-        .catch((error) => showToast({ text: String(error), error: true }));
-    } else {
-      document.documentElement.style.setProperty("zoom", zoom === defaultZoom ? "" : String(zoom));
-    }
-  }, [desktop, zoom]);
-  useEffect(() => {
-    const keys = (event: KeyboardEvent) => {
-      const direction = zoomShortcut(event, modifierKey === "⌘");
-      if (direction === null) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setZoom((current) => (direction === 0 ? defaultZoom : stepZoom(current, direction)));
-    };
-    window.addEventListener("keydown", keys, true);
-    return () => window.removeEventListener("keydown", keys, true);
-  }, []);
+  const {
+    editorPreferences,
+    setEditorPreferences,
+    panelPreferences,
+    setPanelPreferences,
+    zoom,
+    setZoom,
+  } = useAppearancePreferences(theme, desktop);
   const [preferences] = useState(loadRepositoryPreferences);
   const [startupReady, setStartupReady] = useState(false);
   useEffect(() => {
@@ -1539,73 +1456,7 @@ function App() {
       cancelled = true;
     };
   }, [desktop, restoring]);
-  const runUpdateDownload = useCallback(async () => {
-    const result = await downloadAndInstallUpdate();
-    if (result.phase === "ready") {
-      showToast({
-        text: t("updates.readyToast", { version: formatVersion(result.version ?? "") }),
-        action: { label: "updates.restart", run: () => void restartToUpdate() },
-      });
-    } else if (result.phase === "error") {
-      showToast({
-        error: true,
-        title: t("updates.installFailedTitle"),
-        text: result.error ?? t("updates.checkFailed"),
-        action: { label: "updates.openReleases", run: () => void openReleasesPage() },
-      });
-    }
-  }, [t]);
-  const runManualUpdateCheck = useCallback(async () => {
-    const result = await checkForUpdate({ silent: false });
-    if (result.phase === "available" && result.version) {
-      showToast({
-        text: t("updates.availableToast", { version: formatVersion(result.version) }),
-        action: { label: "updates.download", run: () => void runUpdateDownload() },
-      });
-    } else if (result.phase === "up-to-date") {
-      showToast({
-        text: result.currentVersion
-          ? t("updates.upToDateVersion", { version: formatVersion(result.currentVersion) })
-          : t("updates.upToDate"),
-      });
-    } else if (result.phase === "error") {
-      showToast({
-        error: true,
-        title: t("updates.checkFailedTitle"),
-        text: result.error ?? t("updates.checkFailed"),
-        action: { label: "updates.openReleases", run: () => void openReleasesPage() },
-      });
-    }
-  }, [t, runUpdateDownload]);
-  const updateCommand: Command =
-    appUpdate.phase === "ready"
-      ? {
-          id: "app-update",
-          label: t("updates.restartToUpdate"),
-          group: viewGroup,
-          icon: "refresh-cw",
-          disabled: !desktop,
-          run: () => void restartToUpdate(),
-        }
-      : appUpdate.phase === "available" && appUpdate.version
-        ? {
-            id: "app-update",
-            label: t("updates.updateTo", { version: formatVersion(appUpdate.version) }),
-            group: viewGroup,
-            icon: "arrow-down-to-line",
-            disabled: !desktop,
-            run: () => void runUpdateDownload(),
-          }
-        : {
-            id: "app-update",
-            label: t("updates.checkForUpdates"),
-            group: viewGroup,
-            icon: "refresh-cw",
-            disabled:
-              !desktop || appUpdate.phase === "checking" || appUpdate.phase === "downloading",
-            disabledReason: !desktop ? t("repository.openDesktopAppHint") : undefined,
-            run: () => void runManualUpdateCheck(),
-          };
+  const { runUpdateDownload, updateCommand } = useUpdateActions(appUpdate, desktop, viewGroup);
   const diagnosticsGroup = t("diagnostics.group");
   const diagnosticsFailed = (cause: unknown) =>
     showToast({ text: message(String(cause)), error: true });
@@ -2052,59 +1903,11 @@ function App() {
           {(!repository || showOpen) &&
             desktop &&
             (appUpdate.currentVersion || appUpdate.version) && (
-              <button
-                type="button"
-                className={`header-version-chip${appUpdate.phase === "available" ? " is-available" : appUpdate.phase === "downloading" ? " is-downloading" : appUpdate.phase === "ready" ? " is-ready" : postUpdateNotice ? " is-post-update" : ""}`}
-                title={
-                  appUpdate.phase === "ready"
-                    ? t("updates.restartToUpdate")
-                    : appUpdate.phase === "available" && appUpdate.version
-                      ? t("updates.statusAvailableHint", {
-                          version: formatVersion(appUpdate.version),
-                        })
-                      : t("updates.openReleaseNotesHint", {
-                          version: formatVersion(
-                            appUpdate.currentVersion ?? appUpdate.version ?? "",
-                          ),
-                        })
-                }
-                onClick={() => {
-                  if (appUpdate.phase === "ready") {
-                    void restartToUpdate();
-                  } else if (appUpdate.phase === "available" || appUpdate.phase === "downloading") {
-                    openWhatsNew("update");
-                  } else {
-                    openWhatsNew("current");
-                  }
-                }}
-              >
-                {appUpdate.phase === "downloading" ? (
-                  <>
-                    <Icon name="arrow-down-to-line" size={11} />
-                    <span>
-                      {formatVersion(appUpdate.version ?? appUpdate.currentVersion ?? "")}
-                      {appUpdate.percent !== null ? ` · ${appUpdate.percent}%` : ""}
-                    </span>
-                  </>
-                ) : appUpdate.phase === "ready" ? (
-                  <>
-                    <Icon name="refresh-cw" size={11} />
-                    <span>{t("updates.restart")}</span>
-                  </>
-                ) : (
-                  <>
-                    {(appUpdate.phase === "available" || postUpdateNotice) && (
-                      <span
-                        className={`header-version-dot${postUpdateNotice && appUpdate.phase !== "available" ? " is-post" : ""}`}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>
-                      {formatVersion(appUpdate.currentVersion ?? appUpdate.version ?? "")}
-                    </span>
-                  </>
-                )}
-              </button>
+              <VersionButton
+                appUpdate={appUpdate}
+                postUpdateNotice={postUpdateNotice}
+                openWhatsNew={openWhatsNew}
+              />
             )}
           {(!repository || showOpen) && (
             <button
