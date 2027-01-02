@@ -24,6 +24,7 @@ import {
   pollDelay,
   uncertainWrite,
   type GitLabError,
+  type GitLabUser,
   type GitLabNotificationPreferences,
   type JobAction,
   type JobLog,
@@ -47,7 +48,7 @@ import {
 } from "./forgejo";
 import { updateForgejoPreferences, useForgejoPreferences } from "./forgejoPreferences";
 import { setPreferredPipelineSettingsProvider } from "./PipelineSettings";
-import { ProviderBadge, type PipelineProvider, type UnifiedRemote } from "./PipelineShared";
+import { ProviderBadge, type PipelineProvider } from "./PipelineShared";
 import {
   isPipelineWatched,
   requestNotificationPermission,
@@ -66,6 +67,19 @@ import { PipelineStagesDag, type StageEntry } from "./PipelineStagesDag";
 import { touchLru, setBoundedDetails, setBoundedLogs } from "./gitLabPipelineCache";
 import { PipelineNotifications } from "./PipelineNotifications";
 import { PipelineProgress } from "./PipelineProgress";
+import {
+  selectPipelineRemote,
+  bindPipelineRemote,
+  unbindPipelineRemote,
+  connectPipelineAccount,
+} from "./pipelinePreferences";
+import { resolvePipelineRemotes } from "./pipelineRemotes";
+
+function preferenceUpdaterFor(provider: PipelineProvider) {
+  if (provider === "github") return updateGitHubPreferences;
+  if (provider === "forgejo") return updateForgejoPreferences;
+  return updateGitLabPreferences;
+}
 
 const selectionStorageKey = "gitilla.pipelineSelection";
 function readSavedSelection(
@@ -311,106 +325,16 @@ export default function GitLabPipelines({
   }, [repositoryPath, visible, instancesKey, ghInstancesKey, fjInstancesKey, refreshRevision]);
 
   const remotesLoaded = remotes !== null && ghRemotes !== null && fjRemotes !== null;
-  const unifiedRemotes: UnifiedRemote[] = [];
-  for (const r of ghRemotes ?? []) {
-    const inst = savedGh?.bindings[r.name] ?? r.instance;
-    if (inst)
-      unifiedRemotes.push({
-        provider: "github",
-        name: r.name,
-        host: r.host,
-        project: r.project,
-        instance: inst,
-      });
-  }
-  for (const r of remotes ?? []) {
-    const inst = saved?.bindings[r.name] ?? r.instance;
-    if (inst && !unifiedRemotes.some((u) => u.name === r.name && u.provider === "gitlab")) {
-      unifiedRemotes.push({
-        provider: "gitlab",
-        name: r.name,
-        host: r.host,
-        project: r.project,
-        instance: inst,
-      });
-    }
-  }
-  for (const r of fjRemotes ?? []) {
-    const inst = savedFj?.bindings[r.name] ?? r.instance;
-    if (inst && !unifiedRemotes.some((u) => u.name === r.name && u.provider === "forgejo")) {
-      unifiedRemotes.push({
-        provider: "forgejo",
-        name: r.name,
-        host: r.host,
-        project: r.project,
-        instance: inst,
-      });
-    }
-  }
-  const allRawRemotes = (() => {
-    const map = new Map<string, { name: string; host: string; project: string }>();
-    for (const r of remotes ?? [])
-      map.set(r.name, { name: r.name, host: r.host, project: r.project });
-    for (const r of ghRemotes ?? [])
-      if (!map.has(r.name)) map.set(r.name, { name: r.name, host: r.host, project: r.project });
-    for (const r of fjRemotes ?? [])
-      if (!map.has(r.name)) map.set(r.name, { name: r.name, host: r.host, project: r.project });
-    return [...map.values()];
-  })();
-
-  const activeRemote: UnifiedRemote | undefined = (() => {
-    if (jumpTarget) {
-      const exactRemote = jumpTarget.remote
-        ? unifiedRemotes.find(
-            (u) =>
-              u.provider === jumpTarget.provider &&
-              u.name === jumpTarget.remote &&
-              (!jumpTarget.instance || u.instance === jumpTarget.instance),
-          )
-        : undefined;
-      const byInstance = jumpTarget.instance
-        ? unifiedRemotes.find(
-            (u) => u.provider === jumpTarget.provider && u.instance === jumpTarget.instance,
-          )
-        : undefined;
-      const preferredName =
-        jumpTarget.provider === "gitlab"
-          ? (saved?.remote ?? "origin")
-          : (savedFj?.remote ?? "origin");
-      const fallback =
-        unifiedRemotes.find(
-          (u) => u.provider === jumpTarget.provider && u.name === preferredName,
-        ) ?? unifiedRemotes.find((u) => u.provider === jumpTarget.provider);
-      const matched = exactRemote ?? byInstance ?? fallback;
-      if (matched) return matched;
-    }
-    if (pickedRemote) {
-      const exact = unifiedRemotes.find(
-        (u) => u.provider === pickedRemote.provider && u.name === pickedRemote.remote,
-      );
-      if (exact) return exact;
-    }
-    if (savedFj?.remote) {
-      const match = unifiedRemotes.find(
-        (u) => u.provider === "forgejo" && u.name === savedFj.remote,
-      );
-      if (match) return match;
-    }
-    if (savedGh?.remote) {
-      const match = unifiedRemotes.find(
-        (u) => u.provider === "github" && u.name === savedGh.remote,
-      );
-      if (match) return match;
-    }
-    if (saved?.remote) {
-      const match = unifiedRemotes.find((u) => u.provider === "gitlab" && u.name === saved.remote);
-      if (match) return match;
-    }
-    const origin = unifiedRemotes.find((u) => u.name === "origin");
-    if (origin) return origin;
-    return unifiedRemotes.length === 1 ? unifiedRemotes[0] : undefined;
-  })();
-
+  const { unifiedRemotes, allRawRemotes, activeRemote } = resolvePipelineRemotes({
+    remotes,
+    ghRemotes,
+    fjRemotes,
+    saved,
+    savedGh,
+    savedFj,
+    jumpTarget,
+    pickedRemote,
+  });
   const isGitHubActive = activeRemote?.provider === "github";
   const isGitLabActive = activeRemote?.provider === "gitlab";
   const isForgejoActive = activeRemote?.provider === "forgejo";
@@ -795,43 +719,7 @@ export default function GitLabPipelines({
     setActionError(null);
     retryAt.current = 0;
     try {
-      if (provider === "github") {
-        updateGitHubPreferences((value) => ({
-          ...value,
-          repositories: {
-            ...value.repositories,
-            [repositoryPath]: {
-              ...value.repositories[repositoryPath],
-              remote: name,
-              bindings: value.repositories[repositoryPath]?.bindings ?? {},
-            },
-          },
-        }));
-      } else if (provider === "forgejo") {
-        updateForgejoPreferences((value) => ({
-          ...value,
-          repositories: {
-            ...value.repositories,
-            [repositoryPath]: {
-              ...value.repositories[repositoryPath],
-              remote: name,
-              bindings: value.repositories[repositoryPath]?.bindings ?? {},
-            },
-          },
-        }));
-      } else {
-        updateGitLabPreferences((value) => ({
-          ...value,
-          repositories: {
-            ...value.repositories,
-            [repositoryPath]: {
-              ...value.repositories[repositoryPath],
-              remote: name,
-              bindings: value.repositories[repositoryPath]?.bindings ?? {},
-            },
-          },
-        }));
-      }
+      preferenceUpdaterFor(provider)(selectPipelineRemote(repositoryPath, name));
     } catch {
       setError({ code: "storage" });
     }
@@ -1052,49 +940,7 @@ export default function GitLabPipelines({
         const inst = instParts.join("|");
         if (prov !== "github" && prov !== "gitlab" && prov !== "forgejo") return;
         try {
-          if (prov === "github") {
-            updateGitHubPreferences((value) => ({
-              ...value,
-              repositories: {
-                ...value.repositories,
-                [repositoryPath]: {
-                  remote: mappingRemote,
-                  bindings: {
-                    ...value.repositories[repositoryPath]?.bindings,
-                    [mappingRemote]: inst,
-                  },
-                },
-              },
-            }));
-          } else if (prov === "forgejo") {
-            updateForgejoPreferences((value) => ({
-              ...value,
-              repositories: {
-                ...value.repositories,
-                [repositoryPath]: {
-                  remote: mappingRemote,
-                  bindings: {
-                    ...value.repositories[repositoryPath]?.bindings,
-                    [mappingRemote]: inst,
-                  },
-                },
-              },
-            }));
-          } else {
-            updateGitLabPreferences((value) => ({
-              ...value,
-              repositories: {
-                ...value.repositories,
-                [repositoryPath]: {
-                  remote: mappingRemote,
-                  bindings: {
-                    ...value.repositories[repositoryPath]?.bindings,
-                    [mappingRemote]: inst,
-                  },
-                },
-              },
-            }));
-          }
+          preferenceUpdaterFor(prov)(bindPipelineRemote(repositoryPath, mappingRemote, inst));
           setPickedRemote({ provider: prov, remote: mappingRemote });
           saveSelection(repositoryPath, prov, mappingRemote);
           setPageNumber(1);
@@ -1153,49 +999,9 @@ export default function GitLabPipelines({
             disabled={busy}
             onClick={() => {
               try {
-                if (activeRemote.provider === "github") {
-                  updateGitHubPreferences((value) => {
-                    const entry = value.repositories[repositoryPath];
-                    if (!entry) return value;
-                    const bindings = { ...entry.bindings };
-                    delete bindings[activeRemote.name];
-                    return {
-                      ...value,
-                      repositories: {
-                        ...value.repositories,
-                        [repositoryPath]: { ...entry, bindings },
-                      },
-                    };
-                  });
-                } else if (activeRemote.provider === "forgejo") {
-                  updateForgejoPreferences((value) => {
-                    const entry = value.repositories[repositoryPath];
-                    if (!entry) return value;
-                    const bindings = { ...entry.bindings };
-                    delete bindings[activeRemote.name];
-                    return {
-                      ...value,
-                      repositories: {
-                        ...value.repositories,
-                        [repositoryPath]: { ...entry, bindings },
-                      },
-                    };
-                  });
-                } else {
-                  updateGitLabPreferences((value) => {
-                    const entry = value.repositories[repositoryPath];
-                    if (!entry) return value;
-                    const bindings = { ...entry.bindings };
-                    delete bindings[activeRemote.name];
-                    return {
-                      ...value,
-                      repositories: {
-                        ...value.repositories,
-                        [repositoryPath]: { ...entry, bindings },
-                      },
-                    };
-                  });
-                }
+                preferenceUpdaterFor(activeRemote.provider)(
+                  unbindPipelineRemote(repositoryPath, activeRemote.name),
+                );
                 setMappingOpen(false);
               } catch {
                 setError({ code: "storage" });
@@ -1312,88 +1118,27 @@ export default function GitLabPipelines({
           : activeRemote && activeRemote.provider === connectProvider
             ? activeRemote.name
             : null;
+      let user: GitHubUser | ForgejoUser | GitLabUser;
       if (connectProvider === "github") {
-        const user = await invoke<GitHubUser>("github_connection", { instance: normalized });
-        updateGitHubPreferences((value) => {
-          const prevRepo = value.repositories[repositoryPath];
-          const shouldBind = Boolean(
-            remoteToBind && (!activeRemote || activeRemote.instance !== normalized),
-          );
-          const nextRepo =
-            shouldBind && remoteToBind
-              ? {
-                  remote: remoteToBind,
-                  bindings: { ...prevRepo?.bindings, [remoteToBind]: normalized },
-                }
-              : prevRepo;
-          return {
-            ...value,
-            connections: [
-              ...value.connections.filter((c) => c.instance !== normalized),
-              { instance: normalized, ...user },
-            ],
-            repositories: nextRepo
-              ? { ...value.repositories, [repositoryPath]: nextRepo }
-              : value.repositories,
-          };
-        });
+        user = await invoke<GitHubUser>("github_connection", { instance: normalized });
       } else if (connectProvider === "forgejo") {
-        const user = await invoke<ForgejoUser>("forgejo_connect", {
+        user = await invoke<ForgejoUser>("forgejo_connect", {
           instance: normalized,
           token: connectToken.trim(),
         });
-        updateForgejoPreferences((value) => {
-          const prevRepo = value.repositories[repositoryPath];
-          const shouldBind = Boolean(
-            remoteToBind && (!activeRemote || activeRemote.instance !== normalized),
-          );
-          const nextRepo =
-            shouldBind && remoteToBind
-              ? {
-                  remote: remoteToBind,
-                  bindings: { ...prevRepo?.bindings, [remoteToBind]: normalized },
-                }
-              : prevRepo;
-          return {
-            ...value,
-            connections: [
-              ...value.connections.filter((c) => c.instance !== normalized),
-              { instance: normalized, ...user },
-            ],
-            repositories: nextRepo
-              ? { ...value.repositories, [repositoryPath]: nextRepo }
-              : value.repositories,
-          };
-        });
-        if (mounted.current) setConnectToken("");
       } else {
-        const user = await invoke<{ name: string; username: string }>("gitlab_connection", {
-          instance: normalized,
-        });
-        updateGitLabPreferences((value) => {
-          const prevRepo = value.repositories[repositoryPath];
-          const shouldBind = Boolean(
-            remoteToBind && (!activeRemote || activeRemote.instance !== normalized),
-          );
-          const nextRepo =
-            shouldBind && remoteToBind
-              ? {
-                  remote: remoteToBind,
-                  bindings: { ...prevRepo?.bindings, [remoteToBind]: normalized },
-                }
-              : prevRepo;
-          return {
-            ...value,
-            connections: [
-              ...value.connections.filter((c) => c.instance !== normalized),
-              { instance: normalized, ...user },
-            ],
-            repositories: nextRepo
-              ? { ...value.repositories, [repositoryPath]: nextRepo }
-              : value.repositories,
-          };
-        });
+        user = await invoke<GitLabUser>("gitlab_connection", { instance: normalized });
       }
+      preferenceUpdaterFor(connectProvider)(
+        connectPipelineAccount(
+          repositoryPath,
+          remoteToBind,
+          activeRemote?.instance,
+          normalized,
+          user,
+        ),
+      );
+      if (connectProvider === "forgejo" && mounted.current) setConnectToken("");
       if (remoteToBind) {
         setPickedRemote({ provider: connectProvider, remote: remoteToBind });
         saveSelection(repositoryPath, connectProvider, remoteToBind);
